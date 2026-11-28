@@ -116,7 +116,7 @@ test('empty records are static while real results and recorded failures remain d
  t.after(async()=>{await act(async()=>root.unmount());await window.happyDOM.close()})
  t.mock.method(digitalPersonApi,'get',async()=>({enabled:true,reflection_enabled:true}))
  const base={created_at:'2026-11-28T10:00:00Z',status:'silent',summary:'',processing:{messages:2,sessions:1,memories:0}}
- const runs=[{...base,id:'empty',has_details:false},{...base,id:'event',has_details:true,processing:{...base.processing,memories:1}},{...base,id:'failed',status:'failed',has_details:true,failure_reason:'思考请求超时'},{...base,id:'summary',has_details:true,processing:undefined,summary:'已确认明天交付'}]
+ const runs=[{...base,id:'empty',has_details:false},{...base,id:'event',has_details:true,processing:{...base.processing,memories:1}},{...base,id:'failed',status:'failed',has_details:true,failure_reason:'思考请求超时'},{...base,id:'summary',has_details:true,notification:{state:'suppressed',reason:'quiet_hours'},summary:'已确认明天交付'}]
  t.mock.method(digitalRuntimeApi,'runDetail',async id=>({...runs.find(run=>run.id===id)!,error:id==='failed'?'思考请求超时':undefined}))
  t.mock.method(globalThis,'fetch',async()=>Response.json({status:'available',items:[{id:'knowledge:1',kind:'event',operation:'added',summary:'今天已确认交付'}],unavailable:0}))
  await act(async()=>root.render(<I18nProvider><DigitalPersonHomeDetails kind="reflection" name="小研" state="idle" activity={null} affect={null} onClose={()=>{}} records={{checking:false,run_total:3,delegation_total:0,delegations:[],runs}}/></I18nProvider>))

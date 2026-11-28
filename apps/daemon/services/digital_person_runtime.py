@@ -113,17 +113,17 @@ def activity_record_content(run, *, preview=False):
             processing = {'messages': messages, 'sessions': sessions, 'memories': memories}
     status = run.get('status')
     thought = summary[legacy_summary.end():] if legacy_summary else summary
-    if is_notification_run(run):
+    if is_notification_run(run) and status != 'silent':
         thought = ''
-    audit = run.get('notification') or {}
-    if status == 'silent' and (thought.strip() in {'已完成内部记忆整理', '无需要通知的新变化', '没有待处理事件',
-                                                  '主动交流已关闭，已完成内部思考',
-                                                  'Archived source processed internally; no notification sent.',
-                                                  '来源会话正在执行，已完成记忆整理', '相同结果已经处理，未重复通知',
-                                                  '近期已进行人脸欢迎，暂不主动打扰'} or
-                              audit.get('state') == 'suppressed' or
-                              audit.get('reason') in ('internal_only', 'no_work', 'model_silent')):
-        thought = ''
+    if status == 'silent':
+        internal_lines = {'已完成内部记忆整理', '无需要通知的新变化', '没有待处理事件',
+                          '主动交流已关闭，已完成内部思考', '内部说明', '无需普通通知',
+                          '本轮仅内部整理，普通通知不投递；委派通知单独处理',
+                          'Archived source processed internally; no notification sent.',
+                          '来源会话正在执行，已完成记忆整理', '相同结果已经处理，未重复通知',
+                          '近期已进行人脸欢迎，暂不主动打扰'}
+        thought = '\n'.join(line for line in thought.splitlines()
+                            if line.strip().rstrip('。') not in internal_lines).strip()
     if status in ('failed', 'error'):
         thought = ''
     outcome = activity_outcome(run) or {}
