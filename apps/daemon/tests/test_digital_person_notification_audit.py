@@ -7,13 +7,13 @@ from tests.test_digital_person_followup import seed
 from tests.test_digital_person_runtime import chat_module, runtime
 
 
-async def test_blocker_quiet_notice_is_audited_and_resumes_once(runtime, monkeypatch):
+async def test_blocker_notice_reaches_main_during_channel_quiet_hours_once(runtime, monkeypatch):
     service, home, store, _, origin = await seed(runtime)
     await service.mutate(lambda state: state['delegations'][0].update(followup_state='pending'))
     await service.follow_delegations()
     monkeypatch.setattr('services.memory_pending_queue.has_pending', lambda _: False)
     hour = utc_now().astimezone().hour
-    store.set('digital_person', {'enabled': True, 'quiet_start': hour, 'quiet_end': (hour+1)%24})
+    store.set('digital_person', {'enabled': True, 'quiet_enabled': True, 'quiet_start': hour, 'quiet_end': (hour+1)%24})
     text = 'Android 验收受阻，请连接并授权目标手机。'
     async def decide(context):
         await context['_load']()
@@ -24,12 +24,12 @@ async def test_blocker_quiet_notice_is_audited_and_resumes_once(runtime, monkeyp
     run = await service.check(manual=False)
     detail = await service.run_detail(run['id'])
     assert detail['notification'] == {'state': 'silent', 'reason': 'model_silent'}
-    assert detail['delegation_notifications'] == [{'state': 'deferred', 'reason': 'quiet_hours'}]
+    assert detail['delegation_notifications'] == [{'state': 'notified', 'reason': 'delivered'}]
     await service.check(manual=False)
     state = await service.state()
     notices = [r for r in state['runs'] if r.get('managed_followup')]
-    assert len(notices) == 1 and notices[0]['status'] == 'deferred'
-    assert not await service.projects.run_db(home.id, lambda _: ChatMessage.select().where(ChatMessage.session == origin).exists())
+    assert len(notices) == 1 and notices[0]['status'] == 'notified'
+    assert await service.projects.run_db(home.id, lambda _: ChatMessage.select().where(ChatMessage.session == origin).count()) == 1
     store.set('digital_person', {'enabled': True, 'quiet_start': 0, 'quiet_end': 0})
     monkeypatch.setattr(service, '_decide', lambda _: pytest.fail('saved decision must not be reassessed'))
     await service.check(manual=False)
@@ -78,8 +78,9 @@ async def test_delegation_receipts_and_private_errors(runtime, monkeypatch, rece
     monkeypatch.setattr(service, '_notify', notify)
     result = await service.delegation_management._report(item, {'action':'needs_user','summary':'请连接手机'}, profile=get_profile())
     detail = await service.run_detail(result['run_id'])
-    assert detail['notification'] == {'state':'delivery_failed','reason':reason}
-    assert detail['status']=='delivery_failed'
+    expected='silent' if reason=='no_targets' else 'delivery_failed'
+    assert detail['notification'] == {'state':expected,'reason':reason}
+    assert detail['status']==expected
     assert 'secret' not in str(detail) and 'owner@example.com' not in str(detail)
 
 
@@ -107,7 +108,7 @@ async def test_automatic_continuation_always_notifies_main_once(runtime, monkeyp
     from tests.test_digital_person_delegation_management import wait_for_status
     service, home, store = runtime
     hour = utc_now().astimezone().hour
-    store.set('digital_person', {'enabled':True,'quiet_start':hour if quiet else 0,'quiet_end':(hour+1)%24 if quiet else 0})
+    store.set('digital_person', {'enabled':True,'quiet_enabled':quiet,'quiet_start':hour if quiet else 0,'quiet_end':(hour+1)%24 if quiet else 0})
     target = await asyncio.to_thread(service.projects.init_project, tmp_path/'execution')
     calls = []
     async def invoke(*args, **kwargs):
@@ -129,7 +130,7 @@ async def test_automatic_continuation_always_notifies_main_once(runtime, monkeyp
     assert len(calls)==2
     notices = [row for row in state['runs'] if row.get('model_delegation_notice')]
     assert len(notices)==1, state['runs']
-    assert notices[0]['status']==('deferred' if quiet else 'notified')
+    assert notices[0]['status']=='notified'
     assert audits[0]['run_id']==notices[0]['id']
     store.set('digital_person', {'enabled':True,'quiet_start':0,'quiet_end':0})
     await service.follow_delegations(); await service.follow_delegations()
@@ -243,6 +244,8 @@ async def test_archived_execution_never_receives_followup_or_sends_notice(runtim
     elif phase == 'deferred':
         profile = get_profile().model_copy(update={'quiet_start':utc_now().astimezone().hour,
             'quiet_end':(utc_now().astimezone().hour+1)%24})
+        async def busy(_):return 'source_busy'
+        monkeypatch.setattr(management,'_origin_blocker',busy)
         await management._report(item, {'action':'notify','summary':'等待结果'}, progress=True, profile=profile)
         await archive()
     else:

@@ -50,22 +50,19 @@ async def test_viewed_result_suppresses_followup(runtime,monkeypatch):
     assert item['notified'] is True and item['notification_state']=='read'
 
 
-async def test_quiet_delivery_waits_without_llm_and_rechecks_read_state(runtime,monkeypatch):
-    service,home,store,sid,_=await seed(runtime)
+async def test_quiet_delivery_keeps_main_notification_without_llm(runtime,monkeypatch):
+    service,home,store,sid,origin=await seed(runtime)
     hour=utc_now().astimezone().hour
-    store.set('digital_person',{'enabled':True,'quiet_start':hour,'quiet_end':(hour+1)%24})
-    async def forbidden(*args,**kwargs):pytest.fail('quiet waiting must not send or invoke LLM')
-    monkeypatch.setattr(service,'_notify',forbidden)
+    store.set('digital_person',{'enabled':True,'quiet_enabled':True,'quiet_start':hour,'quiet_end':(hour+1)%24})
+    async def forbidden(*args,**kwargs):pytest.fail('completion must not invoke LLM')
     monkeypatch.setattr(service,'_decide',forbidden)
+    monkeypatch.setattr('services.digital_person_channels.get_bindings',lambda:[])
     await service.follow_delegations();await service.follow_delegations()
     state=await service.state()
-    assert len(state['runs'])==1 and state['runs'][0]['status']=='deferred'
-    assert not state['delegations'][0]['notified']
-    from services.chat_read_state import mark_read
-    await service.projects.run_db(home.id,lambda _:mark_read(home.id,sid,'result'))
-    store.set('digital_person',{'enabled':True,'quiet_start':0,'quiet_end':0})
-    await service.follow_delegations()
-    assert (await service.state())['delegations'][0]['notification_state']=='read'
+    assert len(state['runs'])==1 and state['runs'][0]['status']=='notified'
+    assert state['delegations'][0]['notified']
+    messages=await service.projects.run_db(home.id,lambda _:list(ChatMessage.select().where(ChatMessage.session==origin)))
+    assert len(messages)==1 and '真实执行结果' in messages[0].content
 
 
 async def test_running_delegation_does_not_accelerate_proactive_interval(runtime,monkeypatch):

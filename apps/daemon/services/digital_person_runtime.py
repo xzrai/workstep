@@ -15,7 +15,7 @@ from models.fields import utc_now
 from services import customization_workspace, digital_person
 from services import digital_person_memory_index as memory_index
 from services.memory_secrets import redact
-from services.digital_person_notifications import notification_audit, delivery_failure_reason, safe_model_reason
+from services.digital_person_notifications import notification_audit, delivery_failure_reason, safe_model_reason, delivery_status
 
 KEY = 'digital_person_runtime'
 CHECK_SESSION_TITLE = '主动思考'
@@ -97,23 +97,51 @@ def is_notification_run(run):
                 run.get('status') in ('notify', 'notifying', 'notified', 'delivery_failed', 'deferred'))
 
 
+def activity_notification_message(run):
+    return run.get('notification_message') or (run.get('summary') if run.get('status') != 'silent' and is_notification_run(run) else None)
+
+
 def activity_record_content(run, *, preview=False):
     processing = run.get('processing')
+    summary = str(run.get('summary') or '')
+    legacy_summary = re.match(r'^整理 (\d+) 条消息（(\d+) 个会话）(?:[，,](?:[ \t]*新增 (\d+) 条记忆)?)?(?:[；;][ \t]*好感度[^\r\n]*)?[ \t]*(?:\r?\n|$)', summary)
     if processing is None:
         legacy = re.match(r'^整理 (\d+) 条消息（(\d+) 个会话），新增 (\d+) 条记忆', run.get('activity_summary') or '')
+        legacy = legacy or legacy_summary
         if legacy:
-            messages, sessions, memories = map(int, legacy.groups())
+            messages, sessions, memories = (int(value or 0) for value in legacy.groups())
             processing = {'messages': messages, 'sessions': sessions, 'memories': memories}
     status = run.get('status')
-    thought = '' if is_notification_run(run) else str(run.get('summary') or '')
+    thought = summary[legacy_summary.end():] if legacy_summary else summary
+    if is_notification_run(run):
+        thought = ''
+    audit = run.get('notification') or {}
+    if status == 'silent' and (thought.strip() in {'已完成内部记忆整理', '无需要通知的新变化', '没有待处理事件',
+                                                  '主动交流已关闭，已完成内部思考',
+                                                  'Archived source processed internally; no notification sent.',
+                                                  '来源会话正在执行，已完成记忆整理', '相同结果已经处理，未重复通知',
+                                                  '近期已进行人脸欢迎，暂不主动打扰'} or
+                              audit.get('state') == 'suppressed' or
+                              audit.get('reason') in ('internal_only', 'no_work', 'model_silent')):
+        thought = ''
+    if status in ('failed', 'error'):
+        thought = ''
+    outcome = activity_outcome(run) or {}
+    has_details = bool((processing or {}).get('memories') or thought.strip() or
+                       str(activity_notification_message(run) or '').strip() or
+                       str(run.get('draft_summary') or '').strip() or
+                       (status in ('failed', 'error', 'interrupted', 'delivery_failed') and run.get('error')) or
+                       outcome.get('delivery_failure_reasons'))
     if preview:
         thought = '' if processing is not None or status in ('failed', 'error') else thought[:120]
-    return {'summary': thought, **({'processing': processing} if processing is not None else {})}
+    return {'summary': thought, 'has_details': has_details, **({'processing': processing} if processing is not None else {})}
 
 
 def activity_outcome(run):
     """Small factual projection; never expose recipients or relationship source data."""
-    receipts = run.get('deliveries') or []
+    receipts = list(run.get('deliveries') or [])
+    if (run.get('main_notification') or {}).get('status') == 'failed':
+        receipts.append(run['main_notification'])
     if run.get('status') == 'running' or (not receipts and ('deliveries' not in run or 'relationship_updates' not in run)):
         return None
     changes = [row.get('affinity_delta', 0) for row in run.get('relationship_updates') or []]
@@ -416,7 +444,7 @@ class DigitalPersonRuntime:
             if row.get('status') == 'delivery_failed' and row.get('error'):
                 result['error'] = delivery_failure_reason(row['error'])
             result.update(activity_record_content(row))
-            message = row.get('notification_message') or (row.get('summary') if is_notification_run(row) else None)
+            message = activity_notification_message(row)
             result['notification_message'] = redact(message) if message else None
             result['outcome'] = activity_outcome(row)
             result.update(notification_audit(row, runs))
@@ -963,19 +991,28 @@ class DigitalPersonRuntime:
         run = next((r for r in state['runs'] if r['id'] == run_id), {})
         if run.get('origin_session_id'):
             targets.add(run['origin_session_id'])
+        reflection = run.get('trigger') in ('manual', 'interval')
+        channel_targets = set(targets)
         main_id = state.get('main_session_id')
-        if not targets:
+        if reflection or not targets:
             main_id = (await self.main_session())['id']
-            targets = {main_id}
+            targets.add(main_id)
+            if not channel_targets:
+                channel_targets.add(main_id)
+        from services.digital_person_followup import quiet
+        channel_quiet = not calendar and quiet(await asyncio.to_thread(digital_person.get_profile))
         routes = await self.bots._load() if self.bots else {'sessions': {}, 'session_sources': {}}
         scope = run.get('sources', {}).get('companion', {}).get('scope') if isinstance(run.get('sources'), dict) else None
-        reflection = run.get('trigger') in ('manual', 'interval')
         proactive = calendar or (reflection and scope == 'local' and run.get('origin_session_id') not in routes.get('session_sources', {}))
         if proactive:
             main_id = (await self.main_session())['id']
             targets = {main_id}
+            channel_targets = {main_id}
         receipts = [row for row in (previous_receipts or []) if row.get('status') == 'delivered']
         for sid in targets:
+            if channel_quiet and sid != main_id and (sid in routes.get('session_sources', {}) or sid in routes.get('sessions', {}).values()):
+                receipts.append({'kind':'local','session_id':sid,'status':'suppressed','reason':'quiet_hours'})
+                continue
             if any(row.get('kind') == 'local' and (calendar or row.get('session_id') == sid) for row in receipts):
                 continue
             source_project = (run.get('sources') or {}).get('origin_project_id') if isinstance(run.get('sources'),dict) else None
@@ -996,9 +1033,12 @@ class DigitalPersonRuntime:
             route = f"{binding['bot_id']}:{binding['conversation_type']}:{binding['conversation_id']}"
             destination = (main_id if binding.get('use_main_session')
                            and binding['conversation_type'] == 'single' else routes['sessions'].get(route))
-            if destination not in targets:
+            if destination not in channel_targets:
                 continue
             if any(row.get('kind') == 'channel' and row.get('binding_id') == binding['id'] for row in receipts):
+                continue
+            if channel_quiet:
+                receipts.append({'kind':'channel','binding_id':binding['id'],'status':'suppressed','reason':'quiet_hours'})
                 continue
             try:
                 from services.digital_person_channels import send_binding
@@ -1007,6 +1047,35 @@ class DigitalPersonRuntime:
             except Exception as exc:
                 receipts.append({'kind':'channel','binding_id':binding['id'],'status':'failed','error':str(exc)[:500]})
         return receipts
+
+    async def _report_reflection_to_main(self, run):
+        try:
+            main = (await self.main_session())['id']
+            if any(row.get('kind') == 'local' and row.get('session_id') == main
+                   for row in run.get('deliveries', [])):
+                return
+            linked_ids = {item.get('run_id') for item in run.get('delegation_notifications', [])}
+            state = await self.state()
+            if any(row.get('id') in linked_ids and datetime.fromisoformat(str(row['created_at'])) >= run['created_at'] and
+                   any(receipt.get('kind') == 'local' and receipt.get('session_id') == main and receipt.get('status') == 'delivered'
+                       for receipt in row.get('deliveries', [])) for row in state['runs']):
+                return
+            if run.get('status') == 'failed':
+                text = activity_failure_reason(run) or '本轮思考未完成。'
+            elif run.get('status') == 'cancelled':
+                text = '本轮思考已停止。'
+            elif run.get('notification_message'):
+                text = run['notification_message']
+            else:
+                processing = run.get('processing') or {}
+                text = f"已整理{processing.get('messages', 0)}条消息（{processing.get('sessions', 0)}个会话）"
+                if processing.get('memories'):
+                    text += f"，新增或更新{processing['memories']}条记忆"
+                text = text + '。' if processing.get('messages') or processing.get('memories') else '本轮思考已完成。'
+            await self._deliver_local(main, text, run['id'], reflection=True)
+            run['main_notification'] = {'status':'delivered'}
+        except Exception as exc:
+            run['main_notification'] = {'status':'failed', 'error':str(exc)[:500]}
 
     async def check(self, manual=True):
         profile = await asyncio.to_thread(digital_person.get_profile)
@@ -1212,14 +1281,9 @@ class DigitalPersonRuntime:
                         return run
                     run.update(notification_key=fingerprint, notification_sources=ids)
                     current = await asyncio.to_thread(digital_person.get_profile)
-                    hour = datetime.now().astimezone().hour
-                    quiet = (current.quiet_start <= hour < current.quiet_end) if current.quiet_start < current.quiet_end else (hour >= current.quiet_start or hour < current.quiet_end) if current.quiet_start != current.quiet_end else False
                     if not current.enabled:
                         run['notification'] = {'state':'cancelled','reason':'disabled'}
                         run['status'] = 'cancelled'
-                    elif quiet and not manual:
-                        run['notification'] = {'state':'deferred','reason':'quiet_hours'}
-                        run['status'] = 'deferred'
                     else:
                         def reserve(s):
                             if run['kind'] == 'social' and scope:
@@ -1249,7 +1313,7 @@ class DigitalPersonRuntime:
                         run['deliveries'] = await self._notify(run['summary'], ids, run['id'])
                         if any(r['status']=='delivered' for r in run['deliveries']):
                             run['notified_at'] = utc_now().isoformat()
-                        run['status'] = 'notified' if run['deliveries'] and all(r['status']=='delivered' for r in run['deliveries']) else 'delivery_failed'
+                        run['status'] = delivery_status(run['deliveries'])
                         run['notification'] = {'state':run['status'], 'reason':'delivered' if run['status']=='notified' else 'delivery_failed' if run['deliveries'] else 'no_targets'}
                         def mark(s):
                             from services.digital_person_tasks import find_execution
@@ -1276,6 +1340,7 @@ class DigitalPersonRuntime:
                     await asyncio.to_thread(assessment.release,run.get('sources',context).get('reflection_batch',[]))
                 if committed:
                     run['processing']=completed_activity_processing(run)
+                await self._report_reflection_to_main(run)
                 run['ended_at'] = utc_now()
                 def finish(s):
                     saved=dict(run,sources=assessment_audit(run.get('sources') or {}))
@@ -1511,7 +1576,7 @@ class DigitalPersonRuntime:
                     receipt['error']=str(exc)[:500]
                 # Persist each completed receipt before trying the next destination.
                 await self.mutate(lambda s:s.update(runs=[run if r['id']==run_id else r for r in s['runs']]))
-            run['status']='notified' if run['deliveries'] and all(r['status']=='delivered' for r in run['deliveries']) else 'delivery_failed'
+            run['status']=delivery_status(run['deliveries'])
             run['retried_at']=utc_now().isoformat()
             await self.mutate(lambda s:s.update(runs=[run if r['id']==run_id else r for r in s['runs']]))
             return run

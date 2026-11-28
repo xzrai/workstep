@@ -42,7 +42,8 @@ async def test_success_history_reports_real_processing_and_signed_affinity_chang
     assert records['runs'][0]['outcome']['affinity_decreased'] == 1
     detail=await current.run_detail(run['id'])
     assert detail['processing'] == processing
-    assert ('模型内部分析正文' in detail['summary']) is not notify
+    assert detail['summary'] == ''
+    assert records['runs'][0]['has_details'] is True
     assert detail['notification_message'] == ('模型内部分析正文' if notify else None)
     assert 'notification_message' not in records['runs'][0]
     assert run['summary']=='模型内部分析正文'
@@ -97,3 +98,30 @@ def test_review_reports_effective_delta_after_daily_cap(knowledge):
         affect.apply_review('p','s',messages,[{'source_ids':[f'u{i}'],'affinity_delta':2,'reason':'感谢'}],'local')
     result=affect.apply_review('p','s',messages,[{'source_ids':['u3'],'affinity_delta':2,'reason':'感谢'}],'local')
     assert result[0]['affinity_delta']==0
+
+
+@pytest.mark.parametrize('extra,expected', [
+    ({'summary':'已完成内部记忆整理'}, False),
+    ({'summary':'整理 4 条消息（2 个会话），'}, False),
+    ({'summary':'整理 4 条消息（2 个会话），新增 1 条记忆'}, True),
+    ({'summary':'近期已进行人脸欢迎，暂不主动打扰', 'notification':{'state':'suppressed','reason':'face_welcome'}}, False),
+    ({'summary':'内部说明', 'notification':{'state':'silent','reason':'internal_only'}}, False),
+    ({'processing':{'messages':2,'sessions':1,'memories':1}}, True),
+    ({'summary':'用户确认明天交付'}, True),
+    ({'status':'failed'}, False),
+    ({'status':'failed','summary':'失败前的内部说明'}, False),
+    ({'status':'interrupted'}, False),
+    ({'status':'interrupted','error':'The service restarted.'}, True),
+    ({'notification':{'state':'silent','reason':'internal_only'},'processing':{'messages':2,'sessions':1,'memories':1}}, True),
+    ({'status':'failed','error':'timeout'}, True),
+    ({'status':'delivery_failed','deliveries':[]}, False),
+    ({'status':'silent','deliveries':[{'status':'failed','error':'timeout'}]}, True),
+    ({'status':'deferred','draft_summary':'明天的安排已确认'}, True),
+])
+def test_activity_disclosure_only_contains_results_or_recorded_errors(extra, expected):
+    from copy import deepcopy
+    from services.digital_person_runtime import activity_record_content
+    row={'id':'run','status':'silent','summary':'',**extra}
+    original=deepcopy(row)
+    assert activity_record_content(row,preview=True)['has_details'] is expected
+    assert row == original

@@ -67,13 +67,6 @@ def observation_settings(db):
     return {'enabled': True, 'away_minutes': value['away_minutes']} if value.get('enabled') else None
 
 
-def _quiet(profile, hour):
-    start, end = profile.quiet_start, profile.quiet_end
-    if start <= end:
-        return start <= hour < end
-    return hour >= start or hour < end
-
-
 def _live_receipts(rows, now):
     day_ago = now - timedelta(days=1)
     return [row for row in rows if companion.timestamp(row['at']) > day_ago]
@@ -92,7 +85,7 @@ def blocks_social(state, last_user, now):
 def offer(candidate, last_user=None, *, now=None):
     now = now or datetime.now(timezone.utc)
     profile = digital_person.get_profile()
-    if not profile.enabled or _quiet(profile, now.astimezone().hour):
+    if not profile.enabled:
         return None
     with connect() as db:
         face_recognition._tables(db)

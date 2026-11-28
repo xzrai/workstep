@@ -28,8 +28,10 @@ def notification_projection(run):
     if receipts:
         if any(row.get('status') in ('failed', 'delivery_failed') for row in receipts):
             return {'state': 'delivery_failed', 'reason': 'delivery_failed'}
-        if all(row.get('status') == 'delivered' for row in receipts):
+        if any(row.get('status') == 'delivered' for row in receipts) and all(row.get('status') in ('delivered', 'suppressed') for row in receipts):
             return {'state': 'notified', 'reason': 'delivered'}
+    if receipts and all(row.get('status') == 'suppressed' for row in receipts):
+        return {'state':'suppressed','reason':'quiet_hours'}
     saved = run.get('notification') or {}
     if run.get('status') == 'interrupted' or saved.get('state') == 'notified':
         return {'state':'unknown','reason':'unknown'}
@@ -64,3 +66,9 @@ def delivery_failure_reason(error):
         'Notification binding has been disconnected or disabled. Please reselect the receiving session.': '通知绑定已断开或关闭，请重新选择接收会话',
     }
     return known.get(error, '通知投递失败；详细错误保留在本机运行记录中。')
+
+
+def delivery_status(receipts):
+    if any(row.get('status') in ('failed', 'delivery_failed') for row in receipts):
+        return 'delivery_failed'
+    return 'notified' if any(row.get('status') == 'delivered' for row in receipts) else 'silent'

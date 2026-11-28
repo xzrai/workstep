@@ -1,4 +1,5 @@
-button.digital-run-header {
+button.digital-run-header,
+div.digital-run-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -105,3 +106,5 @@ button.digital-run-header {
 .digital-run-knowledge-preview li + li {
   margin-top: var(--space-2);
 }
+
+div.digital-run-header { cursor: default; }

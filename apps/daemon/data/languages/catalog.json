@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "893232339ff3ecb12d702965416ce4667e127ce1be0e9a1b2f7aac55aa49e562",
+  "revision": "7354d8a309d87390b595cca9388fc6bf70ae8bcafff0ce1501afef97bfea07a9",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -643,6 +643,7 @@
     "digitalPerson.notificationCategoryError": "通知投递报错",
     "digitalPerson.notificationCategoryTarget": "无目标",
     "digitalPerson.notificationCategoryReceipt": "未取得投递回执",
+    "digitalPerson.quietEnabled": "渠道通知免打扰",
     "digitalPerson.notificationCategoryInternal": "无需普通通知",
     "digitalPerson.notificationCategoryAssessment": "思考未完成",
     "digitalPerson.notificationCategoryUnknown": "原因未知",

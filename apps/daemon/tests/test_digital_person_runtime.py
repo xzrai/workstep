@@ -135,7 +135,7 @@ async def test_heartbeat_conversation_delivery_preserves_channel_origin(runtime,
     monkeypatch.setattr(runtime, '_decide', decide)
     run = await runtime.check()
     assert run['status'] == 'notified', run
-    assert run['deliveries'][0]['session_id'] == sid
+    assert {r['session_id'] for r in run['deliveries'] if r['kind']=='local'} == {sid,(await runtime.main_session())['id']}
     assert sent == ['one']
 
 @pytest.fixture
@@ -406,11 +406,11 @@ async def test_completed_delegation_notifies_once_and_preserves_source(runtime, 
     count=await runtime.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==main['id'],ChatMessage.content.contains('委派任务已完成')).count())
     assert count==1
 
-async def test_quiet_time_defers_and_keeps_pending_work(runtime,monkeypatch):
+async def test_quiet_time_keeps_main_delivery_enabled(runtime,monkeypatch):
     runtime, _, store=runtime
     from datetime import datetime
     hour=datetime.now().astimezone().hour
-    store.set('digital_person',{'enabled':True,'proactive_enabled':True,'quiet_start':hour,'quiet_end':(hour+1)%24})
+    store.set('digital_person',{'enabled':True,'proactive_enabled':True,'quiet_enabled':True,'quiet_start':hour,'quiet_end':(hour+1)%24})
     monkeypatch.setattr('services.memory_pending_queue.has_pending',lambda _:True)
     async def collect(**kwargs):return {'origin_project_id':(await runtime.home()).id,'origin_session_id':(await runtime.main_session())['id'],'source_kind':'chat','messages':[],'delegations':[{'id':'work','status':'completed','result':'done'}]}
     async def decide(context):
@@ -418,12 +418,12 @@ async def test_quiet_time_defers_and_keeps_pending_work(runtime,monkeypatch):
         return {'decision':'notify','summary':'done','source_ids':['work']}
     monkeypatch.setattr(runtime,'_collect',collect);monkeypatch.setattr(runtime,'_decide',decide)
     run=await runtime.check(manual=False)
-    assert run['status']=='deferred'
-    assert run['deliveries']==[]
+    assert run['status']=='notified'
+    assert len(run['deliveries'])==1 and run['deliveries'][0]['kind']=='local'
     detail=await runtime.run_detail(run['id'])
     assert detail['notification_message']=='done'
     assert detail['summary']==''
-    assert detail['outcome']['sent']==0
+    assert detail['outcome']['sent']==1
 
 @pytest.mark.parametrize('endpoint', ['activity', 'activity/records', 'runs/canary-run', 'runs/canary-run/knowledge', 'check', 'feedback'])
 async def test_runtime_api_stays_responsive_under_slow_database(runtime,monkeypatch,endpoint):
