@@ -7,6 +7,7 @@ import {I18nProvider,useLocaleStore} from '../src/i18n'
 import DigitalPersonCaptions from '../src/components/digital-person/DigitalPersonCaptions'
 import {digitalRuntimeApi} from '../src/api/digitalPerson'
 import {resolveMarkdownImageSrc} from '../src/utils/markdownImages'
+import {formatConversationDateTime} from '../src/utils/datetime'
 import type {AssistantChatMessage} from '../src/stores/assistantStore'
 
 test('the transcript shows full progress before the answer and restores it from history',async()=>{
@@ -212,4 +213,35 @@ test('streaming and playback updates do not reprocess unchanged caption history'
   assert.equal(reads,0,'playing another message must not revisit history')
   assert.match(host.textContent!,/已完成.*历史回复/s)
  }finally{await act(async()=>root.unmount());await window.happyDOM.close()}
+})
+
+
+test('every history message reuses localized conversation dates in its action row and omits invalid dates',async()=>{
+ const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ const originalNow=Date.now,now=new Date(2026,7,12,12).getTime(),locale=useLocaleStore.getState().locale
+ Date.now=()=>now
+ const dates=[new Date(2026,7,12,10),new Date(2026,7,11,10),new Date(2026,7,9,10),new Date(2026,6,20,10)]
+ const messages:AssistantChatMessage[]=dates.flatMap((date,i)=>(['user','assistant'] as const).map(role=>({id:`${role}-${i}`,role,content:`消息 ${i}`,status:'succeeded',created_at:date.toISOString()})))
+ messages.push({id:'running',role:'assistant',content:'',status:'running',created_at:dates[0].toISOString()},
+  {id:'missing',role:'assistant',content:'无时间',status:'succeeded'},
+  {id:'invalid',role:'user',content:'无效时间',created_at:'invalid'})
+ try{
+  for(const language of ['zh-CN','en-US']){
+   await act(async()=>useLocaleStore.setState({locale:language}))
+   await act(async()=>root.render(<I18nProvider><DigitalPersonCaptions projectId="p" sessionId="main" messages={messages} greeting="你好" liveText="" onToggleSpeech={()=>{}}/></I18nProvider>))
+   const rows=Array.from(host.querySelectorAll('.digital-home-user-caption,.digital-home-reply'))
+   assert.equal(rows.length,messages.length)
+   for(const [i,message] of messages.entries()){
+    const date=rows[i].querySelector('time'),expected=formatConversationDateTime(message.created_at,now,language)
+    assert.equal(date?.textContent??'',expected)
+    assert.equal(date?.parentElement?.classList.contains('digital-home-reply-actions')??false,Boolean(expected))
+    if(expected){
+     assert.equal(date?.getAttribute('datetime'),message.created_at)
+     assert.equal(date?.parentElement?.lastElementChild===date,true)
+    }
+   }
+   assert.equal(host.querySelectorAll('time').length,9)
+   assert.equal(host.querySelectorAll('.digital-home-reply-actions [aria-pressed]').length,10)
+  }
+ }finally{Date.now=originalNow;await act(async()=>root.unmount());useLocaleStore.setState({locale});await window.happyDOM.close()}
 })

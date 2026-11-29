@@ -69,7 +69,7 @@ function feedAudio(count:number, level:number, probability:(index:number)=>numbe
  if(continuousCapture&&state.canCommit)turn=new TurnController(phoneCall)
 }
 ;(window as any).homeFixture={
- log,setRunStartDelay:(ms:number)=>{runStartDelay=ms},setTtsDelay:(ms:number)=>{ttsDelay=ms},
+ log,setLocale:(locale:string)=>useLocaleStore.setState({locale}),setRunStartDelay:(ms:number)=>{runStartDelay=ms},setTtsDelay:(ms:number)=>{ttsDelay=ms},
  setRecognitionDelay:(ms:number)=>{recognitionDelay=ms},setAudioSeconds:(seconds:number)=>{audioSeconds=seconds},setStreaming:(value:'native'|'segment')=>{streaming=value},
  speechFrames:(count:number,level:number,nextText?:string)=>{if(nextText)text=nextText;feedAudio(count,level,()=>level>0?.9:.02)},
  clickNoise:()=>feedAudio(16,.8,i=>i===0?.97:.02),

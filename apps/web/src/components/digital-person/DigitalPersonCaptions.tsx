@@ -10,7 +10,7 @@ import DigitalPersonFeedback from './DigitalPersonFeedback'
 import DigitalPersonProgress from './DigitalPersonProgress'
 import {recordedCommentary} from './digitalPersonCommentary'
 import MarkdownMessage from '../MarkdownMessage'
-import {formatDuration,toMilliseconds} from '../../utils/datetime'
+import {formatConversationDateTime,formatDuration,toMilliseconds} from '../../utils/datetime'
 import {speechText} from '../../utils/speechOutput'
 import {hasActiveSelectionWithin,isNearConversationBottom,shouldPauseConversationFollow} from '../../utils/conversationScroll'
 import {disposeConversationFollow,followConversationBottom} from '../../utils/smoothConversationFollow'
@@ -79,14 +79,19 @@ function captionSnapshot(message:AssistantChatMessage){
 }
 
 const CaptionMessage=memo(function CaptionMessage({message,projectId,feedback,reading,onToggleSpeech}:{message:AssistantChatMessage;projectId:string;feedback:number;reading:boolean;onToggleSpeech?:(id:string)=>void}){
- const {t}=useI18n()
+ const {t,locale}=useI18n()
+ const date=formatConversationDateTime(message.created_at,undefined,locale)
+ const showActions=message.role==='assistant'&&message.status!=='running'&&!!message.content.trim()
  return <div className={message.role==='user'?'digital-home-user-caption':'digital-home-reply chat-message-row'}>
    {message.role==='user'&&<span className="digital-home-caption-label">{t('digitalPerson.homeYouSaid')}</span>}
    {message.role==='assistant'&&<DigitalPersonProgress message={message}/>}
    {!message.content&&message.role==='assistant'&&message.status==='running'?<ThinkingCaption key={message.id} createdAt={message.created_at}/>:<MarkdownMessage content={message.content} projectId={projectId} streaming={message.status==='running'} plainText={message.role==='user'} reveal="off"/>}
-   {message.role==='assistant'&&message.status!=='running'&&message.content.trim()&&<div className="digital-home-reply-actions">
+   {(showActions||date)&&<div className="digital-home-reply-actions">
+    {showActions&&<span className="digital-home-caption-controls">
     <DigitalPersonFeedback messageId={message.id} initialValue={feedback}/>
     {onToggleSpeech&&speechText(message.content).trim()&&<Button variant="ghost" className="chat-message-action digital-person-feedback-button" aria-label={t(reading?'tts.stop':'tts.play')} title={t(reading?'tts.stop':'tts.play')} onClick={()=>onToggleSpeech(message.id)}><Icon name={reading?'square':'volume'} size={14}/></Button>}
+    </span>}
+    {date&&<time className="digital-home-caption-date" dateTime={message.created_at}>{date}</time>}
    </div>}
   </div>
 })
