@@ -102,7 +102,9 @@
 }
 .digital-home-context .btn:is(.digital-home-work-summary,.digital-home-work-next):focus-visible{outline:2px solid var(--home-accent);outline-offset:-2px}
 .digital-home-work-summary>svg{flex-shrink:0;margin-top:3px;color:var(--home-muted)}
-.digital-home-work-summary>span{flex:1;min-width:0}
+.digital-home-work-summary>span:not(.spinner){flex:1;min-width:0}
+.digital-home-work-summary>.spinner{flex:none;margin:4px 1px 0}
+.digital-home-work-summary.btn-loading>svg{display:none}
 .digital-home-event-heading{display:flex;align-items:flex-start;gap:var(--space-2);justify-content:space-between}
 .digital-home-event-heading strong{
  min-width:0;font-weight:500;overflow-wrap:anywhere;

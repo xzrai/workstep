@@ -1,4 +1,4 @@
-import { useContext, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { useProjectStore } from '../stores/projectStore'
 import { useTaskStore } from '../stores/taskStore'
@@ -11,19 +11,24 @@ import './MarkdownTaskLink.css'
 
 interface Props {
   target: TaskDetailLink; children: ReactNode; disabled?: boolean
-  className?: string; containerClassName?: string; title?: string; status?: string; variant?: 'ghost'
+  className?: string; containerClassName?: string; title?: string; status?: string; variant?: 'ghost'; loadingDelay?: number
 }
 
-function TaskButton({ target, children, disabled, className, containerClassName, title, status, variant }: Props) {
+function TaskButton({ target, children, disabled, className, containerClassName, title, status, variant, loadingDelay = 0 }: Props) {
   const navigate = useNavigate()
   const { t } = useI18n()
   const { can } = useGatewayProjectPermissions(target.projectId)
   const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
   const [error, setError] = useState('')
   const pending = useRef(false)
   const open = async () => {
     if (pending.current || disabled || !can('task.read')) return
-    pending.current = true; setLoading(true); setError('')
+    pending.current = true; setBusy(true); setError('')
+    if (loadingDelay) timer.current = setTimeout(() => setLoading(true), loadingDelay)
+    else setLoading(true)
     try {
       // Resolve against the scoped API, rather than trusting a model-made route.
       const task = await useTaskStore.getState().refreshTask(target.taskId, target.projectId)
@@ -40,11 +45,11 @@ function TaskButton({ target, children, disabled, className, containerClassName,
       navigate(`/tasks?${params}`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('chatInput.taskLinkUnavailable'))
-    } finally { pending.current = false; setLoading(false) }
+    } finally { clearTimeout(timer.current); pending.current = false; setBusy(false); setLoading(false) }
   }
   return <span className={containerClassName || 'markdown-task-link-container'}>
     <Button className={className || 'markdown-task-link chat-message-action'} title={title} data-status={status} variant={variant} size="sm" loading={loading}
-      disabled={disabled || !can('task.read')} onClick={() => void open()}>{children}</Button>
+      aria-busy={busy} disabled={busy || disabled || !can('task.read')} onClick={() => void open()}>{children}</Button>
     {error && <span className="markdown-task-link-error" role="alert">{localizeErrorDisplay(error)}</span>}
   </span>
 }
