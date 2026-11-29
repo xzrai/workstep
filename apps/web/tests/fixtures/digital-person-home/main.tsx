@@ -68,7 +68,7 @@ function feedAudio(count:number, level:number, probability:(index:number)=>numbe
  if(continuousCapture&&state.canCommit)turn=new TurnController(phoneCall)
 }
 ;(window as any).homeFixture={
- log,setRunStartDelay:(ms:number)=>{runStartDelay=ms},setTtsDelay:(ms:number)=>{ttsDelay=ms},
+ log,setLocale:(locale:string)=>useLocaleStore.setState({locale}),setRunStartDelay:(ms:number)=>{runStartDelay=ms},setTtsDelay:(ms:number)=>{ttsDelay=ms},
  clickNoise:()=>feedAudio(16,.8,i=>i===0?.97:.02),
  sound:(level:number,nextText?:string)=>{if(nextText)text=nextText;feedAudio(16,level,()=>.8)},
  silence:(frames=phoneCall?57:19)=>feedAudio(frames,0,()=>.02),
