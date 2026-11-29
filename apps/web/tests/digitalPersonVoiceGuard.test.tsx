@@ -11,6 +11,7 @@ import {speechApi} from '../src/api/speech'
 import {speechOutputApi} from '../src/api/speechOutput'
 import {outputStatus} from './fixtures/speechOutput'
 import {voiceCapture} from '../src/utils/voiceCapture'
+import {SpeechOutputPlayer} from '../src/utils/speechOutput'
 import {TurnController,type TurnState} from '../src/audio/turnController'
 import {setWakeEnabled} from '../src/components/digital-person/wakePreferences'
 
@@ -25,6 +26,71 @@ function samples(frame: Parameters<typeof voiceCapture.start>[0], options?: Para
   if(options?.continuous&&state.canCommit)turn=new TurnController(options.phoneCall)
  }
 }
+
+test('phone ducks before ASR, restores echo, then interrupts genuine speech without losing capture',async context=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original={...speechApi},capture=voiceCapture.start,Audio=globalThis.AudioContext
+ context.mock.timers.enable({apis:['setTimeout']})
+ const gains:{value:number}[]=[],messages:string[]=[],errors:string[]=[]
+ const playback='今天北京天气晴朗，适合出门。'
+ let emit!:ReturnType<typeof samples>,captures=0,disposed=0,interrupts=0,requests=0,text=playback
+ class AudioContext{
+  state='running';currentTime=0;destination={}
+  resume(){return Promise.resolve()}
+  createBuffer(_channels:number,length:number,sampleRate:number){return {duration:length/sampleRate,sampleRate,getChannelData:()=>new Float32Array(length)}}
+  createBufferSource(){return {onended:null,playbackRate:{value:1},connect(){},disconnect(){},start(){},stop(){}}}
+  createGain(){const gain={value:1,cancelScheduledValues(){},setTargetAtTime(value:number){this.value=value}};gains.push(gain);return {gain,connect(){},disconnect(){}}}
+ }
+ globalThis.AudioContext=AudioContext as unknown as typeof globalThis.AudioContext
+ const player=new SpeechOutputPlayer({projectId:'p',digitalSessionId:'duplex',settings:{...outputStatus.settings,mode:'remote',volume:.6},onError:error=>errors.push(error.message),
+  cachedAudio:{text:playback,chunks:[{audio:'ABA=',format:'pcm',sampleRate:24000}]}})
+ const stop=()=>{interrupts++;player.stop()}
+ speechApi.start=async()=>({id:'duplex',sample_rate:16000,streaming:'segment'})
+ speechApi.cancel=async()=>({cancelled:true})
+ speechApi.audio=async(id,_p,sequence,_audio,final)=>{requests++;return {id,sequence,final,text}}
+ voiceCapture.start=async(callback,_token,_detect,_frame,options)=>{
+  captures++;emit=samples(callback,options);return {stop(){disposed++},flush:async()=>checkpoints.get(callback)}
+ }
+ function Harness({speaking=false}){
+  const voice=useDigitalPersonDialogue({projectId:'p',sessionId:'duplex',active:true,running:true,speaking,playbackText:playback,
+   onRecognized:value=>messages.push(value),onStop:async()=>true})
+  return <button onClick={voice.startContinuous}>call</button>
+ }
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>document.querySelector('button')!.click())
+  await act(async()=>root.render(<Harness speaking/>))
+  window.addEventListener('workstep:digital-person-stop-speech',stop)
+  const baseline=interrupts
+  player.enqueue([playback],{final:true})
+  await act(async()=>{await new Promise(resolve=>setImmediate(resolve))})
+  assert.deepEqual(errors,[])
+  assert.equal(gains.length,1)
+  await act(async()=>emit(3,.9))
+  await act(async()=>context.mock.timers.tick(100))
+  assert.ok(Math.abs(gains[0].value-.12)<1e-8)
+  assert.equal(requests,0,'ducking precedes the first recognition request')
+  await act(async()=>emit(10,.9))
+  assert.equal(gains[0].value,.6,'recognized playback echo restores volume')
+  assert.equal(interrupts,baseline)
+  await act(async()=>emit(10,.05))
+  await act(async()=>context.mock.timers.tick(250))
+  text='停一下'
+  await act(async()=>emit(3,.9))
+  await act(async()=>context.mock.timers.tick(100))
+  assert.ok(Math.abs(gains[0].value-.12)<1e-8)
+  await act(async()=>emit(12,.9))
+  assert.equal(interrupts,baseline+1)
+  assert.equal(disposed,0)
+  assert.equal(captures,1)
+  assert.deepEqual(messages,[])
+  await act(async()=>root.render(<Harness/>))
+  await act(async()=>emit(57,.05))
+  assert.deepEqual(messages,['停一下'])
+ }finally{
+  window.removeEventListener('workstep:digital-person-stop-speech',stop);player.stop()
+  await act(async()=>root.unmount());voiceCapture.start=capture;Object.assign(speechApi,original);globalThis.AudioContext=Audio;await window.happyDOM.close()
+ }
+})
 
 test('phone turns survive natural pauses and keep capturing while final recognition is pending',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
@@ -232,6 +298,36 @@ test('pagehide ends the call even when it precedes visibilitychange',async()=>{
  }finally{await act(async()=>root.unmount());voiceCapture.start=start;await window.happyDOM.close()}
 })
 
+test('phone accepts speech during synthesis before any audio is audible',async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original={...speechApi},capture=voiceCapture.start,messages:string[]=[]
+ let emit!:ReturnType<typeof samples>,interrupts=0
+ speechApi.start=async()=>({id:'preparing',sample_rate:16000,streaming:'segment'})
+ speechApi.cancel=async()=>({cancelled:true})
+ speechApi.audio=async(id,_p,sequence,_audio,final)=>({id,sequence,final,text:'先检查移动端'})
+ voiceCapture.start=async(callback,_t,_d,_s,options)=>{
+  emit=samples(callback,options);return {stop(){},flush:async()=>checkpoints.get(callback)}
+ }
+ const interrupted=()=>{interrupts++}
+ window.addEventListener('workstep:digital-person-stop-speech',interrupted)
+ function Harness(){
+  const voice=useDigitalPersonDialogue({projectId:'p',sessionId:'s',active:true,running:true,speaking:true,playbackText:'',
+   onRecognized:text=>messages.push(text),onStop:async()=>true})
+  return <button onClick={voice.startContinuous}>call</button>
+ }
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>document.querySelector('button')!.click())
+  const baseline=interrupts
+  await act(async()=>emit(15,.9))
+  await act(async()=>emit(57,.05))
+  assert.deepEqual(messages,['先检查移动端'])
+  assert.equal(interrupts,baseline+1,'pending playback can be interrupted without an echo reference')
+ }finally{
+  window.removeEventListener('workstep:digital-person-stop-speech',interrupted)
+  await act(async()=>root.unmount());voiceCapture.start=capture;Object.assign(speechApi,original);await window.happyDOM.close()
+ }
+})
+
 for(const streaming of ['native','segment'] as const)test(`phone ${streaming} interrupts playback without restarting capture or submitting echo`,async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  const oldStart=voiceCapture.start,oldSpeech={...speechApi}
@@ -312,7 +408,7 @@ for(const streaming of ['native','segment'] as const)test(`phone ${streaming} re
  }finally{await act(async()=>root.unmount());voiceCapture.start=oldStart;Object.assign(speechApi,oldSpeech);await window.happyDOM.close()}
 })
 
-for(const wakeCall of [false,true])test(wakeCall?'a wake-started call hangs up after one minute of silence':'a manually started call mutes after fifteen seconds of silence',async()=>{
+for(const wakeCall of [false,true])test(`${wakeCall?'wake-started':'manual'} call keeps its microphone through prolonged silence, thinking and playback`,async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  const original={...speechApi},start=voiceCapture.start,descriptor=Object.getOwnPropertyDescriptor(performance,'now')
  let now=100,captures=0,cancelled=0,sends=0
@@ -320,22 +416,31 @@ for(const wakeCall of [false,true])test(wakeCall?'a wake-started call hangs up a
  speechApi.start=async()=>({id:'idle',sample_rate:16000,streaming:'native'}) as any
  speechApi.cancel=async()=>({cancelled:true}) as any
  voiceCapture.start=async()=>{captures++;return {stop:()=>cancelled++,flush:async()=>{}}}
- function Harness(){const d=useDigitalPersonDialogue({projectId:'p',sessionId:'idle',active:true,running:false,speaking:false,onRecognized:()=>{sends++},onStop:async()=>true});return <button data-continuous={d.continuous} aria-pressed={d.connected&&!d.muted} onClick={wakeCall?d.startWakeContinuous:d.startContinuous}>call</button>}
+ function Harness({running=false,speaking=false}){const d=useDigitalPersonDialogue({projectId:'p',sessionId:'idle',active:true,running,speaking,onRecognized:()=>{sends++},onStop:async()=>true});return <><button data-continuous={d.continuous} aria-pressed={d.connected&&!d.muted} onClick={wakeCall?d.startWakeContinuous:d.startContinuous}>call</button><button onClick={d.toggle}>mic</button><button onClick={d.end}>hangup</button></>}
  try{
   await act(async()=>root.render(<Harness/>));await act(async()=>host.querySelector('button')!.click())
   assert.equal(captures,1)
-  if(wakeCall){
-   now=60099;await act(async()=>{await new Promise(resolve=>setTimeout(resolve,150))})
+  for(const [elapsed,running,speaking] of [[15200,false,false],[120000,true,false],[240000,true,true],[360000,false,false]] as const){
+   now=elapsed
+   await act(async()=>root.render(<Harness running={running} speaking={speaking}/>))
+   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,150))})
    assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'true')
+   assert.equal(host.querySelector('button')!.getAttribute('data-continuous'),'true')
+   assert.equal(cancelled,0,'silence and assistant activity must retain capture')
+   assert.equal(captures,1)
   }
-  now=wakeCall?60100:15200;await act(async()=>{await new Promise(resolve=>setTimeout(resolve,150))})
+  assert.equal(sends,0)
+  await act(async()=>host.querySelectorAll('button')[1].click())
   assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'false')
-  assert.equal(host.querySelector('button')!.getAttribute('data-continuous'),String(!wakeCall))
+  assert.equal(host.querySelector('button')!.getAttribute('data-continuous'),'true')
   assert.ok(cancelled>0);assert.equal(sends,0);assert.equal(captures,1)
-  await act(async()=>host.querySelector('button')!.click())
-  assert.equal(captures,2,'a matched wake word reopens the short conversation')
+  await act(async()=>host.querySelectorAll('button')[1].click())
+  assert.equal(captures,2,'explicit unmute reopens capture')
   assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'true')
-  assert.equal(sends,0,'wake word itself is never sent as a user request')
+  await act(async()=>host.querySelectorAll('button')[2].click())
+  assert.equal(host.querySelector('button')!.getAttribute('data-continuous'),'false')
+  assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'false')
+  assert.equal(sends,0)
  }finally{await act(async()=>root.unmount());Object.assign(speechApi,original);voiceCapture.start=start;if(descriptor)Object.defineProperty(performance,'now',descriptor);else delete (performance as any).now;await window.happyDOM.close()}
 })
 

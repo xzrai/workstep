@@ -140,7 +140,7 @@ test('only an active local digital person page requests wake assets', async()=>{
  }
 })
 
-test('gateway wake listening works with the speaker muted and rearms after a silent call', async context=>{
+test('gateway wake listening works with the speaker muted, keeps silent calls open and rearms after hangup', async context=>{
  const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
  window.happyDOM.setURL('https://d-123.gateway.invalid/companion')
  const originalSession=useGatewaySessionStore.getState().session
@@ -205,6 +205,9 @@ test('gateway wake listening works with the speaker muted and rearms after a sil
   assert.equal(speaker.getAttribute('aria-pressed'),'false')
   now+=60100
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,150))})
+  assert.equal(document.querySelector('.digital-home-end')?.getAttribute('data-action'),'hangup')
+  assert.doesNotMatch(identity.textContent!,/等待唤醒|Wake standby/)
+  await act(async()=>document.querySelector<HTMLButtonElement>('.digital-home-end')!.click())
   assert.equal(document.querySelector('.digital-home-end')?.getAttribute('data-action'),'phone')
   assert.match(identity.textContent!,/等待唤醒|Wake standby/)
   await act(async()=>frame(Int16Array.of(1),0))

@@ -712,7 +712,6 @@
 
 @media (max-width: 1023px) {
   .mobile-menu-options .chat-input-menu-item { min-height: var(--mobile-control-menu) !important; }
-  .mobile-review-entry { justify-content: center; height: var(--mobile-button-height); min-height: var(--mobile-button-height); color: var(--accent); border-bottom: 1px solid var(--border-soft); border-radius: 0; flex-shrink: 0; }
   .mobile-auxiliary-panel { width: 100% !important; min-width: 0 !important; height: var(--app-viewport-height, 100dvh); }
   .mobile-auxiliary-panel[inert] { visibility: hidden; }
   .project-settings-layout { flex-direction: column; }

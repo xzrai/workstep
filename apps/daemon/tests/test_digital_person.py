@@ -177,6 +177,31 @@ async def test_project_identity_cannot_manage_host(setup, source):
             assert (await client.put("/api/digital-person/voice-wake", json={})).status_code == 403
 
 
+def test_hub_prompt_delegates_diagnostics_and_announces_each_tool(setup, monkeypatch):
+    from services import customization_workspace
+
+    _, service = setup
+    monkeypatch.setattr(customization_workspace, 'is_default_workspace', lambda p: True)
+    service.save_profile(service.DigitalPersonProfile(enabled=True))
+    parts = service.prompt_parts_for_project(SimpleNamespace(id='home'))
+    boundary = parts['project_delegation']
+    assert 'Computer Use (computer_use), desktop/app control' in boundary
+    assert 'log inspection, debugging, and ad hoc scripts' in boundary
+    assert 'Read-only does not exempt these activities from delegation' in boundary
+    assert 'Do not investigate the root cause here before delegating' in boundary
+    assert 'discovering context' not in boundary
+    assert 'even if persona/duties allow simple work' in boundary
+    progress = parts['identity']
+    assert '<operation_progress>\n' in progress
+    assert 'Before EVERY command or tool call' in progress
+    assert 'visible commentary/body text' in progress
+    assert 'tool titles and hidden reasoning do not count' in progress
+    assert 'Do not silently chain commands' in progress
+    assert '30 seconds' in progress
+    assert 'Do not poll delegated work' in progress
+    assert 'even if persona/style rules discourage process narration' in progress
+
+
 def test_person_prompt_only_in_fixed_workspace_and_when_enabled(setup, monkeypatch):
     from services import customization_workspace
     from services.digital_person import DigitalPersonProfile
@@ -195,7 +220,7 @@ def test_person_prompt_only_in_fixed_workspace_and_when_enabled(setup, monkeypat
     assert 'references/memory.md' in prompt and 'references/transport.md' in prompt
     assert "read the workstep-cli skill's SKILL.md" in prompt
     assert 'documented invocation for this runtime' in prompt
-    assert prompt.count('All CLI operations below use this invocation.') == 1
+    assert prompt.count('documented invocation for this runtime for all CLI operations') == 1
     assert 'through the same documented invocation' not in prompt
     assert 'through that invocation' not in prompt
     assert 'through the documented CLI invocation' not in prompt

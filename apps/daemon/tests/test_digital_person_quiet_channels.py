@@ -25,19 +25,19 @@ async def test_quiet_switch_only_suppresses_channel_targets(runtime,monkeypatch,
     monkeypatch.setattr('services.digital_person_channels.send_binding',send)
     await current.mutate(lambda state:state['runs'].append({'id':'quiet','trigger':'interval','origin_session_id':source,'sources':{}}))
     receipts=await current._notify('真实思考结果',[],'quiet')
-    assert any(r.get('session_id')==main and r['status']=='delivered' for r in receipts)
+    assert not any(r.get('session_id')==main for r in receipts)
     suppressed=enabled and inside
     assert sorted(sent)==([] if suppressed else ['origin'])
     assert not any(r['status']=='failed' or r.get('error') for r in receipts)
     assert any(r['status']=='suppressed' for r in receipts) is suppressed
     def messages(_):return {sid:ChatMessage.select().where(ChatMessage.session==sid).count() for sid in (main,source)}
     counts=await current.projects.run_db(project.id,messages)
-    assert counts[main]==1
+    assert counts[main]==0
     assert counts[source]==(0 if suppressed else 1)
 
 
 @pytest.mark.parametrize('decision', ['silent','notify','failed'])
-async def test_every_real_reflection_round_reports_to_main_even_when_only_main_exists(runtime,monkeypatch,decision):
+async def test_silent_reflection_keeps_processing_counts_out_of_main(runtime,monkeypatch,decision):
     current,project,store=runtime
     hour=utc_now().astimezone().hour
     store.set('digital_person',{'enabled':True,'quiet_enabled':True,'quiet_start':hour,'quiet_end':(hour+1)%24})
@@ -52,12 +52,15 @@ async def test_every_real_reflection_round_reports_to_main_even_when_only_main_e
     run=await current.check(manual=False)
     def read(_):return [m.content for m in ChatMessage.select().where(ChatMessage.session==main,ChatMessage.role=='assistant',ChatMessage.context_json.is_null(False))]
     messages=await current.projects.run_db(project.id,read)
-    assert len(messages)==1
-    assert ('真实通知正文' if decision=='notify' else '超时' if decision=='failed' else '已整理') in messages[0]
+    assert len(messages)==(1 if decision=='notify' else 0)
+    if messages:
+        assert ('真实通知正文' if decision=='notify' else '超时') in messages[0]
+    if decision=='silent':
+        assert run['processing']['messages'] > 0
+        assert 'main_notification' not in run
     assert run['status']!= 'deferred'
     assert (await current.activity_records())['runs'][0]['has_details'] is (decision!='silent')
-    await current._report_reflection_to_main(run)
-    assert await current.projects.run_db(project.id,read)==messages
+    assert 'main_notification' not in run
     assert not any(r['status']=='failed' for r in run['deliveries'])
 
 
@@ -119,19 +122,20 @@ async def test_real_channel_failure_keeps_successful_main_receipt_and_is_not_sup
     assert error['status']=='failed' and error['error']=='transport timeout'
 
 
-async def test_main_status_error_remains_a_real_expandable_failure(runtime,monkeypatch):
+@pytest.mark.parametrize('decision', ['silent', 'failed'])
+async def test_round_status_never_creates_a_main_delivery_or_transport_error(runtime,monkeypatch,decision):
     current,_,_=runtime
     await seed_pending(current)
     async def decide(context):
         await context['_load']()
+        if decision == 'failed':
+            raise ValueError('assessment failed')
         return {'decision':'silent','summary':'','source_ids':[]}
     async def fail(*args,**kwargs):raise RuntimeError('transport timeout')
     monkeypatch.setattr(current,'_decide',decide)
     monkeypatch.setattr(current,'_deliver_local',fail)
     run=await current.check()
-    assert run['main_notification']['status']=='failed'
+    assert 'main_notification' not in run
     records=await current.activity_records()
-    assert records['runs'][0]['has_details'] is True
-    assert records['runs'][0]['outcome']['failed']==1
-    detail=await current.run_detail(run['id'])
-    assert detail['outcome']['delivery_failure_reasons']
+    assert records['runs'][0]['outcome']['failed']==0
+    assert records['runs'][0]['has_details'] is (decision == 'failed')

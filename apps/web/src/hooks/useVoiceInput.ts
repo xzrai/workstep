@@ -25,6 +25,7 @@ interface Options {
   voiceprintNotices?: boolean
   recognitionContext?: () => string | undefined
   onPreview?: (text: string, context?: string) => void
+  onSpeechActivity?: (active: boolean) => void
   onInsert: (text: string, cursor: number, context?: string) => void
 }
 interface VoiceSegment {
@@ -50,6 +51,7 @@ interface Run {
   phoneCall: boolean; deliverSegments: boolean;
   segments?: VoiceSegment[]; completedText?: string;
   speechMeter?: { level: number; capturedAt: number };
+  speechActive?: boolean;
   turn?: TurnState; id?: string; project: string; token: AbortController; capture?: VoiceCapture;
   opening: boolean; streaming?: SpeechStreaming; candidateAt?: number; checking: boolean;
   previewSamples?: number; previewInterval?: number; sentSamples?: number;
@@ -96,7 +98,11 @@ export function useVoiceInput(options: Options) {
   }, [])
   const clearHold = () => { if (hold.current) clearTimeout(hold.current.timer); hold.current = null; touchTarget.current = null }
   const live = (r: Run) => run.current === r && !r.token.signal.aborted
+  const releaseSpeechActivity = (r: Run) => {
+    if (r.speechActive) { r.speechActive = false; latest.current.onSpeechActivity?.(false) }
+  }
   const dispose = (r: Run) => {
+    releaseSpeechActivity(r)
     r.capture?.stop(); r.token.abort(); r.queue = []
     if (r.segments) r.segments.length = 0
     if (r.id) void speechApi.cancel(r.id, r.project).catch(() => {})
@@ -116,6 +122,7 @@ export function useVoiceInput(options: Options) {
     setText(transcript(r))
   }
   const completeRun = (r: Run) => {
+    releaseSpeechActivity(r)
     run.current = null; r.capture?.stop(); r.token.abort(); r.queue = []
     setPhase('idle'); setMode(false); setText(''); setNotice(''); setLevel(0); setCatchingUp(false)
   }
@@ -347,6 +354,11 @@ export function useVoiceInput(options: Options) {
         samples = samples.subarray(0, remaining)
         if (!samples.length) return
         r.capturedSamples += samples.length
+        const speechActive = Boolean(turn?.recentSpeech)
+        if (Boolean(r.speechActive) !== speechActive) {
+          r.speechActive = speechActive
+          latest.current.onSpeechActivity?.(speechActive)
+        }
         if (latest.current.trackSpeechLevel) {
           r.speechMeter = turn?.recentSpeech
             ? { level: Number.isFinite(volume) ? volume : VAD_ONLY_LEVEL, capturedAt: capturedAt ?? performance.now() }

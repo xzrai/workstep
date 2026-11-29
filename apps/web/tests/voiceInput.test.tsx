@@ -11,6 +11,32 @@ import {TurnController} from '../src/audio/turnController'
 import { I18nProvider } from '../src/i18n'
 import ChatInput from '../src/components/ChatInput'
 
+test('speech activity reaches the owner before recognition and is cleared on cancellation',async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original={...speechApi},capture=voiceCapture.start
+ let chunk!:Parameters<typeof voiceCapture.start>[0],voice!:ReturnType<typeof useVoiceInput>,requests=0
+ const activity:boolean[]=[]
+ voiceCapture.start=async callback=>{chunk=callback;return {stop(){},flush(){}}}
+ speechApi.start=async()=>({id:'activity',sample_rate:16000,streaming:'segment'})
+ speechApi.cancel=async()=>({cancelled:true})
+ speechApi.audio=async(id,_p,sequence,_audio,final)=>{requests++;return {id,sequence,final,text:'预览'}}
+ function Harness(){voice=useVoiceInput({ownerKey:'activity',disabled:false,compact:false,value:'',cursor:0,automatic:true,
+  onSpeechActivity:value=>activity.push(value),onInsert(){}});return null}
+ const turn={lastVoice:1536,hasSpeech:true,recentSpeech:true,candidate:false,canCommit:false}
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>voice.start(true))
+  await act(async()=>chunk(new Int16Array(1536),.3,turn))
+  assert.deepEqual(activity,[true])
+  assert.equal(requests,0,'local activity does not wait for an ASR preview')
+  await act(async()=>chunk(new Int16Array(512),.3,turn))
+  assert.deepEqual(activity,[true],'activity changes do not fire on every audio frame')
+  await act(async()=>voice.cancel())
+  assert.deepEqual(activity,[true,false])
+  await act(async()=>chunk(new Int16Array(512),.3,turn))
+  assert.deepEqual(activity,[true,false],'a cancelled capture cannot change playback')
+ }finally{await act(async()=>root.unmount());voiceCapture.start=capture;Object.assign(speechApi,original);await window.happyDOM.close()}
+})
+
 test('resampling preserves sample count across arbitrary audio frames and PCM is little endian', () => {
   const sampler = new VoiceResampler(48000)
   let count = 0

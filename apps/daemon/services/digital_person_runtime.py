@@ -987,7 +987,7 @@ class DigitalPersonRuntime:
         reflection = run.get('trigger') in ('manual', 'interval')
         channel_targets = set(targets)
         main_id = state.get('main_session_id')
-        if reflection or not targets:
+        if not targets:
             main_id = (await self.main_session())['id']
             targets.add(main_id)
             if not channel_targets:
@@ -1040,35 +1040,6 @@ class DigitalPersonRuntime:
             except Exception as exc:
                 receipts.append({'kind':'channel','binding_id':binding['id'],'status':'failed','error':str(exc)[:500]})
         return receipts
-
-    async def _report_reflection_to_main(self, run):
-        try:
-            main = (await self.main_session())['id']
-            if any(row.get('kind') == 'local' and row.get('session_id') == main
-                   for row in run.get('deliveries', [])):
-                return
-            linked_ids = {item.get('run_id') for item in run.get('delegation_notifications', [])}
-            state = await self.state()
-            if any(row.get('id') in linked_ids and datetime.fromisoformat(str(row['created_at'])) >= run['created_at'] and
-                   any(receipt.get('kind') == 'local' and receipt.get('session_id') == main and receipt.get('status') == 'delivered'
-                       for receipt in row.get('deliveries', [])) for row in state['runs']):
-                return
-            if run.get('status') == 'failed':
-                text = activity_failure_reason(run) or '本轮思考未完成。'
-            elif run.get('status') == 'cancelled':
-                text = '本轮思考已停止。'
-            elif run.get('notification_message'):
-                text = run['notification_message']
-            else:
-                processing = run.get('processing') or {}
-                text = f"已整理{processing.get('messages', 0)}条消息（{processing.get('sessions', 0)}个会话）"
-                if processing.get('memories'):
-                    text += f"，新增或更新{processing['memories']}条记忆"
-                text = text + '。' if processing.get('messages') or processing.get('memories') else '本轮思考已完成。'
-            await self._deliver_local(main, text, run['id'], reflection=True)
-            run['main_notification'] = {'status':'delivered'}
-        except Exception as exc:
-            run['main_notification'] = {'status':'failed', 'error':str(exc)[:500]}
 
     async def check(self, manual=True):
         profile = await asyncio.to_thread(digital_person.get_profile)
@@ -1333,7 +1304,6 @@ class DigitalPersonRuntime:
                     await asyncio.to_thread(assessment.release,run.get('sources',context).get('reflection_batch',[]))
                 if committed:
                     run['processing']=completed_activity_processing(run)
-                await self._report_reflection_to_main(run)
                 run['ended_at'] = utc_now()
                 def finish(s):
                     saved=dict(run,sources=assessment_audit(run.get('sources') or {}))

@@ -402,7 +402,7 @@ async def test_stop_cancels_background_cycle_between_model_phases(runtime,monkey
         await asyncio.gather(current._cycle_task,return_exceptions=True)
 
 
-async def test_foreign_project_channel_contact_reports_main_and_keeps_source_in_its_project(runtime,monkeypatch,tmp_path):
+async def test_foreign_project_channel_contact_keeps_source_without_copying_to_main(runtime,monkeypatch,tmp_path):
     current,home,_=runtime
     other=await asyncio.to_thread(current.projects.init_project,tmp_path/'channel-project')
     sid=await current.projects.run_db(other.id,lambda _:current.chats.create_session(other.id)['id'])
@@ -414,8 +414,8 @@ async def test_foreign_project_channel_contact_reports_main_and_keeps_source_in_
     assert source['status']=='delivered',receipts
     assert source['project_id']==other.id
     main=(await current.main_session())['id']
-    assert any(row.get('session_id')==main and row['status']=='delivered' for row in receipts)
-    assert await current.projects.run_db(home.id,lambda _:ChatMessage.select().where(ChatMessage.session==main).count())==1
+    assert not any(row.get('session_id')==main for row in receipts)
+    assert await current.projects.run_db(home.id,lambda _:ChatMessage.select().where(ChatMessage.session==main).count())==0
     assert await current.projects.run_db(other.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid).get().content)=='来源联系人自己的消息'
     assert await current.projects.run_db(home.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid).count())==0
 
@@ -507,8 +507,8 @@ async def test_discard_prior_history_persists_and_only_assesses_new_events(runti
     assert (await fresh.check())['status']=='silent'
     assert (await fresh.check())['sources']['no_work']
     assert len(calls)==1
-    assert await current.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid).count())==7
-    assert await current.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid,ChatMessage.content=='已整理2条消息（1个会话）。').count())==1
+    assert await current.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid).count())==6
+    assert await current.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid,ChatMessage.content=='已整理2条消息（1个会话）。').count())==0
 
 
 async def test_old_inflight_result_cannot_apply_after_history_discard(runtime,monkeypatch):

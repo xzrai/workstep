@@ -311,7 +311,7 @@ def test_receipt_projection_includes_main_and_preserves_partial_pending_unknown(
     assert activity_outcome(run)['failed']==statuses.count('failed')
 
 
-async def test_silent_reflection_main_receipt_is_projected_in_list_and_detail(runtime, monkeypatch):
+async def test_silent_reflection_does_not_create_main_receipt_in_list_or_detail(runtime, monkeypatch):
     service, _, _, _, _ = await seed(runtime)
     await service.mutate(lambda state:state['delegations'][0].update(followup_state='pending'))
     async def decide(context):
@@ -319,7 +319,7 @@ async def test_silent_reflection_main_receipt_is_projected_in_list_and_detail(ru
         return {'decision':'silent','summary':'','source_ids':['result']}
     monkeypatch.setattr(service,'_decide',decide)
     run=await service.check(manual=False)
-    assert run['main_notification']['status']=='delivered'
+    assert 'main_notification' not in run
     for row in [(await service.run_detail(run['id'])), next(row for row in (await service.activity_records())['runs'] if row['id']==run['id'])]:
-        assert row['notification']['state']=='notified'
-        assert row['outcome']['sent']==1
+        assert row['notification']['state']=='silent'
+        assert row['outcome']['sent']==0

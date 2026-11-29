@@ -421,7 +421,7 @@ async def test_stopped_delegation_is_not_returned_after_review(runtime, monkeypa
 
 
 @pytest.mark.parametrize('status', ['completed','failed','stopped'])
-async def test_silent_model_without_notification_action_reports_only_round_status(runtime,monkeypatch,status):
+async def test_silent_model_without_notification_action_does_not_post_round_status(runtime,monkeypatch,status):
     service,home,_,_,origin=await seed(runtime,status=status)
     await service.mutate(lambda state:state['delegations'][0].update(followup_state='pending'))
     async def decide(context):
@@ -431,7 +431,7 @@ async def test_silent_model_without_notification_action_reports_only_round_statu
     monkeypatch.setattr('services.digital_person_channels.get_bindings',lambda:[])
     await service.check()
     messages=await service.projects.run_db(home.id,lambda _:[row.content for row in ChatMessage.select().where(ChatMessage.session==origin)])
-    assert messages == ['本轮思考已完成。']
+    assert messages == []
 
 
 @pytest.mark.parametrize('status,expected',[('completed','pending'),('failed','needs_user'),('stopped','stopped')])
@@ -447,7 +447,7 @@ async def test_model_notification_action_delivers_its_exact_text_once(runtime,mo
     monkeypatch.setattr('services.digital_person_channels.get_bindings',lambda:[])
     await service.check();await service.check()
     messages=await service.projects.run_db(home.id,lambda _:list(ChatMessage.select().where(ChatMessage.session==origin)))
-    assert [row.content for row in messages]==([text,'本轮思考已完成。'] if expected=='pending' else [text])
+    assert [row.content for row in messages]==[text]
     assert (await service.state())['delegations'][0]['followup_state']==expected
 
 
@@ -550,7 +550,7 @@ async def test_assessment_continues_unverified_work_and_closes_with_evidence(run
     assert (await wait_for_status(service, target.id, continued['message_id'])).content == verified
     origin=first['origin_session_id']
     messages=await service.projects.run_db((await service.home()).id,lambda _:list(ChatMessage.select().where(ChatMessage.session==origin)))
-    assert [row.content for row in messages]==['已整理2条消息（1个会话）。','导出已实现，空表未验，已继续安排补验。']
+    assert [row.content for row in messages]==['导出已实现，空表未验，已继续安排补验。']
 
     await service.check()
     assert (await service.state())['delegations'][-1]['followup_state'] == 'completed'

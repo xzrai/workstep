@@ -135,7 +135,7 @@ async def test_heartbeat_conversation_delivery_preserves_channel_origin(runtime,
     monkeypatch.setattr(runtime, '_decide', decide)
     run = await runtime.check()
     assert run['status'] == 'notified', run
-    assert {r['session_id'] for r in run['deliveries'] if r['kind']=='local'} == {sid,(await runtime.main_session())['id']}
+    assert {r['session_id'] for r in run['deliveries'] if r['kind']=='local'} == {sid}
     assert sent == ['one']
 
 @pytest.fixture

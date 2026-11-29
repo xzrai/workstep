@@ -1,12 +1,96 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { completedSpeechBatches, takeSpeechSentences, speechText, streamingSpeechLimit } from '../src/utils/speechOutput'
-import { SpeechOutputPlayer } from '../src/utils/speechOutput'
+import { SpeechOutputPlayer, setSpeechOutputDucked } from '../src/utils/speechOutput'
 import { speechOutputApi } from '../src/api/speechOutput'
 import { ApiError } from '../src/api/transport'
 import { outputStatus } from './fixtures/speechOutput'
 import { voiceWakeApi } from '../src/api/digitalPerson'
 import { loadSavedWakeGreeting, playWakeGreeting } from '../src/audio/wakeGreeting'
+import { withoutPlaybackEcho } from '../src/audio/phoneTurn'
+
+test('echo reference follows audible batches and expires after the acoustic tail',async context=>{
+ context.mock.timers.enable({apis:['setInterval']})
+ const original={...speechOutputApi},previous=globalThis.AudioContext
+ let clock=0
+ const references:string[]=[],reads=new Set<string>()
+ class Context{
+  state='running';destination={}
+  get currentTime(){return clock}
+  resume(){return Promise.resolve()}
+  createBuffer(){return {duration:1,sampleRate:24000,getChannelData:()=>new Float32Array(24000)}}
+  createBufferSource(){return {onended:null,playbackRate:{value:1},connect(){},disconnect(){},start(){},stop(){}}}
+  createGain(){return {gain:{value:1},connect(){},disconnect(){}}}
+ }
+ globalThis.AudioContext=Context as unknown as typeof AudioContext
+ speechOutputApi.start=async text=>({id:text})
+ speechOutputApi.next=async id=>{
+  if(reads.has(id))return {done:true}
+  reads.add(id);return {done:false,audio:'AAA=',format:'pcm',sample_rate:24000}
+ }
+ speechOutputApi.cancel=async()=>{}
+ const player=new SpeechOutputPlayer({settings:{...outputStatus.settings,mode:'remote'},onReference:text=>references.push(text)})
+ try{
+  player.enqueue(['明天下午三点。','接下来检查构建。'],{final:true})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(references.at(-1)??'','','synthesis and queued audio are not audible references')
+  clock=.1;context.mock.timers.tick(50)
+  assert.equal(references.at(-1),'明天下午三点。')
+  clock=1.2;context.mock.timers.tick(50)
+  assert.equal(references.at(-1),'明天下午三点。 接下来检查构建。','keep a bounded room echo tail across batches')
+  clock=1.8;context.mock.timers.tick(50)
+  assert.equal(references.at(-1),'接下来检查构建。')
+  assert.equal(withoutPlaybackEcho('三点？',references.at(-1)!), '三点','repeating an earlier batch remains user speech')
+  assert.equal(withoutPlaybackEcho('检查构建',references.at(-1)!), '', 'current playback echo is still rejected')
+  clock=3;context.mock.timers.tick(50)
+  assert.equal(references.at(-1),'')
+ }finally{player.stop();globalThis.AudioContext=previous;Object.assign(speechOutputApi,original)}
+})
+
+test('scoped ducking changes existing and arriving audio without cancelling synthesis',async()=>{
+ const original={...speechOutputApi},previous=globalThis.AudioContext
+ const gains:{value:number;targets:number[]}[]=[]
+ let tail!:(value:any)=>void,reads=0,cancels=0
+ class Context{
+  state='running';currentTime=0;destination={}
+  resume(){return Promise.resolve()}
+  createBuffer(_channels:number,length:number,sampleRate:number){return {duration:length/sampleRate,sampleRate,getChannelData:()=>new Float32Array(length)}}
+  createBufferSource(){return {onended:null,playbackRate:{value:1},connect(){},disconnect(){},start(){},stop(){}}}
+  createGain(){
+   const parameter={value:1,targets:[] as number[],cancelScheduledValues(){},setTargetAtTime(value:number){this.value=value;this.targets.push(value)}}
+   gains.push(parameter)
+   return {gain:parameter,connect(){},disconnect(){}}
+  }
+ }
+ globalThis.AudioContext=Context as unknown as typeof AudioContext
+ speechOutputApi.start=async()=>({id:'duck-test'})
+ speechOutputApi.cancel=async()=>{cancels++}
+ speechOutputApi.next=async()=>{
+  if(++reads===1)return {done:false,audio:'ABA=',format:'pcm',sample_rate:24000}
+  if(reads===2)return new Promise(resolve=>{tail=resolve})
+  return {done:true}
+ }
+ const player=new SpeechOutputPlayer({projectId:'p',digitalSessionId:'s',settings:{...outputStatus.settings,mode:'remote',volume:.6}})
+ try{
+  player.enqueue(['保持播放。'],{final:true})
+  await new Promise(resolve=>setTimeout(resolve,10))
+  assert.equal(gains.length,1)
+  assert.equal(setSpeechOutputDucked('other','s',true),false)
+  assert.equal(setSpeechOutputDucked('p','other',true),false)
+  assert.equal(gains[0].value,.6)
+  assert.equal(setSpeechOutputDucked('p','s',true),true)
+  assert.ok(Math.abs(gains[0].value-.12)<1e-8)
+  assert.equal(cancels,0,'ducking must not cancel the pending stream')
+  tail({done:false,audio:'ABA=',format:'pcm',sample_rate:24000})
+  await new Promise(resolve=>setTimeout(resolve,10))
+  assert.equal(gains.length,2)
+  assert.ok(Math.abs(gains[1].value-.12)<1e-8,'audio arriving during detection stays ducked')
+  assert.equal(setSpeechOutputDucked('p','s',false),true)
+  assert.deepEqual(gains.map(gain=>gain.value),[.6,.6])
+  player.stop()
+  assert.equal(setSpeechOutputDucked('p','s',true),false)
+ }finally{player.stop();globalThis.AudioContext=previous;Object.assign(speechOutputApi,original)}
+})
 
 test('completed reading keeps sentences together and bounds long Unicode text without loss', () => {
   const text = '第一句话。第二句话！\n第三句还有补充。'
@@ -43,6 +127,9 @@ test('long complete reading waits for playback before creating another server se
     player.enqueue(['完整第一批。', '超长正文的下一批。'], { final: true })
     await new Promise(resolve => setTimeout(resolve, 40))
     assert.deepEqual(started, ['完整第一批。'], 'no unread prefetched session expires during the long first batch')
+    assert.equal(references.at(-1)??'','','not-yet-playing text is not an echo reference')
+    clock = .1
+    await new Promise(resolve => setTimeout(resolve, 60))
     assert.equal(references.at(-1)?.trim(), '完整第一批。', 'unread future batches must not replace the audible echo reference')
     clock = 90
     await new Promise(resolve => setTimeout(resolve, 40))

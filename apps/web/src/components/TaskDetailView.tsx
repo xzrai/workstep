@@ -49,10 +49,10 @@ import MessageResponseFooter, {
 import { stripA2uiBlocks } from '../utils/a2ui'
 import type { ReviewDecisionAction } from './ReviewDecisionActions'
 import ProcessTrace from './ProcessTrace'
-import Icon from './Icon'
 import PendingMessageInserts from './PendingMessageInserts'
 import TaskStepProgressGraph from './TaskStepProgressGraph'
 import TaskManualStartControls, { TaskManualStartProvider } from './TaskManualStartControls'
+import TaskMobileStatusEntry from './TaskMobileStatusEntry'
 import TaskStepIoPanel from './TaskStepIoPanel'
 import TaskDetailHeader from './TaskDetailHeader'
 import TaskDetailDescription from './TaskDetailDescription'
@@ -1205,12 +1205,18 @@ export default function TaskDetailView({
         selected={mobileTab} onSelect={setMobileTab}
         tabs={(['conversation', 'steps', 'artifacts'] as const).map(id => ({ id, label: t(`mobile.${id}`) }))} />}
 
-      {compact && actionablePendingReview && <button className="mobile-review-entry" onClick={() => {
+      {compact && canChat && onStartStep && ['waiting', 'running'].includes(task.status)
+        && stepProgress.some(progress => progress.status === 'awaiting_start') && <TaskMobileStatusEntry kind="start" onClick={() => {
+          setMobileTab('conversation')
+          requestAnimationFrame(() => composerResize.composerRef.current?.scrollIntoView({ block: 'nearest' }))
+        }} />}
+
+      {compact && actionablePendingReview && <TaskMobileStatusEntry kind="review" onClick={() => {
         const index = steps.findIndex(step => step.key === actionablePendingReview.step_key)
         if (index >= 0) onStepClick(index)
         setMobileTab('steps')
         requestAnimationFrame(() => mobileReviewRef.current?.scrollIntoView({ block: 'center' }))
-      }}><Icon name="shield" size={18} />{t('status.awaiting_review')}<Icon name="chevron-right" size={16} /></button>}
+      }} />}
       {/* Content split */}
       <TaskDetailSplitLayout mobileTab={mobileTab} left={renderLeftPanel()}
         right={renderConversation()} artifacts={compact ? renderArtifactPanel() : undefined} />

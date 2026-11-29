@@ -1,3 +1,5 @@
+主动思考委派 ID 约束：`services/digital_person_assessment.py::instruction` 的输出协议限定 `delegation_actions[].id` 只能取本轮 pending 回执的 `delegations[].id`，禁止混用消息、任务、会话及历史通知来源 ID；空委派列表省略动作或返回空数组。后台校验仍由 `digital_person_delegations.validate_actions` 拥有。回归：`test_companion_contact_context.py::test_assessment_prompt_budget_keeps_one_output_contract_and_persona`。
+
 首页思考弹窗标题：`DigitalPersonHomeDetails` 的 reflection 模式使用既有国际化键 `digitalPerson.homeReflection`（主动思考），标题、对话框与分页无障碍名称共用 `title`；不修改其他位置的 `thoughtHistory`。回归：`digitalPersonHomeInsights.test.tsx`。
 
 思考记录投递状态：`digital_person_notifications.notification_receipts/notification_projection` 仅聚合本轮实际 `deliveries` 和独立 `main_notification`，主会话成功计入 `activity_outcome.sent`，有成功且另有失败／抑制／待发／未知时返回 `partially_notified`。`DigitalPersonRunNotificationStatus` 合并本轮投影与显式关联的委派状态，保留全成功、部分成功、真实失败、未发、发送中与未知；不按相近时间关联其他委派，也不修改保存状态。回归：`test_digital_person_notification_audit.py`（主会话回执、混合结果、列表／详情一致）、`digitalPersonNotificationStatus.test.tsx`；旧协议与空详情回归沿用原入口。
@@ -97,3 +99,6 @@ CLI 技能分层：`data/skills/workstep-cli/SKILL.md` 主描述仅说明能力�
 免打扰时间选择：`DigitalPersonSettings.tsx` 的主动思考设置复用公共 `Select`，以 `00:00`–`23:00` 展示整点选项，保存仍向数字人配置 API 提交 `quiet_start/quiet_end` 整数小时。回归 `tests/digitalPersonSettingsSafety.test.tsx` 覆盖默认值、整点选项与午夜保存。
 星图手机绘制预算：`useMemoryAtlasMotion.ts::createAtlasFrameBudget` 按连续六次实际绘制开销（含星点更新）达到12ms降低分辨率和自动旋转帧率，单次启动或其他任务造成的RAF间隔不作为降级依据；降级最多两档。`memoryGalaxy.ts::galaxyPainter` 在手机WebGL2不可用时，对各颜色／亮度组稳定抽样装饰星尘，降级时同步减少CPU投影次数；全部API知识星点、触控命中和关联继续保留。回归 `atlasFrameBudget.test.ts`、`memoryAtlas.test.tsx`、`memoryGalaxy.test.ts`。388×510、500知识星、4倍CPU的Canvas回退前后测量与截图在 `tmp/atlas-frame-budget/`，不替代安卓真机／GPU验收，也未归因报告中的803ms交互长任务。
 星图交互期间的后台负载：`DigitalPersonHome.tsx` 将播放音量样本保存在 ref，星图模式只把播放／准备／来源／朗读对象等状态变化发布为页面状态；`MemoryAtlas.tsx::AtlasVoice` 在自己的可见性受控绘制循环读取音量，避免50ms音量采样反复重绘历史、相机和输入框。`face-recognition/useFaceRecognition.ts` 在编辑控件聚焦、拖动和输入后短暂暂停后台人脸推理，手机慢推理完成后保留两倍推理耗时的空闲时间；摄像头流保持打开，发送和录入的显式识别入口不受预览暂停限制。回归 `digitalPersonHome.test.tsx`（十次音量变化不再重绘主页）、`facePreviewBudget.test.ts`、`faceSettings.test.tsx`（编辑时暂停／关闭后恢复、保持同一媒体流、聚焦编辑器时仍可识别发送帧），以及 `digitalPersonSpeech.test.tsx` 与 `memoryAtlas.test.tsx`。这些回归证明消除对应负载，不把未取得调用栈的安卓长任务直接归因于相机。
+
+
+主动思考收尾不再发主会话回执：删除 `DigitalPersonRuntime._report_reflection_to_main` 及 check.finally 调用，静默、整理、失败和取消只记录运行状态，不逐轮补发消息；`_notify` 不因 trigger=manual/interval 额外加入主会话，普通通知和委派通知沿用实际目标，本地所有者的主动联系仍按原范围进入主会话。旧 main_notification 仅作历史回执只读兼容。回归：`test_digital_person_quiet_channels.py`、`test_digital_person_notification_audit.py`、`test_digital_person_delegation_management.py`、`test_digital_person_unified.py`。

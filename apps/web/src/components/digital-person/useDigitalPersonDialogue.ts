@@ -1,8 +1,9 @@
-import {useCallback,useEffect,useRef,useState} from 'react'
-import {primeSpeechOutput} from '../../utils/speechOutput'
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {primeSpeechOutput,setSpeechOutputDucked} from '../../utils/speechOutput'
 import {useVoiceInput} from '../../hooks/useVoiceInput'
 import {stopDigitalSpeech} from './digitalPersonVoiceEvents'
 import {completePhoneTurn,withoutPlaybackEcho} from '../../audio/phoneTurn'
+import {PlaybackDucker} from '../../audio/playbackDucker'
 interface Options{
  projectId:string;sessionId:string;active:boolean;running:boolean;speaking:boolean;playbackText?:string;showLevel?:boolean
  onRecognized:(text:string)=>void;onSendDraft?:(text:string)=>Promise<boolean>;onStop:()=>Promise<boolean>
@@ -11,7 +12,6 @@ interface Options{
 export function useDigitalPersonDialogue(options:Options){
  const [connected,setConnected]=useState(false),[muted,setMuted]=useState(false),[error,setError]=useState('')
  const [continuous,setContinuous]=useState(false),continuousRef=useRef(false)
- const wakeCall=useRef(false)
  const [callMicMuted,setCallMicMuted]=useState(false)
  const [playbackOverride,setPlaybackOverride]=useState(false)
  const playbackPaused=options.speaking&&!playbackOverride&&!continuous
@@ -22,32 +22,45 @@ export function useDigitalPersonDialogue(options:Options){
  const latest=useRef({...options,playbackPaused});latest.current={...options,playbackPaused}
  const connectedRef=useRef(false),mutedRef=useRef(false)
  connectedRef.current=connected;mutedRef.current=muted
- const resumeAfter=useRef(0),wasSpeaking=useRef(false),listenStarted=useRef(0)
+ const resumeAfter=useRef(0),wasSpeaking=useRef(false)
  const stopAfterFinish=useRef(false)
  const pendingTurn=useRef(''),interrupted=useRef(false)
  const [pendingText,setPendingText]=useState('')
  const keepTurn=(text:string)=>{pendingTurn.current=text;setPendingText(text)}
  const playbackReference=useRef({text:'',until:0}),previousPlayback=useRef(false)
+ const ducker=useMemo(()=>new PlaybackDucker(value=>setSpeechOutputDucked(options.projectId,options.sessionId,value)),[options.projectId,options.sessionId])
+ useEffect(()=>()=>ducker.reset(),[ducker])
+ useEffect(()=>{
+  if(!options.speaking||!connected||muted||!continuous||!options.active)ducker.reset()
+ },[options.speaking,connected,muted,continuous,options.active,ducker])
  if(previousPlayback.current&&!options.speaking)playbackReference.current.until=performance.now()+600
  previousPlayback.current=options.speaking
- if(options.speaking&&!playbackOverride)playbackReference.current={text:options.playbackText||' ',until:performance.now()+600}
+ if(options.speaking&&!playbackOverride)playbackReference.current={text:options.playbackText??' ',until:performance.now()+600}
  const interrupt=(text:string,context?:string)=>{
   if(!continuousRef.current||!connectedRef.current||mutedRef.current||!latest.current.active)return
-  if(!latest.current.speaking||interrupted.current||!context||!withoutPlaybackEcho(text,context))return
+  if(!latest.current.speaking||interrupted.current)return
+  if(context&&!withoutPlaybackEcho(text,context)){if(text.trim())ducker.reject();return}
+  if(!/[\p{L}\p{N}]/u.test(text)||/^[嗯啊呃额唔哦噢\p{P}\s]+$/u.test(text))return
   interrupted.current=true
+  ducker.reset()
   setPlaybackOverride(true)
   stopDigitalSpeech(latest.current.projectId,latest.current.sessionId)
  }
  useEffect(()=>{if(!options.speaking)interrupted.current=false},[options.speaking])
  const voice=useVoiceInput({ownerKey:`digital-dialogue:${options.projectId}:${options.sessionId}`,projectId:options.projectId,
   disabled:!options.active,compact:false,value:'',cursor:0,deliverSegments:true,voiceprintNotices:false,showLevel:options.showLevel,reuseCaptureContext:true,trackSpeechLevel:true,
-  recognitionContext:()=>continuousRef.current&&(latest.current.speaking||performance.now()<playbackReference.current.until)?playbackReference.current.text:undefined,
+  recognitionContext:()=>continuousRef.current&&(latest.current.speaking||performance.now()<playbackReference.current.until)?playbackReference.current.text||undefined:undefined,
+  onSpeechActivity:active=>{
+   const current=latest.current
+   if(continuousRef.current&&connectedRef.current&&!mutedRef.current&&current.active&&current.speaking&&current.playbackText?.trim()&&!interrupted.current)ducker.activity(active)
+   else ducker.reset()
+  },
   onPreview:interrupt,onInsert:(text,_cursor,context)=>{
    if(!connectedRef.current||mutedRef.current||!latest.current.active||latest.current.playbackPaused)return
    if(!/[\p{L}\p{N}]/u.test(text))return
    retryDevice.current=true
    const segment=context?withoutPlaybackEcho(text,context):text.trim()
-   if(!segment)return
+   if(!segment){if(context)ducker.reject();return}
    if(continuousRef.current){
     interrupt(text,context)
     // An isolated filler is discarded without erasing an unfinished thought.
@@ -63,16 +76,17 @@ export function useDigitalPersonDialogue(options:Options){
   }})
  const capture=useRef(voice);capture.current=voice
  const end=useCallback(()=>{
+  ducker.reset()
   stopAfterFinish.current=false
   keepTurn('')
   stopDigitalSpeech(options.projectId,options.sessionId)
   epoch.current++;connectedRef.current=false;setConnected(false);setMuted(false);capture.current.cancel()
   sendingRef.current=false;setSending(false)
-  continuousRef.current=false;setContinuous(false);wakeCall.current=false
- },[options.projectId,options.sessionId])
+  continuousRef.current=false;setContinuous(false)
+ },[options.projectId,options.sessionId,ducker])
  useEffect(()=>{
-  if(voice.phase==='recording')listenStarted.current=performance.now()
   if(voice.phase==='error'){
+   ducker.reset()
    stopAfterFinish.current=false
    if(voice.error==='speech.deviceLost'&&retryDevice.current&&connectedRef.current&&!mutedRef.current
       &&latest.current.active&&!latest.current.playbackPaused&&!document.hidden){
@@ -80,7 +94,7 @@ export function useDigitalPersonDialogue(options:Options){
     capture.current.cancel()
    }else{mutedRef.current=true;setMuted(true);setError(voice.error)}
   }
- },[voice.phase,voice.error])
+ },[voice.phase,voice.error,ducker])
  useEffect(()=>{
   if(voice.phase==='idle'&&stopAfterFinish.current){
    stopAfterFinish.current=false
@@ -111,29 +125,12 @@ export function useDigitalPersonDialogue(options:Options){
  },[connected,muted,voice.phase,options.active,options.speaking,playbackPaused])
  useEffect(()=>{if(!options.speaking||!connected||!options.active)setPlaybackOverride(false)},[options.speaking,connected,options.active])
  useEffect(()=>{
-  if(!connected||muted||!continuous)return
-  const timer=setInterval(()=>{
-   const now=performance.now()
-   if(wakeCall.current){
-    if(latest.current.running||latest.current.speaking||capture.current.phase!=='recording'||capture.current.hasSpeech){
-     listenStarted.current=now
-    }else if(now-listenStarted.current>=60000)end()
-    return
-   }
-   if(latest.current.speaking||capture.current.phase!=='recording')return
-   if(capture.current.hasSpeech)listenStarted.current=now
-   else if(now-listenStarted.current>=15000){
-    mutedRef.current=true;setMuted(true);capture.current.cancel()
-   }
-  },100)
-  return()=>clearInterval(timer)
- },[connected,muted,continuous,end])
- useEffect(()=>{
   stopAfterFinish.current=false
   setPlaybackOverride(false)
   keepTurn('')
   updateDraft(null);sendingRef.current=false;setSending(false)
   const leave=()=>{
+   ducker.reset()
    stopAfterFinish.current=false
    keepTurn('')
    connectedRef.current=false;setConnected(false);setMuted(false);capture.current.cancel()
@@ -148,9 +145,10 @@ export function useDigitalPersonDialogue(options:Options){
    document.removeEventListener('visibilitychange',hide)
    window.removeEventListener('pagehide',leave)
   }
- },[options.projectId,options.sessionId])
+ },[options.projectId,options.sessionId,ducker])
  useEffect(()=>{if(!options.active){keepTurn('');connectedRef.current=false;setConnected(false);continuousRef.current=false;setContinuous(false);capture.current.cancel()}},[options.active])
  const begin=(keepListening:boolean,overridePlayback=false)=>{
+  ducker.reset()
   stopAfterFinish.current=false
   if(continuousRef.current!==keepListening&&voice.active)voice.cancel()
   retryDevice.current=true
@@ -161,7 +159,7 @@ export function useDigitalPersonDialogue(options:Options){
   connectedRef.current=true;mutedRef.current=false;setConnected(true);setMuted(false);setError('')
   if(!voice.active&&(keepListening||overridePlayback||(!options.speaking&&performance.now()>=resumeAfter.current)))void voice.start(keepListening)
  }
- const mute=()=>{stopAfterFinish.current=false;mutedRef.current=true;setMuted(true);setPlaybackOverride(false);voice.cancel()}
+ const mute=()=>{ducker.reset();stopAfterFinish.current=false;mutedRef.current=true;setMuted(true);setPlaybackOverride(false);voice.cancel()}
  const toggle=()=>{
   if(continuousRef.current){
    if(options.speaking){
@@ -220,6 +218,6 @@ export function useDigitalPersonDialogue(options:Options){
  }
  return {connected,continuous:continuous&&connected,muted,playbackPaused,callMicMuted:continuous&&connected&&callMicMuted,error,notice:voice.notice,phase:voice.phase,text:[pendingText,voice.hasSpeech?voice.text:''].filter(Boolean).join(' '),level:voice.level,readSpeechLevel:voice.readSpeechLevel,
   draft,sending,sendDraft,clearDraft,editDraft,toggle,
-  startContinuous:()=>{wakeCall.current=false;begin(true)},
-  startWakeContinuous:()=>{wakeCall.current=true;begin(true)},mute,end,stopReply}
+  startContinuous:()=>begin(true),
+  startWakeContinuous:()=>begin(true),mute,end,stopReply}
 }
