@@ -52,7 +52,7 @@ import ProcessTrace from './ProcessTrace'
 import Icon from './Icon'
 import PendingMessageInserts from './PendingMessageInserts'
 import TaskStepProgressGraph from './TaskStepProgressGraph'
-import TaskManualStartControls from './TaskManualStartControls'
+import TaskManualStartControls, { TaskManualStartProvider } from './TaskManualStartControls'
 import TaskStepIoPanel from './TaskStepIoPanel'
 import TaskDetailHeader from './TaskDetailHeader'
 import TaskDetailDescription from './TaskDetailDescription'
@@ -910,6 +910,8 @@ export default function TaskDetailView({
               />
               </ComposerOverlayHostContext.Provider>
             )}
+            <TaskManualStartControls placement="composer" steps={steps} stepProgress={stepProgress}
+              onStart={['waiting', 'running'].includes(task?.status ?? '') ? onStartStep : undefined} />
             <TaskChatTargetTabs target={chatTarget} steps={targetSteps}
               stepProgress={stepProgress} runningStepKeys={runningSteps.map((step) => step.key)}
               resumableTarget={resumableTarget} onSelect={onChatTargetChange} />
@@ -1169,7 +1171,7 @@ export default function TaskDetailView({
   }
 
   return (
-    <>
+    <TaskManualStartProvider taskId={task.id} onStart={['waiting', 'running'].includes(task.status) ? onStartStep : undefined}>
       {/* Header */}
       {task && <TaskDetailHeader task={task} projectId={projectId} titleEditable={titleEditable} locale={locale} activeStep={activeStep}
         activeStepColor={activeStepColor} taskCompleted={taskCompleted}
@@ -1213,6 +1215,6 @@ export default function TaskDetailView({
       <TaskDetailSplitLayout mobileTab={mobileTab} left={renderLeftPanel()}
         right={renderConversation()} artifacts={compact ? renderArtifactPanel() : undefined} />
       </>}
-    </>
+    </TaskManualStartProvider>
   )
 }

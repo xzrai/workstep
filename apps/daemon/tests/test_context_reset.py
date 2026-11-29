@@ -123,9 +123,9 @@ async def test_task_reset_command_keeps_task_and_starts_fresh_engine(api_context
     await send('fresh question', 'next')
     assert ResumeCoordinatorFakeEngine.calls[-1]['session_id'] is None
     assert ResumeCoordinatorFakeEngine.calls[-1]['message_history'] is None
-    context = read_context(ResumeCoordinatorFakeEngine.calls[-1]['prompt'])
-    assert 'old question' not in json.dumps(context['recent_coordinator_messages'])
-    assert context['coordinator_summary'] is None
+    context = read_context(ResumeCoordinatorFakeEngine.calls[-1]['prompt'], "task_context")
+    assert 'old question' not in ResumeCoordinatorFakeEngine.calls[-1]['prompt']
+    assert '<coordinator_summary>' not in ResumeCoordinatorFakeEngine.calls[-1]['prompt']
     assert context['task']['id'] == tid
 
 

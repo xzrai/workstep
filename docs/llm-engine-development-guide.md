@@ -156,14 +156,14 @@ AcpEngineBase(BaseLLMEngine)              # 通用 ACP 协议调用（所有引�
 
 标签仅用于模型阅读，不要求正文满足严格 XML 语法；不转义、改写用户 Markdown，不生成随机后缀，不增加标签碰撞处理，也不将长正文改成 JSON 字符串。原始消息、配置和持久化数据仍沿用各自的数据格式，程序不要反向解析展示文本来替代已有结构化字段。统一的是外层分段边界，不是内部数据格式。原有 JSON 对象／数组保持完整 JSON，通过 `prompt_context(values, name, description=...)` 在外层包一对 XML 标签，并用一句话说明这段 JSON 的用途；禁止把 JSON 字段逐个改成 XML，保留字段名、数组、空值、布尔值和字符串类型。
 
-例如协调助手的任务快照保留为：
+协调助手将项目、任务与整个流程各步骤状态保留为 `task_context` JSON；项目记忆、历史摘要、历史对话和本轮用户输入分别使用独立的 `project_memory`、`coordinator_summary`、`conversation_history`、`user_request` 分段，不再嵌入任务快照。本轮用户原文只在 `user_request` 中携带一次，历史对话不包含本轮消息。续聊仍由引擎维护历史，记忆仍按原始内容摘要进行增量注入与清空通知。结构化快照与历史消息数组继续保留 JSON，不逐字段转 XML。例如任务快照：
 
 ```text
-<context>
-Current project and task snapshot as JSON.
+<task_context>
+Current project, task and workflow state as JSON.
 
 {"project_id": "demo", "task": {"status": "completed", "status_reason": null}, "steps": []}
-</context>
+</task_context>
 ```
 
 修改分段时同步提示词内对具体标题／标签的引用，以及程序中按旧标题或前缀识别内容的逻辑。旧历史的读取保留兼容：先按应用外层边界识别旧 Markdown 或新 XML 布局，再读取对应分段，不能让旧正文中的 XML 示例抢占应用标题；不重写已经保存的实际输入。新增标签开销不得收紧原有角色／专家团的内容长度预算。摘要比较继续基于原始内容，不改变会话恢复、增量更新、清空通知和每轮注入策略。输出格式协议（如 `<json>`、`<experience>`、`<workstep-affect>`、A2UI 和界面代码围栏）独立维护，不随输入标签改名。

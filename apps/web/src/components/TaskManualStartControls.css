@@ -12,3 +12,13 @@
   .task-manual-start-name { max-width: 80px; }
   .task-manual-start-item > .btn { height: var(--mobile-control-regular); min-height: var(--mobile-control-regular); }
 }
+
+.task-manual-start-controls--composer { flex: 0 0 auto; width: 100%; margin: 0 0 4px; padding: 8px 0; border-top: 1px solid var(--border-soft); }
+.task-manual-start-heading { margin-bottom: 8px; color: var(--text-muted); font-size: var(--text-caption); }
+.task-manual-start-count { margin-left: 4px; color: var(--text-secondary); font-weight: 500; }
+.task-manual-start-controls--composer .task-manual-start-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; max-height: 132px; overflow-y: auto; }
+.task-manual-start-controls--composer .task-manual-start-item { justify-content: space-between; }
+.task-manual-start-controls--composer .task-manual-start-name { max-width: none; font-size: var(--text-body); }
+@media (max-width: 1023px) {
+  .task-manual-start-controls--composer .task-manual-start-list { grid-template-columns: minmax(0, 1fr); }
+}

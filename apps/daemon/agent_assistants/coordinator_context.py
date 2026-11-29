@@ -1,6 +1,6 @@
 """Coordinator task context and artifact discovery inside a project DB unit."""
 
-from services.prompt_sections import prompt_context
+from services.prompt_sections import prompt_context, prompt_section
 import json
 from pathlib import Path
 
@@ -134,7 +134,7 @@ def assemble_context(
             (Message.task == task)
             & (Message.channel == COORDINATOR_CHANNEL)
             & (Message.id != turn.assistant_message_id)
-            & (Message.sequence <= current_message.sequence)
+            & (Message.sequence < current_message.sequence)
             & (Message.sequence >= (session.context_reset_sequence if session else 0))
         )
         .order_by(Message.sequence.desc())
@@ -145,12 +145,8 @@ def assemble_context(
     scheduled = turn.execution_scope == "scheduled"
     engine_manages_context = not scheduled and engine is not None and engine.supports_resume
     if scheduled or engine_manages_context:
-        # 引擎侧恢复历史；队列中可能已有后续消息，必须取当前 turn。
-        current_message = Message.get_by_id(turn.user_message_id)
-        recent_messages = [{
-            "role": current_message.role,
-            "content": context_content(current_message.content),
-        }]
+        # 历史由引擎恢复；本轮请求在独立分段中只传一次。
+        recent_messages = []
         summary = None
     else:
         recent_messages = messages
@@ -169,7 +165,6 @@ def assemble_context(
     context = {
         "snapshot_at": utc_now().isoformat(),
         "execution_scope": turn.execution_scope,
-        "current_request": current_message.content,
         "coordinator_root_dir": root_dir or coordinator_root(project, task),
         "project_id": getattr(project, "id", None),
         "project_name": getattr(project, "name", None),
@@ -196,11 +191,7 @@ def assemble_context(
             if engine_manages_context else steps
         ),
         "active_step_keys": active_step_keys,
-        "recent_coordinator_messages": recent_messages,
-        "coordinator_summary": summary,
     }
-    if project_memory is not None:
-        context["project_memory"] = project_memory
     if not engine_manages_context:
         context.update({
             "workflow": compiled,
@@ -256,7 +247,7 @@ def assemble_context(
         )
     if engine_manages_context:
         instructions += (
-            " Use the latest project_memory value when provided. An empty value clears earlier project memory. "
+            " Use the latest <project_memory> section when provided. An empty section clears earlier project memory. "
             "For workflow details, review history, or artifacts, use available "
             "WorkStep tools to inspect current state."
         )
@@ -268,13 +259,23 @@ def assemble_context(
             "For example, use workstep project list or workstep task list "
             "to locate current records, then read details as needed."
         )
+    sections = [prompt_context(
+        context, "task_context", description="Current project, task and workflow state as JSON.",
+    )]
+    if project_memory is not None:
+        sections.append(prompt_section("project_memory", project_memory))
+    if summary:
+        sections.append(prompt_section("coordinator_summary", summary))
+    if recent_messages:
+        sections.append(prompt_context(
+            recent_messages, "conversation_history",
+            description="Previous coordinator messages as JSON; excludes the current request.",
+        ))
+    sections.append(prompt_section("user_request", current_message.content))
+    prompt = "\n".join(sections)
     if separate_instructions:
-        return prompt_context(context, description="Current project, task, steps and conversation snapshot as JSON."), instructions, artifacts
-    prompt = (
-        f"{instructions}\n\n"
-        + prompt_context(context, description="Current project, task, steps and conversation snapshot as JSON.")
-    )
-    return prompt, artifacts
+        return prompt, instructions, artifacts
+    return f"{instructions}\n\n{prompt}", artifacts
 
 
 

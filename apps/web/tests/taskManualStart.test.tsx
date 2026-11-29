@@ -4,7 +4,7 @@ import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
-import TaskManualStartControls from '../src/components/TaskManualStartControls'
+import TaskManualStartControls, { TaskManualStartProvider } from '../src/components/TaskManualStartControls'
 import TaskDetailView from '../src/components/TaskDetailView'
 import { taskDisplayStatus } from '../src/utils/taskDisplayStatus'
 import { useTaskStore } from '../src/stores/taskStore'
@@ -89,4 +89,89 @@ test('manual waits round-trip through status events and clear when the step runs
   assert.equal(task.status,'running')
   assert.deepEqual(task.pending_confirmations,[])
   assert.equal(task.steps[0].waiting_reason,null)
+})
+
+
+test('composer lists reached manual steps and shares pending starts with the workflow toolbar', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.setState({locale:'zh-CN'})
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const steps = ['开发实现', '界面设计', '移动端兼容性与无障碍检查'].map((label, index) =>
+    ({key:String(index),label,color:'blue',prompt:'',inputs:[],outputs:[]}))
+  const calls: string[] = []
+  const completions = new Map<string, {resolve: () => void; reject: (error: Error) => void}>()
+  const props: any = {
+    task:{id:'composer-manual',title:'手动任务',status:'waiting',steps:[],created_at:'2026-11-28T00:00:00Z'},
+    steps, stepProgress:steps.map(step => ({step_key:step.key,status:'awaiting_start'})),
+    selectedStep:0,onStepClick:()=>{},currentStep:steps[0],activeStep:steps[0],currentStepColor:'blue',activeStepColor:'blue',
+    taskCompleted:false,runningSteps:[],executionStepModel:'',sessionIdForStep:()=>null,onViewingPromptChange:()=>{},
+    historyMessages:[],liveMessages:{},events:[],content:'',reviews:[],artifacts:[],locale:'zh-CN',durationNowMs:Date.now(),
+    chatEnabled:true,actionEnabled:false,prompt:'',onPromptChange:()=>{},
+    onStartStep:async (key: string) => { calls.push(key); await new Promise<void>((resolve,reject) => completions.set(key,{resolve,reject})) },
+  }
+  const render = async () => { await act(async () => root.render(<I18nProvider><TaskDetailView {...props}/></I18nProvider>)) }
+  const composer = () => host.querySelector('.task-manual-start-controls--composer')
+  try {
+    await render()
+    assert.equal(composer()?.querySelectorAll('button').length,3)
+    assert.equal(composer()?.querySelector('.task-manual-start-count')?.textContent,'3')
+    assert.equal(composer()?.querySelectorAll('.task-manual-start-name')[2]?.getAttribute('title'),steps[2].label)
+    assert.equal(Boolean(host.querySelector('[data-ui=composer]')?.contains(composer()!)),true)
+    const first = composer()!.querySelector('button')!
+    const toolbarFirst = host.querySelector<HTMLButtonElement>('.task-step-toolbar .task-manual-start-item button')!
+    await act(async () => { first.click(); toolbarFirst.click() })
+    assert.deepEqual(calls,['0'])
+    assert.equal(toolbarFirst.disabled,true)
+    assert.equal(first.getAttribute('aria-busy'),'true')
+    await act(async () => composer()!.querySelectorAll('button')[1].click())
+    assert.deepEqual(calls,['0','1'])
+    await act(async () => completions.get('0')!.reject(new Error('启动失败')))
+    assert.match(composer()?.querySelector('[role=alert]')?.textContent || '',/启动失败/)
+    assert.equal(first.disabled,false)
+    await act(async () => first.click())
+    assert.deepEqual(calls,['0','1','0'])
+    await act(async () => { completions.get('0')!.resolve(); completions.get('1')!.resolve() })
+    props.stepProgress[0] = {step_key:'0',status:'running'}
+    await render()
+    assert.equal(composer()?.querySelectorAll('button').length,2)
+    assert.equal(host.querySelectorAll('.task-step-toolbar .task-manual-start-item').length,2)
+    props.task = {...props.task,status:'stopped'}
+    await render()
+    assert.equal(Boolean(composer()),false)
+    props.task = {...props.task,status:'waiting'}
+    props.onStartStep = undefined
+    await render()
+    assert.equal(Boolean(composer()),false)
+    props.onStartStep = async () => {}
+    props.stepProgress = steps.map(step => ({step_key:step.key,status:'pending'}))
+    await render()
+    assert.equal(Boolean(composer()),false)
+  } finally { await act(async () => root.unmount()); await window.happyDOM.close() }
+})
+
+
+test('switching tasks clears start state and ignores late results from the previous task', async () => {
+  const { window } = installDomEnvironment()
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const requests: Array<{resolve: () => void; reject: (reason: Error) => void}> = []
+  const start = async () => { await new Promise<void>((resolve,reject) => requests.push({resolve,reject})) }
+  const render = async (taskId: string) => { await act(async () => root.render(<I18nProvider>
+    <TaskManualStartProvider taskId={taskId} onStart={start}><TaskManualStartControls placement="composer"
+      steps={[{key:'build',label:'开发'}]} stepProgress={[{step_key:'build',status:'awaiting_start'}]}
+      onStart={start}/></TaskManualStartProvider></I18nProvider>)) }
+  try {
+    await render('first')
+    const button = host.querySelector('button')!
+    await act(async () => button.click())
+    await render('second')
+    assert.equal(host.querySelector('button') === button,true,'task switch preserves DOM nodes')
+    assert.equal(button.disabled,false)
+    await act(async () => button.click())
+    assert.equal(requests.length,2)
+    await act(async () => requests[0].reject(new Error('旧任务失败')))
+    assert.equal(button.disabled,true,'old request cannot clear the new pending state')
+    assert.equal(Boolean(host.querySelector('[role=alert]')),false)
+    await act(async () => requests[1].resolve())
+    assert.equal(button.disabled,false)
+  } finally { await act(async () => root.unmount()); await window.happyDOM.close() }
 })

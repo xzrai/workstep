@@ -1900,7 +1900,7 @@ def test_assemble_context_includes_review_mode(tmp_path):
 
     prompt, _ = assemble_context(StubProject(), task, turn)
     try:
-        context = read_context(prompt)
+        context = read_context(prompt, "task_context")
         by_key = {step["step_key"]: step for step in context["steps"]}
         # 工作流 auto:true 被任务级覆盖为 manual
         assert by_key["build"]["review_mode"] == "manual"
@@ -2052,7 +2052,7 @@ def test_assemble_context_includes_coordinator_root_dir(tmp_path):
 
     prompt, _ = assemble_context(StubProject(), task, turn)
     try:
-        context = read_context(prompt)
+        context = read_context(prompt, "task_context")
         assert context["coordinator_root_dir"] == str(tmp_path)
         assert "workstep-cli" in COORDINATOR_CONFIG.system_prompt
         assert "inspect the workstep-cli skill" in COORDINATOR_CONFIG.system_prompt
@@ -2200,11 +2200,13 @@ def test_assemble_context_history_handling_depends_on_engine_resume(tmp_path, mo
             lambda engine_id: ResumeEngine(),
         )
         prompt, _ = assemble_context(StubProject(), task, turn)
-        context = read_context(prompt)
-        assert [
-            m["content"] for m in context["recent_coordinator_messages"]
-        ] == ["现在呢"]
-        assert context["coordinator_summary"] is None
+        context = read_context(prompt, "task_context")
+        assert "recent_coordinator_messages" not in context
+        assert "current_request" not in context
+        assert "coordinator_summary" not in context
+        assert "<conversation_history>" not in prompt
+        assert "<user_request>\n现在呢\n</user_request>\n" in prompt
+        assert prompt.count("现在呢") == 1
         assert "workflow" not in context
         assert "reviews" not in context
         assert "artifacts" not in context
@@ -2218,10 +2220,10 @@ def test_assemble_context_history_handling_depends_on_engine_resume(tmp_path, mo
             sequence=5, created_at=1,
         )
         queued_prompt, _ = assemble_context(StubProject(), task, turn)
-        queued_context = read_context(queued_prompt)
-        assert queued_context["recent_coordinator_messages"] == [
-            {"role": "user", "content": "现在呢"}
-        ]
+        queued_context = read_context(queued_prompt, "task_context")
+        assert "recent_coordinator_messages" not in queued_context
+        assert queued_prompt.count("现在呢") == 1
+        assert "排队中的下一问" not in queued_prompt
         Message.delete_by_id("ctx-next-user")
 
         monkeypatch.setattr(
@@ -2230,15 +2232,31 @@ def test_assemble_context_history_handling_depends_on_engine_resume(tmp_path, mo
             lambda engine_id: StatelessEngine(),
         )
         prompt, _ = assemble_context(StubProject(), task, turn)
-        context = read_context(prompt)
+        context = read_context(prompt, "task_context")
         assert [
-            m["content"] for m in context["recent_coordinator_messages"]
-        ] == ["第一问", "第一答", "现在呢"]
-        assert context["coordinator_summary"] == "旧摘要"
+            m["content"] for m in read_context(prompt, "conversation_history")
+        ] == ["第一问", "第一答"]
+        assert "<coordinator_summary>\n旧摘要\n</coordinator_summary>\n" in prompt
+        assert prompt.count("现在呢") == 1
         assert "workflow" in context
         assert "reviews" in context
         assert "artifacts" in context
         assert len(context["task"]["description"]) == 10000
+
+        # User Markdown, quotes and XML examples remain intact outside the task JSON.
+        request = '用户原文 "保持"\n## 说明\n<context>示例</context>'
+        Message.update(content=request).where(Message.id == turn.user_message_id).execute()
+        memory = '## 项目约定\n保留 "引用" 与 <task>示例</task>'
+        prompt, instructions, _ = assemble_context(
+            StubProject(), task, turn, separate_instructions=True, project_memory=memory,
+        )
+        assert prompt.endswith(f"<user_request>\n{request}\n</user_request>\n")
+        assert f"<project_memory>\n{memory}\n</project_memory>\n\n" in prompt
+        assert prompt.count(request) == 1
+        context = read_context(prompt, "task_context")
+        assert "current_request" not in context
+        assert "project_memory" not in context
+        assert "Never modify project code" in instructions
     finally:
         db.close()
 
@@ -2316,24 +2334,30 @@ async def test_coordinator_sends_project_memory_only_when_needed(
         assert accepted.status_code == 200, accepted.text
         reply = await _wait_for_reply(client, project_id, task_id, accepted.json()["assistant_message_id"])
         assert reply["run_status"] == "succeeded"
-        return read_context(MemoryEngine.calls[-1]["prompt"])
+        prompt = MemoryEngine.calls[-1]["prompt"]
+        context = read_context(prompt, "task_context")
+        assert "project_memory" not in context
+        assert "current_request" not in context
+        assert re.sub(r"(?ms)^<conversation_history>\n.*?^</conversation_history>\n", "", prompt).count("检查当前任务") == 1
+        assert "<user_request>\n检查当前任务\n</user_request>\n" in prompt
+        return prompt
 
     first = "项目记忆：先检查现有流程。"
-    assert (await send(memory=first))["project_memory"] == first
+    assert f"<project_memory>\n{first}\n</project_memory>\n" in await send(memory=first)
     unchanged = await send(memory=f" {first}\n")
     if supports_resume:
-        assert "project_memory" not in unchanged
+        assert "\n<project_memory>\n" not in unchanged
     else:
-        assert unchanged["project_memory"] == first
+        assert f"<project_memory>\n{first}\n</project_memory>\n" in unchanged
     updated = "项目记忆：先检查任务状态。"
-    assert (await send(memory=updated))["project_memory"] == updated
-    assert (await send(reset=True))["project_memory"] == updated
+    assert f"<project_memory>\n{updated}\n</project_memory>\n" in await send(memory=updated)
+    assert f"<project_memory>\n{updated}\n</project_memory>\n" in await send(reset=True)
     cleared = await send(memory="")
     if supports_resume:
-        assert cleared["project_memory"] == ""
+        assert "<project_memory>\n</project_memory>\n" in cleared
     else:
-        assert "project_memory" not in cleared
-    assert "project_memory" not in await send()
+        assert "\n<project_memory>\n" not in cleared
+    assert "\n<project_memory>\n" not in await send()
 
 
 @pytest.mark.anyio
@@ -2370,15 +2394,13 @@ async def test_coordinator_resume_engine_keeps_history_engine_side(
     )
 
     assert ResumeCoordinatorFakeEngine.calls[0]["message_history"] is None
-    first_context = read_context(ResumeCoordinatorFakeEngine.calls[0]["prompt"])
-    assert [
-        m["content"] for m in first_context["recent_coordinator_messages"]
-    ] == ["第一问"]
+    first_context = read_context(ResumeCoordinatorFakeEngine.calls[0]["prompt"], "task_context")
+    assert "<user_request>\n第一问\n</user_request>\n" in ResumeCoordinatorFakeEngine.calls[0]["prompt"]
     assert first_context["project_id"] == project_id
     assert first_context["task"]["id"] == task_id
     assert "steps" in first_context
     assert "workstep-cli" in ResumeCoordinatorFakeEngine.calls[0]["prompt"]
-    assert first_context["coordinator_summary"] is None
+    assert "coordinator_summary" not in first_context
     assert "project_memory" not in first_context
 
     memory_url = f"/api/fs/memory?project_id={project_id}"
@@ -2406,10 +2428,10 @@ async def test_coordinator_resume_engine_keeps_history_engine_side(
     # 第二轮：引擎状态被传回，会话 id 保持稳定，prompt 依旧只带当前用户消息。
     assert ResumeCoordinatorFakeEngine.calls[1]["message_history"] == {"round": 1}
     assert ResumeCoordinatorFakeEngine.calls[1]["session_id"] == "engine-session-1"
-    resumed_context = read_context(ResumeCoordinatorFakeEngine.calls[1]["prompt"])
-    assert [m["content"] for m in resumed_context["recent_coordinator_messages"]] == ["第二问"]
+    resumed_context = read_context(ResumeCoordinatorFakeEngine.calls[1]["prompt"], "task_context")
+    assert "<user_request>\n第二问\n</user_request>\n" in ResumeCoordinatorFakeEngine.calls[1]["prompt"]
     assert resumed_context["task"]["id"] == task_id
-    assert resumed_context["project_memory"] == "项目约定\n先检查现有流程。"
+    assert "<project_memory>\n项目约定\n先检查现有流程。\n</project_memory>\n" in ResumeCoordinatorFakeEngine.calls[1]["prompt"]
     assert "Never modify project code" in ResumeCoordinatorFakeEngine.calls[1]["prompt"]
 
     saved = await client.put(memory_url, json={"content": "更新后的项目约定"})
@@ -2429,15 +2451,13 @@ async def test_coordinator_resume_engine_keeps_history_engine_side(
     assert ResumeCoordinatorFakeEngine.calls[2]["session_id"] is None
     assert ResumeCoordinatorFakeEngine.calls[2]["message_history"] is None
     reset_prompt = ResumeCoordinatorFakeEngine.calls[2]["prompt"]
-    reset_context = read_context(reset_prompt)
+    reset_context = read_context(reset_prompt, "task_context")
     assert reset_context["task"]["id"] == task_id
     assert reset_context["project_id"] == project_id
-    assert reset_context["project_memory"] == "更新后的项目约定"
+    assert "<project_memory>\n更新后的项目约定\n</project_memory>\n" in reset_prompt
     assert "steps" in reset_context
     assert "workstep-cli" in reset_prompt
-    assert [
-        message["content"] for message in reset_context["recent_coordinator_messages"]
-    ] == ["重新开始"]
+    assert "<user_request>\n重新开始\n</user_request>\n" in reset_prompt
 
 
 @pytest.mark.anyio
@@ -2491,7 +2511,7 @@ async def test_chat_calls_selected_engine_without_starting_workflow(
         assistant = await _wait_for_reply(client, project_id, task_id)
         assert assistant["content"] == "协调回复"
         assert assistant["prompt"]
-        assert "<context>" in assistant["prompt"]
+        assert "<task_context>" in assistant["prompt"]
         assert assistant["usage"] == {
             "input_tokens": 120,
             "output_tokens": 30,
@@ -4409,7 +4429,7 @@ async def test_scheduled_turn_runs_beside_main_session_and_preserves_it(api_cont
         async def spawn(self, prompt, cwd, model=None, session_id=None, **kwargs):
             if "独立定时指令" in prompt:
                 assert session_id is None
-                assert read_context(prompt)["project_memory"] == project_memory
+                assert f"<project_memory>\n{project_memory}\n</project_memory>\n" in prompt
                 scheduled_started.set()
                 await release.wait()
             async for event in super().spawn(prompt, cwd, model, session_id, **kwargs):
