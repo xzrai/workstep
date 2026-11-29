@@ -1,8 +1,8 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {primeSpeechOutput,setSpeechOutputDucked} from '../../utils/speechOutput'
-import {useVoiceInput} from '../../hooks/useVoiceInput'
+import {useVoiceInput,type VoiceCaptureProgress} from '../../hooks/useVoiceInput'
 import {stopDigitalSpeech} from './digitalPersonVoiceEvents'
-import {completePhoneTurn,withoutPlaybackEcho} from '../../audio/phoneTurn'
+import {completePhoneTurn,withoutPlaybackEcho,PHONE_SEND_SILENCE_MS,phoneFiller,playbackStopCommand} from '../../audio/phoneTurn'
 import {PlaybackDucker} from '../../audio/playbackDucker'
 interface Options{
  projectId:string;sessionId:string;active:boolean;running:boolean;speaking:boolean;playbackText?:string;showLevel?:boolean
@@ -27,6 +27,14 @@ export function useDigitalPersonDialogue(options:Options){
  const pendingTurn=useRef(''),interrupted=useRef(false)
  const [pendingText,setPendingText]=useState('')
  const keepTurn=(text:string)=>{pendingTurn.current=text;setPendingText(text)}
+ const deliverTurn=(progress:VoiceCaptureProgress)=>{
+  if(!continuousRef.current||!connectedRef.current||mutedRef.current||!latest.current.active||document.hidden)return
+  const text=pendingTurn.current
+  if(progress.recognizing||progress.silenceMs<PHONE_SEND_SILENCE_MS||!text)return
+  if(!completePhoneTurn(text)&&!phoneFiller(text))return
+  keepTurn('')
+  latest.current.onRecognized(text)
+ }
  const playbackReference=useRef({text:'',until:0}),previousPlayback=useRef(false)
  const ducker=useMemo(()=>new PlaybackDucker(value=>setSpeechOutputDucked(options.projectId,options.sessionId,value)),[options.projectId,options.sessionId])
  useEffect(()=>()=>ducker.reset(),[ducker])
@@ -55,6 +63,7 @@ export function useDigitalPersonDialogue(options:Options){
    if(continuousRef.current&&connectedRef.current&&!mutedRef.current&&current.active&&current.speaking&&current.playbackText?.trim()&&!interrupted.current)ducker.activity(active)
    else ducker.reset()
   },
+  onCaptureProgress:deliverTurn,
   onPreview:interrupt,onInsert:(text,_cursor,context)=>{
    if(!connectedRef.current||mutedRef.current||!latest.current.active||latest.current.playbackPaused)return
    if(!/[\p{L}\p{N}]/u.test(text))return
@@ -63,14 +72,14 @@ export function useDigitalPersonDialogue(options:Options){
    if(!segment){if(context)ducker.reject();return}
    if(continuousRef.current){
     interrupt(text,context)
+    if(playbackStopCommand(segment))return
     // An isolated filler is discarded without erasing an unfinished thought.
-    if(/^[嗯啊呃额唔哦噢\p{P}\s]+$/u.test(segment)){
-     if(!pendingTurn.current)latest.current.onRecognized(segment)
+    if(phoneFiller(segment)){
+     if(!pendingTurn.current)keepTurn(segment)
      return
     }
-    const joined=pendingTurn.current?`${pendingTurn.current} ${segment}`:segment
-    if(completePhoneTurn(joined)){keepTurn('');latest.current.onRecognized(joined)}
-    else keepTurn(joined)
+    const previous=phoneFiller(pendingTurn.current)?'':pendingTurn.current
+    keepTurn(previous?`${previous} ${segment}`:segment)
    }
    else updateDraft(draftRef.current?`${draftRef.current} ${segment}`:segment)
   }})

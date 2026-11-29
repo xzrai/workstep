@@ -758,6 +758,7 @@ test('continuous voice queues recognized turns during execution and sends direct
   text=value
   await act(async()=>frame(.8))
   await act(async()=>frame(.02,57))
+  await act(async()=>frame(.02,37))
  }
  try{
   await act(async()=>root.render(<Harness running={false}/>))
@@ -770,6 +771,8 @@ test('continuous voice queues recognized turns during execution and sends direct
   assert.deepEqual(inserted,[],'a natural pause never enters the pending queue')
   await act(async()=>frame(.02,32))
   assert.deepEqual(sent,[],'generating replies queue the voice turn instead of dispatching it')
+  assert.deepEqual(inserted,[],'the ASR endpoint does not submit the pending voice turn')
+  await act(async()=>frame(.02,37))
   assert.deepEqual(inserted,[['p','voice-target','请检查移动端']])
   await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-keyboard')!.click())
   const input=document.querySelector<HTMLTextAreaElement>('.digital-home-composer textarea')!
@@ -777,6 +780,7 @@ test('continuous voice queues recognized turns during execution and sends direct
   text='再检查桌面端'
   await act(async()=>frame(.8))
   await act(async()=>frame(.02,57))
+  await act(async()=>frame(.02,37))
   assert.deepEqual(inserted,[['p','voice-target','请检查移动端'],['p','voice-target','再检查桌面端']])
   assert.equal(input.value,'手写内容')
   assert.equal(captures,1);assert.equal(call.dataset.action,'stop')
@@ -799,16 +803,16 @@ test('continuous voice queues recognized turns during execution and sends direct
   assert.deepEqual(sent,[],'standalone fillers are ignored while idle too')
   await say('嗯，继续查一下')
   await say('停')
-  assert.deepEqual(sent,['嗯，继续查一下','停'],'meaningful turns and short commands send after the silence threshold')
+  assert.deepEqual(sent,['嗯，继续查一下'],'playback control does not create another chat turn')
   assert.deepEqual(inserted,[['p','voice-target','请检查移动端'],['p','voice-target','再检查桌面端']])
   await act(async()=>root.render(<Harness running={false} question="你想先检查什么？"/>))
   await say('嗯。')
-  assert.equal(sent.length,2,'an open question does not make a filler a confirmation')
+  assert.equal(sent.length,1,'an open question does not make a filler a confirmation')
   await act(async()=>root.render(<Harness running={false} question="移动端已经检查完了。**要继续吗？**"/>))
   await say('啊。')
-  assert.equal(sent.length,2,'hesitation alone is not a confirmation')
+  assert.equal(sent.length,1,'hesitation alone is not a confirmation')
   await say('嗯。')
-  assert.deepEqual(sent,['嗯，继续查一下','停','嗯。'])
+  assert.deepEqual(sent,['嗯，继续查一下','嗯。'])
   assert.equal(call.dataset.action,'hangup')
   assert.equal(call.getAttribute('aria-pressed'),null)
  }finally{await act(async()=>root.unmount());speechOutputApi.status=oldStatus;Object.assign(speechApi,oldSpeech);Object.assign(pendingMessageInsertApi,oldPending);voiceCapture.start=oldStart;await window.happyDOM.close()}

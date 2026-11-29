@@ -27,6 +27,52 @@ function samples(frame: Parameters<typeof voiceCapture.start>[0], options?: Para
  }
 }
 
+for(const streaming of ['native','segment'] as const)test(`phone ${streaming} waits three seconds, joins resumed speech and retains unfinished text`,async context=>{
+ context.mock.timers.enable({apis:['setTimeout']})
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original={...speechApi},capture=voiceCapture.start,messages:string[]=[]
+ let emit!:ReturnType<typeof samples>,text='帮我检查一下代码',captures=0
+ speechApi.start=async()=>({id:'patient',sample_rate:16000,streaming})
+ speechApi.cancel=async()=>({cancelled:true})
+ speechApi.audio=async(id,_p,sequence,_audio,final)=>({id,sequence,final,text})
+ voiceCapture.start=async(callback,_t,_d,_s,options)=>{
+  captures++;emit=samples(callback,options);return {stop(){},flush:async()=>checkpoints.get(callback)}
+ }
+ function Harness(){
+  const voice=useDigitalPersonDialogue({projectId:'p',sessionId:'s',active:true,running:false,speaking:false,
+   onRecognized:text=>messages.push(text),onStop:async()=>true})
+  return <><button onClick={voice.startContinuous}>call</button><button onClick={voice.end}>end</button><span>{voice.text}</span></>
+ }
+ try{
+  await act(async()=>root.render(<Harness/>));await act(async()=>document.querySelector('button')!.click())
+  await act(async()=>emit(16,.9));await act(async()=>emit(57,.02))
+  assert.deepEqual(messages,[],'1.8 seconds finalizes ASR without sending')
+  assert.equal(document.querySelector('span')!.textContent,'帮我检查一下代码')
+  await act(async()=>context.mock.timers.tick(5000))
+  assert.deepEqual(messages,[],'a stalled microphone is not additional sampled silence')
+  await act(async()=>emit(20,.02))
+  text='主要看语音部分'
+  await act(async()=>emit(16,.9));await act(async()=>emit(57,.02))
+  await act(async()=>emit(36,.02))
+  assert.deepEqual(messages,[],'resumed speech restarts the send wait; 2.976 seconds is insufficient')
+  await act(async()=>emit(1,.02))
+  assert.deepEqual(messages,['帮我检查一下代码 主要看语音部分'])
+  text='我想'
+  await act(async()=>emit(16,.9));await act(async()=>emit(57,.02));await act(async()=>emit(37,.02));await act(async()=>{for(let i=0;i<10;i++)emit(30,.02)})
+  assert.equal(messages.length,1,'long silence never forces an unfinished thought')
+  assert.equal(document.querySelector('span')!.textContent,'我想')
+  text='停止播报'
+  await act(async()=>emit(16,.9));await act(async()=>emit(57,.02))
+  assert.equal(messages.length,1,'playback control is not sent to the model')
+  assert.equal(document.querySelector('span')!.textContent,'我想','playback control preserves the unfinished thought')
+  text='先检查移动端'
+  await act(async()=>emit(16,.9));await act(async()=>emit(57,.02))
+  await act(async()=>document.querySelectorAll('button')[1].click());await act(async()=>emit(57,.02));await act(async()=>emit(37,.02))
+  assert.equal(messages.length,1,'hangup discards waiting delivery')
+  assert.equal(captures,1)
+ }finally{await act(async()=>root.unmount());voiceCapture.start=capture;Object.assign(speechApi,original);await window.happyDOM.close()}
+})
+
 test('phone ducks before ASR, restores echo, then interrupts genuine speech without losing capture',async context=>{
  const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
  const original={...speechApi},capture=voiceCapture.start,Audio=globalThis.AudioContext
@@ -85,7 +131,7 @@ test('phone ducks before ASR, restores echo, then interrupts genuine speech with
   assert.deepEqual(messages,[])
   await act(async()=>root.render(<Harness/>))
   await act(async()=>emit(57,.05))
-  assert.deepEqual(messages,['停一下'])
+  assert.deepEqual(messages,[],'stop playback is consumed without a new model turn')
  }finally{
   window.removeEventListener('workstep:digital-person-stop-speech',stop);player.stop()
   await act(async()=>root.unmount());voiceCapture.start=capture;Object.assign(speechApi,original);globalThis.AudioContext=Audio;await window.happyDOM.close()
@@ -139,17 +185,19 @@ test('phone turns survive natural pauses and keep capturing while final recognit
   await act(async()=>{emit(2,.9);emit(57,.05)})
   assert.equal(sessions,1,'a slow final result must not lose the next utterance')
   await act(async()=>finishRecognition())
-  assert.deepEqual(segments,['检查构建和测试'])
+  assert.deepEqual(segments,[],'a captured continuation prevents the first transcript from sending alone')
   await render(true)
   assert.equal(sessions,2)
+  await act(async()=>emit(37,.05))
+  assert.deepEqual(segments,[],'three seconds of silence still waits for outstanding final recognition')
   await act(async()=>finishRecognition())
-  assert.deepEqual(segments,['检查构建和测试','好'])
+  assert.deepEqual(segments,['检查构建和测试 好'])
   assert.equal(captures,1)
   assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'true')
   await act(async()=>{emit(2,.9);emit(57,.05)})
   await act(async()=>host.querySelectorAll('button')[1].click())
   await act(async()=>finishRecognition())
-  assert.deepEqual(segments,['检查构建和测试','好'],'hangup invalidates a pending final result')
+  assert.deepEqual(segments,['检查构建和测试 好'],'hangup invalidates a pending final result')
  }finally{await act(async()=>root.unmount());Object.assign(speechApi,original);voiceCapture.start=start;if(descriptor)Object.defineProperty(performance,'now',descriptor);else delete (performance as any).now;await window.happyDOM.close()}
 })
 
@@ -187,6 +235,8 @@ for(const [streaming,firstFrames] of [['native',10],['segment',38]] as const){
    if(streaming==='segment')assert.equal(requests.length,1,'a segment model does not repeatedly decode the growing prefix')
    assert.deepEqual(messages,[])
    await act(async()=>emit(57,.05))
+   assert.deepEqual(messages,[],'ASR completion preserves a pending transcript')
+   await act(async()=>emit(37,.05))
    assert.deepEqual(messages,['请检查构建结果'])
   }finally{await act(async()=>root.unmount());Object.assign(speechApi,original);voiceCapture.start=start;await window.happyDOM.close()}
  })
@@ -320,6 +370,8 @@ test('phone accepts speech during synthesis before any audio is audible',async()
   const baseline=interrupts
   await act(async()=>emit(15,.9))
   await act(async()=>emit(57,.05))
+  assert.deepEqual(messages,[])
+  await act(async()=>emit(37,.05))
   assert.deepEqual(messages,['先检查移动端'])
   assert.equal(interrupts,baseline+1,'pending playback can be interrupted without an echo reference')
  }finally{
@@ -362,6 +414,7 @@ for(const streaming of ['native','segment'] as const)test(`phone ${streaming} in
   assert.deepEqual(messages,[],'preview itself does not submit')
   await render(true,false)
   await act(async()=>emit(57,.05))
+  await act(async()=>emit(37,.05))
   assert.deepEqual(messages,['停止'])
   assert.equal(captures,1,'the call and microphone are retained')
   assert.equal(host.querySelector('span')?.getAttribute('data-in-call'),'true')
@@ -387,7 +440,7 @@ for(const streaming of ['native','segment'] as const)test(`phone ${streaming} re
   const voice=useDigitalPersonDialogue({projectId:'p',sessionId:'thought',active:true,running:false,speaking:false,onRecognized:value=>messages.push(value),onStop:async()=>true})
   return <><button onClick={voice.startContinuous}>call</button><button onClick={voice.end}>end</button><span>{voice.text}</span></>
  }
- const say=async(value:string)=>{text=value;await act(async()=>emit(16,.9));await act(async()=>emit(57,.02))}
+ const say=async(value:string)=>{text=value;await act(async()=>emit(16,.9));await act(async()=>emit(57,.02));await act(async()=>emit(37,.02))}
  try{
   await act(async()=>root.render(<Harness/>));await act(async()=>host.querySelector('button')!.click())
   await say('我想')
@@ -398,7 +451,7 @@ for(const streaming of ['native','segment'] as const)test(`phone ${streaming} re
   await say('查一下明天北京的天气')
   assert.deepEqual(messages,['我想 查一下明天北京的天气'])
   await say('停')
-  assert.deepEqual(messages,['我想 查一下明天北京的天气','停'],'useful one-character commands remain automatic')
+  assert.deepEqual(messages,['我想 查一下明天北京的天气'],'playback stop is local, without another chat request')
   await say('我想')
   await act(async()=>host.querySelectorAll('button')[1].click())
   await act(async()=>host.querySelector('button')!.click())
