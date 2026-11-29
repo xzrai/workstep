@@ -114,7 +114,7 @@ export default function DigitalPersonDelegationTimeline({items, viewedResults, l
        </>
       return <li key={item.id}>
        {item.task_id?<MarkdownTaskLink target={{projectId:item.project_id,taskId:item.task_id}}
-        containerClassName="digital-home-work-task" className="digital-home-work-summary" variant="ghost" title={title} status={status}>
+        loadingDelay={200} containerClassName="digital-home-work-task" className="digital-home-work-summary" variant="ghost" title={title} status={status}>
         {content}
        </MarkdownTaskLink>:<Button variant="ghost" className="digital-home-work-summary" data-status={status}
         aria-haspopup="dialog" title={title} onClick={()=>onOpen(item)}>{content}</Button>}
