@@ -62,7 +62,7 @@ export default function DigitalPersonHomeDetails({kind,canControlWake,name,role,
          <DigitalPersonRunOutcome outcome={run.outcome}/>
          <time dateTime={run.created_at} title={new Date(run.created_at).toLocaleString(locale)}>{new Date(run.created_at).toLocaleString(locale,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</time>
       </DigitalPersonRunHeader>
-      {expanded&&<DigitalPersonRunDetail id={run.id} busy={false} processingInList={run.processing} affinityInList={!!run.outcome}
+      {expanded&&<DigitalPersonRunDetail initialData={run.prefetched_detail} id={run.id} busy={false} processingInList={run.processing} affinityInList={!!run.outcome}
        summaryInList={run.processing ? undefined : run.summary}/>}
      </div>
     }):<p>{current?t('digitalPerson.noThoughtRecords'):'—'}</p>)}
