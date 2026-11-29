@@ -10,5 +10,5 @@ import '../../../src/index.css'
 import '../../../src/mobile.css'
 useLocaleStore.setState({locale:'zh-CN'})
 applySkin(defaultSkin())
-Object.assign(window,{nativeCalendarFixture:{operation:()=>useNativeCalendarStore.getState().operation}})
+Object.assign(window,{nativeCalendarFixture:{operation:()=>useNativeCalendarStore.getState().operation,observe:useNativeCalendarStore.getState().observe}})
 createRoot(document.getElementById('root')!).render(<I18nProvider><DigitalPersonOperations/><DigitalPersonCalendar active projectId="demo" canEdit/><NativeCalendarControl/></I18nProvider>)

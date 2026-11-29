@@ -1777,5 +1777,8 @@
   ["message739eb37bf1d0", "Default skin cannot be exported", "默认皮肤不可导出"],
   ["message1313231b74ff", "Default skin cannot be overridden", "默认皮肤不可覆盖"],
   ["message_webrtc_stun_invalid", "Invalid STUN server address. Enter up to 16 host:port or stun:host:port lines.", "STUN 服务器地址无效，请每行填写一个域名:端口或 stun:域名:端口（最多 16 个）。"],
-  ["gatewayLoginRequired", "Gateway login required", "请先登录网关"]
+  ["gatewayLoginRequired", "Gateway login required", "请先登录网关"],
+  ["calendarMirrorOnly", "Only system calendar deletion mirrors can be removed", "只能清理系统日历删除任务的 WorkStep 记录"],
+  ["calendarMirrorConfirmation", "Explicit mirror-only confirmation is required", "请确认仅移除 WorkStep 记录"],
+  ["calendarMirrorChanged", "Calendar mirror changed; refresh and delete again", "日程已变更，请刷新后重新删除"]
 ]
