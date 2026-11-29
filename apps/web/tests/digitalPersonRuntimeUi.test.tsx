@@ -83,7 +83,7 @@ test('activity loads small pages, opens details on demand, and retries failed de
   assert.match(element.querySelector('.digital-run-notification')!.textContent!,/已发送 1 条/)
   await act(async()=>element.querySelector<HTMLButtonElement>('[data-retry-delivery]')!.click())
   assert.equal(retried,'run-0')
-  assert.equal(element.querySelector('[role=alert]')!.textContent,'通知发送失败')
+  assert.equal(element.querySelector('[role=alert]')===null,true)
   assert.doesNotMatch(element.textContent!,/渠道连接超时/)
   await act(async()=>element.querySelector<HTMLButtonElement>('[data-kind=runs] [data-next-page]')!.click())
   assert.equal(pages.at(-1),5);assert.equal(element.querySelectorAll('[data-run-id]').length,2)
@@ -158,4 +158,19 @@ test('notification and thought pages change independently and notification failu
   await act(async()=>element.querySelector<HTMLButtonElement>('[data-kind=delegations] [data-retry-delivery]')!.click())
   assert.equal(retried,'delivery')
  }finally{await act(async()=>root.unmount());element.remove();Object.assign(digitalRuntimeApi,originals);await window.happyDOM.close()}
+})
+
+
+test('settings thought history also keeps empty records static',async t=>{
+ const {window}=installDomEnvironment(),element=document.body.appendChild(document.createElement('div')),root=createRoot(element)
+ t.after(async()=>{await act(async()=>root.unmount());element.remove();await window.happyDOM.close()})
+ t.mock.method(digitalRuntimeApi,'records',async()=>({checking:false,run_total:1,delegation_total:0,delegations:[],runs:[{id:'empty',status:'silent',created_at:'2026-11-28',has_details:false,processing:{messages:2,sessions:1,memories:0}}]}))
+ let loads=0
+ t.mock.method(digitalRuntimeApi,'runDetail',async()=>{loads++;throw new Error('must stay closed')})
+ await act(async()=>root.render(<MemoryRouter><I18nProvider><DigitalPersonActivity/></I18nProvider></MemoryRouter>))
+ const row=element.querySelector<HTMLElement>('[data-run-id="empty"]')!
+ assert.equal(row.querySelectorAll('button,[aria-expanded],.digital-run-header-arrow').length,0)
+ await act(async()=>row.querySelector<HTMLElement>('.digital-run-header')!.click())
+ assert.equal(loads,0)
+ assert.equal(row.querySelector('.digital-person-run-detail')===null,true)
 })

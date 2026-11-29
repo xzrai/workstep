@@ -13,7 +13,7 @@ import Spinner from '../Spinner'
 import {RelationshipReadout} from './DigitalPersonRelationship'
 import DigitalPersonRunDetail from './DigitalPersonRunDetail'
 import {DigitalPersonRunHeader} from './DigitalPersonRunKnowledge'
-import DigitalPersonRunOutcome, {DigitalPersonRunNotificationStatus,DigitalPersonRunNotificationReasons} from './DigitalPersonRunOutcome'
+import DigitalPersonRunOutcome, {DigitalPersonRunNotificationStatus} from './DigitalPersonRunOutcome'
 import ReflectionSwitch from './ReflectionSwitch'
 import WakePreferenceSwitch from './WakePreferenceSwitch'
 import './DigitalPersonHomeDetails.css'
@@ -51,18 +51,17 @@ export default function DigitalPersonHomeDetails({kind,canControlWake,name,role,
     {kind==='affinity'&&(affect?<RelationshipReadout state={affect}/>:<p>{t('digitalPerson.affectUnavailable')}</p>)}
     {kind==='reflection'&&(loading?<div className="digital-home-detail-loading"><Spinner/></div>:error?<div role="alert"><p>{localizeErrorDisplay(error)}</p><Button onClick={()=>setRevision(value=>value+1)}>{t('common.retry')}</Button></div>:current?.runs?.length?current.runs.map(run=>{
      const busy=['running','notifying'].includes(run.status),statusKey=run.status==='delivery_failed'?'digitalPerson.runNotificationFailed':`digitalPerson.status${run.status.charAt(0).toUpperCase()+run.status.slice(1)}`,status=t(statusKey as never),label=run.status==='failed'?t('digitalPerson.runIncompleteStatus'):run.status==='running'?t('digitalPerson.homeStatethinking'):status===statusKey?t('digitalPerson.homeReflection'):status
-     const expanded=openRun===run.id
+     const expanded=run.has_details!==false&&openRun===run.id
      const fallback=run.status==='failed'?run.failure_reason?`${t('digitalPerson.runIncompleteStatus')} · ${run.failure_reason}`:t('digitalPerson.homeThoughtIncomplete'):run.summary||label
      const showStatus=run.processing || (run.status!=='failed' && fallback!==label)
      return <div className="digital-home-detail-run" key={run.id} data-expanded={expanded}>
-      <DigitalPersonRunHeader runId={run.id} className="digital-home-detail-run-header" processing={run.processing} fallback={fallback}
+      <DigitalPersonRunHeader hasDetails={run.has_details} runId={run.id} className="digital-home-detail-run-header" processing={run.processing} fallback={fallback}
        expanded={expanded} onToggle={()=>setOpenRun(expanded?'':run.id)}
        leadingIcon={<Icon name={busy?'loader-circle':'lightbulb'} className={busy?'digital-home-detail-run-icon task-status-spinner':'digital-home-detail-run-icon'}/>}>
-         {showStatus&&<span>{run.status==='silent'?<DigitalPersonRunNotificationStatus run={run}/>:label}</span>}
+         {showStatus&&<span>{['silent','delivery_failed'].includes(run.status)?<DigitalPersonRunNotificationStatus run={run}/>:label}</span>}
          <DigitalPersonRunOutcome outcome={run.outcome}/>
          <time dateTime={run.created_at} title={new Date(run.created_at).toLocaleString(locale)}>{new Date(run.created_at).toLocaleString(locale,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</time>
       </DigitalPersonRunHeader>
-      {!expanded&&!busy&&<DigitalPersonRunNotificationReasons run={run}/>}
       {expanded&&<DigitalPersonRunDetail id={run.id} busy={false} processingInList={run.processing} affinityInList={!!run.outcome}
        summaryInList={run.processing ? undefined : run.summary}/>}
      </div>

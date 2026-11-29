@@ -22,7 +22,7 @@ async def test_success_history_reports_real_processing_and_signed_affinity_chang
     async def decide(context):
         await context['_load']()
         source=next(m for m in context['conversation'] if m['id']=='user-0')['memory_ids'][0]
-        return {'decision':'notify' if notify else 'silent','summary':'模型内部分析正文','source_ids':['user-0'] if notify else [],
+        return {'decision':'notify' if notify else 'silent','summary':'用户认可这次协作结果','source_ids':['user-0'] if notify else [],
                 'memories':[{'kind':'event','outcome':'stated','summary':'用户认可这次协作结果','source_ids':[source]}],
                 'relationship_updates':[{'source_ids':['user-0'],'affinity_delta':2,'reason':'明确的合作认可'},
                                         {'source_ids':['user-1'],'affinity_delta':-1,'reason':'明确表达不被尊重'}]}
@@ -42,11 +42,12 @@ async def test_success_history_reports_real_processing_and_signed_affinity_chang
     assert records['runs'][0]['outcome']['affinity_decreased'] == 1
     detail=await current.run_detail(run['id'])
     assert detail['processing'] == processing
-    assert ('模型内部分析正文' in detail['summary']) is not notify
-    assert detail['notification_message'] == ('模型内部分析正文' if notify else None)
+    assert detail['summary'] == ('' if notify else '用户认可这次协作结果')
+    assert records['runs'][0]['has_details'] is True
+    assert detail['notification_message'] == ('用户认可这次协作结果' if notify else None)
     assert 'notification_message' not in records['runs'][0]
-    assert run['summary']=='模型内部分析正文'
-    assert sent==(['模型内部分析正文'] if notify else [])
+    assert run['summary']=='用户认可这次协作结果'
+    assert sent==(['用户认可这次协作结果'] if notify else [])
     from services import digital_person_memory_index as index
     with index.connect() as db:
         db.execute('DELETE FROM memory_knowledge')
@@ -97,3 +98,75 @@ def test_review_reports_effective_delta_after_daily_cap(knowledge):
         affect.apply_review('p','s',messages,[{'source_ids':[f'u{i}'],'affinity_delta':2,'reason':'感谢'}],'local')
     result=affect.apply_review('p','s',messages,[{'source_ids':['u3'],'affinity_delta':2,'reason':'感谢'}],'local')
     assert result[0]['affinity_delta']==0
+
+
+@pytest.mark.parametrize('extra,expected', [
+    ({'summary':'已完成内部记忆整理'}, False),
+    ({'summary':'整理 4 条消息（2 个会话），'}, False),
+    ({'summary':'整理 4 条消息（2 个会话），新增 1 条记忆'}, True),
+    ({'summary':'近期已进行人脸欢迎，暂不主动打扰', 'notification':{'state':'suppressed','reason':'face_welcome'}}, False),
+    ({'summary':'内部说明', 'notification':{'state':'silent','reason':'internal_only'}}, False),
+    ({'processing':{'messages':2,'sessions':1,'memories':1}}, True),
+    ({'summary':'用户确认明天交付'}, True),
+    ({'status':'failed'}, False),
+    ({'status':'failed','summary':'失败前的内部说明'}, False),
+    ({'status':'interrupted'}, False),
+    ({'status':'interrupted','error':'The service restarted.'}, True),
+    ({'notification':{'state':'silent','reason':'internal_only'},'processing':{'messages':2,'sessions':1,'memories':1}}, True),
+    ({'status':'failed','error':'timeout'}, True),
+    ({'status':'delivery_failed','deliveries':[]}, False),
+    ({'status':'silent','deliveries':[{'status':'failed','error':'timeout'}]}, True),
+    ({'status':'deferred','draft_summary':'明天的安排已确认'}, True),
+])
+def test_activity_disclosure_only_contains_results_or_recorded_errors(extra, expected):
+    from copy import deepcopy
+    from services.digital_person_runtime import activity_record_content
+    row={'id':'run','status':'silent','summary':'',**extra}
+    original=deepcopy(row)
+    assert activity_record_content(row,preview=True)['has_details'] is expected
+    assert row == original
+
+
+@pytest.mark.parametrize('notification', [
+    {'state':'suppressed','reason':'quiet_hours'},
+    {'state':'suppressed','reason':'duplicate'},
+    {'state':'silent','reason':'internal_only'},
+    {'state':'silent','reason':'no_work'},
+    {'state':'silent','reason':'model_silent'},
+])
+@pytest.mark.parametrize('processing', [None, {'messages':2,'sessions':1,'memories':0}])
+def test_unsent_state_never_hides_real_summary(notification,processing):
+    from copy import deepcopy
+    from services.digital_person_runtime import activity_record_content
+    row={'status':'silent','summary':'今天已确认交付，事件记录保留。','notification':notification,
+         'notification_key':'recorded-before-suppression',**({'processing':processing} if processing else {})}
+    original=deepcopy(row)
+    assert activity_record_content(row)['summary']==row['summary']
+    assert activity_record_content(row,preview=True)['has_details'] is True
+    assert row==original
+
+
+def test_internal_placeholder_lines_are_removed_without_erasing_results():
+    from services.digital_person_runtime import activity_record_content
+    row={'status':'silent','summary':'无需普通通知\n本轮仅内部整理，普通通知不投递；委派通知单独处理。\n今天已确认交付。\n已完成内部记忆整理',
+         'notification':{'state':'silent','reason':'internal_only'}}
+    result=activity_record_content(row)
+    assert result['summary']=='今天已确认交付。'
+    assert result['has_details'] is True
+
+
+async def test_suppressed_summary_survives_list_and_detail_without_history_changes(runtime):
+    current,_,_=runtime
+    row={'id':'suppressed-result','created_at':'2026-11-29T00:00:00Z','status':'silent',
+         'summary':'今天已确认交付。','notification':{'state':'suppressed','reason':'quiet_hours'},
+         'notification_key':'fixed','processing':{'messages':2,'sessions':1,'memories':0},'deliveries':[],'relationship_updates':[]}
+    await current.mutate(lambda state:state['runs'].insert(0,row))
+    before=await current.state()
+    record=(await current.activity_records())['runs'][0]
+    assert record['has_details'] is True
+    assert record['processing']==row['processing']
+    detail=await current.run_detail(row['id'])
+    assert detail['summary']==row['summary']
+    assert detail['notification']==row['notification']
+    assert not detail.get('error')
+    assert (await current.state())==before

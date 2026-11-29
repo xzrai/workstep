@@ -296,3 +296,29 @@ test('thinking model tab guards drafts, saves its own config and blocks navigati
   assert.equal(ui.host.querySelector<HTMLTextAreaElement>('.digital-person-form textarea')!.value,'')
  }finally{await ui.close();Object.assign(assistantApi,originals[0]);Object.assign(engineApi,originals[1]);Object.assign(providerApi,originals[2])}
 })
+
+
+test('channel quiet hours have an explicit checkbox and preserve times when disabled and reloaded',async()=>{
+ const ui=await setup()
+ try{
+  await ui.click('[data-body-part=heart]')
+  const checkbox=()=>ui.host.querySelector<HTMLInputElement>('[name=quiet_enabled]')!
+  assert.equal(checkbox().type,'checkbox')
+  assert.equal(checkbox().checked,false)
+  assert.match(checkbox().closest('label')!.textContent!,/渠道通知免打扰/)
+  assert.equal(ui.host.querySelector<HTMLSelectElement>('[name=quiet_start]')!.value,'22')
+  assert.equal(ui.host.querySelector<HTMLSelectElement>('[name=quiet_end]')!.value,'8')
+  await ui.click('[name=quiet_enabled]')
+  await ui.click('.digital-person-form-actions button')
+  assert.equal((ui.getSaved() as any).quiet_enabled,true)
+  await ui.click('[data-body-part=feet]');await ui.click('[data-body-part=heart]')
+  assert.equal(checkbox().checked,true)
+  await ui.click('[name=quiet_enabled]')
+  await ui.click('.digital-person-form-actions button')
+  assert.equal((ui.getSaved() as any).quiet_enabled,false)
+  await ui.click('[data-body-part=feet]');await ui.click('[data-body-part=heart]')
+  assert.equal(checkbox().checked,false)
+  assert.equal(ui.host.querySelector<HTMLSelectElement>('[name=quiet_start]')!.value,'22')
+  assert.equal(ui.host.querySelector<HTMLSelectElement>('[name=quiet_end]')!.value,'8')
+ }finally{await ui.close()}
+})

@@ -1,6 +1,7 @@
 """Prepare and apply follow-up for digital-person delegations."""
 
 import asyncio
+from services.digital_person_notifications import delivery_status
 import uuid
 from collections import defaultdict
 
@@ -170,25 +171,22 @@ class DelegationManagement:
         if changes:
             await self.update_statuses(changes)
         if profile is not None:
-            from services.digital_person_followup import quiet
-            if not quiet(profile):
-                async with self.lock:
-                    state = await self.runtime.state()
-                    items = {identifier:item for item in all_executions(state)
-                             for identifier in (item['id'], item.get('execution_id', item['id']))}
-                    for run in state['runs']:
-                        if not run.get('model_delegation_notice') or run['status']!='deferred':
-                            continue
-                        item = (run.get('delegation_snapshot') or next(
-                            (item for item in all_executions(state) if item.get('notification_run_id') == run['id']), None)
-                            or items.get(run.get('delegation_id')))
-                        gate = dict(item,question=None) if item else None
-                        if gate and gate.get('task_id'):
-                            continue  # Workflow polling revalidates the current task snapshot.
-                        if gate and await self._still_current(gate):
-                            await self._report(dict(item,question=None),run['model_delegation_notice'],
-                                               progress=True,profile=profile)
-
+            async with self.lock:
+                state = await self.runtime.state()
+                items = {identifier:item for item in all_executions(state)
+                         for identifier in (item['id'], item.get('execution_id', item['id']))}
+                for run in state['runs']:
+                    if not run.get('model_delegation_notice') or run['status']!='deferred':
+                        continue
+                    item = (run.get('delegation_snapshot') or next(
+                        (item for item in all_executions(state) if item.get('notification_run_id') == run['id']), None)
+                        or items.get(run.get('delegation_id')))
+                    gate = dict(item,question=None) if item else None
+                    if gate and gate.get('task_id'):
+                        continue  # Workflow polling revalidates the current task snapshot.
+                    if gate and await self._still_current(gate):
+                        await self._report(dict(item,question=None),run['model_delegation_notice'],
+                                           progress=True,profile=profile)
 
     async def update_statuses(self, changes):
         def update(state):
@@ -474,14 +472,10 @@ class DelegationManagement:
         question = item['question']
         run_key = f"{item['id']}:{question['id'] if question else item['message_id']}" + (':progress' if progress else '')
         run_id = str(uuid.uuid5(uuid.NAMESPACE_URL, 'workstep-managed-delegation:' + run_key))
-        from services.digital_person_followup import quiet
-        if profile is None:
-            from services.digital_person import get_profile
-            profile = await asyncio.to_thread(get_profile)
         blocker = await self._origin_blocker(item)
-        deferred = quiet(profile) or blocker is not None
+        deferred = blocker is not None
         notification = {'state':'deferred' if deferred else 'notifying',
-                        'reason':'quiet_hours' if quiet(profile) else blocker or 'unknown'}
+                        'reason':blocker or 'unknown'}
         run = {'id': run_id, 'created_at': utc_now(), 'trigger': 'delegation', 'kind': 'work',
                'origin_session_id': item['origin_session_id'], 'notification_sources': [item['id']],
                'delegation_execution_id': item.get('execution_id', item['id']),
@@ -514,15 +508,14 @@ class DelegationManagement:
             run['notification_attempted_at'] = utc_now().isoformat()
             try:
                 run['deliveries'] = await runtime._notify(run['summary'], [item['id']], run_id)
-                run['status'] = 'notified' if run['deliveries'] and all(row['status'] == 'delivered'
-                                                  for row in run['deliveries']) else 'delivery_failed'
+                run['status'] = delivery_status(run['deliveries'])
                 if any(row['status']=='delivered' for row in run['deliveries']):
                     run['notified_at'] = utc_now().isoformat()
             except Exception as exc:
                 run.update(status='delivery_failed', error=str(exc)[:500])
             run['ended_at'] = utc_now()
             run['notification'] = {'state':run['status'], 'reason':'delivered' if run['status']=='notified'
-                                   else 'delivery_failed' if run['deliveries'] or run.get('error') else 'no_targets'}
+                                   else 'delivery_failed' if run['status']=='delivery_failed' else 'quiet_hours' if run['deliveries'] else 'no_targets'}
             await runtime.mutate(lambda state: next(row for row in state['runs']
                                                     if row['id'] == run_id).update(run))
         else:

@@ -30,6 +30,7 @@ export const frFR: Messages = {
     notificationCategoryError: "通知投递报错",
     notificationCategoryTarget: "无目标",
     notificationCategoryReceipt: "未取得投递回执",
+    quietEnabled: "渠道通知免打扰",
     notificationCategoryInternal: "无需普通通知",
     notificationCategoryAssessment: "思考未完成",
     notificationCategoryUnknown: "原因未知",

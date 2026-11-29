@@ -34,11 +34,11 @@ export default function DigitalPersonRunDetail({id, busy, processingInList, affi
         </DigitalPersonRunSummary>}
         <DigitalPersonRunOutcome outcome={outcome}/>
       </div>}
-      {!message&&(thought?<>{data.status==='failed'&&<strong>{t('digitalPerson.runThoughtContent')}</strong>}<p>{thought}</p></>:data.status==='failed'&&<p>{t('digitalPerson.runNoSavedContent')}</p>)}
+      {!message&&(thought?<>{data.status==='failed'&&<strong>{t('digitalPerson.runThoughtContent')}</strong>}<p>{thought}</p></>:null)}
       {message&&<p className="digital-person-run-message">{message}</p>}
       {message&&thought&&thought!==message&&<p>{thought}</p>}
       <DigitalPersonRunDelivery run={data} summaryInList={summaryInList}/>
-      {data.error && data.status!=='delivery_failed' && <div className="digital-person-run-error" role="alert"><strong>{t('digitalPerson.runFailureLabel')}</strong><p>{data.failure_reason ? errorText(data.failure_reason) : data.error==='检查结果来源无效' ? t('digitalPerson.runSourceMismatch') : errorText(data.error)}</p></div>}
+      {data.error && ['failed','error','interrupted'].includes(data.status) && <div className="digital-person-run-error" role="alert"><strong>{t('digitalPerson.runFailureLabel')}</strong><p>{data.failure_reason ? errorText(data.failure_reason) : data.error==='检查结果来源无效' ? t('digitalPerson.runSourceMismatch') : errorText(data.error)}</p></div>}
       {data.status==='delivery_failed' && onRetryDelivery && <Button data-retry-delivery variant="ghost" loading={busy} disabled={busy} onClick={async()=>{await onRetryDelivery();setRevision(v=>v+1)}}>{t('common.retry')}</Button>}
     </>}
     {memories > 0 && <>

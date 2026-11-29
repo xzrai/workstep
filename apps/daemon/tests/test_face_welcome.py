@@ -123,7 +123,7 @@ async def test_offer_http_checks_busy_and_keeps_async_health_available(faces, mo
         assert (await client.post(base+'/offer', json=candidate)).json() is None
 
 
-def test_person_and_rolling_global_limits_and_quiet_hours(faces, monkeypatch):
+def test_person_and_rolling_global_limits_ignore_channel_quiet_hours(faces, monkeypatch):
     from services import face_welcome, digital_person
 
     profile = digital_person.DigitalPersonProfile(enabled=True, quiet_start=0, quiet_end=0)
@@ -150,8 +150,9 @@ def test_person_and_rolling_global_limits_and_quiet_hours(faces, monkeypatch):
     assert attempt(b, 16)
     assert not attempt(c, 29)
     assert attempt(a, 61)
+    profile.quiet_enabled = True
     profile.quiet_start, profile.quiet_end = 13, 15
-    assert not attempt(c, 80)
+    assert attempt(c, 80)
 
 
 async def test_offer_reads_foreground_chat_on_database_worker(runtime, monkeypatch):

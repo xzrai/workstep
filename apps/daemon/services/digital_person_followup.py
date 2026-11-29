@@ -1,5 +1,6 @@
 """Deterministic delegation completion delivery; never invokes an LLM."""
 import asyncio
+from services.digital_person_notifications import delivery_status
 import uuid
 from models.chat_session import ChatMessage
 from models.fields import utc_now
@@ -7,6 +8,8 @@ from services.chat_read_state import TERMINAL, is_read
 
 
 def quiet(profile):
+    if not profile.quiet_enabled:
+        return False
     hour=utc_now().astimezone().hour
     start,end=profile.quiet_start,profile.quiet_end
     return start!=end and (start<=hour<end if start<end else hour>=start or hour<end)
@@ -68,7 +71,7 @@ class DelegationFollower:
         summary=f"委派任务{labels[status]}：{item.get('instruction','')[:100]}\n\n{result['content'] or '请打开执行会话查看结果。'}"
         run={'id':run_id,'created_at':utc_now(),'trigger':'delegation','kind':'work',
              'origin_session_id':item['origin_session_id'],'notification_sources':[item['id']],
-             'status':'deferred' if quiet(profile) else 'notifying','summary':summary,
+             'status':'notifying','summary':summary,
              'sources':{'delegations':[{'id':item['id'],'status':status}]},'deliveries':[]}
         def reserve(state):
             current=next((d for d in state['delegations'] if d['id']==item['id']),None)
@@ -79,16 +82,11 @@ class DelegationFollower:
                 if existing['status']!='deferred':
                     current.update(notified=True,notification_state=existing['status'])
                     return False  # a previous uncertain attempt must not auto-send again
-                if quiet(profile):
-                    return False
                 run['created_at']=existing['created_at']
                 existing.update(run)
             else:
                 state['runs'].insert(0,run.copy())
                 state['runs']=state['runs'][:100]
-            if quiet(profile):
-                current['notification_state']='deferred'
-                return False
             # Persist reservation before external delivery. Ambiguous delivery is
             # recorded for explicit retry; polling never replays external sends.
             current.update(notified=True,notification_state='notifying',notification_run_id=run_id)
@@ -97,7 +95,7 @@ class DelegationFollower:
             return
         try:
             run['deliveries']=await runtime._notify(summary,[item['id']],run_id)
-            run['status']='notified' if run['deliveries'] and all(d['status']=='delivered' for d in run['deliveries']) else 'delivery_failed'
+            run['status']=delivery_status(run['deliveries'])
         except Exception as exc:
             run.update(status='failed',error=str(exc)[:500])
         run['ended_at']=utc_now()

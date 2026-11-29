@@ -187,6 +187,7 @@ export default function DigitalPersonSettings({ onClose, onDirtyChange, onBusyCh
       <label>{t('digitalPerson.contactInterval')}<Input name="proactive_contact_interval_minutes" type="number" min={1} max={1440} step={1}
         value={Number.isNaN(contactInterval) ? '' : contactInterval} disabled={blocked} onChange={event=>update('proactive_contact_interval_minutes',event.target.valueAsNumber)}/></label>
       <div className="digital-person-context-setting"><label>{t('digitalPerson.memoryBatchSize')}<Input name="memory_batch_size" type="number" min={1} max={1000} step={1} value={Number.isNaN(memoryBatchSize) ? '' : memoryBatchSize} disabled={blocked} onChange={event=>update('memory_batch_size',event.target.valueAsNumber)}/></label><p>{t('digitalPerson.memoryBatchSizeHint')}</p></div>
+      <label className="digital-person-channel-check"><input name="quiet_enabled" type="checkbox" checked={draft.quiet_enabled ?? false} disabled={blocked} onChange={e=>update('quiet_enabled',e.target.checked)}/>{t('digitalPerson.quietEnabled')}</label>
       <div className="digital-person-field-pair">{(['quiet_start', 'quiet_end'] as const).map(key => <label key={key}>{t(key === 'quiet_start' ? 'digitalPerson.quietStart' : 'digitalPerson.quietEnd')}<Select name={key} disabled={blocked} value={draft[key] ?? (key === 'quiet_start' ? 22 : 8)} onChange={event => update(key, Number(event.target.value))}>
         {Array.from({length: 24}, (_, hour) => <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>)}
       </Select></label>)}</div>

@@ -48,6 +48,7 @@ class DigitalPersonProfile(BaseModel):
     memory_batch_size: int = Field(default=100, ge=1, le=1000)
     proactive_shared_context: bool = True
     proactive_instruction: str = Field(default="", max_length=4000)
+    quiet_enabled: bool = False
     quiet_start: int = Field(default=22, ge=0, le=23)
     quiet_end: int = Field(default=8, ge=0, le=23)
     onboarding_completed: bool = False
@@ -74,6 +75,8 @@ def save_profile(profile: DigitalPersonProfile) -> DigitalPersonProfile:
         resolve_binding(profile.role_binding.model_dump(), max_length=8000)
     with _profile_lock:
         previous = get_profile()
+        if 'quiet_enabled' not in profile.model_fields_set:
+            profile = profile.model_copy(update={'quiet_enabled': previous.quiet_enabled})
         # Old clients cannot erase or forge the setup state by saving settings.
         state = previous.identity_setup
         if state is None:

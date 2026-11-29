@@ -8,7 +8,7 @@ import { DIGITAL_ACTIVITY_CHANGED } from './useDigitalActivity'
 import Spinner from '../Spinner'
 import DigitalPersonRunDetail from './DigitalPersonRunDetail'
 import {DigitalPersonRunHeader} from './DigitalPersonRunKnowledge'
-import DigitalPersonRunOutcome, {DigitalPersonRunNotificationReasons} from './DigitalPersonRunOutcome'
+import DigitalPersonRunOutcome from './DigitalPersonRunOutcome'
 import DigitalPersonDelegationDialog from './DigitalPersonDelegationDialog'
 import MarkdownTaskLink from '../MarkdownTaskLink'
 import './DigitalPersonActivity.css'
@@ -88,15 +88,14 @@ export default function DigitalPersonActivity({checking = false, titleId}: {chec
       <ActivitySection kind="runs" title={t('digitalPerson.proactiveThoughtRecords')} total={data.run_total} page={runPage} loading={loading || !!busy} onPage={page=>{setOpenRun(null);setRunPage(page)}}>
         {!data.runs.length && <p className="digital-person-activity-empty">{t('digitalPerson.noThoughtRecords')}</p>}
         {data.runs.map(run=>{
-          const expanded=openRun===run.id
+          const expanded=run.has_details!==false&&openRun===run.id
           return <div className="digital-person-run" data-run-id={run.id} key={run.id}>
-            <DigitalPersonRunHeader runId={run.id} className="digital-person-run-header" processing={run.processing}
+            <DigitalPersonRunHeader hasDetails={run.has_details} runId={run.id} className="digital-person-run-header" processing={run.processing}
               fallback={run.summary || status(run.status)} expanded={expanded} onToggle={()=>setOpenRun(expanded?null:run.id)}>
-              {badge(run.status)}
+              {badge(run.notification?.reason==='no_targets'&&!run.outcome?.failed?'silent':run.status)}
               <DigitalPersonRunOutcome outcome={run.outcome}/>
               <time dateTime={run.created_at} title={new Date(run.created_at).toLocaleString()}>{timestamp(run.created_at)}</time>
             </DigitalPersonRunHeader>
-            {!expanded&&!['running','notifying'].includes(run.status)&&<DigitalPersonRunNotificationReasons run={run}/>}
             {expanded && <DigitalPersonRunDetail key={run.id} id={run.id} processingInList={run.processing} affinityInList={!!run.outcome}
               summaryInList={run.processing ? undefined : run.summary} onRetryDelivery={()=>action('retry',()=>digitalRuntimeApi.retryDelivery(run.id))} busy={!!busy}/>}
           </div>

@@ -69,9 +69,10 @@ export function DigitalPersonRunSummary({processing, fallback, children}: {
     </span>, summaryId)
 }
 
-export function DigitalPersonRunHeader({runId, expanded, onToggle, processing, fallback, leadingIcon, children, className}: {
+export function DigitalPersonRunHeader({runId, expanded, onToggle, hasDetails = true, processing, fallback, leadingIcon, children, className}: {
   runId: string
   expanded: boolean
+  hasDetails?: boolean
   onToggle: () => void
   processing?: DigitalRunProcessing
   fallback: string
@@ -79,12 +80,13 @@ export function DigitalPersonRunHeader({runId, expanded, onToggle, processing, f
   children: ReactNode
   className: string
 }) {
+  const Header = hasDetails ? Button : 'div'
   return <DigitalPersonRunSummary processing={processing} fallback={fallback}>
-    {(summary, summaryId) => <Button type="button" className={`digital-run-header digital-run-detail-toggle ${className}`}
-      aria-labelledby={summaryId} aria-expanded={expanded} aria-controls={expanded ? `digital-run-${runId}` : undefined} onClick={onToggle}>
+    {(summary, summaryId) => <Header type={hasDetails ? 'button' : undefined} className={`digital-run-header digital-run-detail-toggle ${className}`}
+      aria-labelledby={hasDetails ? summaryId : undefined} aria-expanded={hasDetails ? expanded : undefined} aria-controls={hasDetails && expanded ? `digital-run-${runId}` : undefined} onClick={hasDetails ? onToggle : undefined}>
       <span className="digital-run-header-summary">{leadingIcon}{summary}</span>
-      <span className="digital-run-header-arrow" aria-hidden="true"><Icon name={expanded ? 'chevron-down' : 'chevron-right'}/></span>
+      {hasDetails && <span className="digital-run-header-arrow" aria-hidden="true"><Icon name={expanded ? 'chevron-down' : 'chevron-right'}/></span>}
       <span className="digital-run-meta">{children}</span>
-    </Button>}
+    </Header>}
   </DigitalPersonRunSummary>
 }

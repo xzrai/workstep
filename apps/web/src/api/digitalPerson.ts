@@ -13,7 +13,7 @@ export interface DigitalPersonProfile {
   proactive_interval_minutes?: number
   delegation_interval_seconds?: number
   proactive_shared_context?: boolean
-  proactive_enabled?: boolean; reflection_enabled?: boolean; proactive_instruction?: string; quiet_start?: number; quiet_end?: number
+  proactive_enabled?: boolean; reflection_enabled?: boolean; proactive_instruction?: string; quiet_enabled?: boolean; quiet_start?: number; quiet_end?: number
   onboarding_completed?: boolean; show_panel?: boolean; floating?: boolean; auto_speak?: boolean
   identity_setup?: {status:'pending'|'completed'; paused?:boolean; answers:Partial<Record<'name'|'role'|'personality'|'duties',string>>} | null
   voice_name?: string; voice_rate?: number; expression?: 'neutral' | 'happy' | 'concern'
@@ -65,7 +65,7 @@ export interface DigitalActivityRecords {
   delegation_total: number
   delegation_pending?: boolean
   delegations: Array<DigitalActivity['delegations'][number] & {notification_state?: string; notification_run_id?: string | null; result_viewed?: boolean | null}>
-  runs: Array<Pick<DigitalActivity['runs'][number], 'id' | 'status' | 'summary' | 'created_at'> & {failure_reason?:string|null;outcome?:DigitalRunOutcome|null;processing?:DigitalRunProcessing;notification?:DigitalRunNotification;delegation_notifications?:DigitalRunNotification[]}>
+  runs: Array<Pick<DigitalActivity['runs'][number], 'id' | 'status' | 'summary' | 'created_at'> & {has_details?:boolean;failure_reason?:string|null;outcome?:DigitalRunOutcome|null;processing?:DigitalRunProcessing;notification?:DigitalRunNotification;delegation_notifications?:DigitalRunNotification[]}>
 }
 export type DigitalRunDetail = DigitalActivityRecords['runs'][number] & {error?:string;draft_summary?:string|null;failure_reason?:string|null;notification_message?:string|null}
 export interface DigitalRunKnowledge {
