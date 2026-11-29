@@ -41,7 +41,7 @@ export default function DigitalPersonHomeDetails({kind,canControlWake,name,role,
   return()=>{alive=false}
  },[kind,page,revision])
  const current=page===0?records:data,total=current?.run_total??records?.run_total??0,pages=Math.max(1,Math.ceil(total/5))
- const title=t(kind==='profile'?'digitalPerson.title':kind==='affinity'?'digitalPerson.affinity':'digitalPerson.thoughtHistory')
+ const title=t(kind==='profile'?'digitalPerson.title':kind==='affinity'?'digitalPerson.affinity':'digitalPerson.homeReflection')
  return createPortal(<div className={`digital-home-detail-backdrop${kind==='reflection'?' digital-home-detail-backdrop--reflection':''}`} onClick={onClose}>
   <ResizablePanel ref={panel} className={`digital-home-detail-panel${kind==='reflection'?' digital-home-detail-panel--reflection':''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onClick={event=>event.stopPropagation()}>
    <header><h2>{kind==='reflection'&&<Icon name="lightbulb"/>}{title}</h2>{kind==='reflection'&&<ReflectionSwitch/>}<Button variant="icon" className="digital-home-detail-close" aria-label={t('common.close')} onClick={onClose}><Icon name="x"/></Button></header>
@@ -58,7 +58,7 @@ export default function DigitalPersonHomeDetails({kind,canControlWake,name,role,
       <DigitalPersonRunHeader hasDetails={run.has_details} runId={run.id} className="digital-home-detail-run-header" processing={run.processing} fallback={fallback}
        expanded={expanded} onToggle={()=>setOpenRun(expanded?'':run.id)}
        leadingIcon={<Icon name={busy?'loader-circle':'lightbulb'} className={busy?'digital-home-detail-run-icon task-status-spinner':'digital-home-detail-run-icon'}/>}>
-         {showStatus&&<span>{['silent','delivery_failed'].includes(run.status)?<DigitalPersonRunNotificationStatus run={run}/>:label}</span>}
+         {showStatus&&<span>{['silent','delivery_failed','notified','notifying','deferred','notify'].includes(run.status)?<DigitalPersonRunNotificationStatus run={run}/>:label}</span>}
          <DigitalPersonRunOutcome outcome={run.outcome}/>
          <time dateTime={run.created_at} title={new Date(run.created_at).toLocaleString(locale)}>{new Date(run.created_at).toLocaleString(locale,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</time>
       </DigitalPersonRunHeader>

@@ -15,7 +15,7 @@ from models.fields import utc_now
 from services import customization_workspace, digital_person
 from services import digital_person_memory_index as memory_index
 from services.memory_secrets import redact
-from services.digital_person_notifications import notification_audit, delivery_failure_reason, safe_model_reason, delivery_status
+from services.digital_person_notifications import notification_audit, delivery_failure_reason, safe_model_reason, delivery_status, notification_receipts
 
 KEY = 'digital_person_runtime'
 CHECK_SESSION_TITLE = '主动思考'
@@ -139,9 +139,7 @@ def activity_record_content(run, *, preview=False):
 
 def activity_outcome(run):
     """Small factual projection; never expose recipients or relationship source data."""
-    receipts = list(run.get('deliveries') or [])
-    if (run.get('main_notification') or {}).get('status') == 'failed':
-        receipts.append(run['main_notification'])
+    receipts = notification_receipts(run)
     if run.get('status') == 'running' or (not receipts and ('deliveries' not in run or 'relationship_updates' not in run)):
         return None
     changes = [row.get('affinity_delta', 0) for row in run.get('relationship_updates') or []]

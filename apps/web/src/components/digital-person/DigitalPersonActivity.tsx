@@ -8,7 +8,7 @@ import { DIGITAL_ACTIVITY_CHANGED } from './useDigitalActivity'
 import Spinner from '../Spinner'
 import DigitalPersonRunDetail from './DigitalPersonRunDetail'
 import {DigitalPersonRunHeader} from './DigitalPersonRunKnowledge'
-import DigitalPersonRunOutcome from './DigitalPersonRunOutcome'
+import DigitalPersonRunOutcome, {DigitalPersonRunNotificationStatus,runNotificationState} from './DigitalPersonRunOutcome'
 import DigitalPersonDelegationDialog from './DigitalPersonDelegationDialog'
 import MarkdownTaskLink from '../MarkdownTaskLink'
 import './DigitalPersonActivity.css'
@@ -92,7 +92,7 @@ export default function DigitalPersonActivity({checking = false, titleId}: {chec
           return <div className="digital-person-run" data-run-id={run.id} key={run.id}>
             <DigitalPersonRunHeader hasDetails={run.has_details} runId={run.id} className="digital-person-run-header" processing={run.processing}
               fallback={run.summary || status(run.status)} expanded={expanded} onToggle={()=>setOpenRun(expanded?null:run.id)}>
-              {badge(run.notification?.reason==='no_targets'&&!run.outcome?.failed?'silent':run.status)}
+              {['running','failed','error','cancelled','interrupted'].includes(run.status)?badge(run.status):<StatusBadge status={runNotificationState(run)} label={<DigitalPersonRunNotificationStatus run={run}/>} loading={['notifying','notify','queued'].includes(runNotificationState(run))}/>}
               <DigitalPersonRunOutcome outcome={run.outcome}/>
               <time dateTime={run.created_at} title={new Date(run.created_at).toLocaleString()}>{timestamp(run.created_at)}</time>
             </DigitalPersonRunHeader>

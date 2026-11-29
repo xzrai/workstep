@@ -14,7 +14,7 @@ def safe_model_reason(value):
     value = re.sub(r'(?<!\w)(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|/(?:Users|home|private|tmp)/[^\s，；]+', '[地址已隐藏]', value)
     return value.strip()[:1000]
 
-STATES = {'silent', 'suppressed', 'deferred', 'notifying', 'notified',
+STATES = {'partially_notified', 'silent', 'suppressed', 'deferred', 'notifying', 'notified',
           'delivery_failed', 'failed', 'cancelled', 'unknown'}
 REASONS = {'model_silent', 'no_work', 'internal_only', 'proactive_disabled',
            'archived_source', 'contact_policy', 'source_busy', 'duplicate',
@@ -23,15 +23,25 @@ REASONS = {'model_silent', 'no_work', 'internal_only', 'proactive_disabled',
            'delivered', 'delivery_failed', 'no_targets', 'assessment_failed', 'receipt_unavailable', 'unknown'}
 
 
+def notification_receipts(run):
+    # Main-session status is a separate persisted receipt, not a channel policy.
+    return [*(run.get('deliveries') or []), *([run['main_notification']] if run.get('main_notification') else [])]
+
+
 def notification_projection(run):
-    receipts = run.get('deliveries') or []
-    if receipts:
-        if any(row.get('status') in ('failed', 'delivery_failed') for row in receipts):
-            return {'state': 'delivery_failed', 'reason': 'delivery_failed'}
-        if any(row.get('status') == 'delivered' for row in receipts) and all(row.get('status') in ('delivered', 'suppressed') for row in receipts):
-            return {'state': 'notified', 'reason': 'delivered'}
-    if receipts and all(row.get('status') == 'suppressed' for row in receipts):
+    receipts = notification_receipts(run)
+    statuses = [row.get('status') for row in receipts]
+    if 'delivered' in statuses:
+        return {'state': 'notified' if all(status == 'delivered' for status in statuses) else 'partially_notified',
+                'reason': 'delivered'}
+    if any(status in ('failed', 'delivery_failed') for status in statuses):
+        return {'state': 'delivery_failed', 'reason': 'delivery_failed'}
+    if any(status in ('queued', 'pending', 'notifying') for status in statuses):
+        return {'state':'notifying','reason':'unknown'}
+    if statuses and all(status == 'suppressed' for status in statuses):
         return {'state':'suppressed','reason':'quiet_hours'}
+    if statuses:
+        return {'state':'unknown','reason':'receipt_unavailable'}
     saved = run.get('notification') or {}
     if run.get('status') == 'interrupted' or saved.get('state') == 'notified':
         return {'state':'unknown','reason':'unknown'}
