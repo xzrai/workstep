@@ -1,5 +1,8 @@
 {
   "zh-TW": {
+    "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
+    "errors.calendarMirrorConfirmation": "请确认仅移除 WorkStep 记录",
+    "errors.calendarMirrorChanged": "日程已变更，请刷新后重新删除",
     "errors.manualTaskNotWaiting": "任務目前沒有可手動開始的步驟",
     "errors.manualStepNotWaiting": "步驟尚未到達或無須手動開始",
     "errors.manualRunOwned": "任務正由另一個執行實例執行，請稍後重試",
@@ -1779,6 +1782,9 @@
     "errors.message1313231b74ff": "預設主題無法覆蓋"
   },
   "ja-JP": {
+    "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
+    "errors.calendarMirrorConfirmation": "请确认仅移除 WorkStep 记录",
+    "errors.calendarMirrorChanged": "日程已变更，请刷新后重新删除",
     "errors.manualTaskNotWaiting": "現在、手動で開始できるステップはありません",
     "errors.manualStepNotWaiting": "ステップはまだ到達していないか、手動開始は不要です",
     "errors.manualRunOwned": "別の実行インスタンスが処理中です。しばらくしてから再試行してください",
@@ -3558,6 +3564,9 @@
     "errors.message1313231b74ff": "デフォルトのスキンは上書きできません"
   },
   "fr-FR": {
+    "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
+    "errors.calendarMirrorConfirmation": "请确认仅移除 WorkStep 记录",
+    "errors.calendarMirrorChanged": "日程已变更，请刷新后重新删除",
     "errors.manualTaskNotWaiting": "Aucune étape de cette tâche n’attend un démarrage manuel.",
     "errors.manualStepNotWaiting": "Cette étape n’est pas prête ou ne nécessite pas de démarrage manuel.",
     "errors.manualRunOwned": "Une autre instance exécute cette tâche. Réessayez plus tard.",
@@ -5337,6 +5346,9 @@
     "errors.message82c6293bb9d8": "Tous les fichiers source Python doivent figurer dans files"
   },
   "de-DE": {
+    "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
+    "errors.calendarMirrorConfirmation": "请确认仅移除 WorkStep 记录",
+    "errors.calendarMirrorChanged": "日程已变更，请刷新后重新删除",
     "errors.manualTaskNotWaiting": "Für diese Aufgabe wartet kein Schritt auf einen manuellen Start.",
     "errors.manualStepNotWaiting": "Dieser Schritt ist noch nicht bereit oder erfordert keinen manuellen Start.",
     "errors.manualRunOwned": "Eine andere Instanz führt diese Aufgabe aus. Versuchen Sie es später erneut.",
@@ -7116,6 +7128,9 @@
     "errors.messageb1583b9ba332": "Nicht festgeschriebene Änderungen im Zielarbeitsverzeichnis überschneiden sich mit dem Merge-Ergebnis. Sie wurden beibehalten. Bearbeiten Sie zuerst die betroffenen Dateien.\n"
   },
   "ar": {
+    "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
+    "errors.calendarMirrorConfirmation": "请确认仅移除 WorkStep 记录",
+    "errors.calendarMirrorChanged": "日程已变更，请刷新后重新删除",
     "errors.manualTaskNotWaiting": "لا توجد خطوة في هذه المهمة تنتظر البدء اليدوي.",
     "errors.manualStepNotWaiting": "لم تصل المهمة إلى هذه الخطوة أو لا تتطلب بدءًا يدويًا.",
     "errors.manualRunOwned": "تُنفّذ المهمة بواسطة نسخة تشغيل أخرى. حاول لاحقًا.",

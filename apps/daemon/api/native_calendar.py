@@ -82,7 +82,21 @@ async def operation(operation_id:str):
 async def resume(operation_id:str):
     app=await asyncio.to_thread(application)
     result=await run(app.resume,operation_id)
+    if result['device_id'] and (app.owner,result['device_id']) not in connections.clients:
+        result=await run(app.wait_device,operation_id)
     connections.notify(app.owner,result['device_id'],operation_id)
+    return result
+
+
+@router.post('/operations/{operation_id}/remove-mirrors')
+async def remove_mirrors(operation_id:str,body:dict=Body()):
+    if body.get('confirm_mirror_only') is not True:
+        raise HTTPException(422,'Explicit mirror-only confirmation is required')
+    app=await asyncio.to_thread(application)
+    result=await run(app.remove_mirrors,operation_id)
+    connections.notify(app.owner,result['device_id'],operation_id)
+    from api.digital_person import runtime
+    await runtime().calendar.changed()
     return result
 
 

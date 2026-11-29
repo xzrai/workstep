@@ -149,7 +149,8 @@ class CalendarApplication:
             for item in op['items']:
                 if item['status']=='queued':item['status']='cancelled'
             statuses={item['status'] for item in op['items']}
-        if not statuses or statuses=={'succeeded'}:op['status']='succeeded'
+        if op.get('mirrors_removed_at'):op['status']='mirror_removed'
+        elif not statuses or statuses=={'succeeded'}:op['status']='succeeded'
         elif statuses<= {'succeeded','failed','unknown','cancelled'}:
             op['status']='partial' if 'succeeded' in statuses else ('unknown' if 'unknown' in statuses else 'cancelled' if statuses=={'cancelled'} else 'failed')
         elif op['status'] not in ('needs_permission','needs_calendar','executing'):op['status']='queued'
@@ -296,7 +297,7 @@ class CalendarApplication:
             item=next((row for row in op['items'] if row['id']==receipt.get('item_id')),None)
             if item is None:raise ValueError('Unknown calendar operation item')
             if internal and (op.get('cancel_requested') or item['status']=='cancelled'):return self.public(op)
-            if item['status']=='succeeded':return self.public(op)
+            if op.get('mirrors_removed_at') or item.get('error_code')=='mirror_removed' or item['status']=='succeeded':return self.public(op)
             status=receipt.get('status')
             if status not in ('succeeded','failed','unknown'):raise ValueError('Invalid calendar receipt status')
             action=op['action'];verification=receipt.get('verification')
@@ -358,6 +359,41 @@ class CalendarApplication:
                                 'system_id':item.get('system_id') or item['event_id']},internal=True)
             if result.get('cancel_requested'):break
         return self.operation(operation_id)
+
+    def remove_mirrors(self,operation_id):
+        """Explicit host decision: abandon deletion and hide only WorkStep mirrors."""
+        with self.connect() as db:
+            self.schema(db)
+            db.execute('BEGIN IMMEDIATE')
+            op=self._operation(db,operation_id)
+            if op['action']!='delete' or not op['device_id']:
+                raise ValueError('Only system calendar deletion mirrors can be removed')
+            if op.get('mirrors_removed_at') or op['status']=='succeeded':return self.public(op)
+            for item in op['items']:
+                if item['status']=='succeeded':continue
+                event=calendar._read(db,item['event_id'],deleted=True)
+                if event['revision']!=item['revision']:
+                    raise ValueError('Calendar mirror changed; refresh and delete again')
+                event.update(deleted_at=stamp(),revision=new_id(),updated_at=stamp(),system_deletion_unconfirmed=True)
+                calendar._save(db,event)
+                item['status']='mirror_removed'
+            # Older retries may have queued the same events under other request ids.
+            # Retire those items as well, without touching unrelated batch items.
+            removed={item['event_id'] for item in op['items']}
+            rows=db.execute("SELECT id FROM calendar_operations WHERE owner=? AND device_id=? AND id!=?",(self.owner,op['device_id'],op['id'])).fetchall()
+            for row in rows:
+                other=self._operation(db,row['id'])
+                if other['action']=='create' or other.get('mirrors_removed_at'):continue
+                changed=False
+                for item in other['items']:
+                    if item['event_id'] in removed and item['status']!='succeeded':
+                        item.update(status='cancelled',error_code='mirror_removed')
+                        changed=True
+                if changed:
+                    if all(item['status'] in ('succeeded','cancelled') for item in other['items']):other['cancel_requested']=True
+                    self._save(db,other)
+            op.update(cancel_requested=True,mirrors_removed_at=stamp())
+            return self.public(self._save(db,op))
 
     def cancel(self,operation_id):
         with self.connect() as db:

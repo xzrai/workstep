@@ -16,6 +16,7 @@ import DigitalPersonCalendar from '../digital-person/DigitalPersonCalendar'
 export default function NativeCalendarControl(){
  const {t,locale}=useI18n(),state=useNativeCalendarStore(),[busy,setBusy]=useState(false),[permission,setPermission]=useState('not_determined'),[target,setTarget]=useState(''),[deviceId,setDeviceId]=useState('')
  const client=useRef<{identity:CalendarIdentity;host:ReturnType<typeof calendarHost>}|null>(null)
+ const [removeFor,setRemoveFor]=useState<string|null>(null)
  const [calendar,setCalendar]=useState<{projectId:string;canEdit:boolean}|null>(null),[checking,setChecking]=useState(false)
  const drainRef=useRef<()=>Promise<void>>(async()=>{}),connectRef=useRef<()=>Promise<void>>(async()=>{})
  const workspace=gatewayWorkspacePath()
@@ -69,7 +70,7 @@ export default function NativeCalendarControl(){
     }
    }catch(error){
     const operation=useNativeCalendarStore.getState().operation
-    if(operation&&!['succeeded','partial','failed','cancelled'].includes(operation.status))useNativeCalendarStore.getState().observe({...operation,status:'unknown'})
+    if(operation&&!['succeeded','partial','failed','cancelled','mirror_removed'].includes(operation.status))useNativeCalendarStore.getState().observe({...operation,status:'unknown'})
     setError(error)
    }finally{running=false;if(again){again=false;if(!disposed)queueMicrotask(()=>{void drain()})}}
   }
@@ -123,19 +124,19 @@ export default function NativeCalendarControl(){
   }
  })
  const operation=state.operation
- const complete=operation&&['succeeded','partial','failed','cancelled'].includes(operation.status)
+ const complete=operation&&['succeeded','partial','failed','cancelled','mirror_removed'].includes(operation.status)
  const thisDevice=state.targets.filter(row=>row.device_id===deviceId&&row.available!==false)
  const dateLabel=(value:string,zone:string)=>new Date(value).toLocaleString(locale,{timeZone:zone,year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
  const showCalendar=Boolean(calendar&&!operation&&!checking&&(!state.syncEnabled||permission==='granted'||!hasCalendarHost()||permission==='unsupported'))
- return createPortal(<ConfirmDialog open={state.open} title={t(calendar&&!operation?'digitalCalendar.title':'nativeCalendar.title')} className={showCalendar?'digital-calendar-window':undefined} showClose={showCalendar} hideFooter width={480} zIndex={calendar&&!operation?1300:2000} onConfirm={()=>{}} onCancel={()=>{if(!busy)useNativeCalendarStore.setState({open:false})}}>
+ return createPortal(<><ConfirmDialog open={state.open} title={t(calendar&&!operation?'digitalCalendar.title':'nativeCalendar.title')} className={showCalendar?'digital-calendar-window':undefined} showClose={showCalendar} hideFooter width={480} zIndex={calendar&&!operation?1300:2000} onConfirm={()=>{}} onCancel={()=>{if(!busy)useNativeCalendarStore.setState({open:false})}}>
   <div className="native-calendar-control">
    {checking?<Spinner/>:showCalendar?<DigitalPersonCalendar presentation="panel" active={state.open} projectId={calendar!.projectId} canEdit={calendar!.canEdit}/>:<>
    {operation&&<div role="status" className="native-calendar-progress">
-    {['executing','queued'].includes(operation.status)&&<Spinner size={16}/>}
-    <span>{t(`nativeCalendar.status_${operation.status}` as never)} · {operation.items.filter(row=>row.status==='succeeded').length}/{operation.items.length}</span>
+    {operation.status==='executing'&&<Spinner size={16}/>}
+    <span>{t(`nativeCalendar.status_${operation.status}` as never)} · {t('nativeCalendar.progress',{count:operation.items.filter(row=>row.status==='succeeded').length,total:operation.items.length})}</span>
    </div>}
    {operation&&operation.items.length>0&&<p>{dateLabel(operation.items[0].draft.starts_at,operation.items[0].draft.timezone_name)}{operation.items.length>1&&` – ${dateLabel(operation.items.at(-1)!.draft.starts_at,operation.items.at(-1)!.draft.timezone_name)}`} · {operation.items[0].draft.timezone_name}</p>}
-   {operation?.action==='delete'&&!complete&&<p>{t('nativeCalendar.deletePending')}</p>}
+   {operation?.action==='delete'&&operation.status!=='succeeded'&&operation.status!=='mirror_removed'&&<p>{t('nativeCalendar.deletePending')}</p>}
    {operation?.items.some(row=>['failed','unknown'].includes(row.status))&&<p className="native-calendar-error">{t('nativeCalendar.partialWarning')}</p>}
    {operation&&<ul className="native-calendar-failures">{operation.items.filter(row=>['failed','unknown'].includes(row.status)).map(item=><li key={item.id}><time>{dateLabel(item.draft.starts_at,item.draft.timezone_name)}</time><span>{t(`nativeCalendar.error_${['permission_required','conflict','provider_error'].includes(item.error_code??'')?item.error_code:'unknown'}` as never)}</span></li>)}</ul>}
    {hasCalendarHost()&&permission!=='granted'&&permission!=='unsupported'&&<>
@@ -152,10 +153,13 @@ export default function NativeCalendarControl(){
    </>}
    {state.error&&<p className="native-calendar-error" role="alert">{localizeErrorDisplay(state.error)}</p>}
    {!showCalendar&&<div className="native-calendar-actions">
-    {operation&&['needs_device','failed','partial','unknown'].includes(operation.status)&&<Button loading={busy} onClick={()=>void run(async()=>{state.observe(await nativeCalendarApi.resume(operation.id));await drainRef.current()})}>{t('nativeCalendar.resume')}</Button>}
+    {operation&&!operation.cancel_requested&&['needs_device','failed','partial','unknown'].includes(operation.status)&&<Button loading={busy} onClick={()=>void run(async()=>{state.observe(await nativeCalendarApi.resume(operation.id));await drainRef.current()})}>{t('nativeCalendar.resume')}</Button>}
     {operation&&!complete&&<Button disabled={busy} onClick={()=>void run(async()=>{state.observe(await nativeCalendarApi.cancel(operation.id))})}>{t('nativeCalendar.cancelOperation')}</Button>}
+    {operation?.action==='delete'&&operation.device_id&&!['succeeded','mirror_removed'].includes(operation.status)&&<Button disabled={busy} onClick={()=>{useNativeCalendarStore.setState({error:''});setRemoveFor(operation.id)}}>{t('nativeCalendar.removeMirrors')}</Button>}
     <Button onClick={()=>useNativeCalendarStore.setState({open:false})} disabled={busy}>{t('common.close')}</Button>
    </div>}
   </div>
- </ConfirmDialog>,document.body)
+ </ConfirmDialog>
+ <ConfirmDialog open={removeFor!==null} title={t('nativeCalendar.removeMirrors')} loading={busy} zIndex={2100} message={t('nativeCalendar.removeMirrorsConfirm')} danger confirmText={t('nativeCalendar.removeMirrors')} onCancel={()=>{if(!busy)setRemoveFor(null)}} onConfirm={()=>{if(busy||!removeFor)return;void run(async()=>{const result=await nativeCalendarApi.removeMirrors(removeFor);state.observe(result);window.dispatchEvent(new Event(CALENDAR_CHANGED));setRemoveFor(null)})}}>{state.error&&<p className="native-calendar-error" role="alert">{localizeErrorDisplay(state.error)}</p>}</ConfirmDialog>
+ </>,document.body)
 }

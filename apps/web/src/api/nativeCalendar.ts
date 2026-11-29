@@ -18,6 +18,7 @@ export const nativeCalendarApi={
  register:(identity:CalendarIdentity,status:CalendarHostStatus)=>request<{owner:string;targets:CalendarTarget[]}>(base+'/devices',json({...identity,...status})),
  submit:(body:Record<string,unknown>)=>request<CalendarOperation>(base+'/operations',json(body)),
  operation:(id:string)=>request<CalendarOperation>(base+'/operations/'+encodeURIComponent(id)),
+ removeMirrors:(id:string)=>request<CalendarOperation>(base+'/operations/'+encodeURIComponent(id)+'/remove-mirrors',json({confirm_mirror_only:true})),
  cancel:(id:string)=>request<CalendarOperation>(base+'/operations/'+encodeURIComponent(id)+'/cancel',json({})),
  resume:(id:string)=>request<CalendarOperation>(base+'/operations/'+encodeURIComponent(id)+'/resume',json({})),
  pending:(identity:CalendarIdentity)=>request<{items:Pick<CalendarOperation,'id'|'status'>[]}>(device(identity)+'/pending',{headers:headers(identity)}),

@@ -136,6 +136,7 @@ async def test_native_host_endpoints_reject_project_identity(runtime,monkeypatch
             assert (await client.get('/api/digital-person/calendar/targets')).status_code==403
             assert (await client.post('/api/digital-person/calendar/devices',json={})).status_code==403
             assert (await client.post('/api/digital-person/calendar/operations',json={})).status_code==403
+            assert (await client.post('/api/digital-person/calendar/operations/x/remove-mirrors',json={'confirm_mirror_only':True})).status_code==403
 
 
 async def test_native_cancelled_request_keeps_io_slot_until_worker_stops():
@@ -185,3 +186,75 @@ def test_native_duration_reaches_device_and_verified_mirror(calendar_store):
                        'event_id':event['id'],'revision':event['revision'],
                        'draft':{'content':'旧客户端','starts_at':event['starts_at']},'duration_minutes':180})
     assert complete(changed)['duration_minutes']==180
+
+@pytest.mark.parametrize("mode", ["offline", "failed", "partial", "executing", "cancelled"])
+def test_force_remove_only_mirrors_never_claims_device_deletion(calendar_store, mode):
+    from services.native_calendar import CalendarApplication
+    app=CalendarApplication("owner");target=register(app)
+    create=app.submit({"action":"create","target_id":target["id"],"request_id":"force-create","content":"运动",
+        "schedule":{"start_date":"2030-01-01","end_date":"2030-01-02","time":"08:00","timezone_name":"Asia/Shanghai"}})
+    claim=app.claim(create["id"],"phone","k"*40)
+    for item in claim["items"]:
+        app.receipt(create["id"],"phone","k"*40,claim["token"],{"item_id":item["id"],"status":"succeeded","verification":"present","system_id":item["id"]})
+    delete=app.submit({"action":"delete","target_id":target["id"],"request_id":"force-delete","plan_id":create["plan_id"]})
+    duplicate=app.submit({"action":"delete","target_id":target["id"],"request_id":"duplicate-delete","plan_id":create["plan_id"]})
+    if mode=="offline":app.wait_device(delete["id"])
+    claimed=app.claim(delete["id"],"phone","k"*40)
+    if mode in ("failed","partial"):
+        for index,item in enumerate(claimed["items"]):
+            ok=mode=="partial" and index==0
+            app.receipt(delete["id"],"phone","k"*40,claimed["token"],{"item_id":item["id"],"status":"succeeded" if ok else "failed","verification":"absent","system_id":item["system_id"]})
+    if mode=="cancelled":app.cancel(delete["id"])
+    with pytest.raises(KeyError):CalendarApplication("other").remove_mirrors(delete["id"])
+    with pytest.raises(ValueError):app.remove_mirrors(create["id"])
+    result=app.remove_mirrors(delete["id"])
+    assert result["status"]=="mirror_removed"
+    assert sum(item["status"]=="succeeded" for item in result["items"])==(1 if mode=="partial" else 0)
+    assert calendar_store.list_events(since=datetime(2030,1,1,tzinfo=timezone.utc),before=datetime(2030,2,1,tzinfo=timezone.utc))["items"]==[]
+    assert app.pending("phone","k"*40)==[]
+    assert all(item["status"]=="cancelled" for item in app.operation(duplicate["id"])["items"] if item["event_id"]==claimed["items"][-1]["event_id"])
+    assert app.remove_mirrors(delete["id"])["status"]=="mirror_removed"
+    with pytest.raises(ValueError):app.resume(delete["id"])
+    late=claimed["items"][-1]
+    if mode!="offline":
+        result=app.receipt(delete["id"],"phone","k"*40,claimed["token"],{"item_id":late["id"],"status":"succeeded","verification":"absent","system_id":late["system_id"]})
+        assert result["status"]=="mirror_removed"
+
+
+async def test_remove_mirrors_api_confirmation_and_slow_io(runtime,monkeypatch):
+    import httpx
+    import threading
+    from fastapi import FastAPI
+    from api import digital_person,native_calendar
+    from services.native_calendar import CalendarApplication
+    current,_,_=runtime
+    application=CalendarApplication('owner');target=register(application)
+    create=application.submit({'action':'create','target_id':target['id'],'request_id':'api-create','content':'运动','starts_at':'2030-01-01T08:00:00+08:00'})
+    claim=application.claim(create['id'],'phone','k'*40);item=claim['items'][0]
+    application.receipt(create['id'],'phone','k'*40,claim['token'],{'item_id':item['id'],'status':'succeeded','verification':'present','system_id':item['id']})
+    delete=application.submit({'action':'delete','target_id':target['id'],'request_id':'api-delete','plan_id':create['plan_id']})
+    application.wait_device(delete['id'])
+    monkeypatch.setattr(native_calendar,'application',lambda:application)
+    monkeypatch.setattr(digital_person,'runtime',lambda:current)
+    entered=threading.Event();release=threading.Event()
+    original=application.remove_mirrors
+    def slow(operation_id):
+        entered.set();release.wait(2)
+        return original(operation_id)
+    monkeypatch.setattr(application,'remove_mirrors',slow)
+    app=FastAPI();app.include_router(digital_person.router)
+    app.dependency_overrides[digital_person.authorize]=lambda:None
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
+        endpoint='/api/digital-person/calendar/operations/'+delete['id']+'/remove-mirrors'
+        assert (await client.post(endpoint,json={})).status_code==422
+        assert application.operation(delete['id'])['status']=='needs_device'
+        assert (await client.post(endpoint.removesuffix('/remove-mirrors')+'/resume',json={})).json()['status']=='needs_device'
+        task=asyncio.create_task(client.post(endpoint,json={'confirm_mirror_only':True}))
+        try:
+            while not entered.is_set():await asyncio.sleep(.005)
+            assert (await asyncio.wait_for(client.get('/api/digital-person/identity'),.1)).status_code==200
+            assert not task.done()
+        finally:release.set()
+        result=await task
+        assert result.status_code==200,result.text
+        assert result.json()['status']=='mirror_removed'

@@ -8,7 +8,7 @@ await fs.mkdir(output,{recursive:true})
 await build({root,logLevel:'error',publicDir:false,build:{outDir:output,emptyOutDir:true,rolldownOptions:{input:path.join(root,'tests/fixtures/native-calendar/index.html')}}})
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
 const results=[]
-try{for(const width of [320,390,1024,1440]){
+try{for(const width of [320,390,1023,1024,1440]){
  const page=await browser.newPage({viewport:{width,height:900}}),operations=new Map(),errors=[],events=[]
  let permission='not_determined',deleted=0
  const target=()=>({id:permission==='granted'?'calendar-target':'needs-calendar',name:'个人日历',device_id:'phone',device_name:'测试手机',permission,online:true})
@@ -67,7 +67,7 @@ try{for(const width of [320,390,1024,1440]){
    await page.evaluate(()=>window.__calendarSocket.onmessage({data:JSON.stringify({type:'operation_available'})}))
    return
   }
-  if(pathname.endsWith('/pending'))return route.fulfill({json:{items:[...operations.values()].filter(op=>!['succeeded','partial','failed','cancelled'].includes(op.status))}})
+  if(pathname.endsWith('/pending'))return route.fulfill({json:{items:[...operations.values()].filter(op=>!['succeeded','partial','failed','cancelled','mirror_removed','needs_device'].includes(op.status))}})
   if(pathname.includes('/operations/')){
    const id=pathname.match(/operations\/([^/]+)/)?.[1],op=operations.get(id);assert.ok(op)
    if(pathname.endsWith('/claim'))op.status=permission!=='granted'?'needs_permission':!op.calendar_id?'needs_calendar':'executing'
@@ -80,6 +80,7 @@ try{for(const width of [320,390,1024,1440]){
     op.status=statuses.some(status=>status==='queued')?'executing':statuses.every(status=>status==='succeeded')?'succeeded':'partial'
     return route.fulfill({json:{id:op.id,status:op.status,cancel_requested:op.cancel_requested,item:{id:item.id,status:item.status,error_code:body.receipt.error_code}}})
    }else if(pathname.endsWith('/resume')){op.items.forEach(item=>{if(item.status==='failed')item.status='queued'});op.status='queued'}
+   else if(pathname.endsWith('/remove-mirrors')){assert.equal(body.confirm_mirror_only,true);op.status='mirror_removed';op.cancel_requested=true;op.items.forEach(item=>{if(item.status!=='succeeded')item.status='mirror_removed'})}
    else if(pathname.endsWith('/cancel')){op.cancel_requested=true;op.status='cancelled'}
    return route.fulfill({json:op})
   }
@@ -125,7 +126,7 @@ try{for(const width of [320,390,1024,1440]){
  await page.screenshot({path:path.join(output,`batch-${width}.png`)})
  operations.set('delete',{id:'delete',plan_id:'plan',action:'delete',target_id:'calendar-target',calendar_id:'c',device_id:'phone',status:'queued',items:items.slice(0,2).map(item=>({...item,id:'delete-'+item.id,system_id:item.id,status:'queued'})),token:'delete-token',cancel_requested:false})
  await page.evaluate(()=>window.__calendarSocket.onmessage({data:JSON.stringify({type:'operation_available',operation_id:'delete'})}))
- await page.getByText(/部分完成 · 1\/2/).waitFor()
+ await page.getByText(/部分成功，其余未完成 · 已确认完成 1\/2 项/).waitFor()
  const box=await page.getByRole('dialog',{name:'系统日历'}).boundingBox()
  assert.ok(box.x>=0&&box.x+box.width<=width&&box.height<=900)
  assert.equal(deleted,1,'only a verified deletion is committed')
@@ -209,8 +210,36 @@ try{for(const width of [320,390,1024,1440]){
   assert.equal(events.some(event=>event.content==='写入手机系统日历'&&event.target_id==='calendar-target'),true,'verified system creation also exists in WorkStep')
   assert.ok((await page.evaluate(()=>window.__readCalls)).length>0)
  }
+ // Explicit offline cleanup: opening/cancelling the confirmation never mutates.
+ const offline={id:'offline-delete',plan_id:'plan',action:'delete',target_id:'calendar-target',device_id:'phone',status:'needs_device',cancel_requested:false,items:items.slice(0,1).map(item=>({...item,status:'queued'}))}
+ operations.set(offline.id,offline)
+ await page.evaluate(op=>window.nativeCalendarFixture.observe(op),offline)
+ await page.getByText(/已确认完成 0\/1 项/).waitFor()
+ assert.equal(await page.getByText('正在删除',{exact:true}).count(),0)
+ await page.screenshot({path:path.join(output,`offline-delete-${width}.png`)})
+ await page.getByRole('button',{name:'仅移除 WorkStep 记录',exact:true}).click()
+ const confirm=page.getByRole('dialog',{name:'仅移除 WorkStep 记录',exact:true})
+ await confirm.getByText(/可能仍然存在并继续提醒/).waitFor()
+ assert.equal(operations.get(offline.id).status,'needs_device')
+ await confirm.getByRole('button',{name:'取消',exact:true}).click()
+ assert.equal(operations.get(offline.id).status,'needs_device')
+ await page.getByRole('button',{name:'仅移除 WorkStep 记录',exact:true}).click()
+ const geometry=await confirm.evaluate(dialog=>({width:dialog.getBoundingClientRect().width,scroll:dialog.scrollWidth,client:dialog.clientWidth}))
+ assert.ok(geometry.width<=width&&geometry.scroll<=geometry.client+1)
+ await page.screenshot({path:path.join(output,`remove-confirm-${width}.png`)})
+ if(width===320){
+  const enlarged=await page.addStyleTag({content:':root{--text-body:18px;--text-caption:16px}'})
+  await page.screenshot({path:path.join(output,'remove-confirm-large-320.png')})
+  assert.ok(await confirm.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1))
+  await enlarged.evaluate(element=>element.remove())
+ }
+ await confirm.getByRole('button',{name:'仅移除 WorkStep 记录',exact:true}).click()
+ await page.getByText(/已移除 WorkStep 记录；设备删除未确认/).waitFor()
+ assert.equal(deleted,2,'mirror removal does not count as native deletion')
+ assert.equal(await page.getByRole('button',{name:'继续／核实未完成项',exact:true}).count(),0)
+ await page.screenshot({path:path.join(output,`mirror-removed-${width}.png`)})
  assert.deepEqual(errors,[])
- results.push({width,permission:true,batch:30,partialDelete:true,retryOnlyFailed:true,opensSettings:true,rechecksOnReturn:true,...(width<=390?{mobileAuthorizationGate:true,mobileCalendar:true,quickCreateDelete:true}:{})})
+ results.push({width,permission:true,batch:30,partialDelete:true,retryOnlyFailed:true,offlineCleanup:true,confirmationRequired:true,opensSettings:true,rechecksOnReturn:true,...(width<=390?{mobileAuthorizationGate:true,mobileCalendar:true,quickCreateDelete:true}:{})})
  await page.close()
 }}finally{await browser.close()}
 await fs.writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results))

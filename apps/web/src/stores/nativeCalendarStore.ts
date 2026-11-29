@@ -24,7 +24,7 @@ export const useNativeCalendarStore=create<{
   const target=get().targets.find(row=>row.device_id===deviceId&&row.permission==='granted'&&row.available!==false)
   if(target)get().select(target.id)
  },
- observe:operation=>set({operation,open:['needs_permission','needs_calendar','needs_device','failed','partial','unknown'].includes(operation.status),error:''}),
+ observe:operation=>set({operation,open:['needs_permission','needs_calendar','needs_device','failed','partial','unknown','mirror_removed'].includes(operation.status),error:''}),
 }))
 export function openNativeCalendar(){window.dispatchEvent(new Event(NATIVE_CALENDAR_OPEN))}
 export function openDigitalCalendar(projectId:string,canEdit:boolean){window.dispatchEvent(new CustomEvent(NATIVE_CALENDAR_OPEN,{detail:{projectId,canEdit}}))}
