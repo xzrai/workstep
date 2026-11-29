@@ -71,6 +71,8 @@ def render_delegation_list(items):
             label = FOLLOWUP_LABELS.get(followup) or EXECUTION_LABELS.get(status, 'Unknown')
         goal = _inline_text(item.get('title') or item.get('root_instruction') or item['instruction'], 80)
         lines.append(f"- `{item['id']}` · {goal} · **{label}**")
+        if item.get('summary'):
+            lines.append('  ' + _inline_text(item['summary'], 300))
         if question and question['title']:
             lines.append('  ' + _inline_text(question['title'], 120))
         target = f"task_id={item['task_id']} workflow_id={item.get('workflow_id', '')}" if item.get('task_id') else f"session_id={item['session_id']}"
@@ -130,6 +132,29 @@ def validate_actions(actions, sources):
         ):
             raise ValueError('Invalid delegation notification summary')
         seen.add(key)
+
+
+def validate_summaries(updates, sources):
+    if not isinstance(updates, list):
+        raise ValueError('Invalid delegation summaries')
+    seen = set()
+    for update in updates:
+        if (not isinstance(update, dict)
+                or set(update) != {'delegation_id', 'project_id', 'session_id', 'summary'}
+                or any(not isinstance(value, str) or not value.strip() for value in update.values())):
+            raise ValueError('Invalid delegation summary')
+        key = update['delegation_id']
+        source = sources.get(key)
+        if (not source or key in seen or len(update['summary']) > 3000
+                or any(update[field] != source[field] for field in ('project_id', 'session_id'))):
+            raise ValueError('Invalid delegation summary source')
+        seen.add(key)
+
+
+def summary_version(item):
+    return tuple(item.get(key) for key in (
+        'project_id', 'session_id', 'message_id', 'execution_id', 'updated_at',
+        'status', 'task_signature', 'summary', 'summary_updated_at'))
 
 
 class DelegationManagement:
@@ -335,6 +360,39 @@ class DelegationManagement:
                 entry['notified'] = True
             context['delegations'].append(entry)
         context['no_work'] = False
+
+    async def summary_sources(self, context):
+        # Only actual execution-session evidence in this assigned batch can update
+        # a summary; origin/main conversations and unrelated IDs grant no access.
+        scopes = {(row['project_id'], row['session_id'])
+                  for row in context.get('reflection_batch', []) if row['source_kind'] == 'chat'}
+        scopes.update((row['project_id'], row['session_id'])
+                      for row in context.get('delegation_messages', []))
+        items = latest_per_session((await self.runtime.state())['delegations'])
+        sources = {item['id']: dict(item) for item in items
+                   if (item['project_id'], item['session_id']) in scopes}
+        context['delegation_summary_sources'] = redact([
+            {'delegation_id': item['id'], 'project_id': item['project_id'],
+             'session_id': item['session_id'], 'summary': item.get('summary', ''),
+             'goal': item.get('root_instruction') or item['instruction']}
+            for item in sources.values()])
+        return sources
+
+    async def write_summaries(self, updates, sources):
+        validate_summaries(updates, sources)
+        def write(state):
+            written = []
+            for update in updates:
+                key = update['delegation_id']
+                current = next((item for item in state['delegations'] if item['id'] == key), None)
+                if current is None or summary_version(current) != summary_version(sources[key]):
+                    continue
+                now = utc_now()
+                current.update(summary=redact(update['summary']), summary_updated_at=now, updated_at=now)
+                written.append(key)
+            return written
+        # mutate runs the read/compare/write in the existing serial DB executor.
+        return await self.runtime.mutate(write)
 
     async def apply(self, actions, eligible, profile, *, audit=None):
         sources = {item['id']: item for item in eligible}

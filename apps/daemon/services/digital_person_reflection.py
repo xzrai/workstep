@@ -141,6 +141,7 @@ def model_context(context, project_id):
         return {'origin_project_id':context['origin_project_id'],
                 'delegations': context.get('delegations', []),
                 'delegation_messages': context.get('delegation_messages', []),
+                'delegation_summary_sources': context.get('delegation_summary_sources', []),
                 'conversations':[dict(model_context(group,project_id),project_id=group['origin_project_id'],
                                       session_id=group['origin_session_id']) for group in context['_groups']]}
     result = {key:value for key,value in context.items() if not key.startswith('_') and key not in (
