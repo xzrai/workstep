@@ -374,7 +374,7 @@ class DelegationManagement:
         context['delegation_summary_sources'] = redact([
             {'delegation_id': item['id'], 'project_id': item['project_id'],
              'session_id': item['session_id'], 'summary': item.get('summary', ''),
-             'goal': item.get('root_instruction') or item['instruction']}
+             'goal': item.get('root_instruction') or item.get('instruction', '')}
             for item in sources.values()])
         return sources
 

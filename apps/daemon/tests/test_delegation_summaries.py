@@ -165,3 +165,17 @@ async def test_workflow_stage_remains_executor_owned(workflow_delegation):
     after = await current.projects.run_db(project.id, lambda _: read_task(item))
     assert after['status'] == before['status'] == 'running'
     assert after['steps'] == before['steps']
+
+
+async def test_legacy_delegation_without_instruction_keeps_assessment_readable(runtime):
+    service, home, _, sid, _ = await seed(runtime)
+    def legacy(state):
+        item = state['delegations'][0]
+        item.pop('instruction')
+        item.pop('root_instruction', None)
+    await service.mutate(legacy)
+    context = {'delegation_messages': [{'project_id': home.id, 'session_id': sid}]}
+    sources = await service.delegation_management.summary_sources(context)
+    assert set(sources) == {'work'}
+    assert context['delegation_summary_sources'][0]['goal'] == ''
+    assert 'instruction' not in (await service.state())['delegations'][0]
