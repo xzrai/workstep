@@ -489,7 +489,7 @@ class DigitalPersonRuntime:
             snapshot, = await self.delegation_management.read([item], include_content=True)
             return {'items': [redact({key: snapshot.get(key) for key in (
                 'id', 'execution_id', 'project_id', 'session_id', 'message_id', 'engine', 'model', 'title', 'instruction', 'status',
-                'followup_state', 'question', 'archived', 'created_at', 'updated_at',
+                'followup_state', 'question', 'archived', 'created_at', 'updated_at', 'summary', 'summary_updated_at',
                 'kind', 'task_id', 'workflow_id', 'task_detail_url', 'steps', 'status_reason', 'pending_confirmations',
             )} | {'goal': snapshot.get('root_instruction') or snapshot['instruction'],
                   'result': snapshot['content'], 'executions': [
@@ -498,7 +498,7 @@ class DigitalPersonRuntime:
         from services.digital_person_delegations import latest_per_session
         items = latest_per_session(reversed(items))
         snapshots = await self.delegation_management.read(items[:20])
-        return {'items': [{key: item.get(key) for key in ('id', 'execution_id', 'project_id', 'session_id', 'engine', 'model', 'title', 'instruction', 'status', 'followup_state', 'archived', 'created_at', 'updated_at', 'kind', 'task_id', 'workflow_id', 'task_detail_url', 'steps', 'status_reason', 'pending_confirmations')}
+        return {'items': [{key: item.get(key) for key in ('id', 'execution_id', 'project_id', 'session_id', 'engine', 'model', 'title', 'instruction', 'status', 'followup_state', 'archived', 'created_at', 'updated_at', 'summary', 'summary_updated_at', 'kind', 'task_id', 'workflow_id', 'task_detail_url', 'steps', 'status_reason', 'pending_confirmations')}
                           for item in snapshots]}
 
     async def delegate(self, project_id, instruction, origin_session_id='', request_id='', continuation_of='',
@@ -1073,13 +1073,15 @@ class DigitalPersonRuntime:
             claimed = False
             committed = False
             context = {}
+            summary_sources = {}
             try:
                 from services import digital_person_assessment as assessment
                 async def load_batch():
-                    nonlocal claimed
+                    nonlocal claimed, summary_sources
                     prepared = await self._collect()
                     if eligible:
                         await management.attach(prepared, eligible)
+                    summary_sources = await management.summary_sources(prepared)
                     context.clear()
                     context.update(prepared)
                     if prepared.get('no_work'):
@@ -1130,9 +1132,11 @@ class DigitalPersonRuntime:
 
                 if not await asyncio.to_thread(reflection.current, context.get('reflection_batch', [])):
                     raise ValueError('Source changed during thinking; old conclusion not applied')
-                from services.digital_person_delegations import validate_actions
+                from services.digital_person_delegations import validate_actions, validate_summaries
                 actions = decision.get('delegation_actions', [])
                 validate_actions(actions, {item['id']: item for item in eligible})
+                summaries = decision.get('delegation_summaries', [])
+                validate_summaries(summaries, summary_sources)
                 memories = decision.get('memories', [])
                 from services.memory_knowledge import _validate
                 available = {int(r['id']):r for r in context.get('reflection_batch',[]) if r.get('needs_knowledge',True)}
@@ -1163,6 +1167,7 @@ class DigitalPersonRuntime:
                 result = await asyncio.to_thread(assessment.commit,batch_context.get('reflection_batch',[]),memories,run['id'],existing_ids)
                 committed = True
                 run['memory_processing'] = {'status':'idle','mode':'unified','knowledge':result}
+                run['delegation_summary_updates'] = await management.write_summaries(summaries, summary_sources)
                 run['delegation_notifications'] = []
                 await management.apply(actions, eligible, profile, audit=run['delegation_notifications'])
                 for group in groups:

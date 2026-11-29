@@ -196,13 +196,15 @@ async def test_slow_task_sql_keeps_api_responsive(workflow_delegation, monkeypat
             await pending
 
 
-async def test_quiet_wait_notice_is_replaced_by_completion_and_archived_task_is_silent(workflow_delegation):
+async def test_quiet_wait_notice_reaches_main_and_archived_task_is_silent(workflow_delegation, monkeypatch):
     from models import Task, TaskStep
     from models.chat_session import ChatMessage
     from services.digital_person import get_profile
     current, home, project, workflow, origin, _, _ = workflow_delegation
     item = await current.delegate(project.id, '开发', origin, 'quiet', workflow_id=workflow['id'])
     profile = get_profile()
+    profile.quiet_enabled = True
+    monkeypatch.setattr('services.digital_person.get_profile', lambda: profile)
     from models.fields import utc_now
     profile.quiet_start = utc_now().astimezone().hour
     profile.quiet_end = (profile.quiet_start + 1) % 24
@@ -213,17 +215,20 @@ async def test_quiet_wait_notice_is_replaced_by_completion_and_archived_task_is_
         await current.projects.run_db(project.id, update)
     await change('waiting', 'awaiting_review')
     await current.delegation_management.refresh(profile)
-    assert not await current.projects.run_db(home.id, lambda _: ChatMessage.select().exists())
+    notices = await current.projects.run_db(home.id, lambda _: [row.content for row in ChatMessage.select()])
+    assert len(notices) == 1 and '等待审核' in notices[0]
     await change('completed', 'passed', 1)
     profile.quiet_end = profile.quiet_start
     await current.delegation_management.refresh(profile)
-    assert not await current.projects.run_db(home.id, lambda _: ChatMessage.select().exists())
+    assert await current.projects.run_db(home.id, lambda _: [row.content for row in ChatMessage.select()]) == notices
     await change('completed', 'passed')
     await current.delegation_management.refresh(profile)
     notices = await current.projects.run_db(home.id, lambda _: [row.content for row in ChatMessage.select()])
-    assert len(notices) == 1
-    assert '已完成' in notices[0]
-    assert '等待审核' not in notices[0]
+    assert len(notices) == 2
+    assert sum('已完成' in text for text in notices) == 1
+    assert sum('等待审核' in text for text in notices) == 1
+    await current.delegation_management.refresh(profile)
+    assert await current.projects.run_db(home.id, lambda _: ChatMessage.select().count()) == 2
 
 
 async def test_real_workflow_runtime_finishes_task_before_delegation_reports_completion(workflow_delegation, monkeypatch):
