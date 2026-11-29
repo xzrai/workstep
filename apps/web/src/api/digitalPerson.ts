@@ -57,6 +57,7 @@ export interface DigitalRunOutcome {delivery_failure_reasons?:string[];sent:numb
 export interface DigitalRunNotification {state:string;reason:string;model_reason?:string}
 export type DigitalMemoryChanges = Record<'added'|'updated',Partial<Record<MemoryKind,number>>>
 export interface DigitalRunProcessing {messages:number;sessions:number;memories:number;changes?:DigitalMemoryChanges}
+type DigitalRunSummary = Pick<DigitalActivity['runs'][number], 'id' | 'status' | 'summary' | 'created_at'> & {has_details?:boolean;failure_reason?:string|null;outcome?:DigitalRunOutcome|null;processing?:DigitalRunProcessing;notification?:DigitalRunNotification;delegation_notifications?:DigitalRunNotification[]}
 export interface DigitalActivityRecords {
   checking: boolean
   reflection_count?:number
@@ -65,9 +66,9 @@ export interface DigitalActivityRecords {
   delegation_total: number
   delegation_pending?: boolean
   delegations: Array<DigitalActivity['delegations'][number] & {notification_state?: string; notification_run_id?: string | null; result_viewed?: boolean | null}>
-  runs: Array<Pick<DigitalActivity['runs'][number], 'id' | 'status' | 'summary' | 'created_at'> & {has_details?:boolean;failure_reason?:string|null;outcome?:DigitalRunOutcome|null;processing?:DigitalRunProcessing;notification?:DigitalRunNotification;delegation_notifications?:DigitalRunNotification[]}>
+  runs: Array<DigitalRunSummary & {prefetched_detail?:DigitalRunDetail}>
 }
-export type DigitalRunDetail = DigitalActivityRecords['runs'][number] & {error?:string;draft_summary?:string|null;failure_reason?:string|null;notification_message?:string|null}
+export type DigitalRunDetail = DigitalRunSummary & {error?:string;draft_summary?:string|null;failure_reason?:string|null;notification_message?:string|null}
 export interface DigitalRunKnowledge {
   status: 'available' | 'legacy' | 'empty'
   items: Array<{id:string;summary:string;kind?:MemoryKind;operation?:'added'|'updated'}>
@@ -89,10 +90,48 @@ function normalizeLegacyRunSummary<Run extends {status:string;summary?:string;pr
   }
 }
 
+const internalRunLines = new Set([
+  '已完成内部记忆整理','无需要通知的新变化','没有待处理事件','内部说明','无需普通通知',
+  '本轮仅内部整理，普通通知不投递；委派通知单独处理','主动交流已关闭，已完成内部思考',
+  'Archived source processed internally; no notification sent.','来源会话正在执行，已完成记忆整理',
+  '相同结果已经处理，未重复通知','近期已进行人脸欢迎，暂不主动打扰',
+])
+const visibleRunText = (text?:string|null) => (text ?? '').split('\n')
+  .filter(line=>!internalRunLines.has(line.trim().replace(/。$/, ''))).join('\n').trim()
+
+function normalizeRunDetail(run:DigitalRunDetail):DigitalRunDetail {
+  const detail=normalizeLegacyRunSummary(run,true)
+  return {...detail,summary:detail.status==='silent'?visibleRunText(detail.summary):detail.summary,
+    draft_summary:visibleRunText(detail.draft_summary)}
+}
+
+function legacyRunHasDetails(run:DigitalRunDetail):boolean {
+  const failedDelivery=(run.status==='delivery_failed'||!!run.outcome?.failed) && !['notify','notifying','deferred'].includes(run.status)
+  return Boolean(run.processing?.memories || run.summary?.trim() || run.draft_summary?.trim() ||
+    run.notification_message?.trim() || (failedDelivery && run.outcome?.delivery_failure_reasons?.some(reason=>reason.trim())) ||
+    (['failed','error','interrupted','delivery_failed'].includes(run.status) && run.error?.trim()))
+}
+
+const runDetailRequests = new Map<string,Promise<DigitalRunDetail>>()
+
 const json = (body: unknown, method = 'POST') => ({ method, body: JSON.stringify(body) })
 export const digitalRuntimeApi = {
-  records: (runOffset = 0, delegationOffset = 0, limit = 5) => request<DigitalActivityRecords>(`/digital-person/activity/records?run_offset=${runOffset}&delegation_offset=${delegationOffset}&limit=${limit}`).then(records=>({...records,runs:records.runs.map(run=>normalizeLegacyRunSummary(run))})),
-  runDetail: (id: string) => request<DigitalRunDetail>(`/digital-person/runs/${encodeURIComponent(id)}`).then(run=>normalizeLegacyRunSummary(run,true)),
+  records: (runOffset = 0, delegationOffset = 0, limit = 5) => request<DigitalActivityRecords>(`/digital-person/activity/records?run_offset=${runOffset}&delegation_offset=${delegationOffset}&limit=${limit}`).then(async records=>({...records,runs:await Promise.all(records.runs.map(async raw=>{
+    const run=normalizeLegacyRunSummary(raw)
+    if(typeof run.has_details==='boolean')return run
+    const detail=await digitalRuntimeApi.runDetail(run.id)
+    const has_details=detail.has_details ?? legacyRunHasDetails(detail)
+    return {...run,summary:run.status==='silent'?visibleRunText(run.summary):run.summary,
+      has_details,prefetched_detail:{...detail,has_details}}
+  }))})),
+  runDetail: (id: string):Promise<DigitalRunDetail> => {
+    const pending=runDetailRequests.get(id)
+    if(pending)return pending
+    const requestPromise=request<DigitalRunDetail>(`/digital-person/runs/${encodeURIComponent(id)}`).then(normalizeRunDetail)
+      .finally(()=>runDetailRequests.delete(id))
+    runDetailRequests.set(id,requestPromise)
+    return requestPromise
+  },
   runKnowledge: (id: string, signal: AbortSignal) => request<DigitalRunKnowledge>(`/digital-person/runs/${encodeURIComponent(id)}/knowledge`, {signal}),
   retryDelivery: (id: string) => request(`/digital-person/runs/${encodeURIComponent(id)}/retry`,{method:'POST'}),
   stopDelegation: (id: string) => request(`/digital-person/delegations/${encodeURIComponent(id)}/stop`,{method:'POST'}),

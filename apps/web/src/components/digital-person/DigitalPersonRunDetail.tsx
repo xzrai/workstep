@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { digitalRuntimeApi, type DigitalRunDetail, type DigitalRunProcessing } from '../../api/digitalPerson'
 import { useI18n, localizeErrorDisplay } from '../../i18n'
 import Button from '../Button'
@@ -7,18 +7,24 @@ import DigitalPersonRunOutcome, {DigitalPersonRunDelivery} from './DigitalPerson
 import DigitalPersonRunKnowledge, {DigitalPersonRunSummary} from './DigitalPersonRunKnowledge'
 import './DigitalPersonRunDetail.css'
 
-export default function DigitalPersonRunDetail({id, busy, processingInList, affinityInList, summaryInList, onRetryDelivery}: {
-  id: string; busy: boolean; processingInList?: DigitalRunProcessing; affinityInList?: boolean; summaryInList?: string; onRetryDelivery?: () => Promise<void>
+export default function DigitalPersonRunDetail({id, busy, processingInList, affinityInList, summaryInList, initialData, onRetryDelivery}: {
+  id: string; busy: boolean; processingInList?: DigitalRunProcessing; affinityInList?: boolean; summaryInList?: string; initialData?: DigitalRunDetail; onRetryDelivery?: () => Promise<void>
 }) {
   const {t,errorText}=useI18n()
   const [data,setData]=useState<DigitalRunDetail | null>(null)
   const [error,setError]=useState(''), [revision,setRevision]=useState(0)
+  const request=useRef<{id:string;revision:number;promise:Promise<DigitalRunDetail>}|null>(null)
   useEffect(()=>{
     let active=true
-    setError('');setData(null)
-    void digitalRuntimeApi.runDetail(id).then(result=>{if(active)setData(result)},reason=>{if(active)setError(String(reason))})
+    setError('')
+    if(revision===0 && initialData?.id===id){setData(initialData);return}
+    setData(null)
+    if(request.current?.id!==id || request.current.revision!==revision){
+      request.current={id,revision,promise:digitalRuntimeApi.runDetail(id)}
+    }
+    void request.current.promise.then(result=>{if(active)setData(result)},reason=>{if(active)setError(String(reason))})
     return()=>{active=false}
-  },[id,revision])
+  },[id,revision,initialData])
   const thought=(data?.status==='silent'?'':data?.summary)||data?.draft_summary
   const message=data?.notification_message
   const processing=processingInList ? undefined : data?.processing
