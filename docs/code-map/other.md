@@ -234,7 +234,7 @@
 
 
 
-本地项目的重启快捷按钮 `.workstep/actions/restart-workstep/workstep_restart_action.py` 转发到版本化 `scripts/workstep_restart.py`：独立执行器加文件锁串行重启，通过监听端口、工作目录和启动命令识别本项目服务，兼容失效 PID 文件与重复启动器；只向已验证的服务发送终止信号，排除引擎、执行器及其子进程，并校验进程启动时间以防 PID 复用。停止前检查工具、后台导入和官网构建，启动后核对新启动器的监听子进程及健康响应；`--check` 仅输出目标。`start.sh` 启动前自动终止后端端口及开发模式 5173 端口的监听进程，等待 5 秒仍占用时强制终止；确认端口释放后才继续启动，释放失败则退出，避免把旧健康响应误报成新后台就绪。模拟进程、独立执行器存活与启动失败回归归 `scripts/tests/test_workstep_restart.py`。
+本地项目的重启快捷按钮 `.workstep/actions/restart-workstep/workstep_restart_action.py` 转发到版本化 `scripts/workstep_restart.py`：独立执行器加文件锁串行重启，通过监听端口、工作目录和启动命令识别本项目服务，兼容失效 PID 文件与重复启动器；只向已验证的服务发送终止信号，排除引擎、执行器及其子进程，并校验进程启动时间以防 PID 复用。停止前检查工具、后台导入和官网构建，启动后核对新启动器的监听子进程及健康响应；`--check` 仅输出目标。新启动器通过 `independent_service_environment` 移除旧执行器的归属标记，由新 Daemon 建立自身归属；网关独立服务共用此环境边界。`start.sh` 启动前自动终止后端端口及开发模式 5173 端口的监听进程，等待 5 秒仍占用时强制终止；确认端口释放后才继续启动，释放失败则退出，避免把旧健康响应误报成新后台就绪。模拟进程、独立执行器存活、启动环境隔离与启动失败回归归 `scripts/tests/test_workstep_restart.py`。
 
 
 

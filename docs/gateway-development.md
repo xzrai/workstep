@@ -122,6 +122,8 @@ uv run --project apps/gateway --no-sync uvicorn gateway.app:app --host 0.0.0.0 -
 
 “启动网关平台”项目快捷按钮调用 `./start-gateway.sh 8700 restart`，由 `scripts/gateway_restart.py` 将工作交给脱离发起会话的本机执行器；提交成功只表示已交接，断线不会取消重启。文件锁覆盖构建、停服、启动和恢复，重复点击会拒绝。
 
+执行器在构建前登记独立进程归属，避免被发起它的 Daemon 关闭清理；登记失败时不停止旧网关。Gateway 服务和 WorkStep 新启动器均移除继承的 `WORKSTEP_PROCESS_OWNER`／`WORKSTEP_PROCESS_SCOPE`，其余环境配置保留，防止独立服务被旧 Daemon 的归属回收终止。真实隔离进程回归见 daemon `tests/test_process_recovery.py::test_gateway_worker_and_server_survive_daemon_shutdown`。
+
 执行器先在独立目录构建门户和分享工作台，保存 Gateway、共享协议和信令源码快照，再验证导入及 SQLite 备份上的迁移。构建或预检失败时保留旧服务及旧静态资源。涉及数据库版本变化或非文件 SQLite 的部署会在停服前拒绝，需要安排维护，避免自动恢复旧代码与新表结构冲突；不修改或恢复用户数据库。
 
 切换时根据端口、进程命令和工作目录识别旧实例，不信任历史 PID 文件，不停止无关端口占用者。新实例不启用自动重载，连续三次本机健康检查通过才记录 `ready`。失败后自动尝试恢复上一份已验证的源码与前端快照，最多三次；首次接管没有历史后端版本，只能用当前源码和原前端产物建立并预检初始恢复快照。快照共用本机已安装的 Python 依赖环境，不能恢复被手动改坏的依赖环境。

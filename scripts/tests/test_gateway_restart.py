@@ -37,6 +37,44 @@ def configure(monkeypatch, runner):
     return calls
 
 
+def test_gateway_launch_does_not_inherit_daemon_ownership(restart, monkeypatch):
+    module, runner = restart
+    monkeypatch.setenv('WORKSTEP_PROCESS_OWNER', 'old-daemon')
+    monkeypatch.setenv('WORKSTEP_PROCESS_SCOPE', '/old-daemon')
+    monkeypatch.setenv('WORKSTEP_GATEWAY_PUBLIC_ORIGIN', 'https://gateway.example.com')
+    release = {'python': sys.executable, 'pythonpath': 'protocol', 'portal': 'portal',
+               'workspace': 'workspace', 'cwd': str(runner.root), 'id': 'candidate'}
+    launch = Mock(return_value=Mock(pid=999))
+    monkeypatch.setattr(module.subprocess, 'Popen', launch)
+    runner.launch(release)
+    env = launch.call_args.kwargs['env']
+    assert 'WORKSTEP_PROCESS_OWNER' not in env
+    assert 'WORKSTEP_PROCESS_SCOPE' not in env
+    assert env['WORKSTEP_GATEWAY_PUBLIC_ORIGIN'] == 'https://gateway.example.com'
+
+
+def test_worker_registers_independent_ownership_before_running(restart, monkeypatch):
+    from contextlib import contextmanager
+
+    module, runner = restart
+    stages = []
+
+    @contextmanager
+    def ownership():
+        stages.append('protected')
+        yield
+        stages.append('released')
+
+    with (runner.runtime / 'restart.lock').open('a') as lock:
+        monkeypatch.setattr(module.sys, 'argv', [str(SCRIPT), '--runtime', str(runner.runtime),
+                            '--worker', '--lock-fd', str(lock.fileno())])
+        monkeypatch.setattr(module, 'Restart', lambda *_: runner)
+        monkeypatch.setattr(module, 'restart_ownership', ownership, raising=False)
+        monkeypatch.setattr(runner, 'run', lambda: stages.append('run'))
+        assert module.main() == 0
+    assert stages == ['protected', 'run', 'released']
+
+
 def test_preparation_failure_keeps_old_service(restart, monkeypatch):
     _, runner = restart
     stop = Mock()

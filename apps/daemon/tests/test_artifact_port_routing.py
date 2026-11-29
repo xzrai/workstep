@@ -45,6 +45,27 @@ def engine_output_path(value: str, cwd: str | Path) -> Path:
     return path if path.is_absolute() else Path(cwd) / path
 
 
+@pytest.mark.parametrize("second_kind", ["solid", "dashed"])
+def test_multi_input_step_keeps_unfed_return_port_inactive(tmp_path, second_kind):
+    step = Step(
+        key="develop", label="Develop", inputs=[{"name": "Feedback"}, {"name": "Other"}],
+        depends_on=["upstream"] if second_kind == "solid" else [],
+        incoming_connections=[
+            {"id": "return", "from": "merge", "kind": "dashed", "toPort": 0},
+            {"id": "other", "from": "upstream", "kind": second_kind, "toPort": 1},
+        ],
+    )
+    snapshot = resolve_input_snapshot(
+        step=step, artifacts_root=tmp_path, workflow_id="flow", task_id="task",
+        routing_state=empty_routing_state(),
+    )
+    assert [port["status"] for port in snapshot["ports"]] == ["inactive", "inactive"]
+    if second_kind == "solid":
+        assert DAGScheduler([Step(key="upstream", label="Upstream"), step]).get_ready_steps(
+            {"upstream"},
+        ) == []
+
+
 def test_entry_snapshot_keeps_two_boundary_ports_as_distinct_task_contexts(
     tmp_path,
 ):
@@ -420,6 +441,66 @@ class ArtifactWritingEngine:
 
     async def stop(self):
         return None
+
+
+@pytest.mark.anyio
+async def test_root_global_output_routes_before_and_after_return_feedback(tmp_path, monkeypatch):
+    db = init_db(str(tmp_path / "workstep.db"))
+    task = Task.create(id="task", title="Develop and merge", cwd=str(tmp_path),
+                       workflow_id="flow", created_at=1, updated_at=1)
+    run = WorkflowRun.create(id="run", task=task, status="running",
+                             workflow_schema_version=1, started_at=1)
+    branch = {"name": "branchName", "type": "text", "global": True}
+    workflow = {
+        "nodes": [
+            {"id": 1, "type": "develop", "engine": "root-artifact-test",
+             "inputs": [{"name": "Request", "outputs": [branch]}], "outputs": [branch]},
+            {"id": 2, "type": "merge", "engine": "merge-artifact-test",
+             "inputs": [{"name": "branchName"}],
+             "outputs": [{"name": "failure", "type": "md"}]},
+        ],
+        "connections": [
+            {"from": 1, "to": 2},
+            {"from": 2, "to": 1, "kind": "dashed"},
+        ],
+    }
+    calls = {"develop": [], "merge": []}
+
+    class MergeEngine(ArtifactWritingEngine):
+        async def spawn(self, prompt, cwd, **kwargs):
+            calls["merge"].append(prompt)
+            if len(calls["merge"]) == 1:
+                path, = OUTPUT_PATH_RE.findall(prompt)
+                engine_output_path(path, cwd).write_text("Merge conflict", encoding="utf-8")
+            yield InternalEvent("agent_message_chunk", {"content": {"text": "Merge checked"}})
+
+    monkeypatch.setitem(ENGINE_REGISTRY, "root-artifact-test", lambda: ArtifactWritingEngine("develop", calls))
+    monkeypatch.setitem(ENGINE_REGISTRY, "merge-artifact-test", lambda: MergeEngine("merge", calls))
+    runner = TaskRunner(EventBus())
+    root = tmp_path / "artifacts"
+    try:
+        await runner.run_pipeline(task, WorkflowDefinition.load(workflow).compile().to_steps_config(),
+                                  root, workflow_run=run)
+
+        shared = "artifacts/flow/task/develop/Global/branchName.txt"
+        assert f"output path: `{shared}`" in calls["develop"][0]
+        assert "Use the task title" in calls["develop"][0]
+        assert Task.get_by_id(task.id).status == "completed"
+        assert len(calls["develop"]) == len(calls["merge"]) == 2
+        assert "merge/1/failure.md" in calls["develop"][1]
+        for prompt in calls["merge"]:
+            assert f"<inputs>\n- branchName: `{shared}`\n</inputs>" in prompt
+        manifest = json.loads((root / "flow/task/develop/1/manifest.json").read_text())
+        assert manifest["eligible_for_downstream"] is True
+        assert [(entry["path"], entry["global"]) for entry in manifest["outputs"]] == [
+            ("branchName.txt", True),
+        ]
+        assert json.loads(WorkflowRun.get_by_id(run.id).routing_state_json)["return_counts"] == {
+            "connection-1": 1,
+        }
+    finally:
+        await runner.close()
+        db.close()
 
 
 @pytest.mark.anyio

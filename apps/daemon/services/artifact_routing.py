@@ -334,7 +334,12 @@ def resolve_input_snapshot(
                 )
         if sources:
             status = "ready"
-        elif uses_task_context:
+        elif uses_task_context or (
+            # A root step's sole input can use task context before a return arrives.
+            len(step.inputs) == port_count == 1
+            and not step.depends_on
+            and all(connection.get("kind") == "dashed" for connection in connections)
+        ):
             status = "task_context"
         elif connections:
             status = "inactive"

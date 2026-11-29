@@ -22,6 +22,12 @@ COMMAND = ["bash", "start.sh", "8765", "dev"]
 logger = logging.getLogger('workstep.restart')
 
 
+def independent_service_environment():
+    # Service launchers outlive this executor and establish their own lifecycle.
+    return {key: value for key, value in os.environ.items()
+            if key not in {'WORKSTEP_PROCESS_OWNER', 'WORKSTEP_PROCESS_SCOPE'}}
+
+
 @contextmanager
 def restart_deadline(seconds=240):
     def expired(signum, frame):
@@ -278,7 +284,7 @@ def start_services() -> int:
     child = subprocess.Popen(COMMAND, cwd=ROOT, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
                              start_new_session=True,
-                             env={**os.environ, "WORKSTEP_SKIP_LANDING_BUILD": "1",
+                             env={**independent_service_environment(), "WORKSTEP_SKIP_LANDING_BUILD": "1",
                                   "WORKSTEP_FOLLOW_LOGS": "0"})
     # psutil creation times may have coarser precision than time.time().
     child._workstep_started = int(started)

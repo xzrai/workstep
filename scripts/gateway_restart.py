@@ -13,7 +13,8 @@ import time
 import urllib.request
 import uuid
 
-from workstep_restart import Process, process_table, process_cwd, listeners, descendants
+from workstep_restart import (Process, process_table, process_cwd, listeners, descendants,
+                              independent_service_environment, restart_ownership)
 
 
 def write_json(path, value):
@@ -89,7 +90,7 @@ class Restart:
         return candidate, previous
 
     def environment(self, release):
-        return {**os.environ, 'PYTHONPATH': release['pythonpath'],
+        return {**independent_service_environment(), 'PYTHONPATH': release['pythonpath'],
                 'WORKSTEP_GATEWAY_PORT': str(self.port),
                 'WORKSTEP_GATEWAY_WEB_DIST': release['portal'],
                 'WORKSTEP_GATEWAY_WORKSPACE_WEB_DIST': release['workspace'],
@@ -283,7 +284,9 @@ def main():
             parser.error('worker requires inherited restart lock')
         os.fstat(args.lock_fd)
         try:
-            runner.run()
+            # Protect even a worker already checkpointed by the calling daemon.
+            with restart_ownership():
+                runner.run()
         except Exception as exc:
             runner.status('failed')
             print(f'{type(exc).__name__}: {exc}', flush=True)

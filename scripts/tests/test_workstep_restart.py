@@ -251,6 +251,25 @@ def test_failed_start_cleans_attempt_and_does_not_retry(restart, monkeypatch):
     cleanup.assert_called_once_with(child)
 
 
+def test_new_workstep_launcher_does_not_inherit_restart_ownership(restart, monkeypatch):
+    monkeypatch.setenv('WORKSTEP_PROCESS_OWNER', 'restart-worker')
+    monkeypatch.setenv('WORKSTEP_PROCESS_SCOPE', '/old-daemon')
+    monkeypatch.setenv('WORKSTEP_CONFIG_DIR', '/custom-config')
+    child = Mock(pid=500)
+    child.poll.return_value = None
+    launch = Mock(return_value=child)
+    monkeypatch.setattr(restart.subprocess, 'Popen', launch)
+    monkeypatch.setattr(restart, 'process_table', lambda: {})
+    monkeypatch.setattr(restart, 'descendants', lambda *_: {500, 501, 502})
+    monkeypatch.setattr(restart, 'listeners', lambda port: {501} if port == 8765 else {502})
+    monkeypatch.setattr(restart, 'health_ready', lambda: True)
+    assert restart.start_services() == 500
+    env = launch.call_args.kwargs['env']
+    assert 'WORKSTEP_PROCESS_OWNER' not in env
+    assert 'WORKSTEP_PROCESS_SCOPE' not in env
+    assert env['WORKSTEP_CONFIG_DIR'] == '/custom-config'
+
+
 @pytest.mark.parametrize('launcher_exits', [False, True])
 def test_failed_start_cleanup_reaps_only_its_session(restart, launcher_exits):
     import psutil

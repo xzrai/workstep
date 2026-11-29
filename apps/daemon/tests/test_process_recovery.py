@@ -64,6 +64,67 @@ def peer(env=None):
     return subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], env=env)
 
 
+@pytest.mark.anyio
+async def test_gateway_worker_and_server_survive_daemon_shutdown(tmp_path):
+    service = ProcessOwnership(tmp_path)
+    await service.start()
+    ordinary = peer()
+    ready, proceed = tmp_path / 'gateway-ready', tmp_path / 'gateway-proceed'
+    scripts = Path(__file__).resolve().parents[3] / 'scripts'
+    program = '''import os,subprocess,sys,time
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import gateway_restart as helper
+ready,proceed=Path(sys.argv[2]),Path(sys.argv[3])
+ready.write_text('spawned')
+while not proceed.exists():time.sleep(.01)
+class IsolatedRestart(helper.Restart):
+    def run(self):
+        env=self.environment({'pythonpath':'','portal':'','workspace':''})
+        child=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'],
+            env=env,start_new_session=True,stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        ready.write_text(str(child.pid))
+        while proceed.exists():time.sleep(.01)
+helper.Restart=IsolatedRestart
+with (ready.parent/'gateway.lock').open('a') as lock:
+    sys.argv=['gateway_restart.py','--runtime',str(ready.parent/'gateway'),
+              '--worker','--lock-fd',str(lock.fileno())]
+    raise SystemExit(helper.main())
+'''
+    child = subprocess.Popen([sys.executable, '-c', program, str(scripts), str(ready), str(proceed)],
+                             start_new_session=True)
+    server = None
+    try:
+        for _ in range(500):
+            if ready.exists(): break
+            await asyncio.sleep(.01)
+        assert ready.read_text() == 'spawned'
+        await asyncio.to_thread(service.checkpoint)
+        assert child.pid in [item['pid'] for item in service.children.values()]
+        proceed.touch()
+        for _ in range(500):
+            if ready.read_text().isdigit() or child.poll() is not None: break
+            await asyncio.sleep(.01)
+        server = psutil.Process(int(ready.read_text()))
+        await asyncio.to_thread(service.checkpoint)
+        await service.close()
+        assert child.poll() is None
+        assert server.is_running() and server.status() != psutil.STATUS_ZOMBIE
+        assert await asyncio.to_thread(ordinary.wait, 5) != 0
+        proceed.unlink()
+        assert await asyncio.to_thread(child.wait, 5) == 0
+        assert server.is_running() and server.status() != psutil.STATUS_ZOMBIE
+        assert not list(service.directory.glob('*.json'))
+    finally:
+        await service.close()
+        if server and server.is_running() and server.status() != psutil.STATUS_ZOMBIE:
+            server.kill()
+        for process in (child, ordinary):
+            if process.poll() is None: process.kill()
+            process.wait(timeout=5)
+
+
 def stale_record(directory, process, token='a' * 32, *, created=None):
     directory.mkdir(parents=True, exist_ok=True)
     record = {'version': 2, 'realm': runtime_identity(), 'token': token, 'owner': {'pid': os.getpid(), 'created': -1},
