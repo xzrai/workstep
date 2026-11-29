@@ -163,7 +163,6 @@
   .chat-history-scroll { min-height: 0; overscroll-behavior-y: contain; overflow-x: clip; }
   .chat-history-content { max-width: 100%; padding-inline: 12px !important; }
   .chat-message-row { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
-  .markdown-editor-shell { --markdown-editor-action-size: var(--mobile-control-regular); }
   .markdown-editor-action { -webkit-tap-highlight-color: transparent; }
   .chat-composer-resize-handle { display: none; }
   .chat-input-root { flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom); }

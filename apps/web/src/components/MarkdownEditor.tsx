@@ -172,6 +172,8 @@ export default function MarkdownEditor({
     void handleAttachments([file])
   }
 
+  const requestedMinHeight = typeof minHeight === 'number' ? `${minHeight}px` : minHeight
+  const contentMinHeight = `max(${requestedMinHeight}, var(--markdown-editor-min-height))`
   const uploadDisabled = !projectId || disabled || uploading
   const capabilityText = dragActive
     ? t('md.dropHint')
@@ -188,6 +190,7 @@ export default function MarkdownEditor({
       )}
       <div
         className="markdown-editor-shell"
+        data-attachments={canUpload}
         data-dragging={dragActive}
         data-expanded={expanded}
         onDragEnter={(event) => {
@@ -223,10 +226,10 @@ export default function MarkdownEditor({
             onPaste={handlePaste}
             placeholder={placeholder ?? t('md.placeholder')}
             autoFocus={autoFocus}
-            style={{ minHeight, maxHeight, height: expanded ? maxHeight : undefined }}
+            style={{ minHeight: contentMinHeight, maxHeight, height: expanded ? maxHeight : undefined }}
           />
         ) : (
-          <div className="markdown-editor-preview" style={{ minHeight, maxHeight, height: expanded ? maxHeight : undefined }}>
+          <div className="markdown-editor-preview" style={{ minHeight: contentMinHeight, maxHeight, height: expanded ? maxHeight : undefined }}>
             <MarkdownPreviewEditor id={id} value={value} onChange={next => replaceValue(next)}
               projectId={projectId} readOnly={readOnly || disabled} maxLength={maxLength}
               label={ariaLabel ?? t('md.ariaLabel')} onPaste={handlePaste} />
