@@ -79,7 +79,7 @@ async def test_delegation_receipts_and_private_errors(runtime, monkeypatch, rece
     result = await service.delegation_management._report(item, {'action':'needs_user','summary':'请连接手机'}, profile=get_profile())
     detail = await service.run_detail(result['run_id'])
     expected='silent' if reason=='no_targets' else 'delivery_failed'
-    assert detail['notification'] == {'state':expected,'reason':reason}
+    assert detail['notification'] == {'state':'partially_notified' if any(row.get('status')=='delivered' for row in receipts) else expected,'reason':'delivered' if any(row.get('status')=='delivered' for row in receipts) else reason}
     assert detail['status']==expected
     assert 'secret' not in str(detail) and 'owner@example.com' not in str(detail)
 
@@ -291,3 +291,35 @@ async def test_execution_archive_gate_keeps_health_responsive_with_slow_sql(runt
     finally:
         release.set()
         assert await reading is False
+
+
+@pytest.mark.parametrize('statuses,expected', [
+    (['delivered'], 'notified'), (['delivered','delivered'], 'notified'),
+    (['delivered','failed'], 'partially_notified'), (['delivered','suppressed'], 'partially_notified'),
+    (['delivered','queued'], 'partially_notified'), (['delivered','unknown'], 'partially_notified'),
+    (['failed'], 'delivery_failed'), (['suppressed'], 'suppressed'),
+    (['queued'], 'notifying'), (['unknown'], 'unknown'),
+])
+def test_receipt_projection_includes_main_and_preserves_partial_pending_unknown(statuses, expected):
+    from services.digital_person_notifications import notification_projection
+    from services.digital_person_runtime import activity_outcome
+    run={'status':'silent','notification':{'state':'silent','reason':'model_silent'},
+         'main_notification':{'status':statuses[0]},
+         'deliveries':[{'kind':'channel','status':status} for status in statuses[1:]],'relationship_updates':[]}
+    assert notification_projection(run)['state']==expected
+    assert activity_outcome(run)['sent']==statuses.count('delivered')
+    assert activity_outcome(run)['failed']==statuses.count('failed')
+
+
+async def test_silent_reflection_main_receipt_is_projected_in_list_and_detail(runtime, monkeypatch):
+    service, _, _, _, _ = await seed(runtime)
+    await service.mutate(lambda state:state['delegations'][0].update(followup_state='pending'))
+    async def decide(context):
+        await context['_load']()
+        return {'decision':'silent','summary':'','source_ids':['result']}
+    monkeypatch.setattr(service,'_decide',decide)
+    run=await service.check(manual=False)
+    assert run['main_notification']['status']=='delivered'
+    for row in [(await service.run_detail(run['id'])), next(row for row in (await service.activity_records())['runs'] if row['id']==run['id'])]:
+        assert row['notification']['state']=='notified'
+        assert row['outcome']['sent']==1

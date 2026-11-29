@@ -3,12 +3,25 @@ import {useI18n} from '../../i18n'
 import Icon from '../Icon'
 import './DigitalPersonRunOutcome.css'
 
+export function runNotificationState(run:DigitalRunDetail){
+ const states=[(run.notification?.reason==='no_targets'&&!run.outcome?.failed?'silent':run.notification?.state??(run.status==='notified'?'unknown':run.status)),...(run.delegation_notifications??[]).map(item=>item.state)]
+ // Older APIs can report silent despite factual successful delivery counts.
+ if(run.outcome?.sent)states.push('notified')
+ if(run.outcome?.failed)states.push('delivery_failed')
+ const success=states.some(state=>state==='notified'||state==='partially_notified')
+ const partial=states.some(state=>!['notified','silent','failed','cancelled'].includes(state))
+ return success?(partial?'partially_notified':'notified')
+  :states.find(state=>state==='delivery_failed')
+  ??states.find(state=>['notifying','notify','queued','deferred'].includes(state))
+  ??states.find(state=>state==='unknown')??'silent'
+}
+
 export function DigitalPersonRunNotificationStatus({run}:{run:DigitalRunDetail}){
- const {t}=useI18n()
- const notices=run.delegation_notifications ?? []
- const primary=run.outcome?.failed?'delivery_failed':run.notification?.reason==='no_targets'&&!run.outcome?.failed?'silent':run.notification?.state??(run.status==='delivery_failed'||run.outcome?.failed?'delivery_failed':run.status)
- const state=notices.find(item=>['deferred','delivery_failed','suppressed'].includes(item.state))?.state ?? notices[0]?.state ?? primary ?? 'unknown'
- const key=state==='notified'?'statusNotified':state==='deferred'?'statusDeferred':state==='notifying'?'statusNotifying':state==='delivery_failed'?'runNotificationFailed':'statusSilent'
+ const {t}=useI18n(),state=runNotificationState(run)
+ const key=state==='notified'?'statusNotified':state==='partially_notified'?'statusPartiallyNotified'
+  :state==='unknown'?'statusDeliveryUnknown':state==='deferred'?'statusDeferred'
+  :['notifying','notify','queued'].includes(state)?'statusNotifying'
+  :state==='delivery_failed'?'runNotificationFailed':'statusSilent'
  return <>{t(`digitalPerson.${key}` as never)}</>
 }
 

@@ -138,6 +138,8 @@ test('corner actions open their own information panel instead of settings',async
   reflection.focus()
   await act(async()=>reflection.click())
   const history=document.querySelector('.digital-home-detail-panel--reflection')!
+  assert.equal(history.getAttribute('aria-label'),'主动思考')
+  assert.equal(history.querySelector('header h2')?.textContent,'主动思考')
   assert.match(history.textContent!,/今天的思考记录/)
   assert.ok(history.querySelector('footer .digital-home-detail-pages'))
   await act(async()=>history.querySelector<HTMLButtonElement>('.digital-home-detail-close')!.click())

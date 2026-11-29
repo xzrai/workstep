@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "38f4bd574426d4d7b08072628e79dd12538469842a1f9da939faa830ab9443e2",
+  "revision": "b09c36c6e41da388e58fad512f9c441a71ab716dbd6df266928d751c7b8874c5",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -609,6 +609,8 @@
     "voiceWake.sayKeyword": "请说“{keyword}”",
     "voiceWake.loadFailed": "语音唤醒暂时无法启动，请重试。",
     "voiceWake.unsupportedKeyword": "无法识别此唤醒词的发音，请改用常用中文或英文短语。",
+    "digitalPerson.statusPartiallyNotified": "部分已通知",
+    "digitalPerson.statusDeliveryUnknown": "投递状态未知",
     "digitalPerson.useMainSession": "使用主对话",
     "digitalPerson.useMainSessionHint": "仅供本人私聊使用，开启后与工作台共享对话历史；群聊保持独立。",
     "digitalPerson.identitySetup_name": "先认识一下：你想给数字中枢取什么名字？",
