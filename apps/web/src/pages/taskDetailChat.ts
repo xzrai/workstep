@@ -400,6 +400,10 @@ export function mergeHistoryMessageWithLive(
     ...historyMessage,
     content: restarted
       ? liveMessage.content
+      : hasMessageContent(historyMessage.content)
+        && typeof liveMessage.content === 'string'
+        && historyMessage.content.startsWith(liveMessage.content)
+      ? historyMessage.content
       : hasMessageContent(liveMessage.content)
       ? liveMessage.content
       : historyMessage.content,
