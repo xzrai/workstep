@@ -630,7 +630,9 @@ async def test_duplicate_background_actions_only_submit_one_continuation(runtime
                            candidates, profile)
     rows = (await service.state())['delegations']
     assert len(rows) == 1
-    assert rows[0]['followup_state'] == 'needs_user'
+    assert rows[0]['followup_state'] == 'pending'
+    assert rows[0]['automatic_takeovers'] == 2
+    await wait_for_status(service, target.id, rows[0]['message_id'])
 
 
 async def test_pending_approval_is_reported_once_without_ending_execution(runtime, monkeypatch):
@@ -690,3 +692,101 @@ async def test_foreground_delegation_read_yields_during_slow_sql(runtime, monkey
     finally:
         release.set()
         await task
+
+
+async def test_automatic_takeovers_count_per_task_and_escalate_only_after_more_than_three(runtime, monkeypatch, tmp_path):
+    from services.digital_person import get_profile
+    service, home, store = runtime
+    store.set('digital_person', {'enabled': True, 'quiet_start': 0, 'quiet_end': 0})
+    target = await asyncio.to_thread(service.projects.init_project, tmp_path / 'takeover-worker')
+    calls = []
+    async def invoke(*args, **kwargs):
+        calls.append('worker')
+        return '仍未完成，请确认继续补验。', [], 'worker-thread'
+    monkeypatch.setattr('agent_assistants.base.invoke_engine', invoke)
+    monkeypatch.setattr('services.digital_person_channels.get_bindings', lambda: [])
+    first = await service.delegate(target.id, '核对构建', request_id='takeover-first')
+    await wait_for_status(service, target.id, first['message_id'])
+    for count in range(5):
+        item, = await service.delegation_management.read((await service.state())['delegations'])
+        context = {}
+        await service.delegation_management.attach(context, [item])
+        assert context['delegations'][0]['automatic_takeovers'] == count
+        assert item.get('automatic_takeovers', 0) == count
+        await service.delegation_management.apply([{'id':item['id'], 'action':'continue',
+            'instruction':'按原目标继续补验，不扩大范围。', 'summary':'核对构建：已安排继续补验。'}], [item], get_profile())
+        current, = (await service.state())['delegations']
+        if count < 4:
+            assert current.get('automatic_takeovers') == count + 1, current
+            assert current['followup_state'] == 'pending'
+            await wait_for_status(service, target.id, current['message_id'])
+        else:
+            assert current['automatic_takeovers'] == 4
+            assert current['followup_state'] == 'needs_user'
+    assert len(calls) == 5
+    # User-directed continuation starts a fresh automatic takeover budget.
+    manual = await service.delegate(target.id, '继续核对构建', item['origin_session_id'],
+                                    'manual-after-takeovers', item['id'])
+    assert manual['automatic_takeovers'] == 0
+    await wait_for_status(service, target.id, manual['message_id'])
+
+
+def test_takeover_prompt_prefers_authorized_simple_confirmations_before_escalation():
+    from services.digital_person_assessment import instruction
+    from services.digital_person import DigitalPersonProfile
+    prompt = instruction(DigitalPersonProfile())
+    assert 'automatic_takeovers > 3' in prompt
+    assert 'simple confirmations' in prompt
+    assert 'existing user authorization' in prompt
+    assert 'new authorization' in prompt
+    assert 'dangerous deletion' in prompt and 'irreversible' in prompt
+    assert 'inspect question.tool_call and its exact arguments' in prompt
+    assert 'Never grant persistent permissions' in prompt
+
+
+@pytest.mark.parametrize('through_check', [False, True])
+@pytest.mark.parametrize('option,question_id,turn,approved', [
+    ('once','permission','worker-turn',True),
+    ('always','permission','worker-turn',False),
+    ('once','stale','worker-turn',False),
+    ('once','permission','another-turn',False),
+])
+async def test_reflection_approves_only_current_one_time_permission_for_its_worker(runtime, monkeypatch, option, question_id, turn, approved, through_check):
+    from services.intervention import intervention_manager
+    from services.digital_person import get_profile
+    service, home, _, _, _ = await seed(runtime, status='running')
+    await service.mutate(lambda state:state['delegations'][0].update(followup_state='pending',turn_id='worker-turn'))
+    item, = (await service.state())['delegations']
+    service.delegation_management.track(item)
+    request = {'interaction_id':'permission','method':'session/request_permission',
+               'tool_call':{'title':'Run tests','raw_input':{'command':'pytest tests/test_export.py'}},
+               'options':[{'option_id':'once','kind':'allow_once'},{'option_id':'always','kind':'allow_always'}]}
+    waiting = asyncio.create_task(intervention_manager.request_response('permission',turn,'assistant',request))
+    await asyncio.sleep(0)
+    try:
+        service.delegation_management.interaction(home.id,'result','interaction_request',request)
+        item, = await service.delegation_management.read([item])
+        context = {}
+        await service.delegation_management.attach(context,[item])
+        assert context['delegations'][0]['question']['tool_call'] == request['tool_call']
+        assert context['delegations'][0]['question']['options'] == request['options']
+        actions = [{'id':'work','action':'approve','question_id':question_id,'option_id':option}]
+        if through_check:
+            async def decide(context):
+                await context['_load']()
+                return {'decision':'silent','summary':'','source_ids':[], 'delegation_actions':actions}
+            monkeypatch.setattr(service, '_decide', decide)
+            run = await service.check()
+            assert run['status'] == 'silent', run
+        else:
+            await service.delegation_management.apply(actions,[item],get_profile())
+        await asyncio.sleep(0)
+        assert waiting.done() is approved
+        if approved:
+            assert await waiting == {'outcome':{'outcome':'selected','option_id':'once'}}
+        state = await service.state()
+        assert state['delegations'][0]['followup_state'] == 'pending'
+        assert not any(run.get('trigger') == 'delegation' for run in state['runs'])
+    finally:
+        intervention_manager.cancel('permission')
+        await waiting

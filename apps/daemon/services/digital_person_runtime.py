@@ -603,7 +603,7 @@ class DigitalPersonRuntime:
                 if automatic_result_id:
                     from agent_assistants.chat_session import ChatAccepted
                     from models.base import db_proxy
-                    from services.digital_person_delegations import NoDelegationProgress, continuation_ids
+                    from services.digital_person_delegations import NoDelegationProgress, continuation_ids, MAX_AUTOMATIC_TAKEOVERS
                     turn_id, message_id = continuation_ids(request_id)
                     recovered = ChatMessage.get_or_none(ChatMessage.session == session_id,
                                                         ChatMessage.id == message_id)
@@ -615,14 +615,8 @@ class DigitalPersonRuntime:
                     ).order_by(ChatMessage.created_at.desc()).first()
                     if busy or latest is None or latest.id != automatic_result_id:
                         raise ValueError('The execution conversation has advanced')
-                    parent = next((row for row in all_executions(state)
-                                   if row.get('execution_id') == previous.get('continuation_of')), None)
-                    if parent:
-                        earlier = ChatMessage.select(ChatMessage.content).where(
-                            ChatMessage.session == session_id, ChatMessage.id == parent['message_id'],
-                        ).scalar()
-                        if earlier and earlier.split() == latest.content.split():
-                            raise NoDelegationProgress('The execution result is unchanged')
+                    if previous.get('automatic_takeovers', 0) >= MAX_AUTOMATIC_TAKEOVERS:
+                        raise NoDelegationProgress('Automatic takeover limit reached')
                     with db_proxy.atomic():
                         accepted = self.chats.submit_internal_event(
                             project_id, session_id, 'digital_person.delegation_followup', instruction,
@@ -667,6 +661,7 @@ class DigitalPersonRuntime:
                     **({'target_session_id': target_session_id} if target_session_id else {}),
                     'status': 'queued' if busy else 'running', 'created_at': utc_now(), 'notified': False,
                     'followup_state': 'pending',
+                    'automatic_takeovers': previous.get('automatic_takeovers', 0) + 1 if automatic_result_id and previous else 0,
                     'root_instruction': previous.get('root_instruction', previous['instruction']) if previous else instruction}
             def record(state):
                 if previous:

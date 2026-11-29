@@ -18,6 +18,7 @@ from services.digital_person_tasks import all_executions, find_execution
 ACTIVE_TURNS = ('queued', 'running', 'stopping')
 FOLLOWUP_LIMIT = 12
 CHAT_DELEGATION_LIMIT = 5
+MAX_AUTOMATIC_TAKEOVERS = 4
 EXECUTION_LABELS = {
     'ready': 'Ready', 'waiting': 'Waiting for input or review',
     'queued': 'Queued', 'running': 'Running', 'stopping': 'Stopping',
@@ -33,7 +34,12 @@ DELEGATION_REVIEW_RULES = (
     'If material gaps remain (untested cases, missing deliverables, or uncertain results), '
     'continue in the original chat when the worker can resolve them. Ask for the specific check '
     'or fix and its evidence, even if the reply says done. Ignore caveats outside the goal. '
-    'Use needs_user for a blocker requiring the user or repeated attempts without progress. '
+    'Within existing user authorization, answer simple confirmations and choose concrete next steps through continue in the original chat. '
+    'For an unfinished goal, keep taking over until automatic_takeovers > 3, then use needs_user with the remaining gap and required user action. '
+    'Do not escalate merely because a reply asks whether to continue; vary ineffective instructions. '
+    'Use needs_user earlier only for missing user-only information, new authorization, dangerous deletion, irreversible actions or work outside the authorized goal. '
+    'For a pending tool permission, inspect question.tool_call and its exact arguments: use approve with question_id and an offered allow_once option_id for ordinary authorized operations. '
+    'Never grant persistent permissions or approve dangerous deletion, irreversible or out-of-scope actions; ask the user instead. '
     'To complete, include evidence as a verbatim excerpt of the concrete result from the latest reply.'
 )
 
@@ -99,6 +105,8 @@ def latest_per_session(items):
 
 
 def allows_action(item, action):
+    if action['action'] == 'approve':
+        return bool(item['question'] and item['question'].get('method') == 'session/request_permission')
     return action['action'] in ('needs_user','notify') or (item['status'] == 'completed' and not item['question'])
 
 
@@ -111,10 +119,12 @@ def validate_actions(actions, sources):
             raise ValueError('Invalid delegation action')
         key = action['id']
         kind = action.get('action')
-        body = action.get('instruction') if kind == 'continue' else action.get('summary')
-        if (key not in sources or key in seen or kind not in ('continue', 'complete', 'needs_user', 'notify')
+        body = action.get('option_id') if kind == 'approve' else action.get('instruction') if kind == 'continue' else action.get('summary')
+        if (key not in sources or key in seen or kind not in ('continue', 'complete', 'needs_user', 'notify', 'approve')
                 or not isinstance(body, str) or not body.strip() or len(body) > 3000):
             raise ValueError('Invalid delegation action or source')
+        if kind == 'approve' and (not isinstance(action.get('question_id'), str) or not action['question_id'].strip()):
+            raise ValueError('Permission approval requires the current question ID')
         if kind == 'continue' and 'summary' in action and (
             not isinstance(action['summary'],str) or not action['summary'].strip() or len(action['summary'])>3000
         ):
@@ -143,7 +153,8 @@ class DelegationManagement:
         else:
             title = data.get('title') or data.get('prompt') or (data.get('tool_call') or {}).get('title')
             questions[identifier] = {'id': identifier, 'method': data.get('method'),
-                                     'title': str(title or '')[:500]}
+                                     'title': str(title or '')[:500],
+                                     **{key: data[key] for key in ('tool_call', 'options') if key in data}}
 
     async def finished(self, project_id, message_id):
         key = (project_id, message_id)
@@ -315,6 +326,7 @@ class DelegationManagement:
             )})
             instruction = redact(item['instruction'])
             entry['goal'] = redact(item.get('root_instruction') or item['instruction'])
+            entry['automatic_takeovers'] = item.get('automatic_takeovers', 0)
             if instruction != entry['goal']:
                 entry['instruction'] = instruction
             if created_at := timestamp(item.get('created_at')):
@@ -353,6 +365,20 @@ class DelegationManagement:
         runtime = self.runtime
         if not await self._still_current(item):
             return {'state':'suppressed','reason': await self._origin_blocker(item) or 'stale_result'}
+        if action['action'] == 'approve':
+            from services.intervention import intervention_manager
+            question = item['question'] or {}
+            if question.get('method') != 'session/request_permission' or action.get('question_id') != question.get('id'):
+                return False
+            pending = next((row['request'] for row in intervention_manager.list_pending_for_task(item.get('turn_id', ''))
+                            if row['interaction_id'] == question['id']), None)
+            if (not pending or pending.get('tool_call') != question.get('tool_call')
+                    or not any(option.get('option_id') == action.get('option_id') and option.get('kind') == 'allow_once'
+                               for option in pending.get('options', []))):
+                return False
+            delivered = intervention_manager.deliver_response(question['id'],
+                {'outcome': {'outcome':'selected', 'option_id':action['option_id']}}, task_id=item['turn_id'])
+            return {'state':'silent','reason':'internal_only'} if delivered else False
         def reserve(state):
             target = find_execution(state, item)
             if target.get('followup_state') != 'pending':
@@ -380,7 +406,7 @@ class DelegationManagement:
                 )
             except NoDelegationProgress:
                 stalled = {'action': 'needs_user', 'summary':
-                           f"委派「{item.get('root_instruction', item['instruction'])[:100]}」在续办后返回了相同结果，已暂停自动跟进。"}
+                           f"我已接管「{safe_model_reason(item.get('title') or item.get('root_instruction') or item['instruction'])[:80]}」4 次，目标仍未完成，需要你查看执行会话决定下一步。"}
                 await runtime.mutate(lambda state: find_execution(state, item).update(followup_decision=stalled))
                 return await self._report(item, stalled, profile=profile)
             except Exception:
