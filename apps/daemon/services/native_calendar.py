@@ -3,6 +3,7 @@
 System events remain visible until a verified device receipt commits their state.
 No native command or credential is published on the global event bus.
 """
+from contextlib import contextmanager
 from datetime import date,datetime,timedelta,time,timezone
 import hashlib
 import hmac
@@ -66,6 +67,15 @@ class CalendarApplication:
         return ChatSession.get_or_none(ChatSession.id==session_id,ChatSession.archived==False) is not None
 
     def connect(self):return calendar.connection()
+
+    @contextmanager
+    def write(self):
+        """Serialize state reads and writes across processes, before loading snapshots."""
+        with self.connect() as db:
+            # executescript commits implicitly, so finish schema setup before BEGIN.
+            self.schema(db)
+            db.execute('BEGIN IMMEDIATE')
+            yield db
 
     def schema(self,db):
         db.executescript('''CREATE TABLE IF NOT EXISTS calendar_devices (
@@ -207,8 +217,7 @@ class CalendarApplication:
         if target is None:raise KeyError('Calendar target not found')
         duration=int(body.get('duration_minutes',30))
         if not 1<=duration<=10080:raise ValueError('Invalid calendar duration')
-        with self.connect() as db:
-            self.schema(db)
+        with self.write() as db:
             old=db.execute('SELECT value_json FROM calendar_operations WHERE owner=? AND request_id=?',(self.owner,key)).fetchone()
             if old:
                 op=self._operation(db,json.loads(old[0])['id'])
@@ -267,8 +276,8 @@ class CalendarApplication:
             self.schema(db);self.device(db,device_id,key)
 
     def claim(self,operation_id,device_id,key):
-        with self.connect() as db:
-            self.schema(db);device=self.device(db,device_id,key);op=self._operation(db,operation_id)
+        with self.write() as db:
+            device=self.device(db,device_id,key);op=self._operation(db,operation_id)
             if op['device_id']!=device_id:raise PermissionError('Calendar operation belongs to another device')
             if datetime.fromisoformat(op['created_at'])<datetime.now(timezone.utc)-timedelta(days=1) and op['status']=='queued':
                 for item in op['items']:item['status']='cancelled'
@@ -279,8 +288,8 @@ class CalendarApplication:
             return self._save(db,op)
 
     def select_calendar(self,operation_id,device_id,key,target_id):
-        with self.connect() as db:
-            self.schema(db);device=self.device(db,device_id,key);op=self._operation(db,operation_id)
+        with self.write() as db:
+            device=self.device(db,device_id,key);op=self._operation(db,operation_id)
             target=next((row for row in device['targets'] if row['id']==target_id and row['calendar_id']),None)
             if op['device_id']!=device_id or op['status'] not in ('needs_permission','needs_calendar','queued') or op['action']!='create' or not target:
                 raise ValueError('Calendar destination cannot be changed')
@@ -288,8 +297,7 @@ class CalendarApplication:
             return self.public(self._save(db,op))
 
     def receipt(self,operation_id,device_id,key,token,receipt,*,internal=False):
-        with self.connect() as db:
-            self.schema(db)
+        with self.write() as db:
             if not internal:self.device(db,device_id,key)
             op=self._operation(db,operation_id)
             if internal and op['device_id']:raise PermissionError('Internal adapter cannot execute system calendar operations')
@@ -348,8 +356,8 @@ class CalendarApplication:
             return self.public(self._save(db,op))
 
     def execute_internal(self,operation_id):
-        with self.connect() as db:
-            self.schema(db);op=self._operation(db,operation_id)
+        with self.write() as db:
+            op=self._operation(db,operation_id)
             if op['device_id']:raise PermissionError('Not an internal calendar operation')
             op.setdefault('token',secrets.token_urlsafe(32));self._save(db,op)
         for item in op['items']:
@@ -362,9 +370,7 @@ class CalendarApplication:
 
     def remove_mirrors(self,operation_id):
         """Explicit host decision: abandon deletion and hide only WorkStep mirrors."""
-        with self.connect() as db:
-            self.schema(db)
-            db.execute('BEGIN IMMEDIATE')
+        with self.write() as db:
             op=self._operation(db,operation_id)
             if op['action']!='delete' or not op['device_id']:
                 raise ValueError('Only system calendar deletion mirrors can be removed')
@@ -396,20 +402,20 @@ class CalendarApplication:
             return self.public(self._save(db,op))
 
     def cancel(self,operation_id):
-        with self.connect() as db:
-            self.schema(db);op=self._operation(db,operation_id);op['cancel_requested']=True
+        with self.write() as db:
+            op=self._operation(db,operation_id);op['cancel_requested']=True
             return self.public(self._save(db,op))
 
     def wait_device(self,operation_id):
-        with self.connect() as db:
-            self.schema(db);op=self._operation(db,operation_id)
+        with self.write() as db:
+            op=self._operation(db,operation_id)
             if op['status']=='queued':op['status']='needs_device'
             db.execute('UPDATE calendar_operations SET status=?,value_json=? WHERE id=?',(op['status'],self._metadata(op),op['id']))
             return self.public(op)
 
     def resume(self,operation_id):
-        with self.connect() as db:
-            self.schema(db);op=self._operation(db,operation_id)
+        with self.write() as db:
+            op=self._operation(db,operation_id)
             if op.get('cancel_requested'):raise ValueError('Cancelled operations cannot be resumed')
             for item in op['items']:
                 if item['status']=='failed':item['status']='queued'
@@ -417,8 +423,7 @@ class CalendarApplication:
             return self.public(self._save(db,op))
 
     def disconnected(self,device_id):
-        with self.connect() as db:
-            self.schema(db)
+        with self.write() as db:
             rows=db.execute("SELECT value_json FROM calendar_operations WHERE owner=? AND device_id=? AND status='executing'",(self.owner,device_id)).fetchall()
             for row in rows:
                 op=json.loads(row[0]);op['status']='unknown'

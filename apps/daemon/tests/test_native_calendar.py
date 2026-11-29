@@ -258,3 +258,172 @@ async def test_remove_mirrors_api_confirmation_and_slow_io(runtime,monkeypatch):
         result=await task
         assert result.status_code==200,result.text
         assert result.json()['status']=='mirror_removed'
+
+
+@pytest.fixture
+def concurrent_calendar(calendar_store,monkeypatch):
+    """Independent SQLite connections model separate processes' unrelated RLocks."""
+    import sqlite3
+    from contextlib import contextmanager
+    from services.native_calendar import CalendarApplication
+    from services.digital_person_memory_index import database_path
+    app=CalendarApplication('owner');target=register(app)
+    create=app.submit({'action':'create','target_id':target['id'],'request_id':'race-create','content':'运动',
+        'schedule':{'start_date':'2030-01-01','end_date':'2030-01-02','time':'08:00','timezone_name':'Asia/Shanghai'}})
+    claimed=app.claim(create['id'],'phone','k'*40)
+    for item in claimed['items']:
+        app.receipt(create['id'],'phone','k'*40,claimed['token'],{'item_id':item['id'],'status':'succeeded','verification':'present','system_id':item['id']})
+    delete=app.submit({'action':'delete','target_id':target['id'],'request_id':'race-delete','plan_id':create['plan_id']})
+    claimed=app.claim(delete['id'],'phone','k'*40)
+    path=database_path()
+    @contextmanager
+    def connect():
+        db=sqlite3.connect(path,timeout=3)
+        db.row_factory=sqlite3.Row
+        try:
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        finally:db.close()
+    cleaner=CalendarApplication('owner')
+    monkeypatch.setattr(app,'connect',connect)
+    monkeypatch.setattr(cleaner,'connect',connect)
+    return app,cleaner,claimed
+
+
+@pytest.mark.parametrize('action',['failed_receipt','successful_receipt','claim'])
+def test_calendar_read_before_cleanup_cannot_write_stale_state(concurrent_calendar,monkeypatch,action):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    app,cleaner,claimed=concurrent_calendar
+    read=threading.Event();release=threading.Event();cleanup_started=threading.Event()
+    original=app._operation
+    def paused(db,operation_id):
+        result=original(db,operation_id)
+        read.set()
+        assert release.wait(2)
+        return result
+    monkeypatch.setattr(app,'_operation',paused)
+    item=claimed['items'][0]
+    def update():
+        if action=='claim':return app.claim(claimed['id'],'phone','k'*40)
+        return app.receipt(claimed['id'],'phone','k'*40,claimed['token'],{
+            'item_id':item['id'],'status':'succeeded' if action=='successful_receipt' else 'failed',
+            'verification':'absent','system_id':item['system_id']})
+    def cleanup():
+        cleanup_started.set()
+        return cleaner.remove_mirrors(claimed['id'])
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        updating=workers.submit(update)
+        try:
+            assert read.wait(2)
+            removing=workers.submit(cleanup)
+            assert cleanup_started.wait(2)
+            # Cleanup must wait for the transaction that read the old operation.
+            assert not removing.done()
+            with pytest.raises(TimeoutError):removing.result(timeout=.1)
+        finally:release.set()
+        updating.result(timeout=3)
+        result=removing.result(timeout=3)
+    assert result['status']=='mirror_removed'
+    assert result['cancel_requested'] is True
+    assert sum(row['status']=='succeeded' for row in result['items'])==(1 if action=='successful_receipt' else 0)
+    assert cleaner.operation(claimed['id'])==result
+    with cleaner.connect() as db:
+        from services.digital_calendar import _read
+        remaining=_read(db,claimed['items'][1]['event_id'],deleted=True)
+    assert remaining['deleted_at'] and remaining['system_deletion_unconfirmed'] is True
+
+
+@pytest.mark.parametrize('action',['failed_receipt','successful_receipt','claim','cancel','resume','wait_device','disconnected'])
+def test_calendar_cleanup_commit_is_preserved_by_waiting_writers(concurrent_calendar,monkeypatch,action):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    app,cleaner,claimed=concurrent_calendar
+    read=threading.Event();release=threading.Event();writer_started=threading.Event()
+    original=cleaner._operation
+    def paused(db,operation_id):
+        result=original(db,operation_id)
+        read.set()
+        assert release.wait(2)
+        return result
+    monkeypatch.setattr(cleaner,'_operation',paused)
+    def update():
+        writer_started.set()
+        if action=='claim':return app.claim(claimed['id'],'phone','k'*40)
+        if action in ('cancel','resume','wait_device'):return getattr(app,action)(claimed['id'])
+        if action=='disconnected':return app.disconnected('phone')
+        item=claimed['items'][0]
+        return app.receipt(claimed['id'],'phone','k'*40,claimed['token'],{
+            'item_id':item['id'],'status':'succeeded' if action=='successful_receipt' else 'failed',
+            'verification':'absent','system_id':item['system_id']})
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        removing=workers.submit(cleaner.remove_mirrors,claimed['id'])
+        try:
+            assert read.wait(2)
+            updating=workers.submit(update)
+            assert writer_started.wait(2)
+            with pytest.raises(TimeoutError):updating.result(timeout=.1)
+        finally:release.set()
+        result=removing.result(timeout=3)
+        if action=='resume':
+            with pytest.raises(ValueError,match='Cancelled operations'):updating.result(timeout=3)
+        else:updating.result(timeout=3)
+    persisted=app.operation(claimed['id'])
+    assert persisted['status']=='mirror_removed'
+    assert persisted['mirrors_removed_at']==result['mirrors_removed_at']
+    assert persisted['cancel_requested'] is True
+    assert all(row['status']=='mirror_removed' for row in persisted['items'])
+    with app.connect() as db:
+        from services.digital_calendar import _read
+        for item in claimed['items']:
+            event=_read(db,item['event_id'],deleted=True)
+            assert event['deleted_at'] and event['system_deletion_unconfirmed'] is True
+
+
+@pytest.mark.parametrize('endpoint',['claim','receipts','remove-mirrors'])
+async def test_calendar_transaction_lock_wait_keeps_api_responsive(runtime,concurrent_calendar,monkeypatch,endpoint):
+    import threading
+    import httpx
+    from fastapi import FastAPI
+    from api import digital_person,native_calendar
+    current,_,_=runtime
+    application,cleaner,claimed=concurrent_calendar
+    locked=threading.Event();release=threading.Event();attempted=threading.Event()
+    def hold():
+        with cleaner.write():
+            locked.set()
+            assert release.wait(3)
+    schema=application.schema
+    def traced_schema(db):
+        schema(db)
+        db.set_trace_callback(lambda sql:attempted.set() if sql=='BEGIN IMMEDIATE' else None)
+    monkeypatch.setattr(application,'schema',traced_schema)
+    monkeypatch.setattr(native_calendar,'application',lambda:application)
+    monkeypatch.setattr(digital_person,'runtime',lambda:current)
+    app=FastAPI();app.include_router(digital_person.router)
+    app.dependency_overrides[digital_person.authorize]=lambda:None
+    holding=asyncio.create_task(asyncio.to_thread(hold))
+    request=None
+    try:
+        assert await asyncio.to_thread(locked.wait,2)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
+            base='/api/digital-person/calendar/'
+            item=claimed['items'][0]
+            path=(base+'operations/'+claimed['id']+'/remove-mirrors' if endpoint=='remove-mirrors'
+                  else base+'devices/phone/operations/'+claimed['id']+'/'+endpoint)
+            body={'confirm_mirror_only':True} if endpoint=='remove-mirrors' else {
+                'token':claimed['token'],'receipt':{'item_id':item['id'],'status':'failed'}}
+            request=asyncio.create_task(client.post(path,json=body,headers={'X-Calendar-Key':'k'*40}))
+            assert await asyncio.to_thread(attempted.wait,2)
+            assert not request.done()
+            assert (await asyncio.wait_for(client.get('/api/digital-person/identity'),.1)).status_code==200
+            release.set()
+            result=await request
+            assert result.status_code==200,result.text
+    finally:
+        release.set()
+        await holding
+        if request:await asyncio.gather(request,return_exceptions=True)
