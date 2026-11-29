@@ -57,6 +57,7 @@ export function useTaskConversationScroll({
   const lastScrollTopRef = useRef(0)
   const wasActiveRef = useRef(active)
   const previousConversationKeyRef = useRef(conversationKey)
+  const hasPositionedHistoryRef = useRef(false)
   const lastScrollHeightRef = useRef(0)
   const contentRef = useRef<HTMLDivElement>(null)
   const [scrolledToBottom, setScrolledToBottom] = useState(true)
@@ -75,9 +76,12 @@ export function useTaskConversationScroll({
   useEffect(() => {
     const conversationChanged = conversationKey !== previousConversationKeyRef.current
     previousConversationKeyRef.current = conversationKey
+    if (conversationChanged) hasPositionedHistoryRef.current = false
     const returningToConversation = active && !wasActiveRef.current
     wasActiveRef.current = active
     if (!active) return
+    const firstHistoryPage = historyMessages.length > 0 && !hasPositionedHistoryRef.current
+    if (firstHistoryPage) hasPositionedHistoryRef.current = true
     if ((returningToConversation || conversationChanged) && !pendingScrollRef.current) followRef.current = true
     const container = scrollRef.current
     if (!returningToConversation && !conversationChanged && container && hasActiveSelectionWithin(
@@ -92,10 +96,10 @@ export function useTaskConversationScroll({
     if (followRef.current) {
       if (container) {
         const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
-        programmaticRef.current = target
         lastScrollHeightRef.current = container.scrollHeight
-        followConversationBottom(container, programmaticRef, followRef, returningToConversation || conversationChanged)
-        lastScrollTopRef.current = target
+        // The shared animation owns programmaticRef: a future target is not a scroll echo.
+        followConversationBottom(container, programmaticRef, followRef, returningToConversation || conversationChanged || firstHistoryPage)
+        lastScrollTopRef.current = container.scrollTop
         setScrolledToBottom(isNearConversationBottom(container.scrollHeight, target, container.clientHeight))
       }
       setUnreadMessages(false)
@@ -145,7 +149,6 @@ export function useTaskConversationScroll({
     const onMediaLoad = () => {
       if (!followRef.current) return
       const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
-      programmaticRef.current = target
       lastScrollHeightRef.current = container.scrollHeight
       followConversationBottom(container, programmaticRef, followRef)
       setScrolledToBottom(isNearConversationBottom(container.scrollHeight, target, container.clientHeight))
@@ -162,7 +165,6 @@ export function useTaskConversationScroll({
       if (!container || !followRef.current) return
       lastScrollHeightRef.current = height
       const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
-      programmaticRef.current = target
       followConversationBottom(container, programmaticRef, followRef)
       setScrolledToBottom(isNearConversationBottom(container.scrollHeight, target, container.clientHeight))
     },
@@ -182,7 +184,6 @@ export function useTaskConversationScroll({
   }
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const container = event.currentTarget
-    if (container.scrollTop <= 40) onLoadOlderHistory?.()
     const nearBottom = isNearConversationBottom(
       container.scrollHeight, container.scrollTop, container.clientHeight,
     )
@@ -208,6 +209,7 @@ export function useTaskConversationScroll({
       followRef.current = true
       setUnreadMessages(false)
     }
+    if (container.scrollTop <= 40 && !programmaticEcho && !followRef.current) onLoadOlderHistory?.()
     setScrolledToBottom(nearBottom)
     lastScrollTopRef.current = container.scrollTop
     lastScrollHeightRef.current = container.scrollHeight
@@ -218,8 +220,6 @@ export function useTaskConversationScroll({
     setUnreadMessages(false)
     const container = scrollRef.current
     if (container) {
-      const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
-      programmaticRef.current = target
       followConversationBottom(container, programmaticRef, followRef)
     }
   }

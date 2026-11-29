@@ -23,6 +23,15 @@ import { artifactsForMessage, artifactsForStepRoundOutputs, findPreferredArtifac
 import { loadTaskHistoryWithRetry, mergeLoadedTaskMessageEvents,
   mergeRefreshedTaskHistory } from '../src/pages/taskHistoryModel.ts'
 
+test('running history is not rewound by a replayed live prefix', () => {
+  const history = { id: 'running', role: 'assistant', run_status: 'running', content: '已完成第一项，正在处理第二项' }
+  for (const content of ['', '已完成', '已完成第一项，正在']) {
+    assert.equal(mergeHistoryMessageWithLive(history, { status: 'running', content }).content, history.content)
+  }
+  assert.equal(mergeHistoryMessageWithLive(history, { status: 'running', content: history.content + '，新进展' }).content, history.content + '，新进展')
+  assert.equal(mergeHistoryMessageWithLive(history, { status: 'running', content: '重试正文', restarted: true }).content, '重试正文')
+  assert.equal(mergeHistoryMessageWithLive(history, { status: 'running', content: '替换正文' }).content, '替换正文')
+})
 test('coordinator acknowledgement merges history loaded before the send response', () => {
   const persisted = { id: 'user-1', role: 'user', channel: 'coordinator', sequence: 23,
     content: '只发送一次', run_status: 'completed', author_name: '用户' }

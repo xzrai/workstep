@@ -1,12 +1,100 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act } from 'react'
+import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useTaskConversationScroll } from '../src/hooks/useTaskConversationScroll'
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 600)) })
 
 import type { ActionRunLike } from '../src/utils/actionConversation'
+
+test('the first history page after live content positions immediately without loading older pages', async () => {
+  const { window } = installDomEnvironment()
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  let height = 300
+  let olderRequests = 0
+  function Transcript({ history }: { history: unknown[] }) {
+    const scroll = useTaskConversationScroll({
+      historyMessages: history, liveMessages: {}, events: [], content: '',
+      onLoadOlderHistory: () => { olderRequests++ },
+    })
+    return <div ref={node => {
+      scroll.scrollRef.current = node
+      if (node) Object.defineProperties(node, {
+        scrollHeight: { configurable: true, get: () => height },
+        clientHeight: { configurable: true, value: 300 },
+      })
+    }} onScroll={scroll.onScroll} onWheelCapture={scroll.onWheelCapture} />
+  }
+  try {
+    await act(async () => root.render(<Transcript history={[]} />))
+    const viewport = host.querySelector('div')!
+    await act(async () => viewport.dispatchEvent(new window.Event('scroll', { bubbles: true })))
+    assert.equal(olderRequests, 0, 'initial layout scroll is not a request for old history')
+    height = 3000
+    await act(async () => root.render(<Transcript history={[{ id: 'restored' }]} />))
+    assert.equal(viewport.scrollTop, 2700, 'restored history must not animate through earlier messages')
+    await act(async () => viewport.dispatchEvent(new window.WheelEvent('wheel', { bubbles: true, deltaY: -10 })))
+    viewport.scrollTop = 0
+    await act(async () => viewport.dispatchEvent(new window.Event('scroll', { bubbles: true })))
+    assert.equal(olderRequests, 1, 'manual navigation to the top still loads history')
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('stream updates before a queued scroll event do not cancel bottom following', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  let height = 1000
+  let following: { current: boolean }
+  const frames = new Map<number, FrameRequestCallback>()
+  let nextFrame = 0
+  const oldFrame = globalThis.requestAnimationFrame
+  const oldCancel = globalThis.cancelAnimationFrame
+  globalThis.requestAnimationFrame = callback => { frames.set(++nextFrame, callback); return nextFrame }
+  globalThis.cancelAnimationFrame = id => { frames.delete(id) }
+  function Transcript({ content }: { content: string }) {
+    const follow = useRef(true)
+    following = follow
+    const scroll = useTaskConversationScroll({ historyMessages: [], liveMessages: {}, events: [], content, shouldFollowMessagesRef: follow })
+    return <div ref={node => {
+      scroll.scrollRef.current = node
+      if (node) Object.defineProperties(node, {
+        scrollHeight: { configurable: true, get: () => height },
+        clientHeight: { configurable: true, value: 100 },
+      })
+    }} onScroll={scroll.onScroll} />
+  }
+  try {
+    await act(async () => root.render(<Transcript content="baseline" />))
+    const viewport = container.querySelector('div')!
+    assert.equal(viewport.scrollTop, 900)
+    height = 2000
+    await act(async () => root.render(<Transcript content="baseline appended" />))
+    await act(async () => {
+      const callbacks = [...frames.values()]; frames.clear()
+      callbacks.forEach(callback => callback(16))
+    })
+    assert.ok(viewport.scrollTop > 900 && viewport.scrollTop < 1900)
+    height = 2200
+    await act(async () => root.render(<Transcript content="baseline appended again" />))
+    await act(async () => viewport.dispatchEvent(new window.Event('scroll', { bubbles: true })))
+    assert.equal(following!.current, true)
+    for (let time = 32; time < 1600 && frames.size; time += 16) {
+      await act(async () => { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(callback => callback(time)) })
+    }
+    assert.equal(viewport.scrollTop, 2100)
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.requestAnimationFrame = oldFrame
+    globalThis.cancelAnimationFrame = oldCancel
+    await window.happyDOM.close()
+  }
+})
 
 for (const unmountWhenHidden of [true, false]) {
   test(`returning to conversation follows latest (${unmountWhenHidden ? 'primary tabs' : 'mobile tabs'})`, async () => {
