@@ -4,9 +4,13 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { build } from "vite"
-import { fileURLToPath } from "node:url"
-import { chromium } from "../../desktop/node_modules/playwright-core/index.mjs"
+import { fileURLToPath, pathToFileURL } from "node:url"
 const root = fileURLToPath(new URL("..", import.meta.url))
+// Worktrees can share Web dependencies; use the corresponding desktop installation.
+const dependencies = await fs.realpath(path.join(root, "node_modules"))
+const { chromium } = await import(pathToFileURL(path.resolve(
+  dependencies, "../../desktop/node_modules/playwright-core/index.mjs",
+)).href)
 const output = path.resolve(root, "../../tmp/task-message/render")
 await fs.mkdir(output, {recursive:true})
 const input = path.join(output,"index.html")

@@ -125,7 +125,7 @@ test('pending coordinator uses its resolved identity instead of the execution en
     assert.match(footer.textContent || '', /Codex CLI/)
     assert.match(footer.textContent || '', /coordinator-model/)
     assert.doesNotMatch(footer.textContent || '', /execution-model/)
-    assert.equal(host.querySelector('.chat-message-action--id'), null)
+    assert.equal(host.querySelector('.chat-message-action--id') === null, true)
   } finally {
     await act(async () => root.unmount())
     host.remove()
