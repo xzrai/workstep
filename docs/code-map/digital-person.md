@@ -70,4 +70,4 @@ CLI 即时主动思考：`cli.py` 的 `digital-person check --json` 经 `tool_re
 
 日历并发一致性：`services/native_calendar.py::CalendarApplication.write` 统一持有 SQLite 写事务后再读改操作，覆盖领取、回执、清理及其他状态写入，防止跨进程旧快照覆盖镜像清理终态；`test_native_calendar.py` 的独立连接交错回归与真实 API 锁竞争 canary 验证两种先后顺序及事件循环响应。
 
-数字中枢桌面展开对话位置：`DigitalPersonHome.css` 在 ≥1024px 的 `.digital-home--chat` 状态将空底栏上下间距设为 12px、对话顶部设为 48px，窗口整体下移 32px，底距从 56px 缩至 24px；保留原有窗口高度和移动端布局。生产组件隔离渲染回归：`apps/web/scripts/check-desktop-hub-dialog.mjs`，覆盖 320／390／1023／1024／1440／1920px、500–1080px 桌面高度、默认／放大字号、长消息滚动及输入／发送按钮命中；临时截图与几何结果在 `tmp/desktop-hub-dialog/`。
+数字中枢桌面展开对话位置：`DigitalPersonHome.css` 在 ≥1024px 的 `.digital-home--chat` 状态将空底栏上下间距设为 12px（外底距24px），对话顶部从48px收至24px，增加24px可用高度。仅底部输入布局通过 `--chat-composer-bottom-padding` 将 `index.css` 的 `.chat-composer-inner` 下内边距12px减至6px，输入边框到窗口底边实测13→7px（含1px窗口边框）；已保存／拖高输入区通过 `--chat-composer-content-position:center` 均分未用空间，220px输入区实测下方留白57→32px，保留原尺寸与拖动能力；不重复叠加外层位移，不改变输入框高度或移动端布局。生产 ChatPage／输入组件与模拟 API 隔离渲染：`apps/web/scripts/check-desktop-hub-dialog.mjs`，覆盖320／390／1023／1024／1440／1920px、500–1080px桌面高度、默认／放大字号、长消息滚动及输入／发送按钮命中；前后截图与三层间距记录在 `tmp/desktop-hub-dialog-round2/`。
