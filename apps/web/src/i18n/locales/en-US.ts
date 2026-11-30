@@ -1427,6 +1427,7 @@ export const enUS: Messages = {
     stepApplyButton: 'Apply selected',
   },
   flow: {
+    unsavedShort: '未保存', savedShort: '已保存', moreActions: '更多操作', addStepLabel: '添加步骤', layoutLabel: '布局',
     numericConfigInvalid: 'Enter a valid count.',
     inputArtifacts: 'Input artifacts',
     addDispatchStep: '+ Workflow step',

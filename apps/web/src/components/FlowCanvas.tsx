@@ -1,12 +1,12 @@
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import MobileSheet from './MobileSheet'
 import FlowBookmark, { BookmarkContext, loadBookmarks, saveBookmarks } from './FlowBookmark'
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
-import { createPortal } from 'react-dom'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import Button from './Button'
+import { FlowCanvasWorkspaceToolbar, FlowCanvasEditTools, type FlowCanvasToolbarActions } from './FlowCanvasToolbar'
 import ConfirmDialog from './ConfirmDialog'
 import {
-  ReactFlow, Controls, Background, addEdge,
+  ReactFlow, Controls, Background, Panel, addEdge,
   useNodesState, useEdgesState,
   type Node, type Edge, type Connection, type NodeTypes,
   Handle, Position, useReactFlow, ReactFlowProvider,
@@ -41,66 +41,6 @@ import { layoutProposalNodes } from '../utils/flowProposalPreview'
    editor. Owns nodes/edges state, dirty tracking,
    import/export and the node config panel.
    ══════════════════════════════════════════ */
-
-function MenuItem({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      className="flow-canvas-dropdown-item"
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  )
-}
-
-function DropdownMenu({ label, children }: { label: string; children: (close: () => void) => React.ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState({ top: 0, left: 0 })
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const close = useCallback(() => setOpen(false), [])
-
-  useLayoutEffect(() => {
-    if (!open || !triggerRef.current || !menuRef.current) return
-    const anchor = triggerRef.current.getBoundingClientRect()
-    const menu = menuRef.current.getBoundingClientRect()
-    const edge = 8
-    const gap = 4
-    const below = anchor.bottom + gap
-    const above = anchor.top - menu.height - gap
-    const maxTop = window.innerHeight - menu.height - edge
-    setPosition({
-      left: Math.max(edge, Math.min(anchor.right - menu.width, window.innerWidth - menu.width - edge)),
-      top: Math.max(edge, Math.min(below > maxTop && above >= edge ? above : below, maxTop)),
-    })
-  }, [open, label])
-
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null
-      if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) close()
-    }
-    document.addEventListener('mousedown', handler)
-    window.addEventListener('resize', close)
-    return () => {
-      document.removeEventListener('mousedown', handler)
-      window.removeEventListener('resize', close)
-    }
-  }, [open, close])
-
-  return (
-    <>
-      <Button ref={triggerRef} variant="ghost" aria-expanded={open} onClick={() => setOpen(value => !value)}>{label}</Button>
-      {open && createPortal(
-        <div ref={menuRef} className="flow-canvas-dropdown" style={position}>
-          {children(close)}
-        </div>,
-        document.body,
-      )}
-    </>
-  )
-}
 
 /* ══════════════════════════════════════════
    Step Node component
@@ -255,7 +195,9 @@ export interface FlowCanvasProps {
   toolbarMid?: React.ReactNode
   /** Toolbar slot on the right, before the built-in canvas actions. */
   toolbarRight?: React.ReactNode
-  title?: string
+  toolbarLayout?: 'inline' | 'workspace'
+  onDebugHistory?: () => void
+  title?: React.ReactNode
   saveLabel?: string
   hint?: React.ReactNode
   showTemplatePicker?: boolean
@@ -287,6 +229,8 @@ function FlowCanvasInner({
   toolbarLeft,
   toolbarMid,
   toolbarRight,
+  toolbarLayout = 'inline',
+  onDebugHistory,
   title,
   saveLabel,
   hint,
@@ -451,6 +395,7 @@ function FlowCanvasInner({
       data: { nodeId, key: `step_${id}`, label: t('flow.newStep'), kind: 'llm', autoStart: true, engine: '', model: '', color: randomStepColor(), prompt: '', maxReturnRounds: DEFAULT_MAX_RETURN_ROUNDS, review: { mode: 'manual', auto: false, maxRetries: 1, engine: '', model: '', prompt: '' }, inputs: [{ name: 'input', type: DEFAULT_OUTPUT_TYPE, outputs: [{ name: 'output', type: DEFAULT_OUTPUT_TYPE }] }], outputs: [{ name: 'output', type: DEFAULT_OUTPUT_TYPE }] } as StepNodeData,
     }
     setNodes((nds) => [...nds, newNode])
+    setDirty(true)
   }
 
   const handleAddDispatchNode = () => {
@@ -752,6 +697,22 @@ function FlowCanvasInner({
     return () => document.removeEventListener('click', handler)
   }, [contextMenu])
 
+  const toolbarActions: FlowCanvasToolbarActions = {
+    onTemplates: showTemplatePicker ? () => setShowTemplateModal(true) : undefined,
+    onExport: handleExportJson,
+    onImport: () => setShowImport(true),
+    onLayout: handleAutoLayout,
+    onAddStep: handleAddNode,
+    onAddDispatch: handleAddDispatchNode,
+    onBookmark: () => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      setNodes(nds => [...nds, ...loadBookmarks({ bookmarks: [{ id, text: '', position: { x: 300, y: 150 } }] })])
+      setDirty(true)
+      setTimeout(() => fitView({ padding: 0.2 }), 100)
+    },
+    onCopy: () => setCopyOpen(true),
+  }
+
   return (
     <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       {/* Toast notification */}
@@ -784,7 +745,11 @@ function FlowCanvasInner({
         </dl>}
       </MobileSheet>
       {/* Toolbar */}
-      <div className="flow-canvas-toolbar">
+      {toolbarLayout === 'workspace' ? <FlowCanvasWorkspaceToolbar
+        title={title ?? t('flow.editorTitle')} left={toolbarLeft} mid={toolbarMid} right={toolbarRight}
+        dirty={dirty || nodeConfigDirty} readOnly={readOnly} actions={toolbarActions}
+        onSave={() => void handleSave()} onDebugHistory={onDebugHistory} saveLabel={saveLabel}
+      /> : <div className="flow-canvas-toolbar">
         {toolbarLeft && <div className="flow-canvas-toolbar-slot flow-canvas-toolbar-left">{toolbarLeft}</div>}
         <span className="flow-canvas-toolbar-title" style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 'calc(13px * var(--font-scale))', whiteSpace: 'nowrap' }}>{title ?? t('flow.editorTitle')}</span>
         {toolbarMid && <div className="flow-canvas-toolbar-slot flow-canvas-toolbar-mid">{toolbarMid}</div>}
@@ -793,35 +758,10 @@ function FlowCanvasInner({
         {dirty && <span style={{ color: 'var(--warn-text)', fontSize: 'calc(11px * var(--font-scale))', marginLeft: 12 }}>{t('flow.dirtyHint')}</span>}
          {hint !== undefined && <span style={{ fontSize: 'calc(13px * var(--font-scale))', color: 'var(--meta)', marginRight: 10 }}>{hint ?? t('flow.hint')}</span>}
         {!readOnly && <>
-        {showTemplatePicker && <Button variant="ghost" onClick={() => { setShowTemplateModal(true) }}>{t('flow.templates')}</Button>}
-        <DropdownMenu label="JSON ▾">
-          {(close) => (
-            <>
-              <MenuItem onClick={() => { close(); handleExportJson() }}>{t('flow.exportJson')}</MenuItem>
-              <MenuItem onClick={() => { close(); setShowImport(true) }}>{t('flow.importJson')}</MenuItem>
-            </>
-          )}
-        </DropdownMenu>
-        <Button variant="ghost" onClick={handleAutoLayout}>{t('flow.layout')}</Button>
-        <DropdownMenu label={`${t('flow.addStep')} ▾`}>
-          {(close) => (
-            <>
-              <MenuItem onClick={() => { close(); handleAddNode() }}>{t('flow.addStep')}</MenuItem>
-              <MenuItem onClick={() => { close(); handleAddDispatchNode() }}>{t('flow.addDispatchStep')}</MenuItem>
-              <MenuItem onClick={() => {
-                close()
-                const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-                setNodes(nds => [...nds, ...loadBookmarks({ bookmarks: [{ id, text: '', position: { x: 300, y: 150 } }] })])
-                setDirty(true)
-                setTimeout(() => fitView({ padding: 0.2 }), 100)
-              }}>{t('flow.bookmark')}</MenuItem>
-              <MenuItem onClick={() => { close(); setCopyOpen(true) }}>{t('flow.copyNodeFromWorkflow')}</MenuItem>
-            </>
-          )}
-        </DropdownMenu>
+        <FlowCanvasEditTools actions={toolbarActions} />
         <Button variant="primary" onClick={() => void handleSave()} style={dirty ? { background: 'var(--danger)', borderColor: 'var(--danger)' } : undefined}>{saveLabel ?? t('common.save')}</Button>
         </>}
-      </div>
+      </div>}
       {(proposalPreview.previewing || proposalPreview.applying) && <div className="flow-proposal-status" role="status" aria-live="polite">
         {proposalPreview.applying && <Spinner />}
         <span>{t(proposalPreview.previewing ? 'aiFlow.canvasPreview' : 'aiFlow.canvasApplied')}</span>
@@ -850,6 +790,9 @@ function FlowCanvasInner({
             nodeTypes={nodeTypes} fitView minZoom={0.1} deleteKeyCode={null}
             connectionLineStyle={{ stroke: 'var(--meta)', strokeWidth: 2, strokeDasharray: '5 5' }}
             style={{ background: 'var(--surface)' }}>
+            {toolbarLayout === 'workspace' && !readOnly && <Panel position="top-left" className="flow-canvas-tools-panel">
+              <FlowCanvasEditTools actions={toolbarActions} workspace />
+            </Panel>}
             <Controls position="top-right" showInteractive={!readOnly} /><Background gap={20} size={1} color="var(--border)" />
           </ReactFlow>
           </BookmarkContext.Provider>

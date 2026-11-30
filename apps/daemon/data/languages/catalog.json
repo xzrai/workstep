@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "3e5310f21879041731027670726003c69c24eb606cb9c3b09f2187ea52dea555",
+  "revision": "af83dc339d15ece0be34b82a54558ef368dc51914a7a45923026d0e900b857c1",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -3249,6 +3249,11 @@
     "aiFlow.dismissPreview": "收起预演",
     "aiFlow.previewPreviousTitle": "原：{title}",
     "aiFlow.stepApplyButton": "应用所选步骤",
+    "flow.unsavedShort": "未保存",
+    "flow.savedShort": "已保存",
+    "flow.moreActions": "更多操作",
+    "flow.addStepLabel": "添加步骤",
+    "flow.layoutLabel": "布局",
     "flow.numericConfigInvalid": "请填写有效的次数",
     "flow.inputArtifacts": "输入产物",
     "flow.addDispatchStep": "+ 流程步骤",

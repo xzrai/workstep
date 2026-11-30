@@ -1395,6 +1395,7 @@ export const zhTW: Messages = {
     stepApplyButton: '套用所選步驟',
   },
   flow: {
+    unsavedShort: '未保存', savedShort: '已保存', moreActions: '更多操作', addStepLabel: '添加步骤', layoutLabel: '布局',
     numericConfigInvalid: '請填寫有效的次數',
     inputArtifacts: '輸入產物',
     addDispatchStep: '+ 流程步驟',

@@ -792,6 +792,7 @@ export const ar: Messages = {
   },
   flow: {
     ...zhCN.flow,
+    unsavedShort: '未保存', savedShort: '已保存', moreActions: '更多操作', addStepLabel: '添加步骤', layoutLabel: '布局',
     executionSettings: "إعدادات التنفيذ",
     reuseSuccess: "إعادة الاستخدام بعد النجاح",
     reuseSuccessHint: "تُستخدم المخرجات الناجحة مجدداً في المسار العادي. تُعاد الخطوة عند إرجاعها مباشرة للتصحيح، أو الإشارة إليها يدوياً بعلامة @، أو تشغيلها صراحةً من مساعد التنسيق.",

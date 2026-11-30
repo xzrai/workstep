@@ -157,3 +157,9 @@ Android 与 iOS 原生连接页用顶部标签切换 P2P 设备和网关地址�
 Android `MainActivity.java::rememberPage` 按 P2P 设备保存会话或任务详情。`LastPageUrl.java` 校验同源和设备路由，保存时移除片段，启动时才附加配对密钥。无记录时使用原配对入口。回归见 `LastPageUrlTest.java`。
 
 目录文件编辑由 `ProjectDirectoryFileEditor.tsx` 装配 `git/GitCodeEditor.tsx`，桌面源码使用透明输入框叠加高亮层；移动端由 `mobile.css` 显示原生输入文字、隐藏高亮正文并保留行号，使输入法草稿与删除即时可见，两层字号与行高保持一致，沿用代码区 `12px × --font-scale` 的紧凑字号。实际浏览器回归为 `apps/web/scripts/check-source-editor-layout.cjs`（320／390／1023／1024／1440px、默认／放大字号、滚动与触控定位、选中退格、输入法组合与提交后删除），文件读取和保存仍经 `fsApi.preview/saveContent`。
+
+## 流程编辑页工具栏
+
+`pages/CanvasEditor.tsx` 为 `/canvas` 启用 `FlowCanvas.toolbarLayout="workspace"`：单行顶栏包含流程选择、保存状态、助手、调试、更多菜单和保存；`components/FlowCanvasToolbar.tsx` 持有布局与菜单，`FlowCanvasEditTools` 复用添加普通／流程步骤、书签、复制节点、自动布局及 JSON 导入导出，在工作区通过 React Flow `Panel` 显示于画布内。模板及调试历史归入更多菜单；`WorkflowDebugControls.openHistory` 保留原历史加载／弹框职责。模板编辑、任务内画布默认使用原内联工具栏；只读画布不呈现修改入口，项目权限仍由页面控制。窄屏压缩助手入口为图标，流程名省略且可通过选择器查看，保存状态随按钮组显示。
+
+行为测试：`tests/flowCanvasToolbar.test.tsx`（菜单回调、只读及 Escape）、`flowCanvasNodeLayout.test.tsx`、`flowCanvasProposal.test.tsx`、`workflowDebugControls.test.tsx`；视觉证据：`tmp/canvas-toolbar-implementation/`（真实组件与模拟项目/API，非线上数据）。

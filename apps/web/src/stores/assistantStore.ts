@@ -72,6 +72,8 @@ export interface AssistantChatEvent {
 }
 
 export interface AssistantChatMessage {
+  /** Validated proposal cards owned by this reply, including historical turns. */
+  proposals?: AssistantProposalCard[]
   /** Validated structured result owned by this reply. */
   result?: Record<string, unknown>
   proactive?: boolean
@@ -528,6 +530,7 @@ export function createAssistantStore(
         // 最近一轮结构化提案卡片与拒绝原因随历史恢复，重开对话框后仍可应用。
         let latestProposals = session.latestProposals
         let rejectionMessage = session.rejectionMessage
+        const messageProposals = new Map<string, AssistantProposalCard[]>()
         for (const message of messages) {
           const a2uiPayloads = historyPayloads(message.events, 'a2ui', CUSTOM.a2ui)
           if (a2uiPayloads.length > 0) {
@@ -543,6 +546,7 @@ export function createAssistantStore(
             const proposals = proposalPayloads.flatMap((data) => config.proposalExtractor!(data))
             if (proposals.length > 0) {
               latestProposals = proposals
+              messageProposals.set(message.id, proposals)
               rejectionMessage = ''
             }
           }
@@ -562,7 +566,10 @@ export function createAssistantStore(
         return {
           sessions: upsertSession(s.sessions, sessionId, {
             ...session,
-            messages: mergedWithPrompts,
+            messages: mergedWithPrompts.map(message => {
+              const proposals = messageProposals.get(message.id)
+              return proposals ? { ...message, proposals } : message
+            }),
             running: (unchangedMessages && liveChanged ? session.running : running || (!unchangedMessages && session.running)) || merged.some((message) => (
               message.role === 'assistant' && message.status === 'running'
             )),
@@ -760,6 +767,14 @@ export function createAssistantStore(
           const items = config.proposalExtractor(value)
           if (items.length > 0 || value.proposals !== undefined) {
             latestProposals = items
+            if (mid) {
+              const index = findIndex(mid)
+              if (index === -1) {
+                messages.push({ id: mid, role: 'assistant', content: '', status: 'running', proposals: items })
+              } else {
+                messages[index] = { ...messages[index], proposals: items }
+              }
+            }
           }
           rejectionMessage = ''
         } else if (isCustom(event, config.rejectionEvent ?? '')) {
