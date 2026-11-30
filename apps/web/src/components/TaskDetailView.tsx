@@ -36,7 +36,6 @@ import {
 } from '../api/client'
 import Button from './Button'
 import ChatMessageBubble from './ChatMessageBubble'
-import AssistantThinkingMessage from './AssistantThinkingMessage'
 import StreamingStatusText from './StreamingStatusText'
 import ConversationNewMessagesButton from './ConversationNewMessagesButton'
 import ChatInput, {
@@ -719,23 +718,6 @@ export default function TaskDetailView({
 
             {(() => {
               return orderedMessages.map((message: any) => {
-                if (message.thinkingPlaceholder) {
-                  return <AssistantThinkingMessage
-                    key={message.id}
-                    sender={t('aiFlow.agent')}
-                    initials={t('aiFlow.agentInitials')}
-                    startedAt={message.started_at ?? message.created_at}
-                    footer={task?.engine || task?.model ? (
-                      <MessageResponseFooter
-                        projectId={projectId}
-                        content=""
-                        engine={task?.engine}
-                        model={task?.model}
-                        running
-                      />
-                    ) : undefined}
-                  />
-                }
                 if (message.channel === 'action') {
                   return <ActionConversationMessage
                     key={message.id}

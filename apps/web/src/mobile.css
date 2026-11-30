@@ -1151,6 +1151,12 @@
     min-width: var(--mobile-control-message) !important;
     padding: 0 !important;
   }
+  .message-meta-details .chat-message-action--id,
+  .message-meta-details .chat-message-action--prompt {
+    width: auto !important;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
   .chat-async-question .chat-message-action {
     width: auto !important;
     height: auto !important;
