@@ -42,7 +42,7 @@ const root = path.resolve(__dirname, '..'), output = path.resolve(root, '../../t
    if(!p.startsWith('/api/'))return route.fulfill({body:html,contentType:'text/html'});
    if(p==='/api/task/vanished'&&requests.filter(r=>r.startsWith('/api/task/vanished?')).length>1)return route.fulfill({status:404,json:{detail:'任务已删除'}});
    if(p==='/api/task/missing'||p==='/api/task/forbidden')return route.fulfill({status:p.endsWith('missing')?404:403,json:{detail:p.endsWith('missing')?'任务已删除':'无权访问任务'}});
-   if(/^\/api\/task\/[^/]+$/.test(p))return route.fulfill({json:{id:p.split('/').at(-1),title:'任务明细演示',description:'委派任务说明',workflow_id:'flow',status:p.endsWith('running')?'running':'succeeded',created_at:'2026-11-30T09:00:00Z',updated_at:'2026-11-30T09:01:00Z',steps:[],current_step:0}});
+   if(/^\/api\/task\/[^/]+$/.test(p))return route.fulfill({json:{id:p.split('/').at(-1),title:'任务明细演示',description:'委派任务说明',workflow_id:'flow',status:p.endsWith('running')?'running':'completed',created_at:'2026-11-30T09:00:00Z',updated_at:'2026-11-30T09:01:00Z',steps:[],current_step:0}});
    if(p.endsWith('/discussion-groups'))return route.fulfill({json:[]});
    if(p.endsWith('/coordinator-config'))return route.fulfill({json:{configured:{},resolved:{engine:'pydantic_ai'},available_engines:[],models:[]}});
    if(p.endsWith('/workflow'))return route.fulfill({json:{workflow:{nodes:[],connections:[]},source:{nodes:[]},editable:true,revision:'demo',has_overrides:false}});
@@ -58,7 +58,11 @@ const root = path.resolve(__dirname, '..'), output = path.resolve(root, '../../t
   for(const [index,close] of [[0,'button'],[1,compact?'back':'escape'],[12,'button']]){
    const row=page.locator('.digital-home-work-summary').nth(index);await row.scrollIntoViewIfNeeded();await row.focus();const scroll=await list.evaluate(el=>el.scrollTop);await activate(row);
    const dialog=page.locator('.task-detail-window');await dialog.locator('.task-detail-header-close').waitFor();
-   assert.match(await dialog.innerText(),/任务明细演示/);assert.equal(await page.evaluate(()=>window.route),'/companion?tab=activity');assert.equal(await page.evaluate(()=>window.active),'home');
+   assert.match(await dialog.innerText(),/任务明细演示/);
+   const badge=dialog.locator('.task-detail-header-badge[data-status]');
+   if(index===0){assert.match(await badge.innerText(),/进行中/);assert.equal(await badge.locator('.task-status-spinner').count(),1)}
+   else {assert.match(await badge.innerText(),/完成/);assert.equal(await badge.locator('.task-status-spinner').count(),0)}
+   assert.equal(await page.evaluate(()=>window.route),'/companion?tab=activity');assert.equal(await page.evaluate(()=>window.active),'home');
    await dialog.evaluate(async el=>{await Promise.allSettled(el.getAnimations().map(a=>a.finished))});
    const b=await dialog.boundingBox();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width+.5&&b.y+b.height<=height+.5,JSON.stringify(b));
    assert.equal(await dialog.locator('.task-detail-resize-handle').count(),compact?0:8);
