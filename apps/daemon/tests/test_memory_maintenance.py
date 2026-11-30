@@ -28,14 +28,14 @@ def test_assessment_accepts_one_explicit_json_block_with_surrounding_prose():
     assert parse_check_result('已整理本批。\n```json\n'+json.dumps(value)+'\n```\n完成。')==value
 
 
-def test_four_memory_kind_boundaries_are_injected_in_step_two():
+def test_four_memory_kind_boundaries_are_injected_in_knowledge_step():
     from services.digital_person_assessment import instruction
     from services.digital_person import DigitalPersonProfile
     from services.memory_policy import KIND_RULES,RULES
     prompt=instruction(DigitalPersonProfile())
-    step_two=prompt.split('Step 2:',1)[1].split('Step 3:',1)[0]
+    knowledge_step=prompt.split('Step 4:',1)[1].split('Step 5:',1)[0]
     assert KIND_RULES in RULES
-    assert step_two.count(KIND_RULES)==1
+    assert knowledge_step.count(KIND_RULES)==1
     for boundary in (
         'preference:', 'fact:', 'event:', 'experience:',
         'Repeated behavior alone remains tentative',
@@ -49,7 +49,7 @@ def test_four_memory_kind_boundaries_are_injected_in_step_two():
         'Do not retain every intermediate request or completion report',
         'A problem/change/tests-passed template alone is insufficient',
     ):
-        assert boundary in step_two,boundary
+        assert boundary in knowledge_step,boundary
 
 
 @pytest.mark.parametrize('body',[
@@ -122,10 +122,10 @@ async def test_one_source_can_commit_more_than_24_points_and_multiple_kinds(runt
         assert db.execute('SELECT count(DISTINCT memory_id) FROM memory_knowledge_sources').fetchone()[0]==1
 
 
-def test_step_two_explicitly_extracts_points_and_attributes_preference_owners():
+def test_knowledge_step_extracts_points_and_attributes_preference_owners():
     from services.digital_person import DigitalPersonProfile
     from services.digital_person_assessment import instruction
-    step=instruction(DigitalPersonProfile()).split('Step 2:',1)[1].split('Step 3:',1)[0]
+    step=instruction(DigitalPersonProfile()).split('Step 4:',1)[1].split('Step 5:',1)[0]
     assert 'one message may support several points of different kinds' in step
     assert 'one point may combine several messages' in step
     assert 'actual author of its supporting user message (author_id/author_name)' in step

@@ -10,7 +10,7 @@ import DigitalPersonFeedback from './DigitalPersonFeedback'
 import DigitalPersonProgress from './DigitalPersonProgress'
 import {recordedCommentary} from './digitalPersonCommentary'
 import MarkdownMessage from '../MarkdownMessage'
-import {formatDuration,toMilliseconds} from '../../utils/datetime'
+import {formatConversationDateTime,formatDuration,toMilliseconds} from '../../utils/datetime'
 import {speechText} from '../../utils/speechOutput'
 import {hasActiveSelectionWithin,isNearConversationBottom,shouldPauseConversationFollow} from '../../utils/conversationScroll'
 import {disposeConversationFollow,followConversationBottom} from '../../utils/smoothConversationFollow'
@@ -79,14 +79,19 @@ function captionSnapshot(message:AssistantChatMessage){
 }
 
 const CaptionMessage=memo(function CaptionMessage({message,projectId,feedback,reading,onToggleSpeech}:{message:AssistantChatMessage;projectId:string;feedback:number;reading:boolean;onToggleSpeech?:(id:string)=>void}){
- const {t}=useI18n()
+ const {t,locale}=useI18n()
+ const date=formatConversationDateTime(message.created_at,undefined,locale)
+ const showActions=message.role==='assistant'&&message.status!=='running'&&!!message.content.trim()
  return <div className={message.role==='user'?'digital-home-user-caption':'digital-home-reply chat-message-row'}>
    {message.role==='user'&&<span className="digital-home-caption-label">{t('digitalPerson.homeYouSaid')}</span>}
    {message.role==='assistant'&&<DigitalPersonProgress message={message}/>}
    {!message.content&&message.role==='assistant'&&message.status==='running'?<ThinkingCaption key={message.id} createdAt={message.created_at}/>:<MarkdownMessage content={message.content} projectId={projectId} streaming={message.status==='running'} plainText={message.role==='user'} reveal="off"/>}
-   {message.role==='assistant'&&message.status!=='running'&&message.content.trim()&&<div className="digital-home-reply-actions">
+   {(showActions||date)&&<div className="digital-home-reply-actions">
+    {showActions&&<span className="digital-home-caption-controls">
     <DigitalPersonFeedback messageId={message.id} initialValue={feedback}/>
     {onToggleSpeech&&speechText(message.content).trim()&&<Button variant="ghost" className="chat-message-action digital-person-feedback-button" aria-label={t(reading?'tts.stop':'tts.play')} title={t(reading?'tts.stop':'tts.play')} onClick={()=>onToggleSpeech(message.id)}><Icon name={reading?'square':'volume'} size={14}/></Button>}
+    </span>}
+    {date&&<time className="digital-home-caption-date" dateTime={message.created_at}>{date}</time>}
    </div>}
   </div>
 })
@@ -95,6 +100,7 @@ const CaptionMessage=memo(function CaptionMessage({message,projectId,feedback,re
 export default function DigitalPersonCaptions({messages,projectId,sessionId,greeting,liveText,voicePhase,feedback,readingId,onToggleSpeech,onClearVoice,voiceDraft,onStartVoiceEdit,onChangeVoiceDraft,frameRef}:{projectId:string;messages:AssistantChatMessage[];sessionId:string;greeting:string;liveText:string;voicePhase?:VoicePhase;feedback?:Record<string,number>;readingId?:string;onToggleSpeech?:(id:string)=>void;onClearVoice?:()=>void;voiceDraft?:string|null;onStartVoiceEdit?:()=>void;onChangeVoiceDraft?:(value:string)=>void;frameRef?:(frame:HTMLDivElement|null)=>void}){
  const {t}=useI18n(),viewport=useRef<HTMLElement>(null),following=useRef(true)
  const historyContent=useRef<HTMLDivElement>(null),programmaticTop=useRef(0),previousTop=useRef(0)
+ const previousSize=useRef({height:0,viewport:0})
  const compact=useCompactLayout()
  const showClear=!!(onClearVoice&&(liveText||voiceDraft!=null))
  const followLatest=useCallback((immediate=false)=>{
@@ -108,6 +114,7 @@ export default function DigitalPersonCaptions({messages,projectId,sessionId,gree
   following.current=true
   followLatest(true)
   previousTop.current=programmaticTop.current
+  if(node)previousSize.current={height:node.scrollHeight,viewport:node.clientHeight}
   return()=>disposeConversationFollow(node)
  },[projectId,sessionId,followLatest])
  useLayoutEffect(()=>followLatest(),[messages,followLatest])
@@ -132,10 +139,16 @@ export default function DigitalPersonCaptions({messages,projectId,sessionId,gree
   onScroll={event=>{
    const {scrollHeight,scrollTop,clientHeight}=event.currentTarget
    const atBottom=isNearConversationBottom(scrollHeight,scrollTop,clientHeight,1)
+   // Preview/keyboard dismissal can clamp the old bottom before a new message
+   // grows the history. Its delayed scroll event is not a manual upward drag.
+   const size=previousSize.current
+   const viewportClamp=clientHeight>size.viewport&&scrollTop<programmaticTop.current
+    &&Math.abs(scrollTop-Math.max(0,size.height-clientHeight))<=1
    // A new message can grow the content before the programmatic scroll event arrives.
    if(atBottom&&scrollTop>previousTop.current)following.current=true
-   else if(!atBottom&&Math.abs(scrollTop-programmaticTop.current)>1)following.current=false
+   else if(!atBottom&&!viewportClamp&&Math.abs(scrollTop-programmaticTop.current)>1)following.current=false
    previousTop.current=scrollTop
+   previousSize.current={height:scrollHeight,viewport:clientHeight}
   }}>
   <div ref={historyContent}>{history}</div>
  </section>

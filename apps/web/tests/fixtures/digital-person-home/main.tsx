@@ -28,6 +28,7 @@ useProjectStore.setState({projects:[{id:'demo',name:'操作手册演示',path:'/
 let capture:Parameters<typeof voiceCapture.start>[0]|null=null,text='帮我看看今天的安排。',sequence=0
 let ttsDelay=0,runStartDelay=0,sampleEnd=0,turn=new TurnController()
 let phoneCall=false,continuousCapture=false
+let recognitionDelay=0,audioSeconds=.5,streaming:'native'|'segment'='native'
 const log={captures:0,disposals:0,sent:[] as string[],inserted:[] as string[],stops:0,audio:0,playbackFrames:0}
 const pending:PendingMessageInsertItem[]=[]
 let insertSequence=0
@@ -49,15 +50,15 @@ voiceCapture.start=async(callback,_token,_detect,_frameSize,options)=>{
  return {stop:()=>{log.disposals++;capture=null},flush:async()=>turn.snapshot()}
 }
 speechApi.status=async()=>({enabled:true,ready:true}) as any
-speechApi.start=async()=>({id:`voice-${++sequence}`,sample_rate:16000,max_frame_samples:32000,streaming:'native'}) as any
+speechApi.start=async()=>({id:`voice-${++sequence}`,sample_rate:16000,max_frame_samples:32000,streaming}) as any
 speechApi.cancel=async()=>({cancelled:true}) as any
-speechApi.audio=async(id,_project,sequence,_audio,final)=>({id,sequence,final,text})
+speechApi.audio=async(id,_project,sequence,_audio,final)=>{const result={id,sequence,final,text};if(recognitionDelay)await new Promise(resolve=>setTimeout(resolve,recognitionDelay));return result}
 speechOutputApi.status=async()=>({settings:{mode:'remote',model_id:'demo',voice:'demo',rate:1,volume:.1,remote_url:'https://example.invalid',remote_model:'demo'},models:[],voices:[],service:'ready'}) as any
 speechOutputApi.start=async()=>{const id=`audio-${++log.audio}`;if(ttsDelay)await new Promise(resolve=>setTimeout(resolve,ttsDelay));return {id}}
 speechOutputApi.cancel=async()=>({cancelled:true}) as any
 speechOutputApi.next=async()=>{
- const bytes=new Uint8Array(16000);const view=new DataView(bytes.buffer)
- for(let i=0;i<8000;i++)view.setInt16(i*2,Math.sin(i/16000*Math.PI*440)*7000,true)
+ const bytes=new Uint8Array(Math.round(32000*audioSeconds));const view=new DataView(bytes.buffer)
+ for(let i=0;i<bytes.length/2;i++)view.setInt16(i*2,Math.sin(i/16000*Math.PI*440)*7000,true)
  return {done:true,audio:btoa(String.fromCharCode(...bytes)),format:'pcm',sample_rate:16000} as any
 }
 function feedAudio(count:number, level:number, probability:(index:number)=>number){
@@ -68,7 +69,9 @@ function feedAudio(count:number, level:number, probability:(index:number)=>numbe
  if(continuousCapture&&state.canCommit)turn=new TurnController(phoneCall)
 }
 ;(window as any).homeFixture={
- log,setRunStartDelay:(ms:number)=>{runStartDelay=ms},setTtsDelay:(ms:number)=>{ttsDelay=ms},
+ log,setLocale:(locale:string)=>useLocaleStore.setState({locale}),setRunStartDelay:(ms:number)=>{runStartDelay=ms},setTtsDelay:(ms:number)=>{ttsDelay=ms},
+ setRecognitionDelay:(ms:number)=>{recognitionDelay=ms},setAudioSeconds:(seconds:number)=>{audioSeconds=seconds},setStreaming:(value:'native'|'segment')=>{streaming=value},
+ speechFrames:(count:number,level:number,nextText?:string)=>{if(nextText)text=nextText;feedAudio(count,level,()=>level>0?.9:.02)},
  clickNoise:()=>feedAudio(16,.8,i=>i===0?.97:.02),
  sound:(level:number,nextText?:string)=>{if(nextText)text=nextText;feedAudio(16,level,()=>.8)},
  silence:(frames=phoneCall?57:19)=>feedAudio(frames,0,()=>.02),

@@ -5,6 +5,7 @@ import { browserDiagnostics } from '../utils/browserDiagnostics'
 import { voiceCapture, pcmBase64, type VoiceCapture } from '../utils/voiceCapture'
 
 export type VoicePhase = 'idle' | 'requesting' | 'preparing' | 'recording' | 'finishing' | 'error'
+export interface VoiceCaptureProgress { silenceMs: number; recognizing: boolean; speechActive?: boolean }
 /** Applies to nested composers too, including React portals. */
 export const VoiceprintNoticesContext = createContext(true)
 function withDeadline<T>(work: Promise<T>, milliseconds: number, message: string, signal: AbortSignal): Promise<T> {
@@ -25,6 +26,8 @@ interface Options {
   voiceprintNotices?: boolean
   recognitionContext?: () => string | undefined
   onPreview?: (text: string, context?: string) => void
+  onSpeechActivity?: (active: boolean) => void
+  onCaptureProgress?: (progress: VoiceCaptureProgress) => void
   onInsert: (text: string, cursor: number, context?: string) => void
 }
 interface VoiceSegment {
@@ -50,6 +53,8 @@ interface Run {
   phoneCall: boolean; deliverSegments: boolean;
   segments?: VoiceSegment[]; completedText?: string;
   speechMeter?: { level: number; capturedAt: number };
+  speechActive?: boolean;
+  lastVoiceSample?: number;
   turn?: TurnState; id?: string; project: string; token: AbortController; capture?: VoiceCapture;
   opening: boolean; streaming?: SpeechStreaming; candidateAt?: number; checking: boolean;
   previewSamples?: number; previewInterval?: number; sentSamples?: number;
@@ -96,7 +101,19 @@ export function useVoiceInput(options: Options) {
   }, [])
   const clearHold = () => { if (hold.current) clearTimeout(hold.current.timer); hold.current = null; touchTarget.current = null }
   const live = (r: Run) => run.current === r && !r.token.signal.aborted
+  const captureProgress = (r: Run) => {
+    if (!live(r) || !r.phoneCall) return
+    latest.current.onCaptureProgress?.({
+      silenceMs: r.lastVoiceSample === undefined ? 0 : Math.max(0, r.capturedSamples - r.lastVoiceSample) / 16,
+      recognizing: Boolean(r.segments?.some(segment => segment.hasSpeech)),
+      speechActive: Boolean(r.speechActive),
+    })
+  }
+  const releaseSpeechActivity = (r: Run) => {
+    if (r.speechActive) { r.speechActive = false; latest.current.onSpeechActivity?.(false) }
+  }
   const dispose = (r: Run) => {
+    releaseSpeechActivity(r)
     r.capture?.stop(); r.token.abort(); r.queue = []
     if (r.segments) r.segments.length = 0
     if (r.id) void speechApi.cancel(r.id, r.project).catch(() => {})
@@ -116,6 +133,7 @@ export function useVoiceInput(options: Options) {
     setText(transcript(r))
   }
   const completeRun = (r: Run) => {
+    releaseSpeechActivity(r)
     run.current = null; r.capture?.stop(); r.token.abort(); r.queue = []
     setPhase('idle'); setMode(false); setText(''); setNotice(''); setLevel(0); setCatchingUp(false)
   }
@@ -146,6 +164,7 @@ export function useVoiceInput(options: Options) {
     r.text = ''
     setText(r.completedText ?? '')
     setCatchingUp(false)
+    captureProgress(r)
     queueMicrotask(() => driveContinuous(r))
   }
   const submit = async (r: Run, samples: Int16Array, final: boolean, preview = true, candidateAt?: number) => {
@@ -347,6 +366,12 @@ export function useVoiceInput(options: Options) {
         samples = samples.subarray(0, remaining)
         if (!samples.length) return
         r.capturedSamples += samples.length
+        if (turn?.lastVoice) r.lastVoiceSample = Math.max(r.lastVoiceSample ?? 0, turn.lastVoice)
+        const speechActive = Boolean(turn?.recentSpeech)
+        if (Boolean(r.speechActive) !== speechActive) {
+          r.speechActive = speechActive
+          latest.current.onSpeechActivity?.(speechActive)
+        }
         if (latest.current.trackSpeechLevel) {
           r.speechMeter = turn?.recentSpeech
             ? { level: Number.isFinite(volume) ? volume : VAD_ONLY_LEVEL, capturedAt: capturedAt ?? performance.now() }
@@ -359,6 +384,7 @@ export function useVoiceInput(options: Options) {
         }
         if (r.segments && turn) {
           captureSegment(r, samples, turn)
+          captureProgress(r)
           if (samples.length === remaining) void finish()
           return
         }

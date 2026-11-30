@@ -135,7 +135,7 @@ async def test_heartbeat_conversation_delivery_preserves_channel_origin(runtime,
     monkeypatch.setattr(runtime, '_decide', decide)
     run = await runtime.check()
     assert run['status'] == 'notified', run
-    assert {r['session_id'] for r in run['deliveries'] if r['kind']=='local'} == {sid,(await runtime.main_session())['id']}
+    assert {r['session_id'] for r in run['deliveries'] if r['kind']=='local'} == {sid}
     assert sent == ['one']
 
 @pytest.fixture
@@ -1514,7 +1514,7 @@ async def test_reflection_prompt_centers_companion_life_and_keeps_preferences_ad
     prompt=calls[0][0][3]
     system=calls[0][1]['system_prompt']
     assert 'background assessment' in system
-    assert 'Step 2: Extract useful durable memories' in system
+    assert 'Step 4: Extract useful durable memories' in system
     assert 'summary must be empty when silent' in system
     assert '<assessment_preferences>\n' in prompt and '多关注我最近的学习感受' in prompt
     assert 'Start this background assessment' in prompt

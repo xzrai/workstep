@@ -130,13 +130,6 @@ export default function AiFlowChat({
   const latestProposals = session?.latestProposals ?? EMPTY_PROPOSALS
   const rejectionMessage = session?.rejectionMessage
   const lastCanvasSnapshotRef = useRef<string | null>(null)
-  // Patch proposals that were not auto-applied (multi-step edits, removals)
-  // can be applied step-by-step through the inline picker.
-  const partialApplyCards = latestProposals.filter(
-    (card) => !!card.patch
-      && card.autoApply !== true
-      && (card.stepChanges?.length ?? 0) > 0,
-  )
   const applyInFlight = useRef(false)
   const proposalsRef = useRef(latestProposals)
   const getCanvasStepsRef = useRef(getCanvasSteps)
@@ -162,20 +155,21 @@ export default function AiFlowChat({
     steps: any,
     proposalId: string,
     mergePatch = true,
+    sourceProposal?: GenProposalCard,
   ) => {
     if (applyInFlight.current) return false
     applyInFlight.current = true
     const batch = latestProposals
     // 仅当按钮载荷携带 proposalId 时才更新“已应用”标记：历史按钮没有该字段，
     // 置空会让 autoApply effect 把最近一轮自动方案重新应用，覆盖用户刚选的方案。
-    const proposal = latestProposals.find((item) => item.id === proposalId)
+    const proposal = sourceProposal ?? latestProposals.find((item) => item.id === proposalId)
     const currentSteps = getCanvasStepsRef.current?.() ?? { nodes: [], connections: [] }
     const resolvedSteps = mergePatch && proposal?.patch
       ? applyWorkflowPatch(currentSteps, proposal.patch, null)
       : steps
     try {
       const accepted = await onProposal?.(resolvedSteps, proposal)
-      if (accepted !== false && proposalId && proposalsRef.current === batch) setAppliedCardId(proposalId)
+      if (accepted !== false && proposalId && proposal && batch.includes(proposal) && proposalsRef.current === batch) setAppliedCardId(proposalId)
     } catch (error) {
       setSendError(error instanceof Error ? error.message : t('common.unknownError'))
     } finally { applyInFlight.current = false }
@@ -399,6 +393,7 @@ export default function AiFlowChat({
         onLoadMessageEvents={loadMessageEvents}
         onLoadOlderHistory={workflowId ? loadOlderHistory : undefined}
         projectId={projectId}
+        sessionId={sessionId}
         title={title ?? t('aiFlow.title')}
         messages={messages}
         availableCommands={session?.availableCommands}
@@ -462,17 +457,23 @@ export default function AiFlowChat({
             {t('aiFlow.resetSession')}
           </Button>
         ) : undefined}
-        afterMessages={<>
-        {(onPreview ? latestProposals.length : partialApplyCards.length) > 0 && (
-          <FlowStepApplyPanel
-            cards={onPreview ? latestProposals : partialApplyCards}
-            onPreview={onPreview}
+        renderMessageContent={(message, canEdit) => {
+          const proposals = message.proposals ?? EMPTY_PROPOSALS
+          const cards = onPreview ? proposals : proposals.filter(
+            card => !!card.patch && card.autoApply !== true && (card.stepChanges?.length ?? 0) > 0,
+          )
+          if (!cards.length) return null
+          const isLatest = proposals === latestProposals
+          return <FlowStepApplyPanel
+            cards={cards}
+            onPreview={isLatest ? onPreview : undefined}
             currentSteps={() => getCanvasStepsRef.current?.() ?? { nodes: [], connections: [] }}
-            onApply={(steps, card) => applyFlowSteps(steps, card.id, false)}
-            appliedCardId={appliedCardId}
-            disabled={running}
+            onApply={(steps, card) => applyFlowSteps(steps, card.id, false, card)}
+            appliedCardId={isLatest ? appliedCardId : null}
+            disabled={running || !canEdit}
           />
-        )}
+        }}
+        afterMessages={<>
         {rejectionMessage && latestProposals.length === 0 && (
           <div style={{
             marginTop: 2, padding: '7px 10px', borderRadius: 8, fontSize: 'calc(13px * var(--font-scale))',

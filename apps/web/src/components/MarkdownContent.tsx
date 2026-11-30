@@ -199,6 +199,7 @@ function MarkdownContent({
     }
     const resolvedHref = href && (markdownUrlResolver?.(href) ?? href)
     const file = classifyProjectFileLink(href, projectId || (taskFilePreview ? 'shared' : undefined))
+    if (file && taskFilePreview?.resolvePath) file.path = taskFilePreview.resolvePath(file.path)
     if (!file || !onFileClick) {
       return <a href={resolvedHref} title={title} target="_blank" rel="noopener noreferrer">{label}</a>
     }

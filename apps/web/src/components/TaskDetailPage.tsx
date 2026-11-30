@@ -1,4 +1,6 @@
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
+import { useMemo } from 'react'
+import { resolveTaskArtifactFileLink } from '../utils/taskArtifactFileLinks'
 import type { TaskWorkflowConfiguration } from '../api/taskWorkflow'
 import { useI18n } from '../i18n'
 import type { Project, TaskArtifact } from '../api/client'
@@ -84,6 +86,15 @@ export default function TaskDetailPage({
 }: TaskDetailPageProps) {
   const { t } = useI18n()
   const { can } = useGatewayProjectPermissions(viewProps.projectId)
+  const artifacts = viewProps.artifacts
+  const readFilePreview = readCapabilities.filePreview
+  const filePreview = useMemo(() => ({
+    ...readFilePreview,
+    resolvePath: (path: string) => {
+      const resolved = resolveTaskArtifactFileLink(path, artifacts)
+      return readFilePreview.resolvePath?.(resolved) ?? resolved
+    },
+  }), [readFilePreview, artifacts])
   viewProps = { ...viewProps,
     actionEnabled: (viewProps.chatEnabled ?? true) && can('action.run'),
     chatEnabled: (viewProps.chatEnabled ?? true) && can('task.chat'),
@@ -113,7 +124,7 @@ export default function TaskDetailPage({
   return (
     <CoordinatorProposalContext.Provider value={proposalActions}>
     <GitApiContext.Provider value={{ api: gitCapability?.api || gitApi, shared: !!gitCapability?.shared, projectScoped: gitCapability?.projectScoped, workspaceEditable: gitCapability?.workspaceEditable, allowedActions: gitCapability?.allowedActions, permissionCheck: can, readOnly: !!gitCapability?.readOnly, browseWorkspace: readCapabilities.browseGitWorkspace }}>
-    <MarkdownAssetUrlProvider resolver={readCapabilities.resolveAssetUrl} filePreview={readCapabilities.filePreview}>
+    <MarkdownAssetUrlProvider resolver={readCapabilities.resolveAssetUrl} filePreview={filePreview}>
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <TaskDetailView
         {...viewProps}

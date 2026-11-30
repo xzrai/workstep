@@ -13,9 +13,10 @@ for (const exit of ['close', 'section']) test(`decision configuration protects u
   const { window } = installDomEnvironment()
   useLocaleStore.setState({ locale: 'zh-CN' })
   const resource = { stage: 'idle', installed: false, downloaded_bytes: 0, total_bytes: null, error: '', path: '/demo', size_bytes: null }
-  const old = { fetch: globalThis.fetch, status: decisionModelsApi.status, engines: engineApi.list }
+  const old = { fetch: globalThis.fetch, status: decisionModelsApi.status, evaluation: decisionModelsApi.evaluation, engines: engineApi.list }
   globalThis.fetch = async input => Response.json(String(input).includes('/provider/') ? { providers: [], types: [] } : [])
   engineApi.list = async () => ({ engines: [] })
+  decisionModelsApi.evaluation = async () => null
   decisionModelsApi.status = async (): Promise<DecisionStatus> => ({ settings: { mode: 'managed', base_url: '', model: '', has_api_key: false }, root: '/demo', platform: 'test', worker: 'stopped', resources: { runtime: resource, model: resource } })
   const container = document.body.appendChild(document.createElement('div')), root = createRoot(container); let closed = 0
   const button = (text: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === text)!
@@ -34,6 +35,6 @@ for (const exit of ['close', 'section']) test(`decision configuration protects u
     assert.equal(closed, exit === 'close' ? 1 : 0)
     if (exit === 'section') assert.ok(document.querySelector('.decision-settings') === null)
   } finally {
-    await act(async () => root.unmount()); globalThis.fetch = old.fetch; decisionModelsApi.status = old.status; engineApi.list = old.engines; await window.happyDOM.close()
+    await act(async () => root.unmount()); globalThis.fetch = old.fetch; decisionModelsApi.status = old.status; decisionModelsApi.evaluation = old.evaluation; engineApi.list = old.engines; await window.happyDOM.close()
   }
 })

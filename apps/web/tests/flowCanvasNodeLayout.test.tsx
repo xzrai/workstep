@@ -31,17 +31,18 @@ function installDom() {
   return window
 }
 
-test('new steps default to automatic start and preserve an existing manual step', async () => {
+for (const toolbarLayout of ['inline', 'workspace'] as const) test(`new steps default to automatic start and preserve an existing manual step (${toolbarLayout})`, async () => {
   const window = installDom()
   useLocaleStore.setState({ locale: 'zh-CN' })
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container), canvas = createRef<FlowCanvasHandle>()
   try {
-    await act(async () => root.render(<I18nProvider><FlowCanvas ref={canvas}
+    await act(async () => root.render(<I18nProvider><FlowCanvas ref={canvas} toolbarLayout={toolbarLayout}
       initialSteps={{nodes:[{id:1,type:'manual',title:'手动步骤',autoStart:false}],connections:[]}}
       onSave={() => {}} /></I18nProvider>))
-    await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent?.includes('+ 步骤'))!.click())
-    await act(async () => [...document.querySelectorAll('button')].find(button => button.textContent === '+ 步骤')!.click())
+    await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent?.includes(toolbarLayout === 'workspace' ? '添加步骤' : '+ 步骤'))!.click())
+    await act(async () => [...document.querySelectorAll('.flow-canvas-dropdown button')].find(button => button.textContent === (toolbarLayout === 'workspace' ? '添加步骤' : '+ 步骤'))!.click())
+    if (toolbarLayout === 'workspace') assert.match(container.querySelector('.flow-canvas-save-state')?.textContent || '', /未保存/)
     const nodes = canvas.current!.getDraft().workflow.nodes
     assert.equal(nodes.find((node: any) => node.type === 'manual')?.autoStart, false)
     assert.equal(nodes.find((node: any) => node.type !== 'manual')?.autoStart, true)

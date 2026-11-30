@@ -18,6 +18,27 @@ logger = logging.getLogger(__name__)
 ENGINE_STOP_TIMEOUT_SECONDS = 10.0
 
 
+def delivered_step_messages(task_id: str, step_key: str, workflow_run_id: str) -> str:
+    """Read delivered updates in one workflow run; call in the project DB worker."""
+    step_runs = StepRun.select(StepRun.id).where(
+        (StepRun.run == workflow_run_id) & (StepRun.step_key == step_key)
+    )
+    messages = list(Message.select(Message.author_name, Message.content).where(
+        (Message.task == task_id) & (Message.step_key == step_key)
+        & (Message.step_run_id.in_(step_runs))
+        & (Message.role == "user") & (Message.channel.in_(["execution", "review"]))
+        & (Message.run_status == "succeeded")
+    ).order_by(Message.sequence))
+    if not messages:
+        return ""
+    return prompt_section("user_message_updates", "\n\n".join([
+        "Delivered user messages in chronological order. Later requirements override "
+        "conflicting earlier requirements and review feedback.",
+        *(f"{index}. {message.author_name or 'User'}: {message.content}"
+          for index, message in enumerate(messages, 1)),
+    ]))
+
+
 async def _stop_engine_safely(engine: object, run_key: str) -> None:
     """Bound engine shutdown so a broken adapter cannot trap the workflow."""
     try:
@@ -91,6 +112,9 @@ class StepLiveMessages:
                 user_message.run_status = (
                     "succeeded" if data.get("status") == "delivered" else "failed"
                 )
+                if step_run is not None:
+                    user_message.step_run_id = step_run.id
+                    user_message.artifact_round = step_run.artifact_round
                 user_message.ended_at = utc_now()
                 user_message.save()
                 return user_message.content
@@ -212,6 +236,8 @@ class StepLiveMessages:
             def finish_user_message():
                 user_message = Message.get_by_id(inserted_id)
                 user_message.run_status = "succeeded" if delivered else "failed"
+                user_message.step_run_id = step_run.id
+                user_message.artifact_round = step_run.artifact_round
                 user_message.ended_at = utc_now()
                 user_message.save()
                 return user_message.content

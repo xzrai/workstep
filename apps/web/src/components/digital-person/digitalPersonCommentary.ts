@@ -2,43 +2,46 @@ import type { AssistantChatEvent, AssistantChatMessage } from '../../stores/assi
 import { isCommentaryEvent } from '../../utils/agui'
 import { speechText, takeSpeechSentences } from '../../utils/speechOutput'
 
-function shortSentence(text: string, complete: boolean) {
-  const { sentences: [first] } = takeSpeechSentences(speechText(text, complete).trim(), complete)
-  return { first, short: first && first.length <= 48 ? first : undefined }
-}
-
-export function newCommentarySentences(
-  events: AssistantChatMessage['events'],
-  handled = new Set<string | AssistantChatEvent>(),
-) {
-  const sentences: string[] = []
-  let item: AssistantChatEvent | undefined
-  let text = ''
+/** Preserve complete visible commentary separately from the playback cursor. */
+function commentaryItems(events: AssistantChatMessage['events'], final = false) {
+  const items: { key: string | AssistantChatEvent; text: string; complete: boolean }[] = []
+  let item: typeof items[number] | undefined
   const flush = (complete: boolean) => {
-    if (!item) return
-    const key = item.source_item_id || item
-    if (!handled.has(key)) {
-      const { first, short } = shortSentence(text, complete)
-      if (first || complete) handled.add(key)
-      if (short) sentences.push(short)
-    }
+    if (item) items.push({ ...item, complete })
     item = undefined
-    text = ''
   }
   for (const event of events ?? []) {
     if (event.previewOnly) continue
     if (isCommentaryEvent(event) && (!event.role || event.role === 'assistant')) {
-      if (item && item.source_item_id !== event.source_item_id) flush(true)
-      item ??= event
+      const key = event.source_item_id || item?.key || event
+      if (item && item.key !== key) flush(true)
+      item ??= { key, text: '', complete: false }
       const update = event.content ?? event.delta ?? ''
-      text = event.type === 'TEXT_MESSAGE_CONTENT' ? update : text + update
-    } else if (event.type === 'TOOL_CALL_START') {
+      item.text = event.type === 'TEXT_MESSAGE_CONTENT' ? update : item.text + update
+    } else if (event.type === 'TOOL_CALL_START' || event.type === 'TEXT_MESSAGE_END' || event.type === 'RUN_FINISHED') {
       flush(true)
     } else if (event.type === 'TEXT_MESSAGE_CHUNK' && event.role !== 'user' && event.delta?.trim()) {
+      flush(true)
       break
     }
   }
-  flush(false)
+  flush(final)
+  return items
+}
+
+export function newCommentarySentences(
+  events: AssistantChatMessage['events'],
+  handled = new Map<string | AssistantChatEvent, number>(),
+  final = false,
+) {
+  const sentences: string[] = []
+  for (const item of commentaryItems(events, final)) {
+    const text = speechText(item.text, item.complete)
+    const consumed = handled.get(item.key) ?? 0
+    const next = takeSpeechSentences(text.slice(consumed), item.complete)
+    handled.set(item.key, text.length - next.rest.length)
+    sentences.push(...next.sentences)
+  }
   return sentences
 }
 
@@ -46,8 +49,8 @@ export function recordedCommentary(message: AssistantChatMessage) {
   if (message.role !== 'assistant') return []
   const preview = message.event_summary?.commentary_preview
   if (preview && message.status !== 'running' && !message.event_detail?.loaded) {
-    return preview.flatMap(({ text, complete }) => shortSentence(text, complete).short ?? [])
+    return preview.map(({ text }) => text.trim()).filter(Boolean)
   }
-  const live = newCommentarySentences(message.events)
-  return live.length ? live : (preview ?? []).flatMap(({ text, complete }) => shortSentence(text, complete).short ?? [])
+  const live = commentaryItems(message.events, message.status !== 'running').map(item => item.text.trim()).filter(Boolean)
+  return live.length ? live : (preview ?? []).map(({ text }) => text.trim()).filter(Boolean)
 }

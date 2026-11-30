@@ -135,6 +135,55 @@ test('composer lists reached manual steps and shares pending starts with the wor
     await render()
     assert.equal(composer()?.querySelectorAll('button').length,2)
     assert.equal(host.querySelectorAll('.task-step-toolbar .task-manual-start-item').length,2)
+    for (const width of [320,390,1023]) {
+      await act(async () => window.happyDOM.setWindowSize({width,height:844}))
+      await render()
+      const mobile = () => host.querySelector<HTMLButtonElement>('.mobile-manual-start-entry')
+      assert.equal(composer()?.querySelectorAll('button').length,2,'specific starts stay above the message input')
+      assert.equal(mobile()?.textContent,'待手动开始','mobile entry contains only its current status')
+      assert.equal(mobile()?.querySelectorAll('svg').length,2,'state icon and navigation arrow')
+      props.reviews = [{id:'manual-review',step_key:'0',status:'pending',mode:'manual'}]
+      props.stepProgress[0] = {step_key:'0',status:'awaiting_review'}
+      props.currentStep = steps[1]
+      await render()
+      assert.equal(mobile()?.nextElementSibling?.classList.contains('mobile-review-entry'),true,'review and manual start entries coexist')
+      assert.equal(mobile()?.classList.contains('task-mobile-status-entry'),true)
+      assert.equal(host.querySelector('.mobile-review-entry')?.classList.contains('task-mobile-status-entry'),true,'both states use the same component')
+      const tabs = host.querySelector('.mobile-detail-tabs')!
+      assert.equal(tabs.nextElementSibling === mobile(),true,'status sits directly below mobile tabs')
+      assert.equal(Boolean(host.querySelector('.task-detail-content')?.contains(mobile()!)),false,'entry is outside tab content')
+      await act(async () => host.querySelector<HTMLButtonElement>('.mobile-review-entry')!.click())
+      assert.equal(tabs.querySelector('[aria-selected=true]')?.textContent,'步骤','review navigation is preserved')
+      let scrolls = 0
+      host.querySelector<HTMLElement>('[data-ui=composer]')!.scrollIntoView = () => { scrolls++ }
+      for (const tab of tabs.querySelectorAll<HTMLButtonElement>('[role=tab]')) {
+        await act(async () => tab.click())
+        assert.equal(Boolean(mobile()),true,'status remains in every tab')
+        const previousCalls = calls.length
+        await act(async () => { mobile()!.click(); await new Promise(resolve => setTimeout(resolve,20)) })
+        assert.equal(tabs.querySelector('[aria-selected=true]')?.textContent,'对话')
+        assert.equal(calls.length,previousCalls,'navigation does not start any step')
+      }
+      assert.equal(scrolls,3,'navigation reveals the composer')
+      await act(async () => composer()!.querySelector('button')!.click())
+      assert.equal(composer()!.querySelector('button')!.disabled,true)
+      await act(async () => completions.get('1')!.resolve())
+      assert.equal(composer()!.querySelector('button')!.disabled,false)
+      const start = props.onStartStep
+      props.onStartStep = undefined
+      await render()
+      assert.equal(Boolean(mobile()),false,'no entry without start permission')
+      props.onStartStep = start
+      props.task = {...props.task,status:'stopped'}
+      await render()
+      assert.equal(Boolean(mobile()),false,'no entry after task stop')
+      props.task = {...props.task,status:'waiting'}
+      await render()
+    }
+    await act(async () => window.happyDOM.setWindowSize({width:1440,height:900}))
+    await render()
+    assert.equal(Boolean(host.querySelector('.mobile-manual-start-entry')),false)
+    assert.equal(composer()?.querySelectorAll('button').length,2)
     props.task = {...props.task,status:'stopped'}
     await render()
     assert.equal(Boolean(composer()),false)

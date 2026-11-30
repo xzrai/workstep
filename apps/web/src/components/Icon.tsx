@@ -3,7 +3,7 @@ import {
   CalendarDays, Heart, CircleAlert, AudioLines, Keyboard, MicOff, Phone, PhoneOff, Camera, CameraOff, SwitchCamera, ScanFace, ThumbsUp, ThumbsDown, Volume2, VolumeOff, Square, ScanLine, Plug, Archive, BarChart3, Bell, Book, Bookmark, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Clock, Copy, Download, Drama, Ellipsis, Eye, EyeOff,
   ExternalLink, FileText, Folder, FolderOpen, GitFork, GripVertical, Image as ImageIcon, Layers, LayoutGrid, List, Monitor, Smartphone, MousePointer2, PanelTop,
   CircleHelp, Crosshair, Maximize2, Menu, Mic, Lightbulb, LoaderCircle, Minimize2, Minus, Paperclip, Pencil, Play, Plus, RefreshCw, RotateCcw, Settings, Share2, SlidersHorizontal,
-  MessageCircleHeart, MessagesSquare, PanelLeftClose, PanelLeftOpen, Radio, Search, ShieldCheck, Sparkles, Table, Terminal, Trash2, Undo2, Upload, User, Webhook, Workflow, X, Zap,
+  MessageCircleHeart, MessagesSquare, PanelLeftClose, PanelLeftOpen, Radio, Search, Save, ShieldCheck, Sparkles, Table, Terminal, Trash2, Undo2, Upload, User, Webhook, Workflow, X, Zap,
 } from 'lucide-react'
 
 import {composerSendGlyphs} from '../skins/composerSendGlyphs'
@@ -82,6 +82,7 @@ const glyphs = {
   radio: Radio,
   'rotate-ccw': RotateCcw,
   search: Search,
+  save: Save,
   settings: Settings,
   share: Share2,
   shield: ShieldCheck,

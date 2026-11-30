@@ -28,8 +28,6 @@ from agent_assistants.file_change_index import IndexBuilder, build_index, read_c
 
 
 _SAFE_SEGMENT = re.compile(r"^[A-Za-z0-9_.:-]+$")
-_COMMENTARY_PREVIEW_ITEMS = 12
-_COMMENTARY_PREVIEW_CHARS = 256
 logger = logging.getLogger(__name__)
 _SUMMARY_EVENT_TYPES = {
     "async_question",
@@ -401,13 +399,11 @@ class TurnEventJournal:
                         if commentary_item is not None and source_id != commentary_source_id:
                             commentary_item["complete"] = True
                             commentary_item = None
-                        if commentary_item is None and len(commentary_preview) < _COMMENTARY_PREVIEW_ITEMS:
-                            commentary_item = {"text": "", "complete": False}
+                        if commentary_item is None:
+                            commentary_item = {"chunks": [], "complete": False}
                             commentary_preview.append(commentary_item)
                             commentary_source_id = source_id
-                        if commentary_item is not None:
-                            prefix = commentary_item["text"]
-                            commentary_item["text"] = prefix + text[:_COMMENTARY_PREVIEW_CHARS + 1 - len(prefix)]
+                        commentary_item["chunks"].append(text)
                 else:
                     if text.strip():
                         answer_started = True
@@ -453,10 +449,11 @@ class TurnEventJournal:
         }
         if output_rate.last_sample is not None:
             summary["output_rate_sample"] = output_rate.last_sample
+        # Visible commentary is a history projection, not a length-limited thought preview.
         if commentary_preview:
+            summary["commentary_full"] = True
             summary["commentary_preview"] = [
-                {"text": redact(item["text"][:_COMMENTARY_PREVIEW_CHARS]),
-                 "complete": item["complete"] and len(item["text"]) <= _COMMENTARY_PREVIEW_CHARS}
+                {"text": redact("".join(item["chunks"])), "complete": item["complete"]}
                 for item in commentary_preview
             ]
         if first_output_at is not None:

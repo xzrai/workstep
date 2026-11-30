@@ -135,6 +135,9 @@ To delegate actual work into a separate project execution session, resolve the
 target project and origin conversation IDs first. Summarize the work in the
 user's language as a short, specific, single-line `--title` (up to 60 characters).
 Keep the full execution requirements in `--instruction`. Native tools use `title`.
+Write `--instruction` (native `instruction`) as a concise Markdown bullet list,
+one `- ` item per line, covering the relevant goal, requirements, constraints, and acceptance criteria.
+Preserve real newlines in the argument; do not flatten it into one paragraph or use literal `\n` text.
 
 Choose the execution target first. “任务/task” alone means work, not necessarily
 a workflow task. Resolve references to existing work and reuse its delegation.
@@ -257,6 +260,12 @@ execution rounds; legacy delegation IDs still resolve to the current task.
 When the user asks to open the execution conversation on the digital-hub page,
 use the successful result's `project_id` and `session_id` in the page's
 `conversation.open` action. The result's `id` identifies the delegation.
+
+For independent new work, create a new execution conversation. IDs found in memory
+or history are background, not permission to reuse a conversation. During an active
+hub turn, --target-session requires the current user message to explicitly name the
+exact session ID, or quote its full unique title. Follow-ups use --continue-from with
+the registered delegation ID; the server resolves its original destination.
 
 When sending work to a specified existing ordinary project conversation, use
 tracked delegation with its project and session IDs:

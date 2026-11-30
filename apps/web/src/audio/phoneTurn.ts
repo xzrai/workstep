@@ -1,5 +1,9 @@
 const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
+export const PHONE_SEND_SILENCE_MS = 3000
+export const phoneFiller = (text:string) => /^[嗯啊呃额唔哦噢\p{P}\s]+$/u.test(text)
+export const playbackStopCommand = (text:string) => /^(?:停|停一下|停止播报|停止朗读|别说了|不要说了|stop speaking)$/iu.test(text.trim().replace(/[\p{P}\s]+$/gu,''))
+
 /** Conservative local endpoint guard. Punctuation added by ASR is not evidence. */
 export function completePhoneTurn(text: string) {
   const value = text.trim().replace(/[\p{P}\s~～]+$/gu, '').replace(/[嗯啊呃额唔]+$/u, '').trimEnd()

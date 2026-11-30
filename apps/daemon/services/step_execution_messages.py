@@ -30,6 +30,7 @@ from services.prompt import (
 )
 from services.prompt_sections import prompt_section
 from services.task_step_start import StartedStepState
+from services.step_live_messages import delivered_step_messages
 
 
 class StartedExecution(NamedTuple):
@@ -160,6 +161,12 @@ class StepExecutionMessages:
                 "Write generated artifacts using the declared names, types, "
                 "and current-round paths."
             )
+            if state.step_run is not None:
+                updates = await self._run_db(lambda: delivered_step_messages(
+                    task.id, step.key, state.step_run.run_id,
+                ))
+                if updates:
+                    prompt = prompt.rstrip("\n") + "\n\n" + updates
 
         out_dir = (
             step_round_dir(

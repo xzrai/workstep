@@ -59,16 +59,20 @@ def repair_instruction(error, context):
     import json
     from services.memory_secrets import redact
     allowed=[f"memory:{int(row['id'])}" for row in context.get('reflection_batch',[]) if row.get('needs_knowledge',True)]
+    delegations = [{key:item[key] for key in ('id','project_id','session_id','task_id','followup_allowed','summary_allowed')
+                    if key in item} for item in context.get('_pending_delegations', [])]
     return ('The assessment was not applied. Validation error: '+redact(str(error))[:1500]+
             '\nReturn a corrected complete assessment JSON for the same pending batch. '
             'Wrap the complete result in exactly one <json>...</json> pair. '
             'Finish the response with the literal closing tag </json> after the JSON object. '
             'Required top-level fields: decision (silent or notify), summary (string), source_ids (array of strings, [] is valid). '
             'Top-level summary must be empty when silent; use nonempty notification text when notify. '
-            'Do not output notification_reason; delivery failures are recorded by the program. '
             + NOTIFICATION_RULES + ' '
             'These fields remain required for historical or memory-only batches; memories is an optional separate array. '
             'Allowed current-batch source_ids: '+json.dumps(allowed)+'. '
+            'Allowed delegation targets and permissions: '+json.dumps(delegations)+'. '
+            'Use only followup_allowed IDs for delegation_actions; summaries need summary_allowed and exactly '
+            'delegation_id, project_id, summary and the matching session_id or task_id. Never output status fields. '
             'Earlier evidence is inherited automatically from fully read supersedes knowledge IDs. '
             'Preserve supported old information through that replacement; cite current-batch evidence for new changes. '
             'For missing relation endpoints, declare the evidenced entity or omit the unsupported relation. '

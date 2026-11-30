@@ -72,6 +72,8 @@ export interface AssistantChatEvent {
 }
 
 export interface AssistantChatMessage {
+  /** Validated proposal cards owned by this reply, including historical turns. */
+  proposals?: AssistantProposalCard[]
   /** Validated structured result owned by this reply. */
   result?: Record<string, unknown>
   proactive?: boolean
@@ -87,6 +89,8 @@ export interface AssistantChatMessage {
   ended_at?: string
   /** HTTP seeded this reply before its first live START supplied server time. */
   awaiting_start?: boolean
+  /** In-memory live START/chunk provenance; history hydration never creates it. */
+  live_started?: boolean
   author_id?: string
   author_username?: string
   author_name?: string
@@ -104,6 +108,7 @@ export interface AssistantChatMessage {
     thought_characters?: number
     commentary_characters?: number
     commentary_preview?: { text: string; complete: boolean }[]
+    commentary_full?: boolean
     tool_count?: number
     edited_files?: string[]
   }
@@ -525,6 +530,7 @@ export function createAssistantStore(
         // 最近一轮结构化提案卡片与拒绝原因随历史恢复，重开对话框后仍可应用。
         let latestProposals = session.latestProposals
         let rejectionMessage = session.rejectionMessage
+        const messageProposals = new Map<string, AssistantProposalCard[]>()
         for (const message of messages) {
           const a2uiPayloads = historyPayloads(message.events, 'a2ui', CUSTOM.a2ui)
           if (a2uiPayloads.length > 0) {
@@ -540,6 +546,7 @@ export function createAssistantStore(
             const proposals = proposalPayloads.flatMap((data) => config.proposalExtractor!(data))
             if (proposals.length > 0) {
               latestProposals = proposals
+              messageProposals.set(message.id, proposals)
               rejectionMessage = ''
             }
           }
@@ -559,7 +566,10 @@ export function createAssistantStore(
         return {
           sessions: upsertSession(s.sessions, sessionId, {
             ...session,
-            messages: mergedWithPrompts,
+            messages: mergedWithPrompts.map(message => {
+              const proposals = messageProposals.get(message.id)
+              return proposals ? { ...message, proposals } : message
+            }),
             running: (unchangedMessages && liveChanged ? session.running : running || (!unchangedMessages && session.running)) || merged.some((message) => (
               message.role === 'assistant' && message.status === 'running'
             )),
@@ -628,6 +638,7 @@ export function createAssistantStore(
             ?? '',
           )
           const isUserEvent = event.role === 'user'
+          const liveStarted = isUserEvent ? {} : { live_started: true }
           const userStatus: AssistantChatMessage['status'] = 'succeeded'
           if (index === -1) {
             // 自己的乐观气泡使用 `user-` 前缀的临时 id；后端确认后把该气泡
@@ -661,6 +672,7 @@ export function createAssistantStore(
                 role: isUserEvent ? 'user' : 'assistant',
                 content: isUserEvent ? String(event.content ?? '') : '',
                 status: isUserEvent ? userStatus : 'running',
+                ...liveStarted,
                 proactive: event.proactive === true,
                 engine: event.engine,
                 model: event.model,
@@ -681,7 +693,8 @@ export function createAssistantStore(
                 ? String(event.content)
                 : messages[index].content,
               status: isUserEvent ? userStatus : 'running',
-                proactive: event.proactive === true,
+              ...liveStarted,
+              proactive: event.proactive === true,
               prompt: prompt || messages[index].prompt,
               created_at: isUserEvent || messages[index].awaiting_start
                 ? event.created_at || messages[index].created_at : messages[index].created_at,
@@ -704,6 +717,7 @@ export function createAssistantStore(
               id: mid,
               role: event.role === 'user' ? 'user' : 'assistant',
               content: appendMessageContent('', event),
+              live_started: event.role !== 'user' || undefined,
               status: 'running',
               engine: event.engine,
               model: event.model,
@@ -720,6 +734,7 @@ export function createAssistantStore(
               ...current,
               role: event.role === 'user' ? 'user' : current.role,
               content: appendMessageContent(current.content, event),
+              live_started: event.role !== 'user' || current.live_started,
               // chunk 事件同样封顶：长回复每个 token 一条，不封顶则单条消息
               // 事件数组无界增长（且每次追加整数组复制 → O(n²)）。
               events: appendCappedEvent(current.events, event),
@@ -733,12 +748,14 @@ export function createAssistantStore(
             messages.push({
               id: mid, role: event.role === 'user' ? 'user' : 'assistant',
               content: appendMessageContent('', event), status: 'running',
+              live_started: event.role !== 'user' || undefined,
               engine: event.engine, model: event.model, created_at: event.created_at, events: [],
             })
           } else {
             messages[index] = {
               ...messages[index],
               content: appendMessageContent(messages[index].content, event),
+              live_started: event.role !== 'user' || messages[index].live_started,
             }
           }
           if (event.role !== 'user') running = true
@@ -750,6 +767,14 @@ export function createAssistantStore(
           const items = config.proposalExtractor(value)
           if (items.length > 0 || value.proposals !== undefined) {
             latestProposals = items
+            if (mid) {
+              const index = findIndex(mid)
+              if (index === -1) {
+                messages.push({ id: mid, role: 'assistant', content: '', status: 'running', proposals: items })
+              } else {
+                messages[index] = { ...messages[index], proposals: items }
+              }
+            }
           }
           rejectionMessage = ''
         } else if (isCustom(event, config.rejectionEvent ?? '')) {

@@ -63,6 +63,8 @@ class DecisionModelService:
         self.lock = asyncio.Lock()
         self._settings_cache = None
         self._settings_lock = threading.RLock()
+        from services.decision_evaluation_job import DecisionEvaluationJob
+        self.evaluation = DecisionEvaluationJob(self)
 
     def _settings(self):
         with self._settings_lock:
@@ -283,6 +285,7 @@ class DecisionModelService:
         return await self.snapshot()
 
     async def close(self):
+        await self.evaluation.close()
         await self.resources.close()
         await self.runtime.close()
 

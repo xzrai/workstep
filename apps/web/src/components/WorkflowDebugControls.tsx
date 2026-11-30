@@ -4,6 +4,7 @@ import { workflowDebugApi, type DebugHistory, type DebugWorkflow } from '../api/
 import { useWsSubscriptionStore } from '../hooks/useWebSocket'
 import { localizeErrorDisplay, useI18n } from '../i18n'
 import Button from './Button'
+import Icon from './Icon'
 import ConfirmDialog from './ConfirmDialog'
 import Field from './Field'
 import FlowCanvas, { type FlowCanvasHandle } from './FlowCanvas'
@@ -83,10 +84,12 @@ export function StartDebug({ workflow, busy, restarting = false, initialStep, on
 }
 
 export interface WorkflowDebugHandle {
-  open: (nodeId: string) => void
+  open: (nodeId?: string) => void
+  openHistory: () => void
 }
 
-export default function WorkflowDebugControls({ project, sourceId, readDraft, ref }: {
+export default function WorkflowDebugControls({ project, sourceId, readDraft, ref, showHistoryButton = true }: {
+  showHistoryButton?: boolean
   ref?: Ref<WorkflowDebugHandle>
   project: Project
   sourceId: string
@@ -134,14 +137,15 @@ export default function WorkflowDebugControls({ project, sourceId, readDraft, re
     setError('')
     setDraft({ workflow, initialStep: selected?.type })
   }
-  useImperativeHandle(ref, () => ({ open }))
+  const openHistory = () => void perform(async () => {
+    setHistoryOpen(true)
+    setHistory(await workflowDebugApi.history(project.id, sourceId))
+  })
+  useImperativeHandle(ref, () => ({ open, openHistory }))
 
   return <>
-    <Button variant="ghost" disabled={busy} onClick={() => open()}>{t('canvas.debug')}</Button>
-    <Button variant="ghost" disabled={busy} onClick={() => void perform(async () => {
-      setHistoryOpen(true)
-      setHistory(await workflowDebugApi.history(project.id, sourceId))
-    })}>{t('canvas.debugHistory')}</Button>
+    <Button variant="ghost" className="workflow-debug-trigger" aria-label={t('canvas.debug')} disabled={busy} onClick={() => open()}>{!showHistoryButton && <Icon name="play" size={14} />}<span>{t('canvas.debug')}</span></Button>
+    {showHistoryButton && <Button variant="ghost" disabled={busy} onClick={openHistory}>{t('canvas.debugHistory')}</Button>}
     {draft && <ConfirmDialog open width={620} title={t('canvas.debug')} hideFooter loading={busy} onConfirm={() => {}} onCancel={() => { if (!busy) setDraft(null) }}>
       <StartDebug workflow={draft.workflow} initialStep={draft.initialStep} busy={busy} onCancel={() => setDraft(null)} onStart={values => void perform(async () => {
         const result = await workflowDebugApi.start(project.id, sourceId, values)

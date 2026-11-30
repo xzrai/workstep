@@ -1010,15 +1010,8 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
   .chat-message-row[data-thinking] .chat-message-action:not(.chat-message-action--id) { display: none; }
 }
 
-/* 底部统计信息（Token/引擎/模型）：鼠标悬停到消息上才显示，高度已预留不撑开布局 */
+/* 底部统计常显，复制等操作继续使用消息行的 hover / focus 规则。 */
 .footer-usage-summary { font-variant-numeric: tabular-nums; }
-.chat-message-row .footer-usage-summary { opacity: 0; }
-.chat-message-row:hover .footer-usage-summary,
-.chat-message-row:focus-within .footer-usage-summary { opacity: 1; }
-
-@media (max-width: 640px) {
-  .chat-message-row .footer-usage-summary { opacity: 1; }
-}
 
 /* 「会话 ID」下拉面板：显隐由组件内状态控制（悬停/聚焦打开，滑入面板不关闭）。 */
 .msg-id-trigger { cursor: default; }
@@ -3900,13 +3893,25 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .markdown-editor-shell {
   --markdown-editor-action-size: 25px;
   --markdown-editor-action-inset: 5px;
+  --markdown-editor-action-gap: 2px;
+  --markdown-editor-action-count: 2;
+  --markdown-editor-min-height: calc(
+    var(--markdown-editor-action-count) * var(--markdown-editor-action-size) +
+    (var(--markdown-editor-action-count) - 1) * var(--markdown-editor-action-gap) +
+    2 * var(--markdown-editor-action-inset)
+  );
   position: relative;
+  min-height: calc(var(--markdown-editor-min-height) + 2px);
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast),
     background var(--motion-fast);
+}
+
+.markdown-editor-shell[data-attachments="true"] {
+  --markdown-editor-action-count: 4;
 }
 
 .markdown-editor-shell:focus-within {
@@ -3981,13 +3986,15 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: var(--markdown-editor-action-gap);
 }
 
-.markdown-editor-action {
+.markdown-editor-actions .markdown-editor-action {
   display: inline-flex;
   width: var(--markdown-editor-action-size);
   height: var(--markdown-editor-action-size);
+  min-height: var(--markdown-editor-action-size);
+  flex-shrink: 0;
   padding: 0;
   border: 0;
   border-radius: 6px;

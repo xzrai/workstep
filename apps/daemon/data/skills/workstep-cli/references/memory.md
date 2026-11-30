@@ -48,6 +48,43 @@ desktop, use the bundled interpreter instead of uv, retaining the action flags:
 
 ## Small output first
 
+Background assessment uses `memory pending --json` to claim its assigned batch
+of at most 100 original messages. Repeated calls return the same cached batch;
+`has_more` leaves remaining messages for a later batch. Completion/leases are
+managed by the daemon, not by model-written status flags.
+
+Messages are grouped by `project_id`, `source_kind=chat|task`, and `session_id`
+(also exposed as `task_id` for tasks). A single group uses `conversation`; multiple
+groups use `conversations[].conversation`. Task messages carry `step_key` and
+`outcome`; group `state` gives actual task/step status and pending confirmations.
+Each group's optional `delegation_id` references one shared `delegations` entry
+containing goal, existing summary, status, and `followup_allowed`/`summary_allowed`.
+Without followup_allowed, do not automatically send instructions. Task tracking
+uses its original coordinator; executor state and pending confirmations remain
+authoritative. Never bypass user confirmation or tool approval waits.
+
+The daemon runs one isolated delegation-review LLM per nonempty batch directory,
+not per delegation. Its pending response has assessment_role=delegation_review and
+contains only assigned delegation metadata and related messages; no automatic
+knowledge/preference catalogs. It returns actions/summaries only, with no sends or
+further agents. After the parent JSON, the daemon merges the isolated review before execution;
+the parent must omit delegation actions/summaries. Pending itself never waits
+for another model.
+
+Assess follow-ups first, then delegation summaries, durable knowledge/preferences
+and finally notifications. Return actions in the assessment JSON; do not continue
+these delegations through tools. `delegation_summaries` entries contain exactly
+`delegation_id`, `project_id`, `summary`, and either `session_id` for a chat or
+`task_id` for the entire task. Use only entries with summary_allowed=true.
+Knowledge may be extracted by an available native sub-agent under the same
+unattended tool boundaries and source IDs, then validated by the parent.
+
+Message bodies appear once. A delegation reply outside the batch is identified
+by project/session/message IDs, without extra body text; use the exact
+[`message get`](messages.md#read-a-saved-message) lookup when needed. A partial
+batch is not the entire conversation/task history. Knowledge and follow-up
+results remain subject to server-side source/authorization validation.
+
 For ordinary recall and date summaries, start with organized knowledge and `--limit 8`. Use `--knowledge-only` with date bounds, even without a specific search term. For weeks or custom ranges, use `--since` and `--before`.
 
 ```bash

@@ -479,7 +479,9 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                     row, limit=limit, offset=offset,
                 )]}
         for message in history.get("messages", []):
-            if message.get("status") != "running" or not message.get("event_log_path"):
+            event_summary = message.get("event_summary") or {}
+            repair_commentary = bool(event_summary.get("commentary_preview")) and not event_summary.get("commentary_full")
+            if not message.get("event_log_path") or (message.get("status") != "running" and not repair_commentary):
                 continue
             try:
                 with self._project_ctx(project_id) as project:
@@ -488,6 +490,18 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                         str(message["event_log_path"]),
                     )
                     snapshot = self._event_journal.snapshot(ref)
+                    if message.get("status") != "running":
+                        if not snapshot["summary"].get("commentary_full"):
+                            # A missing or incomplete journal cannot replace a surviving preview.
+                            continue
+                        # Upgrade the old 12-item/256-character projection once. Subsequent
+                        # list reads use SQLite without reopening the event log.
+                        ChatMessage.update(event_summary_json=json.dumps(snapshot["summary"], ensure_ascii=False)).where(
+                            ChatMessage.id == message["id"], ChatMessage.session == session_id,
+                        ).execute()
+                        message["event_summary"] = snapshot["summary"]
+                        message["event_detail"] = {"available": True, "loaded": False, **snapshot["summary"]}
+                        continue
                 message["content"] = convert_visualize_markers(
                     snapshot["content"] or ""
                 )
@@ -510,7 +524,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             except Exception:
                 logger.exception("Failed to restore running chat snapshot")
         messages = history.get("messages", [])
-        if self._config.name in {"chat_session", "channel_chat"}:
+        if self._config.name in {"chat_session", "channel_chat", "digital_person"}:
             with self._project_ctx(project_id):
                 self._attach_prompt_views(summary, messages)
         return {**summary, "messages": messages}

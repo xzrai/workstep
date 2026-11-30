@@ -7,9 +7,10 @@ import {I18nProvider,useLocaleStore} from '../src/i18n'
 import DigitalPersonCaptions from '../src/components/digital-person/DigitalPersonCaptions'
 import {digitalRuntimeApi} from '../src/api/digitalPerson'
 import {resolveMarkdownImageSrc} from '../src/utils/markdownImages'
+import {formatConversationDateTime} from '../src/utils/datetime'
 import type {AssistantChatMessage} from '../src/stores/assistantStore'
 
-test('the transcript shows short progress before the answer and restores it from history',async()=>{
+test('the transcript shows full progress before the answer and restores it from history',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  const events=[
   {type:'REASONING_MESSAGE_CHUNK',delta:'内部推理'},
@@ -21,10 +22,29 @@ test('the transcript shows short progress before the answer and restores it from
   projectId="p" sessionId="main" greeting="你好" liveText="" messages={[{id:'a',role:'assistant',content:'',status:'running',...reply}]}/></I18nProvider>))
  try{
   await render({events})
-  assert.equal(host.querySelector('.digital-person-progress')?.textContent,'我查一下今天的记录。')
-  assert.doesNotMatch(host.textContent!,/内部推理|再再/)
+  assert.equal(host.querySelector('.digital-person-progress')?.textContent,'我查一下今天的记录。'+'再'.repeat(49)+'。')
+  assert.doesNotMatch(host.textContent!,/内部推理/)
   await render({content:'这是今天的结果。',status:'succeeded',event_summary:{commentary_preview:[{text:'我查一下今天的记录。',complete:true}]}})
   assert.match(host.querySelector('.digital-home-reply')!.textContent!,/我查一下今天的记录。.*这是今天的结果。/)
+ }finally{await act(async()=>root.unmount());await window.happyDOM.close()}
+})
+
+test('long commentary without a final answer stays visible live and after history reload',async()=>{
+ const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ const text='我'.repeat(63)+'。第二句也应保留。尚未结束的内容'
+ const render=(reply:Partial<AssistantChatMessage>)=>act(async()=>root.render(<I18nProvider><DigitalPersonCaptions
+  projectId="p" sessionId="main" greeting="你好" liveText="" messages={[{id:'long',role:'assistant',content:'',status:'succeeded',...reply}]}/></I18nProvider>))
+ try{
+  await render({status:'running',events:[
+   {type:'TEXT_MESSAGE_CHUNK',phase:'commentary',source_item_id:'a',delta:text.slice(0,30)},
+   {type:'TEXT_MESSAGE_CHUNK',phase:'commentary',source_item_id:'a',delta:text.slice(30)},
+  ]})
+  assert.equal(host.querySelector('.digital-person-progress')?.textContent,text)
+  await render({event_summary:{commentary_preview:[{text,complete:false}]},event_detail:{available:true,loaded:false}})
+  assert.equal(host.querySelectorAll('.digital-home-reply.chat-message-row').length,1)
+  assert.equal(host.querySelector('.digital-person-progress')?.textContent,text)
+  await render({events:[{type:'TEXT_MESSAGE_CONTENT',phase:'commentary',source_item_id:'a',content:text}],event_detail:{loaded:true}})
+  assert.equal(host.querySelector('.digital-person-progress')?.textContent,text)
  }finally{await act(async()=>root.unmount());await window.happyDOM.close()}
 })
 
@@ -193,4 +213,101 @@ test('streaming and playback updates do not reprocess unchanged caption history'
   assert.equal(reads,0,'playing another message must not revisit history')
   assert.match(host.textContent!,/已完成.*历史回复/s)
  }finally{await act(async()=>root.unmount());await window.happyDOM.close()}
+})
+
+
+test('every history message reuses localized conversation dates in its action row and omits invalid dates',async()=>{
+ const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ const originalNow=Date.now,now=new Date(2026,7,12,12).getTime(),locale=useLocaleStore.getState().locale
+ Date.now=()=>now
+ const dates=[new Date(2026,7,12,10),new Date(2026,7,11,10),new Date(2026,7,9,10),new Date(2026,6,20,10)]
+ const messages:AssistantChatMessage[]=dates.flatMap((date,i)=>(['user','assistant'] as const).map(role=>({id:`${role}-${i}`,role,content:`消息 ${i}`,status:'succeeded',created_at:date.toISOString()})))
+ messages.push({id:'running',role:'assistant',content:'',status:'running',created_at:dates[0].toISOString()},
+  {id:'missing',role:'assistant',content:'无时间',status:'succeeded'},
+  {id:'invalid',role:'user',content:'无效时间',created_at:'invalid'})
+ try{
+  for(const language of ['zh-CN','en-US']){
+   await act(async()=>useLocaleStore.setState({locale:language}))
+   await act(async()=>root.render(<I18nProvider><DigitalPersonCaptions projectId="p" sessionId="main" messages={messages} greeting="你好" liveText="" onToggleSpeech={()=>{}}/></I18nProvider>))
+   const rows=Array.from(host.querySelectorAll('.digital-home-user-caption,.digital-home-reply'))
+   assert.equal(rows.length,messages.length)
+   for(const [i,message] of messages.entries()){
+    const date=rows[i].querySelector('time'),expected=formatConversationDateTime(message.created_at,now,language)
+    assert.equal(date?.textContent??'',expected)
+    assert.equal(date?.parentElement?.classList.contains('digital-home-reply-actions')??false,Boolean(expected))
+    if(expected){
+     assert.equal(date?.getAttribute('datetime'),message.created_at)
+     assert.equal(date?.parentElement?.lastElementChild===date,true)
+    }
+   }
+   assert.equal(host.querySelectorAll('time').length,9)
+   assert.equal(host.querySelectorAll('.digital-home-reply-actions [aria-pressed]').length,10)
+  }
+ }finally{Date.now=originalNow;await act(async()=>root.unmount());useLocaleStore.setState({locale});await window.happyDOM.close()}
+})
+
+test('voice history follows a message after viewport expansion clamps a pending scroll',async()=>{
+ const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ window.matchMedia=(()=>({matches:true,addEventListener(){},removeEventListener(){}})) as typeof window.matchMedia
+ const messages:AssistantChatMessage[]=[{id:'old',role:'assistant',content:'之前的回复',status:'succeeded'}]
+ const render=()=>act(async()=>root.render(<I18nProvider><DigitalPersonCaptions projectId="p" sessionId="main" messages={[...messages]} greeting="你好" liveText=""/></I18nProvider>))
+ try{
+  await render()
+  const history=host.querySelector<HTMLElement>('.digital-home-subtitles')!
+  let height=1200,viewportHeight=300
+  Object.defineProperties(history,{scrollHeight:{get:()=>height},clientHeight:{get:()=>viewportHeight}})
+  await render()
+  await act(async()=>history.dispatchEvent(new window.Event('scroll')))
+  assert.equal(history.scrollTop,900)
+  // Removing the preview/keyboard clamps now; the scroll event can arrive
+  // after the next message has already grown the history.
+  viewportHeight=380;history.scrollTop=820;height=1500
+  await act(async()=>history.dispatchEvent(new window.Event('scroll')))
+  messages.push({id:'voice',role:'user',content:'语音转写。'.repeat(100)})
+  await render()
+  assert.equal(history.scrollTop,1120)
+  height=1700
+  messages.push({id:'reply',role:'assistant',content:'异步回复',status:'running'})
+  await render()
+  assert.equal(history.scrollTop,1320)
+  history.scrollTop=1300
+  await act(async()=>history.dispatchEvent(new window.Event('scroll')))
+  height=1900
+  messages.push({id:'next-voice',role:'user',content:'继续说话'})
+  await render()
+  assert.equal(history.scrollTop,1300,'real upward scrolling still protects history')
+ }finally{await act(async()=>root.unmount());await window.happyDOM.close()}
+})
+
+
+test('caption resize follows async content and keyboard changes without overriding navigation or selection',async()=>{
+ const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ window.matchMedia=(()=>({matches:true,addEventListener(){},removeEventListener(){}})) as typeof window.matchMedia
+ const original=globalThis.ResizeObserver,callbacks:Array<()=>void>=[],observed:Element[]=[]
+ globalThis.ResizeObserver=class{constructor(callback:()=>void){callbacks.push(callback)}observe(node:Element){observed.push(node)}disconnect(){}} as unknown as typeof ResizeObserver
+ try{
+  await act(async()=>root.render(<I18nProvider><DigitalPersonCaptions projectId="p" sessionId="main" messages={[{id:'u',role:'user',content:'用户转写'},{id:'a',role:'assistant',content:'回复',status:'succeeded'}]} greeting="你好" liveText="识别中" voicePhase="recording"/></I18nProvider>))
+  const history=host.querySelector<HTMLElement>('.digital-home-subtitles')!
+  let height=1200,viewportHeight=300
+  Object.defineProperties(history,{scrollHeight:{get:()=>height},clientHeight:{get:()=>viewportHeight}})
+  const resize=()=>act(async()=>callbacks.forEach(callback=>callback()))
+  assert.equal(observed.includes(history),true)
+  assert.equal(observed.includes(history.firstElementChild!),true)
+  await resize();assert.equal(history.scrollTop,900)
+  height=1600;await resize();assert.equal(history.scrollTop,1300,'late body layout follows without a new message snapshot')
+  viewportHeight=200;await resize();assert.equal(history.scrollTop,1400,'keyboard shrinks the transcript')
+  for(const event of [new window.WheelEvent('wheel',{bubbles:true,deltaY:-10}),new window.KeyboardEvent('keydown',{bubbles:true,key:'PageUp'})]){
+   await act(async()=>history.dispatchEvent(event))
+   const top=history.scrollTop
+   height+=200;await resize();assert.equal(history.scrollTop,top,'navigation pauses follow before the scroll event')
+   history.scrollTop=height-viewportHeight
+   await act(async()=>history.dispatchEvent(new window.Event('scroll')))
+  }
+  const range=document.createRange();range.selectNodeContents(history.firstElementChild!)
+  window.getSelection()!.addRange(range)
+  const top=history.scrollTop;height+=200;await resize()
+  assert.equal(history.scrollTop,top,'text selection remains protected')
+  window.getSelection()!.removeAllRanges();await resize()
+  assert.equal(history.scrollTop,height-viewportHeight)
+ }finally{await act(async()=>root.unmount());globalThis.ResizeObserver=original;await window.happyDOM.close()}
 })

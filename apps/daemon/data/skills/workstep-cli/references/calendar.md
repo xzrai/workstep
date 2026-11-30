@@ -33,15 +33,14 @@ uv run --no-sync --directory "$WORKSTEP_DAEMON_DIR" python -m cli digital-hub ca
   due reminders once per minute independently of reflection. SQLite operations
   run in workers, not the event loop. It must be running and the digital
   hub enabled; overdue pending reminders are recovered when it resumes.
-- Each background reflection queries events from the current clock through
-  +30 minutes. When useful and permitted by contact policy/quiet hours,
-  `remind --early` sends one advance notice; `early_reminder_status=notified`
+- Background reflection does not query calendars or send reminders; the independent
+  timer handles configured reminders. For an explicitly requested advance notice,
+  `remind --early` sends one advance notice within the next 30 minutes; `early_reminder_status=notified`
   means it was already delivered. The API rejects advance notices outside that
   window. Advance notices have separate receipts and preserve the configured
   reminder. At/after `reminder_at`, `remind` (including `--early`) shares the
   timer receipts; `reminder_status=notified` is already delivered.
-  Do not duplicate either notice in the reflection summary or another message.
-  Unattended reflection must not create/edit/delete schedules.
+  Do not duplicate either notice in another message.
 - A retry skips recipients with confirmed successful receipts. Failed delivery
   is retried with backoff; do not report an attempt as confirmed delivery.
 

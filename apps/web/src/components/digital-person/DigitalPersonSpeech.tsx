@@ -16,7 +16,7 @@ export interface DigitalPersonSpeechControls { toggle: (id: string) => void }
 function speechTracking(id = '', suppressed = false) {
   return {
     id, consumed: 0, text: '', started: false, suppressed, answerStarted: false,
-    commentary: new Set<string | AssistantChatEvent>(), pendingCommentary: [] as string[],
+    commentary: new Map<string | AssistantChatEvent, number>(),
   }
 }
 
@@ -35,6 +35,7 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
   const manual = useRef<{id:string} | null>(null)
   const recovery = useRef<{remaining: string[]; submitted: number; readingId?: string} | null>(null)
   const tracked = useRef(speechTracking())
+  const restoredIds = useRef(new Set<string>())
   const outputFrame=useRef({playing:false,level:0,busy:false,metered:false,text:''})
   const publishOutput=useCallback(()=>window.dispatchEvent(new window.CustomEvent<DigitalOutputFrame>(DIGITAL_OUTPUT_FRAME,{detail:{projectId,sessionId,...outputFrame.current,readingId:manual.current?.id}})),[projectId,sessionId])
   const latest = messages[messages.length - 1]
@@ -66,7 +67,10 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
   }, [projectId, stop])
   useEffect(() => {
     stop(); tracked.current = speechTracking()
+    restoredIds.current = new Set(messages.map(message => message.id))
     return stop
+    // Capture existing messages only on scope entry; live updates must not become history.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop])
   useEffect(() => {
     window.dispatchEvent(new window.CustomEvent('workstep:digital-person-speaking', { detail: playing }))
@@ -159,31 +163,20 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     if (reply.proactive) { stop(); tracked.current.suppressed = true; return }
     if (tracked.current.id !== reply.id) {
       stop()
-      tracked.current = speechTracking(reply.id, reply.status !== 'running')
+      tracked.current = speechTracking(reply.id, reply.status !== 'running' && (!reply.live_started || restoredIds.current.has(reply.id)))
     }
     if (reply.status === 'stopped' || reply.status === 'error') { stop(); tracked.current.suppressed = true; return }
     if (!settings || tracked.current.suppressed) return
     const turn = tracked.current
     const final = reply.status === 'succeeded'
-    if (!turn.answerStarted && (final || reply.content.trim())) {
-      turn.answerStarted = true
-      turn.pendingCommentary.length = 0
-      if (outputFrame.current.busy && !player.current?.hasStartedPlayback) stop()
-      if (recovery.current) { recovery.current = null; setHasRemaining(false); setError('') }
-    }
     const text = speechText(reply.content, final)
     if (!text.startsWith(tracked.current.text.slice(0, tracked.current.consumed))) { stop(); tracked.current.suppressed = true; return }
     tracked.current.text = text
     const { sentences, rest } = takeSpeechSentences(text.slice(tracked.current.consumed), final, tracked.current.consumed === 0, streamingSpeechLimit(settings))
     tracked.current.consumed = text.length - rest.length
-    if (reply.status === 'running' && !turn.answerStarted) {
-      turn.pendingCommentary.push(...newCommentarySentences(reply.events, turn.commentary))
-      // Submit one progress sentence at a time so only the current one can outlive the switch to the answer.
-      if (!outputFrame.current.busy && !recovery.current) {
-        const next = turn.pendingCommentary.shift()
-        if (next) sentences.push(next)
-      }
-    }
+    // Effects run after the caption DOM commits. Keep all visible commentary ahead of the answer.
+    if (!turn.answerStarted) sentences.unshift(...newCommentarySentences(reply.events, turn.commentary, final || !!reply.content.trim()))
+    if (final || reply.content.trim()) turn.answerStarted = true
     if (sentences.length) {
       tracked.current.started = true
       const pending = recovery.current
@@ -197,7 +190,7 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     } else if (final) player.current?.enqueue([], { final })
     // Queue ownership is scoped to the existing chat/session, not every token render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reply?.id, reply?.content, reply?.status, reply?.proactive, reply?.events, profile.auto_speak, settings, active, muted, blockNew, playback])
+  }, [reply?.id, reply?.content, reply?.status, reply?.proactive, reply?.events, reply?.live_started, profile.auto_speak, settings, active, muted, blockNew, playback])
 
   return error ? <div className="digital-person-speech-failure">
     <span role="alert" className="digital-person-speech-error">{localizeErrorDisplay(error)}</span>

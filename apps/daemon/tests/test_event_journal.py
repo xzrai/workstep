@@ -558,3 +558,25 @@ def test_output_rate_sampler_handles_sparse_and_short_output():
         sampler.record({"type": "agent_thought_chunk", "data": {"content": {"text": "first"}}}, 0)
         sampler.record({"type": "agent_thought_chunk", "data": {"content": {"text": "中文"}}}, elapsed)
         assert sampler.last_sample == {"units": 8, "elapsed_ms": elapsed}
+
+
+def test_commentary_projection_preserves_all_items_and_characters(tmp_path):
+    journal = TurnEventJournal()
+    ref = journal.start(tmp_path, "long-commentary", "reply")
+    texts = [(f"第{index}条。" + "这是合成长正文。" * 50) for index in range(14)]
+    try:
+        journal.record(ref, {"type": "agent_thought_chunk", "data": {"content": {"text": "不展示分析" * 3000}}})
+        for index, text in enumerate(texts):
+            for chunk in (text[:23], text[23:]):
+                journal.record(ref, {"type": "agent_message_chunk", "data": {
+                    "phase": "commentary", "source_item_id": str(index), "content": {"text": chunk},
+                }})
+            journal.record(ref, {"type": "tool_call", "data": {"tool_call_id": str(index)}})
+        journal.finish(ref)
+        summary = journal.snapshot(ref)["summary"]
+        assert [item["text"] for item in summary["commentary_preview"]] == texts
+        assert all(item["complete"] for item in summary["commentary_preview"])
+        assert summary["commentary_full"] is True
+        assert "不展示分析" not in json.dumps(summary, ensure_ascii=False)
+    finally:
+        journal.close()

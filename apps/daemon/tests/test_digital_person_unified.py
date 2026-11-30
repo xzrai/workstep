@@ -58,7 +58,7 @@ async def test_automatic_cycle_limits_to_two_batches_then_waits_for_interval(run
     sid = (await current.main_session())['id']
     base = utc_now() - timedelta(minutes=2)
     def prepare(_):
-        for i in range(3):
+        for i in range(101):
             create_completed_user(id=f'bounded-{i}', session=sid, role='user', status='completed',
                                   content=f'第{i}条独立新事件', created_at=base+timedelta(seconds=i))
     await current.projects.run_db(project.id, prepare)
@@ -79,7 +79,8 @@ async def test_automatic_cycle_limits_to_two_batches_then_waits_for_interval(run
     assert len(batches) == 2
     await current._tick(last + timedelta(minutes=5))
     assert len(batches) == 3
-    assert len({mid for batch in batches for mid in batch}) == 6
+    assert [len(batch) for batch in batches] == [100, 100, 2]
+    assert len({mid for batch in batches for mid in batch}) == 202
     with index.connect() as db:
         assert db.execute("SELECT count(*) FROM memories WHERE memory_status='pending'").fetchone()[0] == 0
 
@@ -402,7 +403,7 @@ async def test_stop_cancels_background_cycle_between_model_phases(runtime,monkey
         await asyncio.gather(current._cycle_task,return_exceptions=True)
 
 
-async def test_foreign_project_channel_contact_reports_main_and_keeps_source_in_its_project(runtime,monkeypatch,tmp_path):
+async def test_foreign_project_channel_contact_keeps_source_without_copying_to_main(runtime,monkeypatch,tmp_path):
     current,home,_=runtime
     other=await asyncio.to_thread(current.projects.init_project,tmp_path/'channel-project')
     sid=await current.projects.run_db(other.id,lambda _:current.chats.create_session(other.id)['id'])
@@ -414,8 +415,8 @@ async def test_foreign_project_channel_contact_reports_main_and_keeps_source_in_
     assert source['status']=='delivered',receipts
     assert source['project_id']==other.id
     main=(await current.main_session())['id']
-    assert any(row.get('session_id')==main and row['status']=='delivered' for row in receipts)
-    assert await current.projects.run_db(home.id,lambda _:ChatMessage.select().where(ChatMessage.session==main).count())==1
+    assert not any(row.get('session_id')==main for row in receipts)
+    assert await current.projects.run_db(home.id,lambda _:ChatMessage.select().where(ChatMessage.session==main).count())==0
     assert await current.projects.run_db(other.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid).get().content)=='来源联系人自己的消息'
     assert await current.projects.run_db(home.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid).count())==0
 
@@ -507,8 +508,8 @@ async def test_discard_prior_history_persists_and_only_assesses_new_events(runti
     assert (await fresh.check())['status']=='silent'
     assert (await fresh.check())['sources']['no_work']
     assert len(calls)==1
-    assert await current.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid).count())==7
-    assert await current.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid,ChatMessage.content=='已整理2条消息（1个会话）。').count())==1
+    assert await current.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid).count())==6
+    assert await current.projects.run_db(project.id,lambda _:ChatMessage.select().where(ChatMessage.session==sid,ChatMessage.content=='已整理2条消息（1个会话）。').count())==0
 
 
 async def test_old_inflight_result_cannot_apply_after_history_discard(runtime,monkeypatch):

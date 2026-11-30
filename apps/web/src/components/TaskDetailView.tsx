@@ -36,7 +36,6 @@ import {
 } from '../api/client'
 import Button from './Button'
 import ChatMessageBubble from './ChatMessageBubble'
-import AssistantThinkingMessage from './AssistantThinkingMessage'
 import StreamingStatusText from './StreamingStatusText'
 import ConversationNewMessagesButton from './ConversationNewMessagesButton'
 import ChatInput, {
@@ -49,10 +48,10 @@ import MessageResponseFooter, {
 import { stripA2uiBlocks } from '../utils/a2ui'
 import type { ReviewDecisionAction } from './ReviewDecisionActions'
 import ProcessTrace from './ProcessTrace'
-import Icon from './Icon'
 import PendingMessageInserts from './PendingMessageInserts'
 import TaskStepProgressGraph from './TaskStepProgressGraph'
 import TaskManualStartControls, { TaskManualStartProvider } from './TaskManualStartControls'
+import TaskMobileStatusEntry from './TaskMobileStatusEntry'
 import TaskStepIoPanel from './TaskStepIoPanel'
 import TaskDetailHeader from './TaskDetailHeader'
 import TaskDetailDescription from './TaskDetailDescription'
@@ -719,23 +718,6 @@ export default function TaskDetailView({
 
             {(() => {
               return orderedMessages.map((message: any) => {
-                if (message.thinkingPlaceholder) {
-                  return <AssistantThinkingMessage
-                    key={message.id}
-                    sender={t('aiFlow.agent')}
-                    initials={t('aiFlow.agentInitials')}
-                    startedAt={message.started_at ?? message.created_at}
-                    footer={task?.engine || task?.model ? (
-                      <MessageResponseFooter
-                        projectId={projectId}
-                        content=""
-                        engine={task?.engine}
-                        model={task?.model}
-                        running
-                      />
-                    ) : undefined}
-                  />
-                }
                 if (message.channel === 'action') {
                   return <ActionConversationMessage
                     key={message.id}
@@ -1205,12 +1187,18 @@ export default function TaskDetailView({
         selected={mobileTab} onSelect={setMobileTab}
         tabs={(['conversation', 'steps', 'artifacts'] as const).map(id => ({ id, label: t(`mobile.${id}`) }))} />}
 
-      {compact && actionablePendingReview && <button className="mobile-review-entry" onClick={() => {
+      {compact && canChat && onStartStep && ['waiting', 'running'].includes(task.status)
+        && stepProgress.some(progress => progress.status === 'awaiting_start') && <TaskMobileStatusEntry kind="start" onClick={() => {
+          setMobileTab('conversation')
+          requestAnimationFrame(() => composerResize.composerRef.current?.scrollIntoView({ block: 'nearest' }))
+        }} />}
+
+      {compact && actionablePendingReview && <TaskMobileStatusEntry kind="review" onClick={() => {
         const index = steps.findIndex(step => step.key === actionablePendingReview.step_key)
         if (index >= 0) onStepClick(index)
         setMobileTab('steps')
         requestAnimationFrame(() => mobileReviewRef.current?.scrollIntoView({ block: 'center' }))
-      }}><Icon name="shield" size={18} />{t('status.awaiting_review')}<Icon name="chevron-right" size={16} /></button>}
+      }} />}
       {/* Content split */}
       <TaskDetailSplitLayout mobileTab={mobileTab} left={renderLeftPanel()}
         right={renderConversation()} artifacts={compact ? renderArtifactPanel() : undefined} />

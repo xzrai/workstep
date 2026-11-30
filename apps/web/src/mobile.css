@@ -163,7 +163,6 @@
   .chat-history-scroll { min-height: 0; overscroll-behavior-y: contain; overflow-x: clip; }
   .chat-history-content { max-width: 100%; padding-inline: 12px !important; }
   .chat-message-row { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
-  .markdown-editor-shell { --markdown-editor-action-size: var(--mobile-control-regular); }
   .markdown-editor-action { -webkit-tap-highlight-color: transparent; }
   .chat-composer-resize-handle { display: none; }
   .chat-input-root { flex-shrink: 0; padding-bottom: env(safe-area-inset-bottom); }
@@ -713,7 +712,6 @@
 
 @media (max-width: 1023px) {
   .mobile-menu-options .chat-input-menu-item { min-height: var(--mobile-control-menu) !important; }
-  .mobile-review-entry { justify-content: center; height: var(--mobile-button-height); min-height: var(--mobile-button-height); color: var(--accent); border-bottom: 1px solid var(--border-soft); border-radius: 0; flex-shrink: 0; }
   .mobile-auxiliary-panel { width: 100% !important; min-width: 0 !important; height: var(--app-viewport-height, 100dvh); }
   .mobile-auxiliary-panel[inert] { visibility: hidden; }
   .project-settings-layout { flex-direction: column; }
@@ -1150,6 +1148,12 @@
     min-height: var(--mobile-control-message) !important;
     min-width: var(--mobile-control-message) !important;
     padding: 0 !important;
+  }
+  .message-meta-details .chat-message-action--id,
+  .message-meta-details .chat-message-action--prompt {
+    width: auto !important;
+    flex-shrink: 0;
+    white-space: nowrap;
   }
   .chat-async-question .chat-message-action {
     width: auto !important;

@@ -130,6 +130,28 @@ def current(rows):
     return True
 
 
+def source_digests(hits):
+    """Ephemeral full-text versions; the global index remains metadata-only."""
+    fields = ('content', 'role', 'author_id', 'author_name', 'created_at', 'project_id', 'session_id', 'source_kind')
+    return {hit['id']:hashlib.sha256(json.dumps(
+        [hit.get(key) for key in fields], ensure_ascii=False).encode()).hexdigest() for hit in hits}
+
+
+def delegation_review_context(context):
+    """One fresh review for this batch; exclude unrelated chats and knowledge."""
+    directory = context['_pending_delegations']
+    ids = {item['id'] for item in directory}
+    groups = [{key:value for key,value in group.items() if key in (
+        'origin_project_id','origin_session_id','source_kind','state','conversation','delegation_id')}
+        for group in context.get('_groups', [context]) if group.get('delegation_id') in ids]
+    result = {key:context[key] for key in ('origin_project_id','origin_session_id','clock','has_more','delegations',
+        '_pending_delegations','_pending_task_states') if key in context}
+    result.update(_delegation_review_mode=True, reflection_batch=[], conversation=[])
+    if groups:
+        result['_groups'] = groups
+    return result
+
+
 def model_context(context, project_id):
     """A compact, attributed view; persisted evidence/receipts remain complete.
 
@@ -138,11 +160,13 @@ def model_context(context, project_id):
     not companion facts or independent corroboration.
     """
     if context.get('_groups'):
-        return {'origin_project_id':context['origin_project_id'],
+        result = {'origin_project_id':context['origin_project_id'],
                 'delegations': context.get('delegations', []),
                 'delegation_messages': context.get('delegation_messages', []),
+                'delegation_summary_sources': context.get('delegation_summary_sources', []),
                 'conversations':[dict(model_context(group,project_id),project_id=group['origin_project_id'],
                                       session_id=group['origin_session_id']) for group in context['_groups']]}
+        return _pending_projection(result, context)
     result = {key:value for key,value in context.items() if not key.startswith('_') and key not in (
         'messages','reflection_batch','conversation','memory','indexed','busy','no_work')}
     if 'previous_notifications' in context:
@@ -151,7 +175,8 @@ def model_context(context, project_id):
             {'source_ids': item.get('source_ids', []), **{k:item[k] for k in
                 ('status','created_at','attempted_at','notified_at') if k in item}}
             for item in context['previous_notifications']]
-    fields = ('id','project_id','session_id','scope','role','author_id','author_name','content','created_at','memory_ids','read_ids')
+    fields = ('id','role','author_id','author_name','content','created_at','memory_ids','read_ids',
+              'step_key','outcome','step_run_id')
     # Repeated words in different turns remain distinct chronological messages.
     result['conversation'] = [{key:message[key] for key in fields if key in message}
                               for message in context.get('conversation', [])]
@@ -166,4 +191,57 @@ def model_context(context, project_id):
             'id','project_id','source_message_id','role','author_id','author_name',
             'content','created_at','category') if key in memory})
     result['memory'] = memories
+    return _pending_projection(result, context)
+
+
+def _pending_projection(result, context):
+    """Keep source ownership at group level and delegation metadata in one directory."""
+    if context.get('origin_session_id') and not context.get('_groups'):
+        result['project_id'] = context.get('origin_project_id')
+        result['session_id'] = context['origin_session_id']
+        result['source_kind'] = context.get('source_kind', 'chat')
+        if result['source_kind'] == 'task':
+            result['task_id'] = context['origin_session_id']
+    if '_pending_delegations' not in context:
+        return result
+    result.pop('delegation_summary_sources', None)
+    # Replies outside the assigned 100 messages are references, never extra bodies.
+    result.pop('delegation_messages', None)
+    result['delegations'] = context['_pending_delegations']
+    result['has_more'] = context.get('has_more', False)
+    if context.get('clock'):
+        result['clock'] = context['clock']
+    result.pop('origin_session_id', None)
+    groups = result.get('conversations', [result])
+    represented = {(group.get('project_id'), group.get('source_kind', 'chat'), group.get('session_id'))
+                   for group in groups if group.get('conversation')}
+    extras = []
+    for item in result['delegations']:
+        kind = item['kind']
+        identity = item.get('task_id') or item.get('session_id')
+        if (item['project_id'], kind, identity) not in represented:
+            extras.append({'project_id':item['project_id'], 'source_kind':kind,
+                           'session_id':identity, **({'task_id':identity} if kind == 'task' else {}),
+                           **({'state':context['_pending_task_states'][item['id']]}
+                              if item['id'] in context.get('_pending_task_states', {}) else {}),
+                           'delegation_id':item['id'], 'conversation':[]})
+    if extras:
+        result = {'origin_project_id':context['origin_project_id'], 'has_more':result['has_more'],
+                  'delegations':result['delegations'],
+                  **({'clock':result['clock']} if result.get('clock') else {}),
+                  'conversations':[dict(group) for group in groups if group.get('conversation')] + extras}
+    for group in result.get('conversations', [result]):
+        if group is not result:
+            for key in ('origin_project_id', 'origin_session_id', 'delegations', 'delegation_messages',
+                        'delegation_summary_sources', 'has_more', 'clock'):
+                group.pop(key, None)
+        for key in ('memory', 'thought_sources', 'previous_notifications'):
+            if not group.get(key):
+                group.pop(key, None)
+        for message in group.get('conversation', []):
+            for key in tuple(message):
+                if message[key] is None:
+                    message.pop(key)
+    if context.get('_delegation_review_mode'):
+        result['assessment_role'] = 'delegation_review'
     return result

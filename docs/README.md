@@ -11,6 +11,7 @@
 - [Development](development.md) — setup, test commands, module boundaries, Git management, onboarding, and pull-request checks.
 - [动态皮肤开发规范](skins.md) *(简体中文)* — 包格式、全站样式部位、PC/手机布局、事件边界与聊天制作。
 - [决策模型与代理](decision-models.md) *(简体中文)* — 可选模型下载、宿主目录、代理地址、共用密钥与性能边界。
+- [决策模型固定评测标准](decision-model-evaluation.md) *(简体中文)* — 166条固定UI指令、初筛与串联轨道、统一入口及不可混用的评分口径。
 - [记忆系统 LoCoMo 完整版评测（2026-11-16）](memory-locomo-evaluation-2026-11-16.md) *(简体中文)* — 10 组、5,882 条消息、1,540 题的准确率、用量、性能与版本边界。
 - [Code map](code-map.md) *(简体中文)* — find feature owners, API and service boundaries, tests, and change workflow.
 - [Gateway 开发与部署](gateway-development.md) *(简体中文)* — Gateway 分层、账号、授权、接口及部署入口；未完成验收仍以平台计划为准。

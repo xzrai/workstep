@@ -162,6 +162,10 @@ export function primeSpeechOutput(){
   try{void sharedOutputContext().resume().catch(()=>{})}catch{/* Playback reports a concrete error if unavailable. */}
 }
 
+/** Only the foreground digital conversation may attenuate its current player. */
+export function setSpeechOutputDucked(projectId:string,sessionId:string,ducked:boolean){
+  return activeOutputPlayer?.setDucked(projectId,sessionId,ducked)??false
+}
 
 /** One cancellable playback queue; synthesis overlaps scheduled audio playback. */
 export class SpeechOutputPlayer {
@@ -181,9 +185,13 @@ export class SpeechOutputPlayer {
   private startedPlayback = false
   private pcmTail: number | undefined
   private reference=''
+  private synthesisText=''
+  private referenceFrames:Array<{start:number;end:number;text:string}>=[]
   private playback=false
   private levelTimer:ReturnType<typeof setInterval>|undefined
   private audioFrames=new Map<AudioBufferSourceNode,{start:number;rate:number;data:Float32Array}>()
+  private outputGains=new Map<GainNode,number>()
+  private ducked=false
 
   private options: { settings: OutputSettings; projectId?: string; systemVoice?: string; preview?: boolean; previewPrompt?: string; digitalSessionId?: string; coalesce?: boolean; batchStreaming?: boolean; completeReply?: boolean;
     cachedAudio?: { text: string; chunks: readonly SpeechAudioChunk[] }; audioGain?: number; leadingSilence?: number; wakeGreeting?: boolean;
@@ -194,6 +202,18 @@ export class SpeechOutputPlayer {
   constructor(options: SpeechOutputPlayer['options']) { this.options = options }
 
   get hasStartedPlayback() { return this.startedPlayback }
+
+  setDucked(projectId:string,sessionId:string,ducked:boolean){
+    if(this.controller.signal.aborted||this.options.projectId!==projectId||this.options.digitalSessionId!==sessionId||this.options.settings.mode==='system')return false
+    if(this.ducked===ducked)return true
+    this.ducked=ducked
+    const time=this.context?.currentTime??0
+    for(const [gain,volume]of this.outputGains){
+      gain.gain.cancelScheduledValues(time)
+      gain.gain.setTargetAtTime(volume*(ducked?.2:1),time,ducked?.015:.06)
+    }
+    return true
+  }
 
   /** Call from the user's playback gesture to unlock browser audio before I/O. */
   async unlock() {
@@ -292,10 +312,24 @@ export class SpeechOutputPlayer {
     this.options.onLevel?.(level)
   }
 
+  private publishReference(text:string){
+    if(this.reference===text)return
+    this.reference=text
+    this.options.onReference?.(text)
+  }
+
+  private trackReference(now:number){
+    // The backend has no word timestamps. Scope the reference to audible
+    // synthesis batches, plus 600 ms for room echo, never to queued text.
+    this.referenceFrames=this.referenceFrames.filter(frame=>frame.end+.6>now)
+    this.publishReference([...new Set(this.referenceFrames.filter(frame=>frame.start<=now).map(frame=>frame.text))].join(' '))
+  }
+
   private trackAudio(){
     if(this.levelTimer)return
     this.levelTimer=setInterval(()=>{
       const now=this.context?.currentTime??0
+      this.trackReference(now)
       let active=false,level=0
       for(const frame of this.audioFrames.values()){
         const index=Math.floor((now-frame.start)*frame.rate)
@@ -305,12 +339,13 @@ export class SpeechOutputPlayer {
         level=Math.max(level,Math.min(1,Math.sqrt(sum/Math.max(1,count))*5))
       }
       this.output(active,level)
-      if(!this.audioFrames.size){clearInterval(this.levelTimer);this.levelTimer=undefined}
+      if(!this.audioFrames.size&&!this.referenceFrames.length){clearInterval(this.levelTimer);this.levelTimer=undefined}
     },50)
   }
 
   private async system(text: string, committed: () => void) {
     if (window.WorkStepSpeech) {
+      this.publishReference(text)
       this.output(true,.35)
       try { await nativeSpeech(text, this.options.settings, this.controller.signal, committed) } finally { this.output(false) }
       return
@@ -321,7 +356,7 @@ export class SpeechOutputPlayer {
       const speech = new SpeechSynthesisUtterance(text)
       speech.lang = 'zh-CN'; speech.rate = this.options.settings.rate; speech.volume = this.options.settings.volume
       speech.voice = window.speechSynthesis.getVoices().find(v => v.name === this.options.systemVoice) ?? null
-      speech.onstart = () => { committed(); this.output(true,.35) }
+      speech.onstart = () => { this.publishReference(text); committed(); this.output(true,.35) }
       speech.onboundary = () => { committed(); this.output(true,.7) }
       speech.onend = () => { this.output(false); this.utterance = null; resolve() }
       speech.onerror = () => { this.output(false); this.utterance = null; reject(new Error('System voice playback failed')) }
@@ -381,9 +416,10 @@ export class SpeechOutputPlayer {
       }
       volume = Math.min(volume * this.options.audioGain, Math.max(volume, .98 / peak))
     }
-    gain.gain.value = volume; source.connect(gain); gain.connect(context.destination)
+    this.outputGains.set(gain,volume)
+    gain.gain.value = volume*(this.ducked?.2:1); source.connect(gain); gain.connect(context.destination)
     const cleanup = () => {
-      this.sources.delete(source); this.audioFrames.delete(source); source.disconnect(); gain.disconnect()
+      this.sources.delete(source); this.audioFrames.delete(source); this.outputGains.delete(gain); source.disconnect(); gain.disconnect()
       if(!this.audioFrames.size)this.output(false)
       if (!this.pumping && !this.sources.size) {
         if (this.queue.length || this.prepared) void this.pump()
@@ -396,6 +432,9 @@ export class SpeechOutputPlayer {
     this.startedPlayback = true
     this.sources.add(source)
     this.until = start + buffer.duration / rate
+    const previous=this.referenceFrames.at(-1)
+    if(previous?.text===this.synthesisText&&previous.end>=start-.001)previous.end=this.until
+    else this.referenceFrames.push({start,end:this.until,text:this.synthesisText})
     this.audioFrames.set(source,{start,rate:buffer.sampleRate*rate,data:samples})
     this.trackAudio()
     return true
@@ -503,8 +542,7 @@ export class SpeechOutputPlayer {
         const covered = !!this.context && this.sources.size > 0 && this.until - this.context.currentTime > BATCH_WAIT_MS / 1000
         batch = prepared ?? this.takeBatch(covered)
         if (!batch) break
-        this.reference = (this.reference.slice(-4096) + ' ' + batch.text).trimStart()
-        this.options.onReference?.(this.reference)
+        this.synthesisText = batch.text
         committed = false
         if (this.options.settings.mode === 'system') await this.system(batch.text, markCommitted)
         else {
@@ -552,12 +590,15 @@ export class SpeechOutputPlayer {
     this.clearBatchTimer()
     this.cancelPrepared()
     clearInterval(this.levelTimer);this.levelTimer=undefined;this.audioFrames.clear();this.output(false)
+    this.referenceFrames=[];this.publishReference('')
     if (this.utterance) {
       this.utterance.onstart = null; this.utterance.onboundary = null; this.utterance.onend = null; this.utterance.onerror = null
       window.speechSynthesis?.cancel(); this.utterance = null
     }
     for (const source of this.sources) { source.onended = null; try { source.stop() } catch { /* already ended */ } }
     this.sources.clear()
+    for(const gain of this.outputGains.keys())gain.disconnect()
+    this.outputGains.clear()
     this.context = null; this.state(false)
   }
 

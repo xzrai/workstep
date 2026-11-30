@@ -40,6 +40,8 @@ def read_task(item, include_content=False):
     if item.get('coordinator_request_id'):
         turn = CoordinatorTurn.get_or_none(CoordinatorTurn.idempotency_key == item['coordinator_request_id'], CoordinatorTurn.task == task.id)
         result['coordinator_status'] = turn.status if turn else 'missing'
+        if turn:
+            result['coordinator_message_id'] = turn.assistant_message_id
         if include_content and turn and turn.status not in {'queued', 'running'}:
             result['coordinator_result'] = (Message.select(Message.content).where(
                 Message.id == turn.assistant_message_id, Message.task == task.id).scalar() or '')[:2000]
@@ -58,7 +60,7 @@ class WorkflowDelegations:
         self.poll_lock = asyncio.Lock()
 
     async def delegate(self, project_id, instruction, origin_session_id, request_id, *,
-                       workflow_id='', target_task_id='', continuation_of='', title=None):
+                       workflow_id='', target_task_id='', continuation_of='', title=None, automatic_signature=None):
         from main import task_service, workflow_runtime, coordinator_module
         from services import digital_person
         from services.digital_person_channels import shared_origins
@@ -100,6 +102,18 @@ class WorkflowDelegations:
             previous = resolve_task(state, continuation_of) if continuation_of else next((
                 row for row in state['delegations'] if target_task_id and row['project_id'] == project_id
                 and row.get('task_id') == target_task_id), None)
+            if automatic_signature:
+                from services.digital_person_delegations import MAX_AUTOMATIC_TAKEOVERS, NoDelegationProgress
+                if not previous or not previous.get('task_id'):
+                    raise ValueError('Automatic follow-up requires an existing task delegation')
+                snapshot = await runtime.projects.run_db(project_id, lambda _: read_task(previous))
+                if (snapshot['archived'] or task_signature(snapshot) != automatic_signature
+                        or snapshot.get('pending_confirmations') or snapshot['status'] not in {'waiting','failed','completed'}
+                        or snapshot.get('status_reason') in {'user_stop','manual_review','manual_start','tool_approval','user_input'}
+                        or snapshot.get('coordinator_status') in {'queued','running'}):
+                    raise ValueError('Task changed or requires user confirmation')
+                if previous.get('automatic_takeovers', 0) >= MAX_AUTOMATIC_TAKEOVERS:
+                    raise NoDelegationProgress('Automatic takeover limit reached')
             origins = await asyncio.to_thread(shared_origins, origin_session_id, state.get('main_session_id'))
             if previous and (previous['project_id'] != project_id or previous['origin_session_id'] not in origins):
                 raise ValueError('Delegation does not belong to this source conversation and project')
@@ -133,6 +147,7 @@ class WorkflowDelegations:
                 'request_id': request_id, 'request_signature': signature,
                 'operation': 'updated' if previous else 'created', 'creation_state': 'pending',
                 'status': 'ready', 'followup_state': 'pending', 'created_at': utc_now(), 'notified': False,
+                'automatic_takeovers': previous.get('automatic_takeovers', 0) + 1 if automatic_signature and previous else 0,
             }
             item['task_detail_url'] = task_link(project_id, item['task_id'])
             if not previous_request:
@@ -192,7 +207,7 @@ class WorkflowDelegations:
         from services.digital_person_tasks import find_execution
         await self.runtime.mutate(lambda state: find_execution(state, item).update(item))
 
-    async def poll(self, profile):
+    async def poll(self, profile, *, notify=True):
         if self.poll_lock.locked():
             return
         async with self.poll_lock:
@@ -206,13 +221,13 @@ class WorkflowDelegations:
                     continue
                 try:
                     async with self.runtime._delegate_lock:
-                        await self._poll_one(item, profile)
+                        await self._poll_one(item, profile, notify=notify)
                 except Exception:
                     logging.getLogger(__name__).exception('Workflow delegation follow-up failed: %s', item['id'])
 
-    async def _poll_one(self, item, profile):
+    async def _poll_one(self, item, profile, *, notify=True):
         manager = self.runtime.delegation_management
-        snapshot, = await manager.read([item], include_content=True)
+        snapshot, = await manager.read([item], include_content=notify)
         if snapshot['archived']:
             return
         if item.get('creation_state') != 'ready' and snapshot['status'] != 'missing':
@@ -227,6 +242,8 @@ class WorkflowDelegations:
             item.update(task_signature=signature, status=snapshot['status'], notified=False,
                         followup_state='pending', updated_at=utc_now())
             await self._save(item)
+        if not notify:
+            return
         if pending_followup and snapshot.get('coordinator_status') in {'queued', 'running'}:
             return
         needs_notice = (snapshot['status'] in {'waiting', 'failed', 'stopped', 'completed', 'missing'}
