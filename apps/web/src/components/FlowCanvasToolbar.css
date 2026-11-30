@@ -1,13 +1,16 @@
 .flow-canvas-toolbar.flow-canvas-toolbar--workspace {
-  height: 64px;
-  min-height: 64px;
-  padding: 0 16px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border-soft);
   gap: 12px;
   overflow: visible;
   flex-wrap: nowrap;
 }
-.flow-canvas-workspace-back { flex: none; }
-.flow-canvas-workspace-identity { flex: 1; min-width: 0; }
+.flow-canvas-workspace-back { display: flex; align-items: center; flex: none; }
+.flow-canvas-workspace-context { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+.flow-canvas-workspace-identity { flex: 0 1 auto; min-width: 0; }
+.flow-canvas-workspace-assistant { display: flex; align-items: center; flex: none; }
 .flow-canvas-workspace-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .flow-canvas-save-state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--text-caption); white-space: nowrap; margin-right: 8px; }
 .flow-canvas-save-state[data-dirty="true"] { color: var(--warn-text); }
@@ -16,23 +19,24 @@
 .flow-canvas-toolbar--workspace .btn-ghost { border-color: transparent; }
 .flow-canvas-toolbar--workspace .flow-canvas-more-button { width: 32px; height: 32px; padding: 0; }
 .flow-canvas-workspace-save { flex: none; }
-.flow-canvas-tools-panel { max-width: calc(100% - 64px); }
+.react-flow__panel.flow-canvas-tools-panel.right { right: 48px; max-width: calc(100% - 64px); }
 .flow-canvas-edit-tools { display: flex; align-items: center; gap: 4px; padding: 6px; background: var(--bg); border: 1px solid var(--border-soft); border-radius: var(--radius-sm); box-shadow: var(--elev-raised); }
 .flow-canvas-edit-tools .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .flow-canvas-edit-tools .btn-ghost { border-color: transparent; }
 .flow-canvas-edit-tools > .btn:first-child { border-color: color-mix(in oklab, var(--accent), transparent 70%); color: var(--text-accent); }
 .flow-canvas-tool-divider { width: 1px; height: 18px; margin: 0 4px; background: var(--border-soft); }
 @media (max-width: 1023px) {
-  .flow-canvas-toolbar.flow-canvas-toolbar--workspace { height: auto; min-height: 64px; padding: 8px 10px; gap: 6px; }
+  .flow-canvas-toolbar.flow-canvas-toolbar--workspace { height: auto; min-height: calc(var(--mobile-control-regular) + 17px); padding: 8px 10px; gap: 6px; }
   .flow-canvas-workspace-actions { gap: 2px; }
+  .flow-canvas-workspace-context { gap: 6px; }
   .flow-canvas-save-state { margin-right: 4px; font-size: var(--text-caption); }
   .flow-canvas-edit-tools { padding: 4px; gap: 2px; }
   .flow-canvas-edit-tools .btn { height: var(--mobile-control-regular); min-height: var(--mobile-control-regular); padding: 0 8px; }
   .flow-canvas-tool-divider { margin: 0 2px; }
 }
 @media (max-width: 600px) {
-  .flow-canvas-workspace-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 52%; }
-  .flow-canvas-save-state { order: 2; width: 100%; justify-content: flex-end; }
+  .flow-canvas-workspace-actions { flex-wrap: nowrap; justify-content: flex-end; }
+  .flow-canvas-save-state-label { display: none; }
   .flow-canvas-toolbar--workspace .flow-canvas-workspace-save svg { display: none; }
   .flow-canvas-toolbar--workspace .flow-canvas-workspace-save { padding: 0 8px; }
   .flow-canvas-toolbar--workspace .flow-canvas-more-button { width: 28px; }

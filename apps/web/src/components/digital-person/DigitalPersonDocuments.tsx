@@ -13,7 +13,7 @@ export default function DigitalPersonDocuments({value,onChange,disabled=false,on
  const dutiesDocument=value.duties.replace('\n\n## 执行红线\n实际工作必须交给项目执行会话，绝不亲自执行。指派后立即返回，由后台跟进。','')
  const commit=(next:DigitalPersonProfile)=>onChange({...next,persona_markdown:next.persona_markdown??persona})
  const changePersona=(text:string)=>commit(withPersonaDocument(value,text,h))
- const tags=(label:string,items:{text:string;selected:boolean;click:()=>void}[])=> <div className="digital-person-document-tags" role="group" aria-label={label}><span>{label}</span>{items.map(item=><Button key={item.text} size="sm" disabled={disabled} aria-pressed={item.selected} onClick={item.click}>{item.text}</Button>)}</div>
+ const tags=(label:string,items:{text:string;selected:boolean;click:()=>void}[])=> <div className="digital-person-document-tags" role="group" aria-label={label}><span>{label}</span><div className="digital-person-document-choices">{items.map(item=><Button key={item.text} size="sm" disabled={disabled} aria-pressed={item.selected} onClick={item.click}>{item.text}</Button>)}</div></div>
  const rolePresets=['assistant','rd','manager','study','creative','life'].map(key=>t(`digitalPerson.rolePreset${key}` as never))
  const personalityPresets=['rigorous','curious','patient','proactive','rational','optimistic'].map(key=>t(`digitalPerson.personalityPreset${key}` as never))
  const tonePresets=['direct','warm','professional','humorous','supportive','detailed'].map(key=>t(`digitalPerson.tonePreset${key}` as never))

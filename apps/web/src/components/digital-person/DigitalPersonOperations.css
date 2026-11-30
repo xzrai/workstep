@@ -3,7 +3,7 @@
 .digital-person-operation-heading.settings-heading-row { justify-content: flex-start; flex-wrap: nowrap; }
 .digital-person-operation-heading h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .digital-person-operation-heading p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-.digital-person-browser-card { display: grid; gap: 20px; padding: 20px; border: .5px solid var(--border); border-radius: var(--radius-md); min-width: 0; }
+.digital-person-browser-card { display: grid; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--border); background:var(--bg); border-radius: var(--radius-md); min-width: 0; }
 .digital-person-browser-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .digital-person-browser-title > div { display: grid; gap: 4px; }
 .digital-person-browser-title strong { font-size: 14px; }

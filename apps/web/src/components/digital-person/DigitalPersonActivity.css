@@ -5,7 +5,7 @@
 .digital-person-activity .digital-person-refresh { margin-left: auto; }
 .digital-person-activity-header h2 { font-size: var(--text-title-1); font-weight: 600; }
 .digital-person-activity .digital-person-activity-header .digital-person-refresh { margin-left: 0; }
-.digital-person-activity-section { min-width: 0; }
+.digital-person-activity-section { min-width:0; padding:var(--space-5); border:1px solid var(--border); border-radius:var(--radius-md); background:var(--bg); }
 .digital-person-activity-section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 8px; }
 .digital-person-activity-section h3 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; margin: 0; color: var(--fg-2); }
 .digital-person-activity-section h3 > span { color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -44,3 +44,5 @@
 .digital-person-activity-row-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
 .digital-person-activity-stop { display: flex; width: 32px; flex-shrink: 0; }
 @media(max-width: 1023px) { .digital-person-delegation-row { gap: 8px; } }
+
+@media(max-width:1023px){.digital-person-activity-section{padding:var(--space-4)}}

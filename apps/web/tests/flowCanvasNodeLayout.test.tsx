@@ -42,6 +42,7 @@ for (const toolbarLayout of ['inline', 'workspace'] as const) test(`new steps de
       onSave={() => {}} /></I18nProvider>))
     await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent?.includes(toolbarLayout === 'workspace' ? '添加步骤' : '+ 步骤'))!.click())
     await act(async () => [...document.querySelectorAll('.flow-canvas-dropdown button')].find(button => button.textContent === (toolbarLayout === 'workspace' ? '添加步骤' : '+ 步骤'))!.click())
+    if (toolbarLayout === 'workspace') assert.equal(Boolean(container.querySelector('.flow-canvas-tools-panel.right')), true)
     if (toolbarLayout === 'workspace') assert.match(container.querySelector('.flow-canvas-save-state')?.textContent || '', /未保存/)
     const nodes = canvas.current!.getDraft().workflow.nodes
     assert.equal(nodes.find((node: any) => node.type === 'manual')?.autoStart, false)

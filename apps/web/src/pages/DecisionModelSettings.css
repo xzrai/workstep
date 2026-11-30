@@ -14,7 +14,7 @@
 .decision-modes small { display:block; font-size:var(--text-caption); color:var(--muted); line-height:1.6; margin-top:6px; }
 .decision-radio { width:13px; height:13px; border:1px solid var(--border); border-radius:50%; margin-top:2px; flex-shrink:0; }
 .decision-modes [aria-checked=true] .decision-radio { border:4px solid var(--accent); }
-.decision-block { border:1px solid var(--border-soft); border-radius:10px; overflow:hidden; margin-bottom:17px; }
+.decision-block { border:1px solid var(--border); border-radius:var(--radius-md); background:var(--bg); overflow:hidden; margin-bottom:var(--space-5); }
 .decision-block h2 { font-size:calc(12px * var(--font-scale)); font-weight:650; margin:0; }
 .decision-block-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:15px 17px; background:var(--surface); border-bottom:1px solid var(--border-soft); }
 .decision-block-head p { font-size:var(--text-caption); color:var(--muted); margin:5px 0 0; }

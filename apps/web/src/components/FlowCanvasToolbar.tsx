@@ -125,13 +125,16 @@ export function FlowCanvasWorkspaceToolbar({ title, left, mid, right, dirty, rea
   const more = (!readOnly && actions.onTemplates) || onDebugHistory
   return <header className="flow-canvas-toolbar flow-canvas-toolbar--workspace">
     {left && <div className="flow-canvas-workspace-back">{left}</div>}
-    <div className="flow-canvas-workspace-identity">{title}</div>
+    <div className="flow-canvas-workspace-context">
+      <div className="flow-canvas-workspace-identity">{title}</div>
+      {mid && <div className="flow-canvas-workspace-assistant">{mid}</div>}
+    </div>
     <div className="flow-canvas-workspace-actions">
-      {!readOnly && <span className="flow-canvas-save-state" data-dirty={dirty} role="status">
+      {!readOnly && <span className="flow-canvas-save-state" data-dirty={dirty} role="status" aria-label={t(dirty ? 'flow.unsavedShort' : 'flow.savedShort')} title={t(dirty ? 'flow.unsavedShort' : 'flow.savedShort')}>
         {dirty ? <span className="flow-canvas-unsaved-dot" /> : <Icon name="check" size={12} />}
-        {t(dirty ? 'flow.unsavedShort' : 'flow.savedShort')}
+        <span className="flow-canvas-save-state-label">{t(dirty ? 'flow.unsavedShort' : 'flow.savedShort')}</span>
       </span>}
-      {mid}{right}
+      {right}
       {more && <DropdownMenu label={<Icon name="ellipsis" size={16} />} title={t('flow.moreActions')} className="flow-canvas-more-button">
         {close => <>
           {onDebugHistory && <MenuItem onClick={() => { close(); onDebugHistory() }}>{t('canvas.debugHistory')}</MenuItem>}

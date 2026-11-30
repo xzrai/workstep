@@ -15,6 +15,22 @@ const canvasEditorSource = await readFile(
   'utf8',
 )
 
+test('template editor sits above settings and below confirmation dialogs', async () => {
+  const settingsCss = await readFile(new URL('../src/pages/SettingsPage.css', import.meta.url), 'utf8')
+  const editorCss = await readFile(new URL('../src/pages/TemplateSettings.css', import.meta.url), 'utf8').catch(() => '')
+  const confirmSource = await readFile(new URL('../src/components/ConfirmDialog.tsx', import.meta.url), 'utf8')
+  const canvasCss = await readFile(new URL('../src/components/FlowCanvas.css', import.meta.url), 'utf8')
+  const settingsLayer = Number(settingsCss.match(/\.modal-overlay\.settings-dialog-overlay\s*\{[^}]*z-index:\s*(\d+)/)?.[1])
+  const editorLayer = Number(editorCss.match(/\.template-editor-overlay\s*\{[^}]*z-index:\s*(\d+)/)?.[1])
+  const confirmLayer = Number(confirmSource.match(/zIndex\s*=\s*(\d+)/)?.[1])
+  const menuLayer = Number(canvasCss.match(/\.flow-canvas-dropdown\s*\{[^}]*z-index:\s*(\d+)/)?.[1])
+  assert.match(source, /import '\.\/TemplateSettings\.css'/)
+  assert.match(source, /editing && createPortal\(\s*<div className="template-editor-overlay">/)
+  assert.ok(editorLayer > settingsLayer, 'template editor must cover settings')
+  assert.ok(confirmLayer > editorLayer, 'confirmation dialogs must cover the editor')
+  assert.ok(menuLayer > editorLayer && menuLayer < confirmLayer, 'portaled canvas menus must cover the editor and stay below confirmations')
+})
+
 test('template editor reuses the shared AI flow editor with isolated template context', () => {
   assert.match(source, /import AiFlowEditorPanel from '..\/components\/AiFlowEditorPanel'/)
   assert.match(panelSource, /import AiFlowChat from '.\/AiFlowChat'/)

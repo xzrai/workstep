@@ -790,7 +790,7 @@ function FlowCanvasInner({
             nodeTypes={nodeTypes} fitView minZoom={0.1} deleteKeyCode={null}
             connectionLineStyle={{ stroke: 'var(--meta)', strokeWidth: 2, strokeDasharray: '5 5' }}
             style={{ background: 'var(--surface)' }}>
-            {toolbarLayout === 'workspace' && !readOnly && <Panel position="top-left" className="flow-canvas-tools-panel">
+            {toolbarLayout === 'workspace' && !readOnly && <Panel position="top-right" className="flow-canvas-tools-panel">
               <FlowCanvasEditTools actions={toolbarActions} workspace />
             </Panel>}
             <Controls position="top-right" showInteractive={!readOnly} /><Background gap={20} size={1} color="var(--border)" />

@@ -1647,7 +1647,7 @@ export const zhCN = {
     reviewPrompt: '审核要求',
     reviewPromptPlaceholder: '描述审核标准、必需产物和验收条件…',
     reviewPromptAria: '审核要求',
-    editorTitle: '流程编辑器',
+    editorTitle: '步骤编辑器',
     hint: '实线=数据流 · 虚线=返工反馈（连回上游自动变虚线）',
     newStep: '新步骤',
     stepN: '步骤 {index}',

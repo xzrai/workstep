@@ -23,13 +23,15 @@ test('workspace header keeps save and debug actions while floating tools own edi
   try {
     useLocaleStore.setState({locale:'zh-CN'})
     const render = (readOnly = false) => <I18nProvider>
-      <FlowCanvasWorkspaceToolbar title={<span>推广流程</span>} right={<button>调试</button>} dirty readOnly={readOnly}
+      <FlowCanvasWorkspaceToolbar title={<span>推广流程</span>} mid={<button>流程助手</button>} right={<button>调试</button>} dirty readOnly={readOnly}
         actions={actions} onSave={() => calls.push('save')} onDebugHistory={() => calls.push('history')} />
       {!readOnly && <div data-canvas-tools><FlowCanvasEditTools actions={actions} workspace /></div>}
     </I18nProvider>
     await act(async () => root.render(render()))
     const header = host.querySelector('.flow-canvas-toolbar--workspace')!
-    assert.match(header.textContent || '', /推广流程.*未保存.*调试.*保存/)
+    assert.match(header.textContent || '', /推广流程.*流程助手.*未保存.*调试.*保存/)
+    assert.equal(header.querySelector('.flow-canvas-workspace-context')?.textContent, '推广流程流程助手')
+    assert.equal(header.querySelector('.flow-canvas-workspace-actions')?.textContent?.includes('流程助手'), false)
     assert.equal(header.textContent?.includes('添加步骤'), false)
     await click('保存'); await click('更多操作'); await click('调试历史')
     await click('更多操作'); await click('流程模板')

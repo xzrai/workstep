@@ -18,6 +18,7 @@ import {
 } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { useProjectStore } from '../stores/projectStore'
+import './TemplateSettings.css'
 
 const TEMPLATE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
@@ -305,7 +306,7 @@ export default function TemplateSettings() {
       {/* Template editor overlay — portaled to body so the settings modal's
           overflow/backdrop-filter cannot clip the fullscreen canvas */}
       {editing && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'var(--surface)', display: 'flex', flexDirection: 'column' }}>
+        <div className="template-editor-overlay">
           <div style={{
             height: 48, background: 'var(--bg)', borderBottom: '1px solid var(--border-soft)',
             display: 'flex', alignItems: 'center', gap: 12, padding: '0 14px', flexShrink: 0,

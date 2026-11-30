@@ -162,6 +162,8 @@ Android `MainActivity.java::rememberPage` 按 P2P 设备保存会话或任务详
 
 ## 流程编辑页工具栏
 
-`pages/CanvasEditor.tsx` 为 `/canvas` 启用 `FlowCanvas.toolbarLayout="workspace"`：单行顶栏包含流程选择、保存状态、助手、调试、更多菜单和保存；`components/FlowCanvasToolbar.tsx` 持有布局与菜单，`FlowCanvasEditTools` 复用添加普通／流程步骤、书签、复制节点、自动布局及 JSON 导入导出，在工作区通过 React Flow `Panel` 显示于画布内。模板及调试历史归入更多菜单；`WorkflowDebugControls.openHistory` 保留原历史加载／弹框职责。模板编辑、任务内画布默认使用原内联工具栏；只读画布不呈现修改入口，项目权限仍由页面控制。窄屏压缩助手入口为图标，流程名省略且可通过选择器查看，保存状态随按钮组显示。
+`pages/CanvasEditor.tsx` 为 `/canvas` 启用 `FlowCanvas.toolbarLayout="workspace"`：顶栏左侧将“步骤编辑器”标题、带边框的流程下拉选择框与助手排在同一行，右侧保留保存状态、调试、更多菜单和保存；`components/FlowCanvasToolbar.tsx` 持有布局与菜单，`FlowCanvasEditTools` 复用添加普通／流程步骤、书签、复制节点、自动布局及 JSON 导入导出，在工作区通过 React Flow `Panel` 显示于画布内。模板及调试历史归入更多菜单；`WorkflowDebugControls.openHistory` 保留原历史加载／弹框职责。模板编辑、任务内画布默认使用原内联工具栏；只读画布不呈现修改入口，项目权限仍由页面控制。窄屏保留助手图标及“流程助手”文字，流程名省略且可通过选择器查看，保存状态随按钮组显示。
 
 行为测试：`tests/flowCanvasToolbar.test.tsx`（菜单回调、只读及 Escape）、`flowCanvasNodeLayout.test.tsx`、`flowCanvasProposal.test.tsx`、`workflowDebugControls.test.tsx`；视觉证据：`tmp/canvas-toolbar-implementation/`（真实组件与模拟项目/API，非线上数据）。
+
+设置分区卡片沿用现有栏目与布局：`SettingsPage.css` 持有内容底色、系统偏好卡片与宽屏控件列对齐；`ProjectDirectorySetting.css` 持有目录与访问限制卡片。外观基础设置的逐行控件由 `AppearanceSettings.css` 持有，皮肤库边界由 `SkinSettings.css` 持有；语音、决策、并发和 Git 的分区边界分别归各自同名 CSS。仅调整展示，不增加 API 或改变保存语义。行为入口：`settingsPageStyles.test.mjs`、`appearanceSettings.test.tsx`、`projectDirectorySetting.test.tsx`、`messageHistorySetting.test.tsx`、`desktopUpdateSettings.test.tsx`、`globalConcurrencySettings.test.tsx`、`gitScanSettings.test.tsx`。

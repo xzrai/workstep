@@ -7,12 +7,6 @@ import Input from '../components/Input'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import './GlobalConcurrencySettings.css'
 
-const fieldStyle = {
-  display: 'flex',
-  flexDirection: 'column' as const,
-  gap: 6,
-}
-
 function parseLimit(value: string): number | null {
   return /^\d+$/.test(value) ? Number(value) : null
 }
@@ -85,22 +79,22 @@ export default function GlobalConcurrencySettings() {
   }
 
   return (
-    <div className="global-concurrency-settings" style={{ maxWidth: 640, margin: '0 auto' }}>
-      <h1 style={{ fontSize: 'calc(20px * var(--font-scale))', fontWeight: 650, marginBottom: 6 }}>
+    <div className="global-concurrency-settings">
+      <h1>
         {t('projectSettings.concurrency.title')}
       <SettingsHelpButton section="concurrency" /></h1>
-      <p style={{ color: 'var(--muted)', fontSize: 'calc(13px * var(--font-scale))', marginBottom: 22 }}>
+      <p className="global-concurrency-intro">
         {t('projectSettings.concurrency.hint')}
       </p>
 
       {loading ? (
-        <div style={{ padding: 24, textAlign: 'center', color: 'var(--meta)' }}>{t('common.loading')}</div>
+        <div className="global-concurrency-loading">{t('common.loading')}</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+        <div className="global-concurrency-form">
+          <div className="global-concurrency-limits">
             <div className="global-concurrency-task-fields">
-              <label style={fieldStyle} htmlFor="global-max-tasks">
-                <span style={{ fontSize: 'calc(13px * var(--font-scale))', fontWeight: 600 }}>
+              <label className="global-concurrency-field" htmlFor="global-max-tasks">
+                <span className="global-concurrency-label">
                   {t('projectSettings.concurrency.maxTasks')}
                 </span>
                 <ConcurrencyLimitInput
@@ -118,8 +112,8 @@ export default function GlobalConcurrencySettings() {
                 <small id="global-task-retry-hint">{t('projectSettings.concurrency.taskRetryHint')}</small>
               </label>
             </div>
-            <label style={fieldStyle} htmlFor="global-max-chats">
-              <span style={{ fontSize: 'calc(13px * var(--font-scale))', fontWeight: 600 }}>
+            <label className="global-concurrency-field" htmlFor="global-max-chats">
+              <span className="global-concurrency-label">
                 {t('projectSettings.concurrency.maxChats')}
               </span>
               <ConcurrencyLimitInput
@@ -132,7 +126,7 @@ export default function GlobalConcurrencySettings() {
           </div>
           <label
             htmlFor="global-schedule-exempt"
-            style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}
+            className="global-concurrency-schedule-field"
           >
             <Input
               id="global-schedule-exempt"
@@ -141,10 +135,10 @@ export default function GlobalConcurrencySettings() {
               onChange={(event) => { setScheduleExempt(event.target.checked); setSaved(false) }}
             />
             <span>
-              <span style={{ display: 'block', fontSize: 'calc(13px * var(--font-scale))', fontWeight: 600 }}>
+              <span className="global-concurrency-label">
                 {t('projectSettings.concurrency.scheduleExempt')}
               </span>
-              <span style={{ display: 'block', marginTop: 3, color: 'var(--muted)', fontSize: 'calc(12px * var(--font-scale))' }}>
+              <span className="global-concurrency-schedule-hint">
                 {t('projectSettings.concurrency.scheduleExemptHint')}
               </span>
             </span>
@@ -159,17 +153,17 @@ export default function GlobalConcurrencySettings() {
             </span>
           </label>
           {invalid && (
-            <div role="alert" style={{ color: 'var(--danger)', fontSize: 'calc(12px * var(--font-scale))' }}>
+            <div role="alert" className="global-concurrency-error">
               {t(invalidRetry ? 'projectSettings.concurrency.taskRetryInvalid' : 'projectSettings.concurrency.positiveInteger')}
             </div>
           )}
-          {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 'calc(12px * var(--font-scale))' }}>{localizeErrorDisplay(error)}</div>}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {error && <div role="alert" className="global-concurrency-error">{localizeErrorDisplay(error)}</div>}
+          <div className="global-concurrency-actions">
             <Button variant="primary" loading={saving} disabled={invalid || saving} onClick={() => void save()}>
               {t('common.save')}
             </Button>
             {saved && (
-              <span role="status" style={{ color: 'var(--success)', fontSize: 'calc(12px * var(--font-scale))' }}>
+              <span role="status" className="global-concurrency-saved">
                 {t('projectSettings.concurrency.saved')}
               </span>
             )}

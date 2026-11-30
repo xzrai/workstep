@@ -8,7 +8,7 @@
 .digital-person-header-actions .settings-switch[aria-checked=true] { background: var(--accent); }
 .digital-person-settings-body { display:grid; grid-template-columns:220px minmax(0,1fr); align-items:stretch; min-height:320px; border:0; border-radius:0; }
 #digital-person-panel { min-width: 0; }
-.digital-person-card { max-width:none; border:0; padding:0; background:transparent; }
+.digital-person-card { max-width:none; border:1px solid var(--border); border-radius:var(--radius-md); padding:var(--space-5); background:var(--bg); }
 .digital-person-card-main { display: flex; align-items: center; gap: 18px; padding-bottom: 24px; }
 .digital-person-card h2 { font-size: 24px; letter-spacing: -.02em; margin: 0; }
 .digital-person-card-main > div:last-child { min-width: 0; flex: 1; }
@@ -16,10 +16,10 @@
 .digital-person-card-main .digital-person-role { color: var(--fg-2); }
 .digital-person-status { font-size: 12px; color: var(--muted); }
 .digital-person-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
-.digital-person-form { display: grid; gap: 20px; max-width: 720px; }
+.digital-person-form { display:grid; gap:var(--space-4); max-width:720px; padding:var(--space-5); border:1px solid var(--border); border-radius:var(--radius-md); background:var(--bg); }
 .digital-person-form label { display: grid; gap: 8px; font-size: 13px; color: var(--fg-2); }
 .digital-person-form textarea { width: 100%; min-height: 96px; resize: vertical; line-height: 1.6; }
-.digital-person-form > button { justify-self: start; }
+.digital-person-form > button { justify-self:end; }
 .digital-person-form-actions { display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .digital-person-field-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .digital-person-error { color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
@@ -37,17 +37,20 @@
   .digital-person-header { padding: 8px 0; margin-bottom: 12px; }
   .digital-person-header-actions { order:1; }
   .digital-person-guide { order:2; }
-  .digital-person-card { padding:0; }
+  .digital-person-card { padding:var(--space-4); }
   .digital-person-card-main { gap: 12px; padding-bottom: 20px; }
   .digital-person-card-main .digital-person-avatar { width: 56px; height: 56px; }
   .digital-person-card h2 { font-size: 20px; }
   .digital-person-actions .btn { min-height: var(--mobile-control-regular); }
-  .digital-person-form { gap: 16px; }
+  .digital-person-form { gap:var(--space-4); padding:var(--space-4); }
   .digital-person-field-pair { gap: 12px; }
 }
 
 #digital-person-panel { padding:0 0 0 24px; display: flex; flex-direction: column; gap: 20px; }
-#digital-person-panel > h2 { margin: 0; font-size:var(--text-title-2); font-weight: 600; }
+#digital-person-panel > * { width:100%; max-width:840px; margin-inline:auto; }
+#digital-person-panel[data-settings-section="memory"] > #digital-person-brain-panel { max-width:none; }
+.digital-person-proactive-settings .digital-person-form { width:100%; max-width:none; }
+#digital-person-panel > h2 { margin: 0 auto; font-size:var(--text-title-2); font-weight: 600; }
 .digital-person-secondary-settings { flex-shrink:0; padding-bottom:16px; margin:0 0 16px; border-bottom:.5px solid var(--border-soft); }
 .digital-person-secondary-nav { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:4px; }
 .digital-person-secondary-nav button { min-height:32px; max-width:100%; padding:4px 0; white-space:normal; text-align:left; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--text-secondary); font-size:var(--text-body); cursor:pointer; }
@@ -67,7 +70,7 @@
  .digital-person-secondary-nav button { flex-shrink:0; white-space:nowrap; text-align:center; }
  .digital-person-secondary-nav button[data-mobile-hidden=true] { display:none; }
 }
-#digital-person-panel > .digital-person-form-actions { order: 10; margin: auto 0 0; padding-top: 16px; border-top: .5px solid var(--border-soft); }
+#digital-person-panel > .digital-person-form-actions { order: 10; margin: auto auto 0; padding-top: 16px; border-top: .5px solid var(--border-soft); }
 .digital-person-input-settings .speech-settings { padding: 0; max-width: none; }
 .digital-person-input-settings .speech-settings > h1 { display: none; }
 .digital-person-capability-note { color: var(--muted); font-size: 13px; line-height: 1.6; }

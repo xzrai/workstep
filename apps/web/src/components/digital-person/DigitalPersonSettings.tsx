@@ -158,7 +158,7 @@ export default function DigitalPersonSettings({ onClose, onDirtyChange, onBusyCh
         </nav>
       </div>
     </DigitalPersonBodyNavigation>
-    <section ref={panelRef} id="digital-person-panel" aria-labelledby={tab==='memory'?undefined:'digital-person-panel-title'} aria-label={tab==='memory'?t('digitalPerson.memory'):undefined}>
+    <section ref={panelRef} id="digital-person-panel" data-settings-section={tab} aria-labelledby={tab==='memory'?undefined:'digital-person-panel-title'} aria-label={tab==='memory'?t('digitalPerson.memory'):undefined}>
     {tab !== 'memory' && tab !== 'channels' && tab !== 'activity' && <h2 id="digital-person-panel-title">{t(tab === 'identity' ? 'digitalPerson.identityPersonality' : tab === 'assistant' ? 'digitalPerson.bodybrain' : tab === 'appearance' ? 'digitalPerson.bodymouth' : tab === 'input' ? 'digitalPerson.bodyears' : tab === 'vision' ? 'digitalPerson.bodyeyes' : tab === 'tools' ? 'digitalPerson.bodyhands' : `digitalPerson.${tab}`)}</h2>}
     {tab === 'identity' && <div className="digital-person-form-actions"><Button variant="primary" disabled={!valid || !profileDirty || childDirty || childBusy} loading={busy}
       onClick={() => void save()}>{t('common.save')}</Button></div>}

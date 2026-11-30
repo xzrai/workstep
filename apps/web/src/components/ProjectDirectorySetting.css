@@ -1,17 +1,19 @@
 .project-directory-setting {
-  padding-bottom: 22px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--border-soft);
+  padding: var(--space-5);
+  margin-bottom: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
 }
 .project-directory-setting h2 {
   font-size: calc(14px * var(--font-scale));
   font-weight: 650;
-  margin-bottom: 5px;
+  margin: 0 0 var(--space-2);
 }
 .project-directory-setting-hint {
   color: var(--muted);
-  font-size: calc(12px * var(--font-scale));
-  margin-bottom: 10px;
+  font-size: var(--text-body);
+  margin: 0 0 var(--space-4);
   line-height: 1.6;
 }
 .project-directory-setting-fields {
@@ -26,15 +28,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 14px;
-  margin-bottom: 5px;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-2);
   font-size: calc(13px * var(--font-scale));
 }
 .project-directory-setting-browser { margin-top: 10px; }
 .project-directory-setting-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 14px;
+  margin-top: var(--space-4);
 }
 .project-directory-setting-restriction .settings-switch { flex-shrink: 0; }
 .project-directory-setting-error, .project-directory-setting-saved {
@@ -43,3 +47,6 @@
 }
 .project-directory-setting-error { color: var(--danger); }
 .project-directory-setting-saved { color: var(--success); }
+@media (max-width: 1023px) {
+  .project-directory-setting { padding: var(--space-4); }
+}
