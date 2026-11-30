@@ -427,6 +427,8 @@ export const frFR: Messages = {
     trash: "Corbeille",
     default: "Par défaut",
     restoreFlow: "Restaurer le workflow",
+    gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cloningProject: '正在克隆…',
     initTitle: "Créer un projet",
     init: "Confirmer",
     flowName: "Nom du workflow",

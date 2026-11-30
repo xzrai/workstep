@@ -427,6 +427,8 @@ export const ar: Messages = {
     trash: "سلة المهملات",
     default: "افتراضي",
     restoreFlow: "استعادة سير العمل",
+    gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cloningProject: '正在克隆…',
     initTitle: "إنشاء مشروع",
     init: "تأكيد",
     flowName: "اسم سير العمل",

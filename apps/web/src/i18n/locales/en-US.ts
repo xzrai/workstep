@@ -1678,6 +1678,8 @@ export const enUS: Messages = {
     trash: 'Trash',
     default: 'Default',
     restoreFlow: 'Restore flow',
+    gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cloningProject: '正在克隆…',
     initTitle: 'Create project',
     init: 'Confirm',
     addFlowTitle: 'Add flow (AI generation / template)',

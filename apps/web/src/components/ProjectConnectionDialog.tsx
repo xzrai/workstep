@@ -1,11 +1,13 @@
 import ProjectStorageField from './ProjectStorageField'
 import ResizablePanel from './ResizablePanel'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useUserSettingsStore } from '../stores/userSettingsStore'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { useProjectStore } from '../stores/projectStore'
 import type { Project } from '../api/client'
 import Button from './Button'
+import Input from './Input'
+import './ProjectConnectionDialog.css'
 import DirectoryBrowser from './DirectoryBrowser'
 import Field from './Field'
 import { isGatewayRemoteBrowser } from '../utils/gatewayRemote'
@@ -37,6 +39,8 @@ export default function ProjectConnectionDialog({
   const [remoteShareString, setRemoteShareString] = useState('')
   const [addingRemote, setAddingRemote] = useState(false)
   const [path, setPath] = useState('')
+  const [gitUrl, setGitUrl] = useState('')
+  const submitting = useRef(false)
   const [followProject, setFollowProject] = useState(true)
   const [initializing, setInitializing] = useState(false)
   const [error, setError] = useState('')
@@ -65,39 +69,46 @@ export default function ProjectConnectionDialog({
   </div>
 
   const close = () => {
+    if (submitting.current) return
     setMode('local')
     setRemoteShareString('')
     setAddingRemote(false)
     setPath('')
+    setGitUrl('')
     setFollowProject(true)
     setError('')
     onClose()
   }
 
   const handleInit = async () => {
-    if (!path.trim() || initializing) return
+    if (!path.trim() || submitting.current) return
+    submitting.current = true
     setError('')
     setInitializing(true)
     try {
-      const project = await initProject(path.trim(), undefined, followProject)
+      const project = await initProject(path.trim(), undefined, followProject, gitUrl.trim() || undefined)
       onConnected(project)
+      submitting.current = false
       close()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
-    } finally { setInitializing(false) }
+    } finally { submitting.current = false; setInitializing(false) }
   }
 
   const handleAddRemote = async () => {
-    if (!remoteShareString.trim() || addingRemote) return
+    if (!remoteShareString.trim() || submitting.current) return
+    submitting.current = true
     setAddingRemote(true)
     setError('')
     try {
       const project = await addRemoteProject(remoteShareString)
       onConnected(project)
+      submitting.current = false
       close()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('layout.remoteAddFailed'))
     } finally {
+      submitting.current = false
       setAddingRemote(false)
     }
   }
@@ -111,17 +122,19 @@ export default function ProjectConnectionDialog({
       >
         <div className="modal-header">
           <span className="modal-title">{t('layout.initTitle')}</span>
-          <Button variant="icon" onClick={close}>✕</Button>
+          <Button variant="icon" disabled={initializing || addingRemote} onClick={close}>✕</Button>
         </div>
         <div className="modal-body">
           <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
             <Button
+              disabled={initializing || addingRemote}
               variant={mode === 'local' ? 'primary' : 'ghost'}
               onClick={() => { setMode('local'); setError('') }}
             >
               {t('layout.localProject')}
             </Button>
             {!remoteBrowser && <Button
+              disabled={initializing || addingRemote}
               variant={mode === 'remote' ? 'primary' : 'ghost'}
               onClick={() => { setMode('remote'); setPath(''); setError('') }}
             >
@@ -133,11 +146,21 @@ export default function ProjectConnectionDialog({
               <div style={{ marginBottom: 8, color: 'var(--fg-2)', fontSize: 'calc(13px * var(--font-scale))' }}>
                 {t('browser.selectHint')}
               </div>
-              {settingsLoaded && <DirectoryBrowser onSelect={setPath} selectedPath={path} initialPath={defaultDirectory || undefined} />}
+              <div inert={initializing}>
+                {settingsLoaded && <DirectoryBrowser onSelect={(selected) => { if (!submitting.current) setPath(selected) }} selectedPath={path} initialPath={defaultDirectory || undefined} />}
+              </div>
+              <div className="project-git-field">
+                <Field label={t('layout.gitRepositoryUrl')} htmlFor="project-git-url">
+                  <Input id="project-git-url" value={gitUrl} disabled={initializing}
+                    autoComplete="off" spellCheck={false}
+                    onChange={(event) => { setGitUrl(event.target.value); setError('') }}
+                    placeholder="https://example.com/team/repo.git" />
+                </Field>
+              </div>
               <ProjectStorageField value={followProject} onChange={setFollowProject} disabled={initializing} />
               <p className="project-storage-existing-hint">{t('projectStorage.existingHint')}</p>
               {error && (
-                <div style={{ marginTop: 8, color: 'var(--danger)', fontSize: 'calc(12px * var(--font-scale))' }}>
+                <div role="alert" style={{ marginTop: 8, color: 'var(--danger)', fontSize: 'calc(12px * var(--font-scale))' }}>
                   {localizeErrorDisplay(error)}
                 </div>
               )}
@@ -160,9 +183,9 @@ export default function ProjectConnectionDialog({
           )}
         </div>
         <div className="modal-footer">
-          <Button variant="ghost" onClick={close}>{t('common.cancel')}</Button>
+          <Button variant="ghost" disabled={initializing || addingRemote} onClick={close}>{t('common.cancel')}</Button>
           {mode === 'local' ? (
-            <Button variant="primary" loading={initializing} disabled={!path.trim() || initializing} onClick={handleInit}>{t('layout.init')}</Button>
+            <Button variant="primary" loading={initializing} disabled={!path.trim() || initializing} onClick={handleInit}>{t(initializing && gitUrl.trim() ? 'layout.cloningProject' : 'layout.init')}</Button>
           ) : (
             <Button
               variant="primary"

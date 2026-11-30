@@ -427,6 +427,8 @@ export const deDE: Messages = {
     trash: "Papierkorb",
     default: "Standard",
     restoreFlow: "Workflow wiederherstellen",
+    gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cloningProject: '正在克隆…',
     initTitle: "Projekt erstellen",
     init: "Bestätigen",
     flowName: "Workflow-Name",

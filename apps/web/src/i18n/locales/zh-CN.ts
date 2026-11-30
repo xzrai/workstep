@@ -1824,6 +1824,8 @@ export const zhCN = {
     trash: '回收站',
     default: '默认',
     restoreFlow: '恢复流程',
+    gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cloningProject: '正在克隆…',
     initTitle: '创建项目',
     init: '确定',
     addFlowTitle: '添加流程（AI 生成 / 模板）',
