@@ -13,12 +13,12 @@ import {useChatSessionStore} from '../src/stores/chatSessionStore'
 import {useLocation} from 'react-router-dom'
 import {taskApi} from '../src/api/client'
 
-test('mobile workflow delegation opens its actual task instead of an execution chat',async()=>{
+test('mobile workflow delegation opens a task modal and preserves the activity drawer',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  window.innerWidth=390
  Object.assign(globalThis,{history:window.history})
- const original=digitalRuntimeApi.records,originalGet=taskApi.get,originalProjects=useProjectStore.getState()
- const project={id:'target',name:'开发项目',path:'/target',workflows:[{id:'flow',name:'开发流程'}]}
+ const original=digitalRuntimeApi.records,originalGet=taskApi.get,originalProjects=useProjectStore.getState(),originalFetch=globalThis.fetch
+ const project={id:'target',name:'开发项目',path:'/target',steps:{nodes:[]},workflows:[{id:'flow',name:'开发流程'}]}
  useProjectStore.setState({projects:[project] as any})
  let route='',calls=0
  function Location(){const location=useLocation();route=location.pathname+location.search;return null}
@@ -26,21 +26,33 @@ test('mobile workflow delegation opens its actual task instead of an execution c
   id:'d',kind:'workflow_task',project_id:'target',session_id:'',task_id:'real-task',workflow_id:'flow',
   instruction:'开发登录',title:'实现登录',status:'waiting',status_reason:'manual_review',
  }]})
- taskApi.get=async(id,pid)=>{calls++;assert.equal(id,'real-task');assert.equal(pid,'target');return {id,workflow_id:'flow'} as any}
+ taskApi.get=async(id,pid)=>{calls++;assert.equal(id,'real-task');assert.equal(pid,'target');return {id,title:'任务明细',workflow_id:'flow',status:'succeeded',steps:[],created_at:'2026-11-30T09:00:00Z'} as any}
+ globalThis.fetch=async input=>{
+  const url=String(input)
+  if(url.includes('/discussion-groups'))return Response.json([])
+  if(url.includes('/coordinator-config'))return Response.json({configured:{},resolved:{engine:'pydantic_ai'},available_engines:[]})
+  if(url.includes('/workflow'))return Response.json({workflow:{nodes:[],connections:[]},source:{},revision:'test',editable:true})
+  return Response.json({runs:[],messages:[],reviews:[],artifacts:[],schedules:[],providers:[],buttons:[],sessions:[],items:[],active_action_ids:[]})
+ }
  try{
   await act(async()=>root.render(<MemoryRouter initialEntries={['/companion']}><I18nProvider><Location/><DigitalPersonHomeInsights active name="小研" state="idle" activity={null} affect={null} chatShown={false} onInspect={()=>{}}/></I18nProvider></MemoryRouter>))
   await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-activity-entry')!.click())
   const row=document.querySelector<HTMLButtonElement>('.digital-home-work-summary')!
-  assert.equal(row.dataset.status,'waiting')
-  assert.equal(Boolean(row.querySelector('.task-status-spinner')),false)
-  assert.equal(calls,0)
-  await act(async()=>row.click())
-  const url=new URL(route,'http://test')
-  assert.equal(url.pathname,'/tasks');assert.equal(url.searchParams.get('task'),'real-task')
-  assert.equal(url.searchParams.get('workflow'),'flow');assert.equal(url.searchParams.get('project'),'开发项目')
+  const list=document.querySelector<HTMLElement>('[data-activity-scroll="delegations"]')!
+  list.scrollTop=42;row.focus()
+  assert.equal(row.dataset.status,'waiting');assert.equal(calls,0)
+  await act(async()=>row.click());assert.equal(route,'/companion')
+  for(let i=0;i<200&&!document.querySelector('.task-detail-header-close');i++)await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25))})
+  assert.equal(Boolean(document.querySelector('.task-detail-window')),true)
   assert.equal(Boolean(document.querySelector('.digital-person-conversation-frame')),false)
-  assert.equal(calls,1)
- }finally{await act(async()=>root.unmount());digitalRuntimeApi.records=original;taskApi.get=originalGet;useProjectStore.setState(originalProjects);await window.happyDOM.close()}
+  assert.equal(document.querySelectorAll('.task-detail-resize-handle').length,0)
+  await act(async()=>document.querySelector<HTMLButtonElement>('.task-detail-header-close')!.click())
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,25))})
+  assert.equal(Boolean(document.querySelector('.task-detail-window')),false)
+  assert.equal(Boolean(document.querySelector('.digital-home-activity-dialog')),true)
+  assert.equal(document.querySelector('.digital-home-work-summary')===row,true)
+  assert.equal(document.activeElement===row,true);assert.equal(list.scrollTop,42);assert.equal(route,'/companion')
+ }finally{await act(async()=>root.unmount());digitalRuntimeApi.records=original;taskApi.get=originalGet;globalThis.fetch=originalFetch;useProjectStore.setState(originalProjects);await window.happyDOM.close()}
 })
 
 test('delegation opens its execution conversation in a dialog without changing the current project or route',async()=>{

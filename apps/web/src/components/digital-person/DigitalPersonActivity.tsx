@@ -104,7 +104,7 @@ export default function DigitalPersonActivity({checking = false, titleId}: {chec
       <ActivitySection kind="delegations" title={t('digitalPerson.delegationNotifications')} total={data.delegation_total} page={delegationPage} loading={loading || !!busy} onPage={setDelegationPage}>
         {!data.delegations.length && <p className="digital-person-activity-empty">{t('digitalPerson.noDelegationNotifications')}</p>}
         {data.delegations.map(item=><div className="digital-person-delegation-row" key={item.id}>
-          {item.task_id?<DesktopTaskLink target={{projectId:item.project_id,taskId:item.task_id}} className="digital-person-activity-open" variant="ghost">
+          {item.task_id?<DesktopTaskLink compactModal target={{projectId:item.project_id,taskId:item.task_id}} className="digital-person-activity-open" variant="ghost">
             <span className="digital-person-activity-title">{item.title || item.instruction}</span><Icon name="panel-top" size={14}/>
           </DesktopTaskLink>:<Button data-open-execution variant="ghost" className="digital-person-activity-open" aria-haspopup="dialog" title={t('digitalPerson.viewExecution')} onClick={()=>setDelegation(item)}><span className="digital-person-activity-title">{item.title || item.instruction}</span><Icon name="panel-top" size={14}/></Button>}
           <div className="digital-person-activity-row-actions">

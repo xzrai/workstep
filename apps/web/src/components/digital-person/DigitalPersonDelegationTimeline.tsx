@@ -113,7 +113,7 @@ export default function DigitalPersonDelegationTimeline({items, viewedResults, l
         </span>
        </>
       return <li key={item.id}>
-       {item.task_id?<DesktopTaskLink target={{projectId:item.project_id,taskId:item.task_id}}
+       {item.task_id?<DesktopTaskLink compactModal target={{projectId:item.project_id,taskId:item.task_id}}
         loadingDelay={200} containerClassName="digital-home-work-task" className="digital-home-work-summary" variant="ghost" title={title} status={status}>
         {content}
        </DesktopTaskLink>:<Button variant="ghost" className="digital-home-work-summary" data-status={status}
