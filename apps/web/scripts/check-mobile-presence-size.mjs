@@ -50,7 +50,7 @@ try{
    })
    const axis=landscape?'width':'height',available=layout.main[axis]-(landscape?(insets?.left||0)+(insets?.right||0):0)
    const ratio=layout.stage[axis]/available
-   if(mobile&&!baseline)assert.ok(Math.abs(ratio-.35)<.002,`${width}x${height} ${mode}: 35% of available ${axis}, got ${ratio}`)
+   if(mobile&&!baseline)assert.ok(Math.abs(ratio-.3)<.002,`${width}x${height} ${mode}: 30% of available ${axis}, got ${ratio}`)
    assert.equal(layout.overflow,false)
    if(mobile){
     if(landscape)assert.ok(layout.stage.right<=layout.captions.left+1)
