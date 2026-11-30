@@ -186,10 +186,15 @@
   .digital-home--atlas .digital-home-voice-dock{--bg:#222030;--surface:#302c40}
 }
 
-/* Short portrait keeps camera actions between the activity and status columns. */
-@media(max-height:500px) and (max-width:599px){
+/* Short portrait reserves a camera row below the sky, clear of both side columns. */
+@media(max-height:680px) and (max-width:599px){
+  .digital-home--atlas .digital-home-stage{z-index:1}
+  .digital-home--atlas .memory-atlas{overflow:visible}
+  .digital-home--atlas .memory-atlas-sky{overflow:hidden}
   .digital-home--atlas .atlas-camera{
-    inset-inline-start:calc(50% - var(--space-7) - var(--space-2));
-    inset-block-end:0;flex-direction:column;gap:0;
+    inset-inline-start:var(--atlas-control-inset);
+    inset-block-start:calc(100% + var(--space-2));inset-block-end:auto;
   }
+  .digital-home--atlas .digital-home-caption-frame{padding-block-start:calc(var(--mobile-control-touch) + var(--space-3))}
+  .digital-home--atlas:has(.digital-home-caption-frame>.atlas-detail) .atlas-camera{visibility:hidden;pointer-events:none}
 }

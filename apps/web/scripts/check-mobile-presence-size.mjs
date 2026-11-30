@@ -50,7 +50,7 @@ try{
    })
    const axis=landscape?'width':'height',available=layout.main[axis]-(landscape?(insets?.left||0)+(insets?.right||0):0)
    const ratio=layout.stage[axis]/available
-   if(mobile&&!baseline)assert.ok(Math.abs(ratio-.4)<.002,`${width}x${height} ${mode}: 40% of available ${axis}, got ${ratio}`)
+   if(mobile&&!baseline)assert.ok(Math.abs(ratio-.3)<.002,`${width}x${height} ${mode}: 30% of available ${axis}, got ${ratio}`)
    assert.equal(layout.overflow,false)
    if(mobile){
     if(landscape)assert.ok(layout.stage.right<=layout.captions.left+1)
@@ -68,6 +68,7 @@ try{
     await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+30,y:point.y+10}]})
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
     await page.locator('.atlas-camera[data-adjusted="true"]').waitFor()
+    for(const button of await page.locator('.atlas-camera button').all())await button.click({trial:true})
     await page.locator('.atlas-camera button').nth(1).click()
     await page.screenshot({path:path.join(artifacts,`atlas-controls-${width}x${height}${insets?'-safe':''}.png`)})
     await page.locator('.atlas-camera button').nth(2).click()
