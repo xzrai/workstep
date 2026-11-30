@@ -104,6 +104,7 @@ export interface AssistantChatMessage {
     thought_characters?: number
     commentary_characters?: number
     commentary_preview?: { text: string; complete: boolean }[]
+    commentary_full?: boolean
     tool_count?: number
     edited_files?: string[]
   }

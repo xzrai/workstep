@@ -5169,3 +5169,70 @@ async def test_collapsed_chat_preview_returns_two_rows_and_keeps_health_responsi
         legacy = await client.get(f'/api/chat-sessions/{session_id}/messages/legacy-preview/events', params=params)
         assert legacy.status_code == 200
         assert legacy.json()['events'][0]['delta'] == 'legacy thought'
+
+
+@pytest.mark.anyio
+async def test_long_commentary_history_repairs_old_projection_once(chat_module, monkeypatch):
+    module, _bus, manager, project, _ = chat_module
+    text = "这是无隐私的合成长正文。" * 130
+
+    async def invoke(engine_id, model, cwd, prompt, session_id, on_event=None, **kwargs):
+        await on_event(InternalEvent("agent_message_chunk", {
+            "content": {"text": text}, "phase": "commentary", "source_item_id": "progress",
+        }))
+        return "", [], None
+
+    monkeypatch.setattr(module, "_invoke", invoke)
+    session = module.create_session(project.id)
+    accepted = module.submit_message(project.id, session["id"], "合成检查", "long-commentary")
+    assert await _wait_turn(module, accepted.turn_id) == "completed"
+    detail = module.get_session(project.id, session["id"], limit=20)
+    message_id = detail["messages"][-1]["id"]
+    assert detail["messages"][-1]["event_summary"]["commentary_preview"][0]["text"] == text
+    with manager.activate_project(project.path):
+        row = ChatMessage.get_by_id(message_id)
+        summary = json.loads(row.event_summary_json)
+        summary.pop("commentary_full")
+        summary["commentary_preview"][0]["text"] = text[:256]
+        row.event_summary_json = json.dumps(summary, ensure_ascii=False)
+        row.save()
+    import main
+    original = module._event_journal.snapshot
+    scans = []
+    entered, release = threading.Event(), threading.Event()
+    def counted(ref):
+        scans.append(ref)
+        entered.set()
+        release.wait(timeout=2)
+        return original(ref)
+    monkeypatch.setattr(module._event_journal, "snapshot", counted)
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+        request = asyncio.create_task(client.get(f"/api/chat-sessions/{session['id']}?project_id={project.id}&limit=20"))
+        try:
+            assert await asyncio.to_thread(entered.wait, 1)
+            assert not request.done()
+            health = await asyncio.wait_for(client.get("/api/health"), timeout=0.2)
+            assert health.status_code == 200
+        finally:
+            release.set()
+        response = await request
+        assert response.status_code == 200, response.text
+        restored = response.json()["messages"][-1]
+    assert restored["event_summary"]["commentary_preview"][0]["text"] == text
+    assert restored["event_summary"]["commentary_full"] is True
+    again = module.get_session(project.id, session["id"], limit=20)["messages"][-1]
+    assert again["event_summary"] == restored["event_summary"]
+    assert len(scans) == 1
+
+
+def test_old_commentary_projection_survives_missing_journal(chat_module):
+    module, _bus, _manager, project, _ = chat_module
+    session = module.create_session(project.id)
+    summary = {"commentary_characters": 400, "commentary_preview": [{"text": "既有可见片段", "complete": False}]}
+    with module._project_ctx(project.id):
+        ChatMessage.create(id="missing-journal", session=session["id"], role="assistant", content="", status="succeeded",
+                           event_log_path="event_logs/missing/reply.jsonl", event_summary_json=json.dumps(summary), created_at=utc_now())
+    restored = module.get_session(project.id, session["id"], limit=20)["messages"][-1]
+    assert restored["event_summary"] == summary
