@@ -461,40 +461,32 @@ for(const streaming of ['native','segment'] as const)test(`phone ${streaming} re
  }finally{await act(async()=>root.unmount());voiceCapture.start=oldStart;Object.assign(speechApi,oldSpeech);await window.happyDOM.close()}
 })
 
-for(const wakeCall of [false,true])test(`${wakeCall?'wake-started':'manual'} call keeps its microphone through prolonged silence, thinking and playback`,async()=>{
+for(const wakeCall of [false,true])for(const mode of ['silence','thinking','playback','speech','result','echo'] as const)test(`${wakeCall?'wake':'manual'} call 60 second timeout: ${mode}`,async context=>{
+ context.mock.timers.enable({apis:['setTimeout']})
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
- const original={...speechApi},start=voiceCapture.start,descriptor=Object.getOwnPropertyDescriptor(performance,'now')
- let now=100,captures=0,cancelled=0,sends=0
- Object.defineProperty(performance,'now',{configurable:true,value:()=>now})
- speechApi.start=async()=>({id:'idle',sample_rate:16000,streaming:'native'}) as any
- speechApi.cancel=async()=>({cancelled:true}) as any
- voiceCapture.start=async()=>{captures++;return {stop:()=>cancelled++,flush:async()=>{}}}
- function Harness({running=false,speaking=false}){const d=useDigitalPersonDialogue({projectId:'p',sessionId:'idle',active:true,running,speaking,onRecognized:()=>{sends++},onStop:async()=>true});return <><button data-continuous={d.continuous} aria-pressed={d.connected&&!d.muted} onClick={wakeCall?d.startWakeContinuous:d.startContinuous}>call</button><button onClick={d.toggle}>mic</button><button onClick={d.end}>hangup</button></>}
+ const original={...speechApi},start=voiceCapture.start
+ let emit!:ReturnType<typeof samples>,text=mode==='echo'?'机器人正在播放这段话':'用户补充的新内容',stops=0
+ speechApi.start=async()=>({id:'idle',sample_rate:16000,streaming:'segment'})
+ speechApi.cancel=async()=>({cancelled:true})
+ speechApi.audio=async(id,_p,sequence,_audio,final)=>({id,sequence,final,text})
+ voiceCapture.start=async(callback,_t,_d,_s,options)=>{emit=samples(callback,options);return {stop:()=>stops++,flush:async()=>checkpoints.get(callback)}}
+ function Harness(){const d=useDigitalPersonDialogue({projectId:'p',sessionId:'idle',active:true,running:mode==='thinking'||mode==='result',speaking:mode==='playback'||mode==='echo'||mode==='result',playbackText:'机器人正在播放这段话',onRecognized:()=>{},onStop:async()=>true});return <><button aria-pressed={d.connected&&!d.muted} data-call={d.continuous} onClick={wakeCall?d.startWakeContinuous:d.startContinuous}>call</button><button onClick={d.end}>hangup</button></>}
+ const listening=()=>host.querySelector('button')!.getAttribute('aria-pressed')
  try{
   await act(async()=>root.render(<Harness/>));await act(async()=>host.querySelector('button')!.click())
-  assert.equal(captures,1)
-  for(const [elapsed,running,speaking] of [[15200,false,false],[120000,true,false],[240000,true,true],[360000,false,false]] as const){
-   now=elapsed
-   await act(async()=>root.render(<Harness running={running} speaking={speaking}/>))
-   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,150))})
-   assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'true')
-   assert.equal(host.querySelector('button')!.getAttribute('data-continuous'),'true')
-   assert.equal(cancelled,0,'silence and assistant activity must retain capture')
-   assert.equal(captures,1)
+  await act(async()=>context.mock.timers.tick(59000));assert.equal(listening(),'true')
+  if(['speech','result','echo'].includes(mode)){
+   if(mode==='speech')text=''
+   await act(async()=>emit(40,.9))
   }
-  assert.equal(sends,0)
-  await act(async()=>host.querySelectorAll('button')[1].click())
-  assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'false')
-  assert.equal(host.querySelector('button')!.getAttribute('data-continuous'),'true')
-  assert.ok(cancelled>0);assert.equal(sends,0);assert.equal(captures,1)
-  await act(async()=>host.querySelectorAll('button')[1].click())
-  assert.equal(captures,2,'explicit unmute reopens capture')
-  assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'true')
-  await act(async()=>host.querySelectorAll('button')[2].click())
-  assert.equal(host.querySelector('button')!.getAttribute('data-continuous'),'false')
-  assert.equal(host.querySelector('button')!.getAttribute('aria-pressed'),'false')
-  assert.equal(sends,0)
- }finally{await act(async()=>root.unmount());Object.assign(speechApi,original);voiceCapture.start=start;if(descriptor)Object.defineProperty(performance,'now',descriptor);else delete (performance as any).now;await window.happyDOM.close()}
+  await act(async()=>context.mock.timers.tick(1000))
+  const reset=mode==='speech'||mode==='result'
+  assert.equal(listening(),reset?'true':'false')
+  assert.equal(host.querySelector('button')!.getAttribute('data-call'),'true','timeout mutes the mic and retains call controls')
+  if(reset){await act(async()=>context.mock.timers.tick(58000));assert.equal(listening(),'true');await act(async()=>context.mock.timers.tick(1000));assert.equal(listening(),'false')}
+  assert.equal(stops,1)
+  await act(async()=>host.querySelectorAll('button')[1].click());assert.equal(host.querySelector('button')!.getAttribute('data-call'),'false')
+ }finally{await act(async()=>root.unmount());Object.assign(speechApi,original);voiceCapture.start=start;await window.happyDOM.close()}
 })
 
 

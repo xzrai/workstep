@@ -4,6 +4,7 @@ import {useVoiceInput,type VoiceCaptureProgress} from '../../hooks/useVoiceInput
 import {stopDigitalSpeech} from './digitalPersonVoiceEvents'
 import {completePhoneTurn,withoutPlaybackEcho,PHONE_SEND_SILENCE_MS,phoneFiller,playbackStopCommand} from '../../audio/phoneTurn'
 import {PlaybackDucker} from '../../audio/playbackDucker'
+const PHONE_IDLE_TIMEOUT_MS=60_000
 interface Options{
  projectId:string;sessionId:string;active:boolean;running:boolean;speaking:boolean;playbackText?:string;showLevel?:boolean
  onRecognized:(text:string)=>void;onSendDraft?:(text:string)=>Promise<boolean>;onStop:()=>Promise<boolean>
@@ -27,8 +28,18 @@ export function useDigitalPersonDialogue(options:Options){
  const pendingTurn=useRef(''),interrupted=useRef(false)
  const [pendingText,setPendingText]=useState('')
  const keepTurn=(text:string)=>{pendingTurn.current=text;setPendingText(text)}
+ const idleTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
+ const idleEnabled=useRef(false)
+ const idleExpired=useRef(()=>{})
+ const resetIdle=()=>{
+  if(!idleEnabled.current)return
+  clearTimeout(idleTimer.current)
+  idleTimer.current=setTimeout(()=>idleExpired.current(),PHONE_IDLE_TIMEOUT_MS)
+ }
  const deliverTurn=(progress:VoiceCaptureProgress)=>{
   if(!continuousRef.current||!connectedRef.current||mutedRef.current||!latest.current.active||document.hidden)return
+  // During playback (and its echo tail), VAD alone cannot identify the user.
+  if(progress.speechActive&&!latest.current.speaking&&performance.now()>=playbackReference.current.until)resetIdle()
   const text=pendingTurn.current
   if(progress.recognizing||progress.silenceMs<PHONE_SEND_SILENCE_MS||!text)return
   if(!completePhoneTurn(text)&&!phoneFiller(text))return
@@ -46,8 +57,10 @@ export function useDigitalPersonDialogue(options:Options){
  if(options.speaking&&!playbackOverride)playbackReference.current={text:options.playbackText??' ',until:performance.now()+600}
  const interrupt=(text:string,context?:string)=>{
   if(!continuousRef.current||!connectedRef.current||mutedRef.current||!latest.current.active)return
+  const userText=context?withoutPlaybackEcho(text,context):text
+  if(/[\p{L}\p{N}]/u.test(userText))resetIdle()
   if(!latest.current.speaking||interrupted.current)return
-  if(context&&!withoutPlaybackEcho(text,context)){if(text.trim())ducker.reject();return}
+  if(context&&!userText){if(text.trim())ducker.reject();return}
   if(!/[\p{L}\p{N}]/u.test(text)||/^[嗯啊呃额唔哦噢\p{P}\s]+$/u.test(text))return
   interrupted.current=true
   ducker.reset()
@@ -71,6 +84,7 @@ export function useDigitalPersonDialogue(options:Options){
    const segment=context?withoutPlaybackEcho(text,context):text.trim()
    if(!segment){if(context)ducker.reject();return}
    if(continuousRef.current){
+    resetIdle()
     interrupt(text,context)
     if(playbackStopCommand(segment))return
     // An isolated filler is discarded without erasing an unfinished thought.
@@ -169,6 +183,14 @@ export function useDigitalPersonDialogue(options:Options){
   if(!voice.active&&(keepListening||overridePlayback||(!options.speaking&&performance.now()>=resumeAfter.current)))void voice.start(keepListening)
  }
  const mute=()=>{ducker.reset();stopAfterFinish.current=false;mutedRef.current=true;setMuted(true);setPlaybackOverride(false);voice.cancel()}
+ // Timeout only releases the microphone; playback and the current reply continue.
+ idleExpired.current=()=>{setCallMicMuted(true);mute()}
+ const idleListening=connected&&continuous&&!muted&&options.active&&voice.phase==='recording'
+ useEffect(()=>{
+  idleEnabled.current=idleListening
+  if(idleListening)resetIdle()
+  return()=>{idleEnabled.current=false;clearTimeout(idleTimer.current)}
+ },[idleListening])
  const toggle=()=>{
   if(continuousRef.current){
    if(options.speaking){
