@@ -9,7 +9,7 @@ import {digitalRuntimeApi} from '../src/api/digitalPerson'
 import {resolveMarkdownImageSrc} from '../src/utils/markdownImages'
 import type {AssistantChatMessage} from '../src/stores/assistantStore'
 
-test('the transcript shows short progress before the answer and restores it from history',async()=>{
+test('the transcript shows full commentary before the answer and restores it from history',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  const events=[
   {type:'REASONING_MESSAGE_CHUNK',delta:'内部推理'},
@@ -21,8 +21,8 @@ test('the transcript shows short progress before the answer and restores it from
   projectId="p" sessionId="main" greeting="你好" liveText="" messages={[{id:'a',role:'assistant',content:'',status:'running',...reply}]}/></I18nProvider>))
  try{
   await render({events})
-  assert.equal(host.querySelector('.digital-person-progress')?.textContent,'我查一下今天的记录。')
-  assert.doesNotMatch(host.textContent!,/内部推理|再再/)
+  assert.equal(host.querySelector('.digital-person-progress')?.textContent,'我查一下今天的记录。'+'再'.repeat(49)+'。')
+  assert.doesNotMatch(host.textContent!,/内部推理/)
   await render({content:'这是今天的结果。',status:'succeeded',event_summary:{commentary_preview:[{text:'我查一下今天的记录。',complete:true}]}})
   assert.match(host.querySelector('.digital-home-reply')!.textContent!,/我查一下今天的记录。.*这是今天的结果。/)
  }finally{await act(async()=>root.unmount());await window.happyDOM.close()}

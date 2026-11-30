@@ -16,7 +16,7 @@ export interface DigitalPersonSpeechControls { toggle: (id: string) => void }
 function speechTracking(id = '', suppressed = false) {
   return {
     id, consumed: 0, text: '', started: false, suppressed, answerStarted: false,
-    commentary: new Set<string | AssistantChatEvent>(), pendingCommentary: [] as string[],
+    commentary: new Map<string | AssistantChatEvent, number>(),
   }
 }
 
@@ -165,25 +165,14 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     if (!settings || tracked.current.suppressed) return
     const turn = tracked.current
     const final = reply.status === 'succeeded'
-    if (!turn.answerStarted && (final || reply.content.trim())) {
-      turn.answerStarted = true
-      turn.pendingCommentary.length = 0
-      if (outputFrame.current.busy && !player.current?.hasStartedPlayback) stop()
-      if (recovery.current) { recovery.current = null; setHasRemaining(false); setError('') }
-    }
     const text = speechText(reply.content, final)
     if (!text.startsWith(tracked.current.text.slice(0, tracked.current.consumed))) { stop(); tracked.current.suppressed = true; return }
     tracked.current.text = text
     const { sentences, rest } = takeSpeechSentences(text.slice(tracked.current.consumed), final, tracked.current.consumed === 0, streamingSpeechLimit(settings))
     tracked.current.consumed = text.length - rest.length
-    if (reply.status === 'running' && !turn.answerStarted) {
-      turn.pendingCommentary.push(...newCommentarySentences(reply.events, turn.commentary))
-      // Submit one progress sentence at a time so only the current one can outlive the switch to the answer.
-      if (!outputFrame.current.busy && !recovery.current) {
-        const next = turn.pendingCommentary.shift()
-        if (next) sentences.push(next)
-      }
-    }
+    // Effects run after the caption DOM commits. Keep all visible commentary ahead of the answer.
+    if (!turn.answerStarted) sentences.unshift(...newCommentarySentences(reply.events, turn.commentary, final || !!reply.content.trim()))
+    if (final || reply.content.trim()) turn.answerStarted = true
     if (sentences.length) {
       tracked.current.started = true
       const pending = recovery.current

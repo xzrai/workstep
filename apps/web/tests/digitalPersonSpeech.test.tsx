@@ -169,110 +169,49 @@ test('automatic speech merges sentences from separate renders and includes the f
   }
 })
 
-test('the answer follows the audible commentary and skips all waiting updates', async () => {
-  const { window } = installDomEnvironment(), root = createRoot(document.body.appendChild(document.createElement('div')))
-  const original = { ...speechOutputApi }
-  const sent: { type: string; id: string; text?: string }[] = []
-  const bridge: NonNullable<Window['WorkStepSpeech']> = {
-    postMessage: message => sent.push(JSON.parse(message)),
-    onmessage: null,
+test('long visible commentary enters the serial queue in full before the answer, once', async () => {
+ const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ const original={...speechOutputApi},sent:{type:string;id:string;text?:string}[]=[]
+ const {default:Captions}=await import('../src/components/digital-person/DigitalPersonCaptions')
+ const bridge:NonNullable<Window['WorkStepSpeech']>={postMessage:raw=>{
+  const message=JSON.parse(raw);sent.push(message)
+  if(message.type==='speak') assert.ok(host.textContent?.includes(message.text),'caption committed before TTS')
+ },onmessage:null}
+ Object.defineProperty(window,'WorkStepSpeech',{configurable:true,value:bridge})
+ speechOutputApi.status=async()=>structuredClone(outputStatus)
+ const profile={enabled:true,name:'助手',role:'',personality:'',duties:'',avatar:'robot' as const,greeting:'',auto_speak:true}
+ const render=(message:AssistantChatMessage)=>act(async()=>root.render(<I18nProvider>
+  <Captions projectId="long-boundaries" sessionId="s" greeting="" liveText="" messages={[message]}/>
+  <DigitalPersonSpeech profile={profile} projectId="long-boundaries" sessionId="s" messages={[message]} active/>
+ </I18nProvider>))
+ const finish=()=>act(async()=>{const current=sent.at(-1)!;bridge.onmessage!({data:JSON.stringify({id:current.id,status:'done'})})})
+ try{
+  await render({id:'history',role:'assistant',content:'',status:'succeeded'})
+  for(const length of [48,49,120,160,1200,2401]){
+   const text='查'.repeat(length)+'。第二句。尾巴'
+   const events:AssistantChatEvent[]=[{type:'REASONING_MESSAGE_CHUNK',delta:'内部分析'.repeat(2000)},
+    {type:'TEXT_MESSAGE_CHUNK',phase:'commentary',source_item_id:'item',delta:text},{type:'TOOL_CALL_START'}]
+   const message:AssistantChatMessage={id:String(length),role:'assistant',content:'',status:'running',events}
+   const before=sent.length
+   await render(message)
+   assert.equal(sent.length,before+1,`length ${length} starts audio`)
+   await render({...message,content:'结论。',status:'succeeded'})
+   await render({...message,content:'结论。',status:'succeeded'})
+   let count=0
+   while(count<100){
+    const current=sent.length
+    await finish();count++
+    if(sent.length===current)break
+   }
+   const chunks=sent.slice(before)
+   assert.ok(chunks.every(row=>row.type==='speak'&&row.text!.length<=160))
+   assert.equal(chunks.map(row=>row.text).join(''),text+'结论。',`length ${length} finishes in order without loss or duplicates`)
   }
-  Object.defineProperty(window, 'WorkStepSpeech', { configurable: true, value: bridge })
-  speechOutputApi.status = async () => structuredClone(outputStatus)
-  const spoken = () => sent.filter(message => message.type === 'speak').map(message => message.text)
-  const finish = () => act(async () => bridge.onmessage!({ data: JSON.stringify({ id: sent.at(-1)?.id, status: 'done' }) }))
-  const profile = { enabled: true, name: '助手', role: '', personality: '', duties: '', avatar: 'robot' as const, greeting: '', auto_speak: true }
-  const commentary = (delta: string, source_item_id = 'opening'): AssistantChatEvent =>
-    ({ type: 'TEXT_MESSAGE_CHUNK', phase: 'commentary', role: 'assistant', delta, source_item_id })
-  const tool: AssistantChatEvent = { type: 'TOOL_CALL_START', toolCallId: 'lookup' }
-  const reasoning: AssistantChatEvent = { type: 'REASONING_MESSAGE_CHUNK', delta: '我需要先分析用户意图。' }
-  const render = (id: string, events: AssistantChatEvent[], options: Partial<AssistantChatMessage> = {}, muted = false) =>
-    act(async () => root.render(<I18nProvider><DigitalPersonSpeech profile={profile} projectId="commentary-speech" sessionId="s"
-      messages={[{ id, role: 'assistant', events, content: '', status: 'running', ...options }]} active muted={muted} /></I18nProvider>))
-  try {
-    await render('history', [commentary('我查一下历史记录。')], { status: 'succeeded' })
-    await render('reply', [reasoning, commentary('我查一下')])
-    assert.deepEqual(spoken(), [])
-    const opening = [reasoning, commentary('我查一下'), commentary('今天的记录。')]
-    await render('reply', opening)
-    assert.deepEqual(spoken(), ['我查一下今天的记录。'])
-    const events = [...opening, tool, commentary('我再核对一下。', 'second')]
-    await render('reply', events)
-    await finish()
-    assert.deepEqual(spoken(), ['我查一下今天的记录。', '我再核对一下。'])
-    const waiting = [...events, commentary('我整理一下。', 'third'), commentary('马上就好。', 'fourth')]
-    await render('reply', waiting)
-    await render('reply', waiting, { content: '今天完成了' })
-    assert.equal(sent.length, 2, 'the second progress sentence is still playing')
-    await finish()
-    assert.equal(sent.length, 2, 'pending progress is dropped even before a full answer sentence is ready')
-    await render('reply', [...waiting, commentary('这是迟到的进度。', 'late')], { content: '今天完成了两项工作。', status: 'succeeded' })
-    assert.deepEqual(spoken(), ['我查一下今天的记录。', '我再核对一下。', '今天完成了两项工作。'])
-    await finish()
-
-    await render('muted', [commentary('我查一下。')], {}, true)
-    await render('muted', [commentary('我查一下。')])
-    await render('long', [commentary('我仔细想一想'.repeat(20) + '。'), tool])
-    assert.equal(spoken().length, 3)
-    await render('long', [commentary('我仔细想一想'.repeat(20) + '。'), tool, commentary('已经找到记录。', 'found')])
-    assert.equal(spoken().at(-1), '已经找到记录。')
-    await finish()
-    await render('no-punctuation', [commentary('我先看看')])
-    assert.equal(spoken().length, 4)
-    await render('no-punctuation', [commentary('我先看看'), tool])
-    assert.equal(spoken().at(-1), '我先看看')
-    const beforeAnswer = sent.length
-    await render('no-punctuation', [commentary('我先看看'), tool, commentary('马上回来。', 'next')], { content: '查到了。' })
-    assert.equal(sent.length, beforeAnswer, 'the complete answer does not interrupt the current sentence')
-    await finish()
-    assert.equal(sent.at(-1)?.text, '查到了。')
-    assert.ok(sent.every(message => message.type === 'speak'))
-    await finish()
-
-    const limitSentence = '查'.repeat(47) + '。'
-    const overLimitSentence = '再' + limitSentence
-    const beforeLimit = spoken()
-    await render('character-limit', [commentary(overLimitSentence, 'too-long')])
-    assert.deepEqual(spoken(), beforeLimit, 'a 49-character opening is skipped in full')
-    await render('character-limit', [commentary(overLimitSentence, 'too-long'), commentary(limitSentence, 'fits')])
-    assert.deepEqual(spoken(), [...beforeLimit, limitSentence], 'a 48-character opening is spoken in full')
-    await finish()
-  } finally {
-    await act(async () => root.unmount())
-    Object.assign(speechOutputApi, original)
-    await window.happyDOM.close()
-  }
-})
-
-test('the answer cancels a progress sentence that is still being synthesized', async () => {
-  const { window } = installDomEnvironment(), root = createRoot(document.body.appendChild(document.createElement('div')))
-  const original = { ...speechOutputApi }
-  const started: string[] = [], fetched: string[] = [], cancelled: string[] = []
-  let releaseProgress!: (value: { id: string }) => void
-  speechOutputApi.status = async () => ({ ...outputStatus, settings: { ...outputStatus.settings, mode: 'remote' } })
-  speechOutputApi.start = async text => {
-    started.push(text)
-    return started.length === 1 ? new Promise(resolve => { releaseProgress = resolve }) : { id: 'answer' }
-  }
-  speechOutputApi.next = async id => { fetched.push(id); return { done: true } }
-  speechOutputApi.cancel = async id => { cancelled.push(id) }
-  const profile = { enabled: true, name: '助手', role: '', personality: '', duties: '', avatar: 'robot' as const, greeting: '', auto_speak: true }
-  const events = [{ type: 'TEXT_MESSAGE_CHUNK', phase: 'commentary', delta: '我先查一下。' }]
-  const render = (content: string) => act(async () => root.render(<I18nProvider><DigitalPersonSpeech profile={profile}
-    projectId="commentary-cancel" sessionId="s" messages={[{ id: 'reply', role: 'assistant', events, content, status: 'running' }]} active /></I18nProvider>))
-  try {
-    await render('')
-    assert.deepEqual(started, ['我先查一下。'])
-    await render('已经查到了。')
-    assert.deepEqual(started, ['我先查一下。', '已经查到了。'])
-    await act(async () => releaseProgress({ id: 'progress' }))
-    assert.deepEqual(fetched, ['answer'])
-    assert.ok(cancelled.includes('progress'))
-  } finally {
-    await act(async () => { root.unmount(); releaseProgress?.({ id: 'progress' }) })
-    Object.assign(speechOutputApi, original)
-    await window.happyDOM.close()
-  }
+  const before=sent.length
+  await render({id:'empty',role:'assistant',content:' ',status:'running',events:[{type:'REASONING_MESSAGE_CHUNK',delta:'分析'.repeat(3000)}]})
+  await render({id:'empty',role:'assistant',content:' ',status:'succeeded'})
+  assert.equal(sent.length,before)
+ }finally{await act(async()=>root.unmount());Object.assign(speechOutputApi,original);await window.happyDOM.close()}
 })
 
 test('retry keeps streaming text after a failure and stop clears the retry action', async () => {
@@ -299,4 +238,25 @@ test('retry keeps streaming text after a failure and stop clears the retry actio
     assert.ok(document.querySelector('button') === null)
     assert.ok(document.querySelector('[role=alert]') === null)
   } finally { await act(async()=>root.unmount()); Object.assign(speechOutputApi,original); await window.happyDOM.close() }
+})
+
+
+test('long ordinary body reaches TTS calls within the service budget and drains exactly once',async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original={...speechOutputApi},calls:string[]=[]
+ speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'remote'}})
+ speechOutputApi.start=async text=>{calls.push(text);return {id:String(calls.length)}}
+ speechOutputApi.next=async()=>({done:true})
+ speechOutputApi.cancel=async()=>{}
+ const profile={enabled:true,name:'助手',role:'',personality:'',duties:'',avatar:'robot' as const,greeting:'',auto_speak:true}
+ const render=(content:string,status:AssistantChatMessage['status']='running')=>act(async()=>root.render(<I18nProvider><DigitalPersonSpeech profile={profile} projectId="long-body" sessionId="s" messages={[{id:'body',role:'assistant',content,status}]} active/></I18nProvider>))
+ try{
+  await render('')
+  const text='正文'.repeat(1201)+'。尾巴'
+  await render(text)
+  await render(text,'succeeded')
+  await render(text,'succeeded')
+  assert.equal(calls.join(''),text)
+  assert.ok(calls.length>1&&calls.every(text=>text.length<=160))
+ }finally{await act(async()=>root.unmount());Object.assign(speechOutputApi,original);await window.happyDOM.close()}
 })
