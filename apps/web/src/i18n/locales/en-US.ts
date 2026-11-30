@@ -1679,6 +1679,7 @@ export const enUS: Messages = {
     default: 'Default',
     restoreFlow: 'Restore flow',
     gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cancellingProject: 'Cancelling…',
     cloningProject: '正在克隆…',
     initTitle: 'Create project',
     init: 'Confirm',

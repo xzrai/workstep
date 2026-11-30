@@ -2,6 +2,7 @@
 
 import re
 from typing import Any
+from uuid import UUID
 
 from pydantic import field_validator
 
@@ -21,6 +22,7 @@ def _reject_whitespace(value: str) -> str:
 class InitRequest(BaseSchema):
     follow_project: bool = True
     git_url: str | None = None
+    clone_id: UUID | None = None
     path: str
     name: str | None = None
 
@@ -88,3 +90,7 @@ class UpdateWorkflowRequest(BaseSchema):
 
 class UpdateStepPromptRequest(BaseSchema):
     prompt: str
+
+
+class CloneCancelRequest(BaseSchema):
+    clone_id: UUID

@@ -67,11 +67,14 @@ export const projectApi = {
     }
     return request<{ projects: Project[] }>('/project/list')
   },
-  init: (path: string, name?: string, followProject = true, gitUrl?: string) =>
+  init: (path: string, name?: string, followProject = true, gitUrl?: string, cloneId?: string) =>
     request<Project>('/project/init', {
       method: 'POST',
-      body: JSON.stringify({ path, name, follow_project: followProject, git_url: gitUrl }),
+      body: JSON.stringify({ path, name, follow_project: followProject, git_url: gitUrl, clone_id: cloneId }),
     }),
+  cancelClone: (cloneId: string) => request<{ cancelled: boolean }>('/project/clone-cancel', {
+    method: 'POST', body: JSON.stringify({ clone_id: cloneId }),
+  }),
   storage: (projectId: string) => request<{ follow_project: boolean; data_path: string }>(`/project/${encodeURIComponent(projectId)}/storage`),
   setStorage: (projectId: string, followProject: boolean) => request<{ follow_project: boolean; data_path: string; warning?: string }>(`/project/${encodeURIComponent(projectId)}/storage`, {
     method: 'PUT', body: JSON.stringify({ follow_project: followProject }),

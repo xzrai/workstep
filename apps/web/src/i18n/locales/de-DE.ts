@@ -428,6 +428,7 @@ export const deDE: Messages = {
     default: "Standard",
     restoreFlow: "Workflow wiederherstellen",
     gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cancellingProject: 'Wird abgebrochen…',
     cloningProject: '正在克隆…',
     initTitle: "Projekt erstellen",
     init: "Bestätigen",

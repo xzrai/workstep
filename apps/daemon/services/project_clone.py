@@ -1,17 +1,64 @@
 """Clone before project initialization; never expose raw Git diagnostics."""
 import asyncio
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 from urllib.parse import urlsplit
 
 from services.git import git_service
 from services.git.command import GitError
 
 _active_paths: set[Path] = set()
+
+
+@dataclass
+class CloneControl:
+    task: asyncio.Task | None = None
+    started: bool = False
+    cancelled: bool = False
+    publishing: bool = False
+    cleanup_error: str | None = None
+    finished: asyncio.Event = field(default_factory=asyncio.Event)
+    expires_at: float = field(default_factory=lambda: time.monotonic() + 600)
+
+
+_controls: dict[str, CloneControl] = {}
+
+
+def clone_control(clone_id: str) -> CloneControl:
+    # Retain early cancellations and completed IDs briefly so reordered requests
+    # cannot restart a cancelled operation. Active operations are never evicted.
+    now = time.monotonic()
+    for key, control in list(_controls.items()):
+        if control.expires_at < now and (not control.started or control.finished.is_set()):
+            del _controls[key]
+    if clone_id not in _controls:
+        if len(_controls) >= 512:
+            raise GitError("Too many clone requests. Please try again later.", 503)
+        _controls[clone_id] = CloneControl()
+    return _controls[clone_id]
+
+
+async def cancel_clone(clone_id: str) -> bool:
+    control = clone_control(clone_id)
+    if control.cleanup_error:
+        raise GitError(control.cleanup_error, 500)
+    if control.publishing or control.finished.is_set():
+        return False
+    control.cancelled = True
+    if control.task is not None:
+        # Repeated cancellation requests must not interrupt cleanup a second time.
+        if not control.task.cancelling():
+            control.task.cancel()
+        await control.finished.wait()
+        if control.cleanup_error:
+            raise GitError(control.cleanup_error, 500)
+    return True
 
 
 def validate_url(value: str) -> str:
@@ -65,7 +112,7 @@ def publish(staging: Path, target: Path, identity):
         staging.rename(target)
 
 
-async def clone_repository(target: Path, url: str):
+async def clone_repository(target: Path, url: str, control: CloneControl | None = None):
     staging = None
     try:
         url = validate_url(url)
@@ -93,6 +140,12 @@ async def clone_repository(target: Path, url: str):
             if any(word in message for word in ("authentication", "permission denied", "could not read username", "需要登录")):
                 raise GitError("Git authentication failed. Check the host credentials in Git settings or SSH access and retry.") from None
             raise GitError("Git clone failed. Check the repository address, access permissions and network, then retry.") from None
+        if control is not None:
+            if control.cancelled:
+                raise asyncio.CancelledError()
+            # No await between this transition and scheduling publication. A late
+            # cancel reports false and the caller waits for normal initialization.
+            control.publishing = True
         publication = asyncio.create_task(asyncio.to_thread(publish, staging, target, identity))
         try:
             await asyncio.shield(publication)
@@ -103,21 +156,58 @@ async def clone_repository(target: Path, url: str):
         raise GitError("Unable to clone into this directory. Check directory permissions and free disk space.") from None
     finally:
         if staging is not None:
-            await asyncio.to_thread(shutil.rmtree, staging, True)
+            try:
+                await asyncio.to_thread(shutil.rmtree, staging)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                message = "Unable to clean up clone files. Check directory permissions before retrying."
+                if control is not None:
+                    control.cleanup_error = message
+                raise GitError(message, 500) from None
 
 
 @asynccontextmanager
-async def project_creation(path: str, git_url: str | None):
-    target = await asyncio.to_thread(Path(path).expanduser().resolve)
-    if target in _active_paths:
-        raise GitError("This project directory is being added. Wait for the current operation to finish.", 409)
-    _active_paths.add(target)
+async def project_creation(path: str, git_url: str | None, clone_id: str | None = None):
+    cloning = bool(git_url and git_url.strip())
+    control = clone_control(clone_id) if cloning and clone_id else None
+    if control is not None:
+        if control.started:
+            raise GitError("This project directory is being added. Wait for the current operation to finish.", 409)
+        control.started = True
+    target = None
+    acquired = False
     try:
-        if git_url and git_url.strip():
-            await clone_repository(target, git_url)
+        if control is not None and control.cancelled:
+            raise GitError("Git clone cancelled.", 409)
+        target = await asyncio.to_thread(Path(path).expanduser().resolve)
+        if target in _active_paths:
+            raise GitError("This project directory is being added. Wait for the current operation to finish.", 409)
+        _active_paths.add(target)
+        acquired = True
+        if cloning:
+            if control is None:
+                await clone_repository(target, git_url)
+            else:
+                if control.cancelled:
+                    raise GitError("Git clone cancelled.", 409)
+                control.task = asyncio.create_task(clone_repository(target, git_url, control))
+                try:
+                    await asyncio.shield(control.task)
+                except asyncio.CancelledError:
+                    if not control.task.done() and not control.task.cancelling():
+                        control.task.cancel()
+                    await asyncio.gather(control.task, return_exceptions=True)
+                    if control.cancelled:
+                        raise GitError("Git clone cancelled.", 409) from None
+                    raise
         yield target
     finally:
-        _active_paths.discard(target)
+        if acquired:
+            _active_paths.discard(target)
+        if control is not None:
+            control.finished.set()
+            control.expires_at = time.monotonic() + 600
 
 
 def initialize_cloned_project(manager, target, *, name, follow_project):

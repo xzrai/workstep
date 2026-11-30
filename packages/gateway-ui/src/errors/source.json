@@ -1,4 +1,7 @@
 [
+  ["cloneCleanup", "Unable to clean up clone files. Check directory permissions before retrying.", "无法清理克隆临时文件，请检查目录权限后重试。"],
+  ["cloneCancelled", "Git clone cancelled.", "Git 克隆已取消。"],
+  ["cloneCapacity", "Too many clone requests. Please try again later.", "克隆请求过多，请稍后重试。"],
   ["cloneInitFailed", "Repository cloned, but project initialization failed. Clear the Git address and add this directory again.", "仓库克隆完成，但项目初始化失败。请清空 Git 地址后重新添加此目录。"],
   ["cloneAddress", "Invalid Git repository address. Use HTTPS or SSH without embedded credentials or query parameters.", "Git 仓库地址无效，请使用 HTTPS 或 SSH 地址，不要包含密码或查询参数。"],
   ["cloneDirectory", "Select an existing empty directory for cloning.", "请选择已有的空目录用于克隆。"],

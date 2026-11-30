@@ -1825,6 +1825,7 @@ export const zhCN = {
     default: '默认',
     restoreFlow: '恢复流程',
     gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cancellingProject: '正在取消…',
     cloningProject: '正在克隆…',
     initTitle: '创建项目',
     init: '确定',

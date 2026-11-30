@@ -5,6 +5,8 @@ import { useUserSettingsStore } from '../stores/userSettingsStore'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { useProjectStore } from '../stores/projectStore'
 import type { Project } from '../api/client'
+import { projectApi } from '../api/project'
+import { randomUuid } from '../utils/uuid'
 import Button from './Button'
 import Input from './Input'
 import './ProjectConnectionDialog.css'
@@ -41,6 +43,9 @@ export default function ProjectConnectionDialog({
   const [path, setPath] = useState('')
   const [gitUrl, setGitUrl] = useState('')
   const submitting = useRef(false)
+  const cloneId = useRef<string | undefined>(undefined)
+  const cancellingRef = useRef(false)
+  const [cancelling, setCancelling] = useState(false)
   const [followProject, setFollowProject] = useState(true)
   const [initializing, setInitializing] = useState(false)
   const [error, setError] = useState('')
@@ -86,13 +91,38 @@ export default function ProjectConnectionDialog({
     setError('')
     setInitializing(true)
     try {
-      const project = await initProject(path.trim(), undefined, followProject, gitUrl.trim() || undefined)
+      cloneId.current = gitUrl.trim() ? randomUuid() : undefined
+      const project = await initProject(path.trim(), undefined, followProject, gitUrl.trim() || undefined, cloneId.current)
       onConnected(project)
       submitting.current = false
       close()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
-    } finally { submitting.current = false; setInitializing(false) }
+    } finally {
+      submitting.current = false
+      cloneId.current = undefined
+      cancellingRef.current = false
+      setCancelling(false)
+      setInitializing(false)
+    }
+  }
+
+  const handleCancel = async () => {
+    const id = cloneId.current
+    if (!submitting.current) { close(); return }
+    if (!id || cancellingRef.current) return
+    cancellingRef.current = true
+    setCancelling(true)
+    setError('')
+    try {
+      // The original request owns completion, including cancellation/publication races.
+      await projectApi.cancelClone(id)
+    } catch (reason) {
+      if (cloneId.current !== id) return
+      cancellingRef.current = false
+      setCancelling(false)
+      setError(reason instanceof Error ? reason.message : String(reason))
+    }
   }
 
   const handleAddRemote = async () => {
@@ -183,7 +213,7 @@ export default function ProjectConnectionDialog({
           )}
         </div>
         <div className="modal-footer">
-          <Button variant="ghost" disabled={initializing || addingRemote} onClick={close}>{t('common.cancel')}</Button>
+          <Button variant="ghost" loading={cancelling} disabled={addingRemote || (initializing && !gitUrl.trim())} onClick={() => void handleCancel()}>{t(cancelling ? 'layout.cancellingProject' : 'common.cancel')}</Button>
           {mode === 'local' ? (
             <Button variant="primary" loading={initializing} disabled={!path.trim() || initializing} onClick={handleInit}>{t(initializing && gitUrl.trim() ? 'layout.cloningProject' : 'layout.init')}</Button>
           ) : (

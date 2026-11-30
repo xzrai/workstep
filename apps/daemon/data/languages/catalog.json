@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "aeb98da5dccc8b40b1ea0cc39dd6b101296200bc2a71e8723a6937088bed1239",
+  "revision": "f81e5e42a69943b41d615857bd9d1206d202d967b5043df588db6b51dc160688",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -3501,6 +3501,7 @@
     "layout.default": "默认",
     "layout.restoreFlow": "恢复流程",
     "layout.gitRepositoryUrl": "Git 仓库地址（选填）",
+    "layout.cancellingProject": "正在取消…",
     "layout.cloningProject": "正在克隆…",
     "layout.initTitle": "创建项目",
     "layout.init": "确定",
@@ -5100,6 +5101,9 @@
     "webrtcP2p.directConnected": "直连",
     "webrtcP2p.disconnected": "直连已断开",
     "webrtcP2p.relayRejected": "无法建立 P2P 直连",
+    "errors.cloneCleanup": "无法清理克隆临时文件，请检查目录权限后重试。",
+    "errors.cloneCancelled": "Git 克隆已取消。",
+    "errors.cloneCapacity": "克隆请求过多，请稍后重试。",
     "errors.cloneInitFailed": "仓库克隆完成，但项目初始化失败。请清空 Git 地址后重新添加此目录。",
     "errors.cloneAddress": "Git 仓库地址无效，请使用 HTTPS 或 SSH 地址，不要包含密码或查询参数。",
     "errors.cloneDirectory": "请选择已有的空目录用于克隆。",
