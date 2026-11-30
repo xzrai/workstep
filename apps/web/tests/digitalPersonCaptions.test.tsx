@@ -245,3 +245,69 @@ test('every history message reuses localized conversation dates in its action ro
   }
  }finally{Date.now=originalNow;await act(async()=>root.unmount());useLocaleStore.setState({locale});await window.happyDOM.close()}
 })
+
+test('voice history follows a message after viewport expansion clamps a pending scroll',async()=>{
+ const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ window.matchMedia=(()=>({matches:true,addEventListener(){},removeEventListener(){}})) as typeof window.matchMedia
+ const messages:AssistantChatMessage[]=[{id:'old',role:'assistant',content:'之前的回复',status:'succeeded'}]
+ const render=()=>act(async()=>root.render(<I18nProvider><DigitalPersonCaptions projectId="p" sessionId="main" messages={[...messages]} greeting="你好" liveText=""/></I18nProvider>))
+ try{
+  await render()
+  const history=host.querySelector<HTMLElement>('.digital-home-subtitles')!
+  let height=1200,viewportHeight=300
+  Object.defineProperties(history,{scrollHeight:{get:()=>height},clientHeight:{get:()=>viewportHeight}})
+  await render()
+  await act(async()=>history.dispatchEvent(new window.Event('scroll')))
+  assert.equal(history.scrollTop,900)
+  // Removing the preview/keyboard clamps now; the scroll event can arrive
+  // after the next message has already grown the history.
+  viewportHeight=380;history.scrollTop=820;height=1500
+  await act(async()=>history.dispatchEvent(new window.Event('scroll')))
+  messages.push({id:'voice',role:'user',content:'语音转写。'.repeat(100)})
+  await render()
+  assert.equal(history.scrollTop,1120)
+  height=1700
+  messages.push({id:'reply',role:'assistant',content:'异步回复',status:'running'})
+  await render()
+  assert.equal(history.scrollTop,1320)
+  history.scrollTop=1300
+  await act(async()=>history.dispatchEvent(new window.Event('scroll')))
+  height=1900
+  messages.push({id:'next-voice',role:'user',content:'继续说话'})
+  await render()
+  assert.equal(history.scrollTop,1300,'real upward scrolling still protects history')
+ }finally{await act(async()=>root.unmount());await window.happyDOM.close()}
+})
+
+
+test('caption resize follows async content and keyboard changes without overriding navigation or selection',async()=>{
+ const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ window.matchMedia=(()=>({matches:true,addEventListener(){},removeEventListener(){}})) as typeof window.matchMedia
+ const original=globalThis.ResizeObserver,callbacks:Array<()=>void>=[],observed:Element[]=[]
+ globalThis.ResizeObserver=class{constructor(callback:()=>void){callbacks.push(callback)}observe(node:Element){observed.push(node)}disconnect(){}} as unknown as typeof ResizeObserver
+ try{
+  await act(async()=>root.render(<I18nProvider><DigitalPersonCaptions projectId="p" sessionId="main" messages={[{id:'u',role:'user',content:'用户转写'},{id:'a',role:'assistant',content:'回复',status:'succeeded'}]} greeting="你好" liveText="识别中" voicePhase="recording"/></I18nProvider>))
+  const history=host.querySelector<HTMLElement>('.digital-home-subtitles')!
+  let height=1200,viewportHeight=300
+  Object.defineProperties(history,{scrollHeight:{get:()=>height},clientHeight:{get:()=>viewportHeight}})
+  const resize=()=>act(async()=>callbacks.forEach(callback=>callback()))
+  assert.equal(observed.includes(history),true)
+  assert.equal(observed.includes(history.firstElementChild!),true)
+  await resize();assert.equal(history.scrollTop,900)
+  height=1600;await resize();assert.equal(history.scrollTop,1300,'late body layout follows without a new message snapshot')
+  viewportHeight=200;await resize();assert.equal(history.scrollTop,1400,'keyboard shrinks the transcript')
+  for(const event of [new window.WheelEvent('wheel',{bubbles:true,deltaY:-10}),new window.KeyboardEvent('keydown',{bubbles:true,key:'PageUp'})]){
+   await act(async()=>history.dispatchEvent(event))
+   const top=history.scrollTop
+   height+=200;await resize();assert.equal(history.scrollTop,top,'navigation pauses follow before the scroll event')
+   history.scrollTop=height-viewportHeight
+   await act(async()=>history.dispatchEvent(new window.Event('scroll')))
+  }
+  const range=document.createRange();range.selectNodeContents(history.firstElementChild!)
+  window.getSelection()!.addRange(range)
+  const top=history.scrollTop;height+=200;await resize()
+  assert.equal(history.scrollTop,top,'text selection remains protected')
+  window.getSelection()!.removeAllRanges();await resize()
+  assert.equal(history.scrollTop,height-viewportHeight)
+ }finally{await act(async()=>root.unmount());globalThis.ResizeObserver=original;await window.happyDOM.close()}
+})
