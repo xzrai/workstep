@@ -445,6 +445,13 @@ test('keyboard sends into same session and speaker enables sentence playback wit
   assert.ok(stops>beforeMute)
   await act(async()=>reply('返回后的新回复。静音。','visible'))
   assert.equal(spoken.length,6)
+  for (let i=0;i<3;i++) {
+   await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-speaker')!.click())
+   await act(async()=>reply(`返回后的新回复。静音。${'恢复。'.repeat(i+1)}`,'visible'))
+   assert.equal(spoken.at(-1),'恢复。','same live reply resumes with only new text')
+   assert.equal(spoken.length,7+i)
+   await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-speaker')!.click())
+  }
  }finally{await act(async()=>root.unmount());await window.happyDOM.close();speechOutputApi.status=oldStatus;SpeechOutputPlayer.prototype.enqueue=oldEnqueue;SpeechOutputPlayer.prototype.stop=oldStop}
 })
 

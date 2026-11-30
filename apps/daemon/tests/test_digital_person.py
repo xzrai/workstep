@@ -209,6 +209,10 @@ def test_hub_prompt_delegates_diagnostics_and_announces_each_tool(setup, monkeyp
         assert example in progress
     assert "Always express them naturally in the user's language and configured persona" in progress
     assert 'do not default to English or copy them mechanically' in progress
+    assert 'Good / avoid pairs' in progress
+    assert 'Running memory_search' in progress
+    assert 'Step 1 complete; proceeding to step 2' in progress
+    assert 'Hello again, dear user' in progress
 
 
 def test_delegation_instructions_use_markdown_bullets(setup, monkeypatch):
