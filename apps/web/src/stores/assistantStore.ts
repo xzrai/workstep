@@ -87,6 +87,8 @@ export interface AssistantChatMessage {
   ended_at?: string
   /** HTTP seeded this reply before its first live START supplied server time. */
   awaiting_start?: boolean
+  /** In-memory live START/chunk provenance; history hydration never creates it. */
+  live_started?: boolean
   author_id?: string
   author_username?: string
   author_name?: string
@@ -629,6 +631,7 @@ export function createAssistantStore(
             ?? '',
           )
           const isUserEvent = event.role === 'user'
+          const liveStarted = isUserEvent ? {} : { live_started: true }
           const userStatus: AssistantChatMessage['status'] = 'succeeded'
           if (index === -1) {
             // 自己的乐观气泡使用 `user-` 前缀的临时 id；后端确认后把该气泡
@@ -662,6 +665,7 @@ export function createAssistantStore(
                 role: isUserEvent ? 'user' : 'assistant',
                 content: isUserEvent ? String(event.content ?? '') : '',
                 status: isUserEvent ? userStatus : 'running',
+                ...liveStarted,
                 proactive: event.proactive === true,
                 engine: event.engine,
                 model: event.model,
@@ -682,7 +686,8 @@ export function createAssistantStore(
                 ? String(event.content)
                 : messages[index].content,
               status: isUserEvent ? userStatus : 'running',
-                proactive: event.proactive === true,
+              ...liveStarted,
+              proactive: event.proactive === true,
               prompt: prompt || messages[index].prompt,
               created_at: isUserEvent || messages[index].awaiting_start
                 ? event.created_at || messages[index].created_at : messages[index].created_at,
@@ -705,6 +710,7 @@ export function createAssistantStore(
               id: mid,
               role: event.role === 'user' ? 'user' : 'assistant',
               content: appendMessageContent('', event),
+              live_started: event.role !== 'user' || undefined,
               status: 'running',
               engine: event.engine,
               model: event.model,
@@ -721,6 +727,7 @@ export function createAssistantStore(
               ...current,
               role: event.role === 'user' ? 'user' : current.role,
               content: appendMessageContent(current.content, event),
+              live_started: event.role !== 'user' || current.live_started,
               // chunk 事件同样封顶：长回复每个 token 一条，不封顶则单条消息
               // 事件数组无界增长（且每次追加整数组复制 → O(n²)）。
               events: appendCappedEvent(current.events, event),
@@ -734,12 +741,14 @@ export function createAssistantStore(
             messages.push({
               id: mid, role: event.role === 'user' ? 'user' : 'assistant',
               content: appendMessageContent('', event), status: 'running',
+              live_started: event.role !== 'user' || undefined,
               engine: event.engine, model: event.model, created_at: event.created_at, events: [],
             })
           } else {
             messages[index] = {
               ...messages[index],
               content: appendMessageContent(messages[index].content, event),
+              live_started: event.role !== 'user' || messages[index].live_started,
             }
           }
           if (event.role !== 'user') running = true
