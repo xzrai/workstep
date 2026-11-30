@@ -6,6 +6,7 @@ import ChatWorkspace from '../../../src/pages/ChatWorkspace'
 import {useChatSessionStore} from '../../../src/stores/chatSessionStore'
 import {I18nProvider,useLocaleStore} from '../../../src/i18n'
 import ChatInput from '../../../src/components/ChatInput'
+import ChatPage from '../../../src/pages/ChatPage'
 import DigitalPersonHome from '../../../src/components/digital-person/DigitalPersonHome'
 import type {DigitalPersonProfile} from '../../../src/api/digitalPerson'
 import {speechOutputApi} from '../../../src/api/speechOutput'
@@ -94,11 +95,12 @@ function App(){
 
  Object.assign((window as any).homeFixture,{setIdentitySetup,isRunning:()=>running,setHistory:setMessages,resetHistory:()=>setMessages(initial),
   uiAction:(id:string,action:object)=>setUiReply({id,role:'assistant',status:'succeeded',content:['```workstep-ui',JSON.stringify(action),'```'].join('\n')})})
+ if(new URLSearchParams(location.search).has('ordinary'))return <ChatPage embedded={{project:useProjectStore.getState().projects[0],sessionId:'main'}}/>
  return <DigitalPersonHome profile={{enabled:true,name:'小研',role:'研发伙伴',personality:'温和',duties:'跟进工作',greeting:'我在，今天想先做什么？',avatar:'robot',identity_setup:identitySetup}} activity={{level:3,experience:120,next_level_experience:200,checking:false,feedback:{},delegations:[{id:'work',project_id:'demo',session_id:'worker',instruction:'构建检查',status:'running'}]} as any}
   projectId="demo" projectName="操作手册演示" sessionId="main" active messages={messages} uiReply={uiReply} running={running}
   onSendPending={async value=>{log.inserted.push(value);return true}}
   onSend={async value=>{log.sent.push(value);cancelTurn();setDraft('');const begin=()=>{setRunning(true);setMessages(rows=>[...rows,{id:'user-'+rows.length,role:'user',content:value,status:'succeeded'},{id:'reply-'+rows.length,role:'assistant',content:'',status:'running'}]);timers.current.push(setTimeout(()=>{setMessages(rows=>rows.map((row,i)=>i===rows.length-1?{...row,content:'好，我来帮你整理今天的安排。',status:'running'}:row));timers.current.push(setTimeout(()=>{setRunning(false);setMessages(rows=>rows.map((row,i)=>i===rows.length-1?{...row,status:'succeeded'}:row))},500))},100))};if(runStartDelay)timers.current.push(setTimeout(begin,runStartDelay));else begin();return true}}
-  inputValue={draft} onDraft={setDraft} onStop={async()=>{log.stops++;cancelTurn();setRunning(false);return true}}><div className="home-fixture-transcript">{messages.map(message=><p key={message.id} data-message-id={message.id} tabIndex={-1}>{message.content}</p>)}</div><ChatInput value={draft} onChange={setDraft} onSend={()=>{}} projectId="demo" sessionId="main"/></DigitalPersonHome>
+  inputValue={draft} onDraft={setDraft} onStop={async()=>{log.stops++;cancelTurn();setRunning(false);return true}}>{new URLSearchParams(location.search).has('realConversation')?<ChatPage embedded={{project:useProjectStore.getState().projects[0],sessionId:'main'}}/>:<><div className="home-fixture-transcript">{messages.map(message=><p key={message.id} data-message-id={message.id} tabIndex={-1}>{message.content}</p>)}</div><ChatInput value={draft} onChange={setDraft} onSend={()=>{}} projectId="demo" sessionId="main"/></>}</DigitalPersonHome>
 }
 const customAvatar=new URLSearchParams(location.search).has('skinAvatar')
 const workbench=new URLSearchParams(location.search).has('workbench')
