@@ -5,7 +5,7 @@ import { browserDiagnostics } from '../utils/browserDiagnostics'
 import { voiceCapture, pcmBase64, type VoiceCapture } from '../utils/voiceCapture'
 
 export type VoicePhase = 'idle' | 'requesting' | 'preparing' | 'recording' | 'finishing' | 'error'
-export interface VoiceCaptureProgress { silenceMs: number; recognizing: boolean }
+export interface VoiceCaptureProgress { silenceMs: number; recognizing: boolean; speechActive?: boolean }
 /** Applies to nested composers too, including React portals. */
 export const VoiceprintNoticesContext = createContext(true)
 function withDeadline<T>(work: Promise<T>, milliseconds: number, message: string, signal: AbortSignal): Promise<T> {
@@ -106,6 +106,7 @@ export function useVoiceInput(options: Options) {
     latest.current.onCaptureProgress?.({
       silenceMs: r.lastVoiceSample === undefined ? 0 : Math.max(0, r.capturedSamples - r.lastVoiceSample) / 16,
       recognizing: Boolean(r.segments?.some(segment => segment.hasSpeech)),
+      speechActive: Boolean(r.speechActive),
     })
   }
   const releaseSpeechActivity = (r: Run) => {
