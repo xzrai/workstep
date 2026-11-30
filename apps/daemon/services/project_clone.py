@@ -48,8 +48,10 @@ async def cancel_clone(clone_id: str) -> bool:
     control = clone_control(clone_id)
     if control.cleanup_error:
         raise GitError(control.cleanup_error, 500)
-    if control.publishing or control.finished.is_set():
+    if control.publishing:
         return False
+    if control.finished.is_set():
+        return control.cancelled
     control.cancelled = True
     if control.task is not None:
         # Repeated cancellation requests must not interrupt cleanup a second time.
