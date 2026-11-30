@@ -1,0 +1,45 @@
+{
+  "suite": "workstep-ui-commands/v1",
+  "suite_sha256": "f56bd9d68bba4d5a811cfad73356b3a978dd3307bae529f11189b47c3cf34858",
+  "recorded_on": "2026-11-30",
+  "candidate_data": "synthetic",
+  "ui_executed": false,
+  "metrics": {
+    "decision_model": "gpt-6-luna",
+    "planner_model": "gpt-6.2-sol",
+    "gate_raw_correct": 163,
+    "gate_passed": 103,
+    "gate_non_ui_passed": 0,
+    "gate_ui_fallback": 23,
+    "planner_calls": 103,
+    "ui_full_plan": {
+      "correct": 103,
+      "total": 126
+    },
+    "single_full_plan": {
+      "correct": 84,
+      "total": 105
+    },
+    "multi_full_plan": {
+      "correct": 19,
+      "total": 21
+    },
+    "non_ui_no_action_plan": {
+      "correct": 40,
+      "total": 40
+    },
+    "wrong_ready_plans": 0,
+    "gate_http_ms": {
+      "p50": 270.0,
+      "p95": 351.32
+    },
+    "planner_http_ms": {
+      "p50": 1785.25,
+      "p95": 2372.67
+    },
+    "ready_plan_chain_ms": {
+      "p50": 2054.98,
+      "p95": 2678.99
+    }
+  }
+}

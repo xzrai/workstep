@@ -16,7 +16,6 @@ from tests.test_digital_person_runtime import chat_module, runtime
 async def test_assessment_can_process_delegation_with_empty_memory_queue(runtime, monkeypatch, source_ids):
     service, home, _, _, origin = await seed(runtime)
     delegation_created = utc_now()
-    message_created = await service.projects.run_db(home.id, lambda _: ChatMessage.get_by_id('result').created_at)
     await service.mutate(lambda state: state['delegations'][0].update(
         followup_state='pending', created_at=delegation_created))
     calls = []
@@ -30,8 +29,8 @@ async def test_assessment_can_process_delegation_with_empty_memory_queue(runtime
         assert 'instruction' not in delegation
         assert delegation['created_at'] == delegation_created.isoformat()
         message, = context['delegation_messages']
-        assert message['content'] == '真实执行结果'
-        assert message['created_at'] == message_created.isoformat()
+        assert message['id'] == 'result'
+        assert 'content' not in message  # Outside the message batch: read on demand.
         calls.append('assessment')
         return {'decision': 'silent', 'summary': '', 'source_ids': source_ids,
                 'delegation_actions': [{'id': 'work', 'action': 'complete', 'summary': '核对通过',
@@ -43,8 +42,8 @@ async def test_assessment_can_process_delegation_with_empty_memory_queue(runtime
     original_select = ChatMessage.select
 
     def slow_result_select(*fields):
-        if any(field is ChatMessage.content for field in fields) and any(
-            field is ChatMessage.created_at for field in fields
+        if any(field is ChatMessage.id for field in fields) and any(
+            field is ChatMessage.status for field in fields
         ):
             entered.set()
             assert release.wait(3)
@@ -369,6 +368,8 @@ async def test_memory_pending_returns_delegation_and_body_only_once(runtime, mon
 
     async def invoke(*args, **kwargs):
         batch = await memory_query.pending(service.projects, await assessment_access(service))
+        if '<delegation_review_agent>' not in kwargs['system_prompt']:
+            return '{"decision":"silent","summary":"","source_ids":[]}', [], 'assessment-thread'
         assert batch['delegations'][0]['message_id'] == 'result'
         assert 'created_at' not in batch['delegations'][0]  # Legacy record without a timestamp.
         messages = [message for group in batch.get('conversations', [batch])
@@ -403,8 +404,13 @@ async def test_stopped_delegation_is_not_returned_after_review(runtime, monkeypa
 
     async def invoke(*args, **kwargs):
         batch = await memory_query.pending(service.projects, await assessment_access(service))
+        if '<delegation_review_agent>' not in kwargs['system_prompt']:
+            return '{"decision":"silent","summary":"","source_ids":[]}', [], 'assessment-thread'
         delegation, = batch['delegations']
-        message, = batch['delegation_messages']
+        assert delegation['followup_allowed'] is True
+        assert 'delegation_messages' not in batch
+        from services.chat_message_read import read_message
+        message = await read_message(service.projects, delegation['session_id'], delegation['message_id'], delegation['project_id'])
         assert (delegation['status'], message['content']) == ('stopped', interrupted)
         seen.append(delegation['id'])
         return json.dumps({'decision': 'silent', 'summary': '', 'source_ids': [],
@@ -484,14 +490,23 @@ async def test_assessment_continues_unverified_work_and_closes_with_evidence(run
     assessments = []
 
     async def invoke(_engine, _model, _cwd, prompt, *args, **kwargs):
-        if 'Start this background assessment' not in prompt:
+        if 'Start this background assessment' in prompt:
+            await memory_query.pending(service.projects, await assessment_access(service))
+            return '{"decision":"silent","summary":"","source_ids":[]}', [], 'assessment-thread'
+        if '<delegation_review_agent>' not in kwargs.get('system_prompt', ''):
             return (verified if followup in prompt else unverified), [], 'execution-thread'
         assert 'material gaps' in kwargs['system_prompt']
         batch = await memory_query.pending(service.projects, await assessment_access(service))
         delegation, = batch['delegations']
         messages = [message for group in batch.get('conversations', [batch])
                     for message in group['conversation']] + batch.get('delegation_messages', [])
-        evidence, = [message['content'] for message in messages if message['id'] == delegation['message_id']]
+        replies = [message['content'] for message in messages if message['id'] == delegation['message_id']]
+        if replies:
+            evidence, = replies
+        else:
+            from services.chat_message_read import read_message
+            reply = await read_message(service.projects, delegation['session_id'], delegation['message_id'], delegation['project_id'])
+            evidence = reply['content']
         assert delegation['goal'] == '实现导出并验证空表场景'
         if evidence == verified:
             assert delegation['instruction'] == followup
@@ -732,9 +747,8 @@ async def test_automatic_takeovers_count_per_task_and_escalate_only_after_more_t
 
 
 def test_takeover_prompt_prefers_authorized_simple_confirmations_before_escalation():
-    from services.digital_person_assessment import instruction
-    from services.digital_person import DigitalPersonProfile
-    prompt = instruction(DigitalPersonProfile())
+    from services.digital_person_assessment import delegation_instruction
+    prompt = delegation_instruction()
     assert 'automatic_takeovers > 3' in prompt
     assert 'simple confirmations' in prompt
     assert 'existing user authorization' in prompt

@@ -1,0 +1,13 @@
+{
+  "suite": "workstep-ui-commands/v1",
+  "sha256": "f56bd9d68bba4d5a811cfad73356b3a978dd3307bae529f11189b47c3cf34858",
+  "counts": {
+    "cases": 166,
+    "ui": 126,
+    "non_ui": 40,
+    "single": 105,
+    "multi": 21,
+    "commands": 88
+  },
+  "threshold": 0.9
+}

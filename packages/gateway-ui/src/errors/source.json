@@ -1780,5 +1780,7 @@
   ["gatewayLoginRequired", "Gateway login required", "请先登录网关"],
   ["calendarMirrorOnly", "Only system calendar deletion mirrors can be removed", "只能清理系统日历删除任务的 WorkStep 记录"],
   ["calendarMirrorConfirmation", "Explicit mirror-only confirmation is required", "请确认仅移除 WorkStep 记录"],
-  ["calendarMirrorChanged", "Calendar mirror changed; refresh and delete again", "日程已变更，请刷新后重新删除"]
+  ["calendarMirrorChanged", "Calendar mirror changed; refresh and delete again", "日程已变更，请刷新后重新删除"],
+  ["decisionOperationRunning", "A decision model operation is already running", "决策模型操作正在进行中"],
+  ["decisionEvaluationNotFound", "Decision evaluation was not found", "未找到决策模型测试"]
 ]

@@ -75,6 +75,30 @@ async def test(body: Settings):
         raise HTTPException(409, str(exc)) from exc
 
 
+@router.get('/evaluation')
+async def evaluation_status():
+    authorize()
+    return service.evaluation.snapshot()
+
+
+@router.post('/evaluation', status_code=202)
+async def evaluate(body: Settings):
+    authorize()
+    try:
+        return await service.evaluation.start(body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post('/evaluation/{identifier}/cancel')
+async def cancel_evaluation(identifier: str):
+    authorize()
+    try:
+        return await service.evaluation.cancel(identifier)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
 @router.post('/resources/{kind}/download')
 async def download(kind: ResourceKind):
     authorize()
@@ -100,5 +124,7 @@ async def delete(kind: ResourceKind):
 @router.post('/release')
 async def release():
     authorize()
+    if service.evaluation.active:
+        raise HTTPException(409, 'A decision model operation is already running')
     await service.runtime.close()
     return await service.snapshot()

@@ -157,7 +157,9 @@ async def test_workflow_stage_remains_executor_owned(workflow_delegation):
     before = await current.projects.run_db(project.id, lambda _: read_task(item))
     sources = await current.delegation_management.summary_sources({
         'reflection_batch': [{'source_kind': 'task', 'project_id': project.id, 'session_id': item['task_id']}]})
-    assert sources == {}  # task IDs cannot impersonate execution conversation IDs
+    assert list(sources) == [item['id']]
+    await current.delegation_management.write_summaries([
+        dict(delegation_id=item['id'], project_id=project.id, task_id=item['task_id'], summary='最新任务进展')], sources)
     for key in (item['id'], item['task_id']):
         with pytest.raises(ValueError):
             await current.delegation_management.write_summaries([

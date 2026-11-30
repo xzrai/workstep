@@ -76,12 +76,12 @@ async def test_calendar_loop_checks_once_per_minute(monkeypatch):
     assert checks==['tick']
 
 
-def test_calendar_reflection_prompt_uses_advance_notice_receipts():
+def test_calendar_reflection_prompt_does_not_schedule_calendar_checks():
     from services.digital_person_assessment import instruction
     from services.digital_person import DigitalPersonProfile
     prompt=instruction(DigitalPersonProfile())
-    for contract in ('+30 minutes','remind --early','early_reminder_status=notified','contact policy/quiet hours'):
-        assert contract in prompt
+    for contract in ('Calendar:', '+30 minutes', 'calendar remind', 'early_reminder_status'):
+        assert contract not in prompt
 
 
 async def test_calendar_reflection_early_notice_is_deduplicated_and_preserves_due_notice(runtime,monkeypatch):

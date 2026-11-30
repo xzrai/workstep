@@ -258,6 +258,12 @@ When the user asks to open the execution conversation on the digital-hub page,
 use the successful result's `project_id` and `session_id` in the page's
 `conversation.open` action. The result's `id` identifies the delegation.
 
+For independent new work, create a new execution conversation. IDs found in memory
+or history are background, not permission to reuse a conversation. During an active
+hub turn, --target-session requires the current user message to explicitly name the
+exact session ID, or quote its full unique title. Follow-ups use --continue-from with
+the registered delegation ID; the server resolves its original destination.
+
 When sending work to a specified existing ordinary project conversation, use
 tracked delegation with its project and session IDs:
 

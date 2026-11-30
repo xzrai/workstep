@@ -524,7 +524,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             except Exception:
                 logger.exception("Failed to restore running chat snapshot")
         messages = history.get("messages", [])
-        if self._config.name in {"chat_session", "channel_chat"}:
+        if self._config.name in {"chat_session", "channel_chat", "digital_person"}:
             with self._project_ctx(project_id):
                 self._attach_prompt_views(summary, messages)
         return {**summary, "messages": messages}

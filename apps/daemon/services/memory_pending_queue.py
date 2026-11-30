@@ -39,6 +39,28 @@ def install(db):
     db.execute('RELEASE install_pending_status')
 
 
+def pending_filter(project_ids, excluded=()):
+    """One eligibility predicate for the read-only gate and the actual claim."""
+    where = """ FROM memories m
+      LEFT JOIN digital_reflections r ON r.memory_id=m.id
+      LEFT JOIN memory_extraction_jobs j ON j.memory_id=m.id AND j.source_hash=m.source_hash
+      WHERE m.memory_status!='done' AND m.pending_ready_at<=? AND m.forgotten=0
+      AND m.source_kind IN ('chat','task')
+      AND (r.memory_id IS NULL OR j.memory_id IS NULL OR j.status!='done')
+      AND NOT (COALESCE(j.status,'')='running' AND COALESCE(j.retry_at,0)>?)
+      AND NOT EXISTS(SELECT 1 FROM digital_reflection_ignored x WHERE x.project_id=m.project_id AND x.message_id=m.source_message_id)
+      AND NOT EXISTS(SELECT 1 FROM memories f WHERE f.project_id=m.project_id AND f.source_message_id=m.source_message_id AND f.forgotten=1)
+      AND m.session_id NOT IN (SELECT value FROM json_each(COALESCE((SELECT json_extract(value_json,'$.check_sessions') FROM state WHERE key='digital_person_runtime'),'[]')))
+      AND julianday(COALESCE(json_extract(m.source_metadata_json,'$.activity_time'),m.source_time)) >= julianday(COALESCE((SELECT json_extract(value_json,'$.ignore_before') FROM state WHERE key='digital_person_assessment_policy'),'0001-01-01'))
+      AND m.project_id IN (""" + ','.join('?' for _ in project_ids) + ')'
+    now = time.time()
+    args = (now, now, *project_ids)
+    if excluded:
+        where += ' AND m.session_id NOT IN (' + ','.join('?' for _ in excluded) + ')'
+        args += tuple(excluded)
+    return where, args
+
+
 def has_pending(project_ids):
     if not project_ids:
         return False
@@ -47,13 +69,8 @@ def has_pending(project_ids):
         return False
     db=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=.1)
     try:
-        return db.execute("""SELECT 1 FROM memories m
-          WHERE m.project_id IN ("""+','.join('?' for _ in project_ids)+""") AND m.pending_ready_at<=? AND m.memory_status!='done' AND m.forgotten=0
-          AND m.source_kind IN ('chat','task')
-          AND NOT EXISTS(SELECT 1 FROM digital_reflection_ignored i WHERE i.project_id=m.project_id AND i.message_id=m.source_message_id)
-          AND m.session_id NOT IN (SELECT value FROM json_each(COALESCE((SELECT json_extract(value_json,'$.check_sessions') FROM state WHERE key='digital_person_runtime'),'[]')))
-          AND julianday(COALESCE(json_extract(m.source_metadata_json,'$.activity_time'),m.source_time)) >= julianday(COALESCE((SELECT json_extract(value_json,'$.ignore_before') FROM state WHERE key='digital_person_assessment_policy'),'0001-01-01'))
-          LIMIT 1""",(*project_ids,time.time())).fetchone() is not None
+        where, args = pending_filter(project_ids)
+        return db.execute('SELECT 1' + where + ' LIMIT 1', args).fetchone() is not None
     except sqlite3.OperationalError as exc:
         if 'no such table' in str(exc) or 'locked' in str(exc):
             return False

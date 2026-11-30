@@ -511,7 +511,8 @@ class DigitalPersonRuntime:
                 raise ValueError('Workflow tasks use their workflow configuration; do not select a chat or chat engine/model')
             return await self.workflow_delegations.delegate(
                 project_id, instruction, origin_session_id, request_id, workflow_id=workflow_id,
-                target_task_id=target_task_id, continuation_of=continuation_of, title=title)
+                target_task_id=target_task_id, continuation_of=continuation_of, title=title,
+                automatic_signature=automatic_result_id)
         if not (await asyncio.to_thread(digital_person.get_profile)).enabled:
             raise ValueError('Please enable the digital human first')
         if not instruction.strip() or len(instruction) > 12000:
@@ -570,6 +571,24 @@ class DigitalPersonRuntime:
             if target_session_id:
                 if previous and previous['origin_session_id'] not in origins:
                     raise ValueError('The delegation belongs to another source conversation')
+                from services.conversation_context import active_conversation_sender
+                caller = active_conversation_sender(home.id, origin_session_id)
+                if caller.get('message_id'):
+                    def named_target(_):
+                        row = ChatSession.get_or_none(ChatSession.id == target_session_id, ChatSession.project_id == project_id)
+                        if row and len(row.title or '') >= 4 and ChatSession.select().where(
+                                ChatSession.project_id == project_id, ChatSession.title == row.title, ChatSession.archived == False).count() == 1:
+                            return row.title
+                        return ''
+                    target_title = await self.projects.run_db(project_id, named_target)
+                    def explicit_target(_):
+                        row = ChatMessage.get_or_none(ChatMessage.id == caller['message_id'], ChatMessage.session == origin_session_id)
+                        return bool(row and row.role == 'user' and row.author_type not in ('internal','system','scheduler','assistant')
+                                    and (target_session_id in row.content or (target_title and any(
+                                        pair[0] + target_title + pair[1] in row.content for pair in [('“','”'), ('"','"'), ("'","'")]))))
+                    if not await self.projects.run_db(home.id, explicit_target):
+                        raise ValueError('The user must explicitly reference the target session in the current request. '
+                                         'History/search IDs are not routing authority; create a new delegation or continue its registered delegation ID.')
             if automatic_result_id and (not previous or previous.get('followup_state') != 'pending'
                                         or previous['message_id'] != automatic_result_id):
                 raise ValueError('The delegation has changed')
@@ -679,6 +698,14 @@ class DigitalPersonRuntime:
             self.chats.start_queued_turn(accepted.turn_id)
             return item
 
+    async def _pending_work(self):
+        """Shared availability check for model startup and lazy CLI loading."""
+        from services.memory_pending_queue import has_pending
+        from services.digital_person_memory import allowed_projects
+        eligible = await self.delegation_management.eligible(await self.state())
+        messages = await asyncio.to_thread(has_pending, allowed_projects(self.projects))
+        return eligible, messages
+
     async def _collect(self, *, batch_rows=None, shared=None):
         from services import digital_person_memory as memory, digital_person_reflection as reflection
         from services import digital_person_assessment as assessment, digital_person_companion as companion
@@ -692,8 +719,16 @@ class DigitalPersonRuntime:
             profile = await asyncio.to_thread(digital_person.get_profile)
         else:
             home,state,boundary,profile=shared
-        batch = batch_rows if batch_rows is not None else await asyncio.to_thread(assessment.pending, memory.allowed_projects(self.projects),
-            state.get('check_sessions', []), baseline=boundary or state['assessment_live_since'], previous=state.get('last_origin', ''), limit=profile.memory_batch_size)
+        has_more = False
+        if batch_rows is None:
+            limit = 100
+            batch = await asyncio.to_thread(assessment.pending, memory.allowed_projects(self.projects),
+                state.get('check_sessions', []), baseline=boundary or state['assessment_live_since'],
+                previous=state.get('last_origin', ''), limit=limit + 1)
+            has_more = len(batch) > limit
+            batch = batch[:limit]
+        else:
+            batch = batch_rows
         groups = {}
         for item in batch:
             key = (item['project_id'], item['session_id'], item['scope'], item['source_kind'], bool(item['historical']), bool(item['needs_reflection']))
@@ -707,7 +742,9 @@ class DigitalPersonRuntime:
             for key in ('messages','conversation','reflection_batch','_read_requirements'):
                 merged[key] = [row for item in contexts for row in item.get(key, [])]
             merged['_groups'] = contexts
+            merged['_source_digests'] = {key:value for group in contexts for key,value in group.get('_source_digests', {}).items()}
             merged['indexed'] = indexed
+            merged['has_more'] = has_more
             return merged
         origin = batch[0]['session_id'] if batch else state.get('main_session_id', '')
         pid = batch[0]['project_id'] if batch else home.id
@@ -756,11 +793,23 @@ class DigitalPersonRuntime:
             message = recent.setdefault((row['project_id'],row['source_message_id']), {
                 'id':row['source_message_id'],'project_id':row['project_id'],'session_id':row['session_id'],'scope':row['scope'],'role':row['role'],
                 'author_id':hit.get('author_id'),'author_name':hit.get('author_name'),
+                **({key: hit[key] for key in ('step_key', 'outcome', 'step_run_id') if key in hit} if kind == 'task' else {}),
                 'content':'','created_at':hit['created_at'],'memory_ids':[],'read_ids':[],
                 '_end':row['offset']})
             overlap=max(0,message['_end']-row['offset'])
-            message['content'] += hit['content'][overlap:]
-            message['_end']=row['offset']+len(hit['content'])
+            body = hit['content']
+            if kind == 'task':
+                # Task envelopes remain in source reads; ownership is structured here.
+                header, separator, content = body.partition('\n')
+                try:
+                    metadata = json.loads(header)
+                except ValueError:
+                    metadata = None
+                if separator and isinstance(metadata, dict) and metadata.get('task_id') == origin:
+                    body = content
+                    message['step_run_id'] = metadata.get('step_run_id')
+            message['content'] += body[overlap:]
+            message['_end']=row['offset']+len(body)
             message['read_ids'].append(hit['id'])
             if row['needs_knowledge']:
                 message['memory_ids'].append(hit['id'])
@@ -789,12 +838,21 @@ class DigitalPersonRuntime:
                   'created_at':str(r.get('created_at') or ''),
                   'attempted_at':r.get('notification_attempted_at'), 'notified_at':r.get('notified_at')} for r in state['runs']
                  if r.get('status') in ('notified','delivery_failed') and r.get('origin_session_id')==origin][:10]
-        return {'messages':messages,'delegations':[],'conversation':recent,'origin_session_id':origin,
+        result = {'messages':messages,'delegations':[],'conversation':recent,'origin_session_id':origin,
                 'origin_project_id':pid,'source_kind':kind,'busy':busy,'previous_notifications':prior,'memory':[],
                 'companion':social,'relationships':relationships,'thought_sources':evidence,'reflection_batch':batch,
                 'archived_source':archived,'historical_batch':historical,'memory_only':memory_only,'indexed':indexed,
                 '_read_requirements':read_requirements,
-                'clock':datetime.now().astimezone().isoformat()}
+                '_source_digests':reflection.source_digests([by_id['memory:'+str(row['id'])] for row in batch]),
+                'clock':datetime.now().astimezone().isoformat(), 'has_more':has_more}
+        if kind == 'task':
+            from services.workflow_delegations import read_task
+            snapshot = await self.projects.run_db(pid, lambda _: read_task({'task_id':origin}))
+            result['state'] = {key: snapshot[key] for key in (
+                'status', 'status_reason', 'steps', 'pending_confirmations') if snapshot.get(key) is not None}
+        else:
+            result['state'] = {'active':busy}
+        return result
 
     async def _decide(self, context):
         from dataclasses import replace
@@ -803,11 +861,12 @@ class DigitalPersonRuntime:
         home = await self.home()
         from services import digital_person_assessment as assessment
         from services import digital_person_reflection as reflection
+        reviewing = context.get('_delegation_review_mode', False)
         history_cutoff=await asyncio.to_thread(reflection.cutoff)
         checker = ChatSessionModule(self.bus, self.projects)
         checker._config = replace(checker._config, name='digital_person_reflection', channel='session_chat', workstep_tools=True,
             system_prompt_transport=True,
-            system_prompt=assessment.instruction(profile))
+            system_prompt=assessment.delegation_instruction(profile) if reviewing else assessment.instruction(profile))
         scope = context.get('companion', {}).get('scope') or 'local'
         from services import memory_query
         from services.digital_person_reflection import model_context
@@ -815,17 +874,19 @@ class DigitalPersonRuntime:
             state = read_state(home.id)
             legacy_scopes = state.pop('check_sessions_by_scope', {})
             known = list(dict.fromkeys(state.get('check_sessions', []) + list(legacy_scopes.values())))
-            preferred = state.get('check_session_id') or (known[-1] if known else None)
+            session_key = 'check_delegation_session_id' if reviewing else 'check_session_id'
+            preferred = state.get(session_key) or (known[-1] if known and not reviewing else None)
             existing = (ChatSession.get_or_none(ChatSession.id == preferred,
                         ChatSession.project_id == home.id, ChatSession.archived == False)
                         if preferred and preferred != state.get('main_session_id') else None)
             row = {'id': existing.id} if existing else checker.create_session(home.id, title=CHECK_SESSION_TITLE)
-            _rename_check_session(row['id'])
+            if not reviewing:
+                _rename_check_session(row['id'])
             previous_scope = state.get('check_context_scope') or next(
                 (key for key, sid in legacy_scopes.items() if sid == row['id']), None)
             # One visible check conversation; source changes must not resume another
             # contact's engine thread or inject their history into a fresh thread.
-            reset_context = (bool(context.get('_load')) or not profile.proactive_shared_context
+            reset_context = (reviewing or bool(context.get('_load')) or not profile.proactive_shared_context
                              or state.get('check_trigger_version') != 1
                              or state.get('check_history_cutoff') != history_cutoff
                              or bool(state.get('check_context_pending_scope'))
@@ -833,10 +894,11 @@ class DigitalPersonRuntime:
             if row['id'] not in known:
                 known.append(row['id'])
             state['check_sessions'] = known
-            state['check_session_id'] = row['id']
+            state[session_key] = row['id']
             # Do not claim a scope switch succeeded before the queued turn resets
             # its native context. A failed/interrupted attempt must start fresh.
-            state['check_context_pending_scope'] = scope
+            if not reviewing:
+                state['check_context_pending_scope'] = scope
             # Consolidate only registered check conversations, never same-title user
             # chats. Keep every historical message; defer any conversation still busy.
             busy_sessions = ChatMessage.select(ChatMessage.session).where(
@@ -844,14 +906,16 @@ class DigitalPersonRuntime:
             ChatSession.update(archived=True, archived_at=utc_now()).where(
                 ChatSession.project_id == home.id, ChatSession.id.in_(known),
                 ChatSession.id != row['id'], ChatSession.id != state.get('main_session_id', ''),
+                ChatSession.id != state.get('check_session_id', ''),
                 ChatSession.archived == False, ChatSession.id.not_in(busy_sessions),
             ).execute()
             write_state(home.id, state)
-            prompt = 'Start this background assessment: follow the system instructions to retrieve the pending messages and return the result.'
+            prompt = ('Review the assigned delegations using memory pending; return only the assessment envelope and delegation decisions.' if reviewing else
+                      'Start this background assessment: follow the system instructions to retrieve the pending messages and return the result.')
             extra = profile.proactive_instruction.strip()
             # This old built-in default was a task-notification template, not an
             # intentional personal preference. Preserve config but stop re-injecting it.
-            if extra and extra != digital_person.LEGACY_PROACTIVE_INSTRUCTION:
+            if not reviewing and extra and extra != digital_person.LEGACY_PROACTIVE_INSTRUCTION:
                 prompt += '\n\n' + prompt_section('assessment_preferences', extra)
             accepted = checker.submit_internal_event(home.id, row['id'], 'digital_person.reflection', prompt, str(uuid.uuid4()),
                                               schedule=False, reset_context=reset_context)
@@ -870,6 +934,7 @@ class DigitalPersonRuntime:
 
         await self.bus.publish({'type': 'CUSTOM', 'name': 'channel.session_changed',
                                 'channel': 'session_chat', 'project_id': home.id})
+        previous_check = self._active_check
         self._active_check = (checker, home.id, row['id'])
         try:
             from services.digital_person_browser import attach
@@ -898,9 +963,18 @@ class DigitalPersonRuntime:
                             continue
                         try:
                             decision = parse_check_result(content)
+                            if reviewing and (decision['decision'] != 'silent' or decision['summary'] or decision['source_ids']
+                                    or set(decision) - {'decision','summary','source_ids','delegation_actions','delegation_summaries'}):
+                                raise ValueError('Delegation review may return only silent envelope, delegation_actions and delegation_summaries')
                             from services.memory_policy import validate_memories
                             versions=memory_query.observed_knowledge_versions(access) if access else {}
                             validate_memories(decision,context,versions)
+                            from services.digital_person_delegations import validate_actions, validate_summaries
+                            validate_actions(decision.get('delegation_actions', []),
+                                {item['id']:item for item in context.get('delegations', [])})
+                            summary_targets = {item['id']:item for item in context.get('_pending_delegations', [])
+                                               if item.get('summary_allowed')}
+                            validate_summaries(decision.get('delegation_summaries', []), summary_targets)
                         except ValueError as exc:
                             error=str(exc)
                             if error in repair_errors or len(repair_errors)>=2:
@@ -919,12 +993,19 @@ class DigitalPersonRuntime:
                                 raise ValueError('Unclaimed pending messages for this round; retain pending status')
                             decision['_retrieved_knowledge_ids'] = memory_query.observed_knowledge_versions(access)
                             decision['_read_source_ids'] = memory_query.observed_sources(access, context.get('_read_requirements', []))
+                        if not reviewing and context.get('_pending_delegations'):
+                            # Run outside the pending HTTP loader: reading a batch
+                            # must not wait for another model or outlive its caller.
+                            review = await self._decide(reflection.delegation_review_context(context))
+                            context['_delegation_review_result'] = {key:review.get(key, [])
+                                for key in ('delegation_actions','delegation_summaries')}
                         def confirmed(state):
                             state['check_trigger_version'] = 1
                             state['check_context_scope'] = scope
                             state['check_history_cutoff'] = history_cutoff
                             state.pop('check_context_pending_scope', None)
-                        await self.mutate(confirmed)
+                        if not reviewing:
+                            await self.mutate(confirmed)
                         return decision
                     if status == 'stopped':
                         raise asyncio.CancelledError
@@ -941,7 +1022,7 @@ class DigitalPersonRuntime:
                 memory_query.release_execution(home.id,row['id'],access)
             await checker.stop_current(row['id'], home.id)
             await checker.shutdown()
-            self._active_check = None
+            self._active_check = previous_check
             await self.bus.publish({'type': 'CUSTOM', 'name': 'channel.session_changed',
                                     'channel': 'session_chat', 'project_id': home.id})
 
@@ -1051,16 +1132,14 @@ class DigitalPersonRuntime:
             epoch = (await self.state()).get('reflection_epoch', '')
             if not manual and not (await asyncio.to_thread(digital_person.get_profile)).reflection_enabled:
                 return {'status':'cancelled'}
-            from services.memory_pending_queue import has_pending
-            from services.digital_person_memory import allowed_projects
             if manual:
                 await self.follow_delegations(profile)
                 from services.memory_knowledge import ensure_schema
                 await asyncio.to_thread(ensure_schema)
             management = self.delegation_management
-            eligible = await management.eligible(await self.state())
+            eligible, pending_messages = await self._pending_work()
             eligible = await management.recover(eligible, profile)
-            if not eligible and not await asyncio.to_thread(has_pending,allowed_projects(self.projects)):
+            if not eligible and not pending_messages:
                 return {'status':'silent','sources':{'no_work':True},'deliveries':[]}
             run = {'id':str(uuid.uuid4()),'created_at':utc_now(),'status':'running','trigger':'manual' if manual else 'interval','sources':[],'deliveries':[],'relationship_updates':[],'memory_updates':[]}
             def start_run(state):
@@ -1077,11 +1156,13 @@ class DigitalPersonRuntime:
             try:
                 from services import digital_person_assessment as assessment
                 async def load_batch():
-                    nonlocal claimed, summary_sources
+                    nonlocal claimed, summary_sources, eligible
+                    eligible, _ = await self._pending_work()
                     prepared = await self._collect()
                     if eligible:
                         await management.attach(prepared, eligible)
                     summary_sources = await management.summary_sources(prepared)
+                    await management.link_pending(prepared, eligible, summary_sources)
                     context.clear()
                     context.update(prepared)
                     if prepared.get('no_work'):
@@ -1108,6 +1189,11 @@ class DigitalPersonRuntime:
                 if context.get('no_work'):
                     run.update(status='silent',summary='没有待处理事件', notification={'state':'silent','reason':'no_work'})
                     return run
+                if review := context.get('_delegation_review_result'):
+                    for key in ('delegation_actions','delegation_summaries'):
+                        if key in decision and decision[key] != review[key]:
+                            raise ValueError('The parent assessment cannot override the isolated delegation review')
+                        decision[key] = review[key]
                 if decision.get('decision') not in ('silent','notify'):
                     raise ValueError('The thinking result lacks a valid processing method.')
                 ids = resolve_check_sources(context, decision.get('source_ids', []))
@@ -1132,6 +1218,11 @@ class DigitalPersonRuntime:
 
                 if not await asyncio.to_thread(reflection.current, context.get('reflection_batch', [])):
                     raise ValueError('Source changed during thinking; old conclusion not applied')
+                if context.get('_source_digests'):
+                    from services import digital_person_memory as memory
+                    fresh_sources = await memory.read_projects(self.projects, context['reflection_batch'])
+                    if reflection.source_digests(fresh_sources) != context['_source_digests']:
+                        raise ValueError('Source text changed during thinking; old conclusion not applied')
                 from services.digital_person_delegations import validate_actions, validate_summaries
                 actions = decision.get('delegation_actions', [])
                 validate_actions(actions, {item['id']: item for item in eligible})
@@ -1162,14 +1253,16 @@ class DigitalPersonRuntime:
                 selected = [group for group in groups if set(ids).intersection(m['id'] for m in group.get('conversation',[]))]
                 if decision['decision']=='notify' and groups[0].get('conversation') and len(selected)!=1:
                     raise ValueError('Active notification must correspond to a specific source session')
-                # Validate and atomically commit knowledge before relationship or
-                # delivery effects; a stale replacement must not change affinity.
+                # All JSON/source validation has passed. Follow up first, then
+                # update summaries/knowledge; user delivery waits until the end.
+                run['delegation_notifications'] = []
+                await management.apply(actions, eligible, profile, audit=run['delegation_notifications'],
+                                       defer_notifications=True)
+                summary_sources = await management.rebase_summaries(summary_sources, actions)
+                run['delegation_summary_updates'] = await management.write_summaries(summaries, summary_sources)
                 result = await asyncio.to_thread(assessment.commit,batch_context.get('reflection_batch',[]),memories,run['id'],existing_ids)
                 committed = True
                 run['memory_processing'] = {'status':'idle','mode':'unified','knowledge':result}
-                run['delegation_summary_updates'] = await management.write_summaries(summaries, summary_sources)
-                run['delegation_notifications'] = []
-                await management.apply(actions, eligible, profile, audit=run['delegation_notifications'])
                 for group in groups:
                     group_scope=group.get('companion',{}).get('scope')
                     delegated=any(d.get('project_id')==group.get('origin_project_id') and d.get('session_id')==group.get('origin_session_id') for d in delegations)
@@ -1178,6 +1271,10 @@ class DigitalPersonRuntime:
                             group['origin_project_id'],group['origin_session_id'],group.get('conversation',[]),
                             updates,group_scope))
                 run['relationship_updates']=relationship_results
+                notices = await management.flush_notices(run['delegation_notifications'], profile)
+                delivered = {notice.get('run_id') for notice in notices}
+                run['delegation_notifications'] = [notice for notice in run['delegation_notifications']
+                    if notice.get('run_id') not in delivered] + notices
                 context = selected[0] if selected else groups[0]
                 scope = context.get('companion', {}).get('scope')
                 delegated_source = any(d.get('project_id') == context.get('origin_project_id')
@@ -1339,7 +1436,7 @@ class DigitalPersonRuntime:
     async def follow_delegations(self, profile=None):
         profile = profile or await asyncio.to_thread(digital_person.get_profile)
         if profile.enabled:
-            await self.delegation_management.refresh(profile)
+            await self.delegation_management.refresh(profile, task_notifications=not profile.reflection_enabled)
         await self._follower.poll(profile)
 
     async def trigger_check(self):

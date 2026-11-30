@@ -3,9 +3,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import DecisionModelSettings from '../src/pages/DecisionModelSettings'
 import { decisionModelsApi, type DecisionStatus } from '../src/api/decisionModels'
+
+decisionModelsApi.evaluation = async () => null
+useLocaleStore.setState({ locale: 'zh-CN', language: null })
 
 function initial(): DecisionStatus {
   const resource = { stage: 'idle', downloaded_bytes: 0, total_bytes: null, error: '', installed: false, size_bytes: null }
@@ -34,7 +37,7 @@ test('external configuration validates drafts, tests without saving and reports 
   const original = { ...decisionModelsApi }; const status = initial(); let saved = 0; let tested = 0; let dirty = false
   decisionModelsApi.status = async () => structuredClone(status)
   decisionModelsApi.save = async draft => { saved++; status.settings = { ...draft, has_api_key: false }; return structuredClone(status) }
-  decisionModelsApi.test = async draft => { tested++; return { success: true, elapsed_ms: 12, mode: draft.mode } }
+  decisionModelsApi.startEvaluation = async draft => { tested++; return { id: 'draft-test', state: 'completed', mode: draft.mode, model: draft.model, suite: 'workstep-ui-commands/v1', total: 166, completed: 166, elapsed_ms: 12, error: null, failures: [], summary: { gate_raw_correct: 166, gate_raw_total: 166, gate_passed: 126, gate_ui_fallback: 0, gate_non_ui_passed: 0, errors: [], standard_complete: true, gate_http_ms: { p50: 12, p95: 12 } } } }
   const button = (text: string) => [...document.querySelectorAll('button')].find(b => b.textContent === text)!
   function fill(id: string, value: string) { const input = document.getElementById(id) as HTMLInputElement; const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!; setter.call(input, value); input.dispatchEvent(new window.Event('input', { bubbles: true })) }
   try {
@@ -43,7 +46,7 @@ test('external configuration validates drafts, tests without saving and reports 
     assert.equal(button('保存配置').disabled, true)
     await act(async () => { fill('decision-endpoint', 'http://127.0.0.1:6000'); fill('decision-model', 'multilingual') })
     assert.equal(button('保存配置').disabled, false); assert.equal(dirty, true)
-    await act(async () => button('测试连接').click())
+    await act(async () => button('测试').click())
     assert.equal(tested, 1); assert.equal(saved, 0)
     await act(async () => button('保存配置').click())
     assert.equal(saved, 1); assert.equal(dirty, false)

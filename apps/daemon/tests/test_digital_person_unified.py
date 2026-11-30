@@ -58,7 +58,7 @@ async def test_automatic_cycle_limits_to_two_batches_then_waits_for_interval(run
     sid = (await current.main_session())['id']
     base = utc_now() - timedelta(minutes=2)
     def prepare(_):
-        for i in range(3):
+        for i in range(101):
             create_completed_user(id=f'bounded-{i}', session=sid, role='user', status='completed',
                                   content=f'第{i}条独立新事件', created_at=base+timedelta(seconds=i))
     await current.projects.run_db(project.id, prepare)
@@ -79,7 +79,8 @@ async def test_automatic_cycle_limits_to_two_batches_then_waits_for_interval(run
     assert len(batches) == 2
     await current._tick(last + timedelta(minutes=5))
     assert len(batches) == 3
-    assert len({mid for batch in batches for mid in batch}) == 6
+    assert [len(batch) for batch in batches] == [100, 100, 2]
+    assert len({mid for batch in batches for mid in batch}) == 202
     with index.connect() as db:
         assert db.execute("SELECT count(*) FROM memories WHERE memory_status='pending'").fetchone()[0] == 0
 

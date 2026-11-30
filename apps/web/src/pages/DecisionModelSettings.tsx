@@ -7,6 +7,7 @@ import Spinner from '../components/Spinner'
 import DecisionModelResource from '../components/DecisionModelResource'
 import DecisionServiceModels from '../components/DecisionServiceModels'
 import DecisionProxySettings from '../components/DecisionProxySettings'
+import DecisionModelEvaluation from '../components/DecisionModelEvaluation'
 import { useI18n, type TKey, localizeErrorDisplay } from '../i18n'
 import './DecisionModelSettings.css'
 
@@ -29,16 +30,15 @@ export default function DecisionModelSettings({ onDirtyChange }: { onDirtyChange
   const [saved, setSaved] = useState<Form | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [result, setResult] = useState<number | null>(null)
   const [showKey, setShowKey] = useState(false)
   const [deleting, setDeleting] = useState<DecisionResourceKind | null>(null)
   const mounted = useRef(true)
-  const request = useRef<AbortController | null>(null)
+  const evaluationBusy = useCallback((running: boolean) => setBusy(current => running ? 'test' : current === 'test' ? '' : current), [])
   const initialize = useCallback(async () => {
     try { const value = await api.status(); if (mounted.current) { setStatus(value); const initial = formFrom(value); setForm(initial); setSaved(initial); setError('') } }
     catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : t('decisionModels.loadFailed')) }
   }, [t])
-  useEffect(() => { mounted.current = true; void initialize(); return () => { mounted.current = false; request.current?.abort() } }, [initialize])
+  useEffect(() => { mounted.current = true; void initialize(); return () => { mounted.current = false } }, [initialize])
   const dirty = saved !== null && JSON.stringify(form) !== JSON.stringify(saved)
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
@@ -62,9 +62,9 @@ export default function DecisionModelSettings({ onDirtyChange }: { onDirtyChange
   const managedSupported = selectedEnvironment?.supported === true
   const managedAvailable = status?.models?.some(model => model.environment?.supported) || managedSupported
   const validDraft = valid(draft) && !(form.mode === 'managed' && form.proxy_enabled && !status?.proxy?.access_key_set && !form.access_key.trim()) && !(form.mode === 'managed' && form.proxy_enabled && !managedSupported)
-  const patch = (values: Partial<ExternalDraft>) => { if (form.mode === 'managed') return; setForm({ ...form, [form.mode]: { ...form[form.mode], ...values } }); setResult(null) }
+  const patch = (values: Partial<ExternalDraft>) => { if (form.mode === 'managed') return; setForm({ ...form, [form.mode]: { ...form[form.mode], ...values } }) }
   const mutate = async (name: string, action: () => Promise<DecisionStatus>) => {
-    setBusy(name); setError(''); setResult(null)
+    setBusy(name); setError('')
     try { const next = await action(); if (mounted.current) setStatus(next); return next }
     catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : String(e)); return null }
     finally { if (mounted.current) setBusy('') }
@@ -72,12 +72,6 @@ export default function DecisionModelSettings({ onDirtyChange }: { onDirtyChange
   const save = async () => {
     const next = await mutate('save', () => api.save(draft))
     if (next && mounted.current) { const clean: Form = { ...form, access_key: '', ...(form.mode === 'managed' ? {} : { [form.mode]: { base_url: next.settings.base_url, model: next.settings.model, api_key: null } }) }; setForm(clean); setSaved(clean) }
-  }
-  const test = async () => {
-    setBusy('test'); setError(''); setResult(null); const controller = new AbortController(); request.current = controller
-    try { const value = await api.test(draft, controller.signal); if (mounted.current) { setResult(value.elapsed_ms); const next = await api.status(); if (mounted.current) setStatus(next) } }
-    catch (e) { if (mounted.current && !controller.signal.aborted) setError(e instanceof Error ? e.message : String(e)) }
-    finally { if (mounted.current) setBusy('') }
   }
   if (!status) return <div className="decision-settings">{error ? <><p role="alert">{localizeErrorDisplay(error)}</p><Button onClick={() => void initialize()}>{t('common.retry')}</Button></> : <Spinner />}</div>
   const models = status.models ?? [{ id: 'laya-multilingual', resource_kind: 'model' as const, name: t('decisionModels.modelName'), description: t('decisionModels.modelHint'), size_bytes: status.resources.model.size_bytes ?? 0 }]
@@ -94,7 +88,7 @@ export default function DecisionModelSettings({ onDirtyChange }: { onDirtyChange
       {!managedSupported && <p className="decision-error">{selectedEnvironment?.reasons.join('；') || t('decisionModels.environmentUnknown')}</p>}
     </section>
     <fieldset className="decision-modes"><legend>{t('decisionModels.mode')}</legend>{(['managed', 'local', 'remote'] as const).map(mode => <button className="decision-mode-option" key={mode} type="button" role="radio" aria-checked={form.mode === mode}
-      disabled={Boolean(busy) || (mode === 'managed' && !managedAvailable)} onClick={() => { setForm({ ...form, mode }); setShowKey(false); setResult(null); setError('') }}>
+      disabled={Boolean(busy) || (mode === 'managed' && !managedAvailable)} onClick={() => { setForm({ ...form, mode }); setShowKey(false); setError('') }}>
       <span className="decision-radio" /><span><strong>{t(`decisionModels.${mode}` as TKey)}</strong><small>{t(`decisionModels.${mode}Hint` as TKey)}</small></span></button>)}</fieldset>
     {form.mode === 'managed' ? <>
       <section className="decision-block"><div className="decision-block-head"><div><h2>{t('decisionModels.resources')}</h2><p>{t('decisionModels.resourcesHint')}</p></div><span className="decision-badge">{status.platform}</span></div>
@@ -104,7 +98,7 @@ export default function DecisionModelSettings({ onDirtyChange }: { onDirtyChange
           const model = models.find(item => item.resource_kind === kind)
           const runtimeSupported = models.some(item => (item.runtime_kind ?? 'runtime') === kind && (item.environment?.supported ?? managedSupported))
           return resource && <DecisionModelResource key={kind} kind={kind} resource={resource} model={model} selected={model?.id === form.managed_model}
-            onSelect={model ? () => { setForm({ ...form, managed_model: model.id }); setResult(null) } : undefined}
+            onSelect={model ? () => { setForm({ ...form, managed_model: model.id }) } : undefined}
             downloadDisabled={model ? !(model.environment?.supported ?? managedSupported) : !runtimeSupported} selectDisabled={model ? !(model.environment?.supported ?? managedSupported) : false} disabled={Boolean(busy) || (installing && !decisionResourceBusy(resource))}
             onDownload={() => void mutate('download', () => api.download(kind))}
             onCancel={() => void mutate('cancel', () => api.cancel(kind))} onDelete={() => setDeleting(kind)} />
@@ -112,9 +106,9 @@ export default function DecisionModelSettings({ onDirtyChange }: { onDirtyChange
         </div>
         <p className="decision-catalog-hint">{t('decisionModels.catalogHint')}</p>
       </section><p className="decision-hint">{t('decisionModels.downloadHint')}</p>
-      <section className="decision-block"><div className="decision-connection"><div><h2>{t('decisionModels.inference')} <span className="decision-badge" data-state={status.worker}>{t(`decisionModels.${!ready ? 'notReady' : busy === 'test' ? 'loading' : status.worker}` as TKey)}</span></h2><p>{t('decisionModels.inferenceHint')}</p></div>
+      <section className="decision-block"><div className="decision-connection"><div><h2>{t('decisionModels.inference')} <span className="decision-badge" data-state={status.worker}>{t(`decisionModels.${!ready ? 'notReady' : busy === 'test' ? 'testing' : status.worker}` as TKey)}</span></h2><p>{t('decisionModels.inferenceHint')}</p></div>
         <div className="decision-connection-actions">{status.worker === 'ready' && <Button disabled={Boolean(busy)} onClick={() => void mutate('release', api.release)}>{t('decisionModels.release')}</Button>}
-          <Button disabled={Boolean(busy) || !ready || installing || !managedSupported} loading={busy === 'test'} onClick={() => void test()}>{t('decisionModels.testLocal')}</Button></div></div>
+</div></div>
         <div className="decision-storage"><span>{t('decisionModels.storage')}</span><code>{status.root}</code></div></section>
       {status.proxy && <DecisionProxySettings proxy={status.proxy} enabled={form.proxy_enabled} accessKey={form.access_key} disabled={Boolean(busy)} enableDisabled={!managedSupported} onChange={(enabled, key) => setForm({ ...form, proxy_enabled: enabled, access_key: key })} />}
     </> : <>
@@ -127,12 +121,13 @@ export default function DecisionModelSettings({ onDirtyChange }: { onDirtyChange
           <DecisionServiceModels source={{ mode: form.mode, base_url: draft.base_url, api_key: draft.api_key }} value={draft.model} disabled={Boolean(busy)} onSelect={model => patch({ model })} />
           {hasKey && <Button size="sm" disabled={Boolean(busy)} onClick={() => patch({ api_key: '' })}>{t(draft.api_key === '' ? 'decisionModels.secretRemoved' : 'decisionModels.clearKey')}</Button>}
           <p>{t('decisionModels.keyNotice')}</p>{!validDraft && (draft.base_url || draft.model) && <p className="decision-error">{t('decisionModels.fieldError')}</p>}
-        </div><div className="decision-test-row"><Button disabled={Boolean(busy) || !validDraft} loading={busy === 'test'} onClick={() => void test()}>{t('decisionModels.test')}</Button></div>
+        </div>
       </section><p className="decision-hint">{t('decisionModels.hostHint')}</p><p className="decision-hint">{t('decisionModels.externalHint')}</p>
     </>}
-    {error && <p role="alert" className="decision-error">{localizeErrorDisplay(error)}</p>}{result !== null && <p role="status" className="decision-success">{t('decisionModels.testSuccess', { ms: result })}</p>}
+    <DecisionModelEvaluation draft={draft} label={form.mode === 'managed' ? t('decisionModels.testLocal') : undefined} disabled={Boolean(busy) || !validDraft || (form.mode === 'managed' && (!ready || installing || !managedSupported))} onRunningChange={evaluationBusy} />
+    {error && <p role="alert" className="decision-error">{localizeErrorDisplay(error)}</p>}
     <p className="decision-hint">{t('decisionModels.noScenes')}</p>
-    <footer className="decision-footer"><span>{t(dirty ? 'decisionModels.unsaved' : 'decisionModels.saved')}</span><div><Button disabled={Boolean(busy) || !dirty} onClick={() => { if (saved) setForm(saved); setError(''); setResult(null) }}>{t('decisionModels.revert')}</Button><Button variant="primary" disabled={Boolean(busy) || !validDraft} loading={busy === 'save'} onClick={() => void save()}>{t('decisionModels.save')}</Button></div></footer>
+    <footer className="decision-footer"><span>{t(dirty ? 'decisionModels.unsaved' : 'decisionModels.saved')}</span><div><Button disabled={Boolean(busy) || !dirty} onClick={() => { if (saved) setForm(saved); setError('') }}>{t('decisionModels.revert')}</Button><Button variant="primary" disabled={Boolean(busy) || !validDraft} loading={busy === 'save'} onClick={() => void save()}>{t('decisionModels.save')}</Button></div></footer>
     <ConfirmDialog open={deleting !== null} title={t('decisionModels.deleteTitle', { resource: deleting === 'runtime-gguf' ? t('decisionModels.nativeRuntime') : deleting === 'runtime' ? t('decisionModels.runtime') : models.find(model => model.resource_kind === deleting)?.name ?? t('decisionModels.modelName') })} message={t('decisionModels.deleteHint')} danger onCancel={() => setDeleting(null)} onConfirm={() => { const kind = deleting; setDeleting(null); if (kind) void mutate('delete', () => api.delete(kind)) }} />
   </div>
 }

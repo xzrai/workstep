@@ -132,7 +132,8 @@ async def pending(projects, context):
         raise PermissionError('No active thinking batches available for claim in this execution')
     async with access.assessment.setdefault('catalog_lock', asyncio.Lock()):
         context = access.assessment.get('context')
-        if context is not None and context.get('origin_project_id') in ids and 'session_knowledge' not in context:
+        if (context is not None and context.get('origin_project_id') in ids and 'session_knowledge' not in context
+                and context.get('assessment_role') != 'delegation_review'):
             from services.memory_session_context import catalog, preferences
             groups = context.get('conversations', [context])
             sessions = [(g.get('project_id', g.get('origin_project_id', context['origin_project_id'])),

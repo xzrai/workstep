@@ -26,8 +26,7 @@ def test_silent_summary_can_be_empty_in_primary_and_repair_contracts():
     for prompt in (instruction(DigitalPersonProfile()), repair_instruction('invalid evidence', {})):
         assert 'summary must be empty when silent' in prompt
         assert 'nonempty notification text when notify' in prompt
-        assert 'Do not output notification_reason' in prompt
-        assert 'include notification_reason' not in prompt
+        assert 'notification_reason' not in prompt
     result = parse_check_result('<json>{"decision":"silent","summary":"","source_ids":[]}</json>')
     assert result['summary'] == ''
 
@@ -123,13 +122,14 @@ def test_affinity_changes_interval_without_bypassing_contact_rules():
 
 
 def test_assessment_distinguishes_unfinished_work_from_social_contact():
-    from services.digital_person_assessment import instruction
+    from services.digital_person_assessment import instruction, delegation_instruction
     from services.digital_person import DigitalPersonProfile
     text=instruction(DigitalPersonProfile())
-    assert 'waiting for user input' in text
+    review = delegation_instruction()
+    assert 'Confirmation/input/review waits cannot be automatically continued' in review
     assert 'kind=work' in text
     assert 'independent of affinity' in text
-    assert 'Distinguish message completion from task completion' in text
+    assert 'Complete requires executor-completed task state' in review
     assert 'Choose silent for running, cancelled, resolved or explicitly paused work' in text
 
 

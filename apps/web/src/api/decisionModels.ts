@@ -13,11 +13,26 @@ export interface DiscoveredDecisionModel { id: string; url: string; license: str
 export interface DecisionCatalogResults { models: DiscoveredDecisionModel[]; limit: number }
 export interface DecisionModelSource { mode: 'local' | 'remote'; base_url: string; api_key: string | null }
 export interface DecisionTestResult { success: boolean; elapsed_ms: number; mode: DecisionMode }
+export interface DecisionEvaluation {
+  id: string; state: 'running' | 'cancelling' | 'completed' | 'cancelled' | 'failed'
+  completed: number; total: number; suite: string; mode: DecisionMode; model: string; elapsed_ms: number; error: string | null
+  summary: { gate_raw_correct: number; gate_raw_total: number; gate_passed: number; gate_ui_fallback: number; gate_non_ui_passed: number; errors: string[]; standard_complete: boolean; gate_http_ms: { p50: number; p95: number } | null
+    hierarchy_stages?: Record<string, { correct: number; total: number; attempted: number }> | null
+    ui_full_plan?: { correct: number; total: number } | null; single_full_plan?: { correct: number; total: number } | null; multi_full_plan?: { correct: number; total: number } | null
+    wrong_ready_plans?: number; all_case_chain_ms?: { p50: number; p95: number } | null }
+  failures: { id: string; text: string; expected_ui: boolean; passed: boolean; probability: number | null; error: boolean
+    stage?: string; stop_reason?: string | null; expected_steps?: DecisionEvaluationStep[]; recognized_steps?: DecisionEvaluationStep[]
+    trace?: { stage: 'count' | 'category' | 'command' | 'option'; slot: number; choice: string | null; probability: number | null; elapsed_ms: number | null; error?: string }[] }[]
+}
+export interface DecisionEvaluationStep { command_id: string; option: string | null }
 const options = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 export const decisionModelsApi = {
   status: () => request<DecisionStatus>('/decision-models'),
   save: (draft: DecisionDraft) => request<DecisionStatus>('/decision-models/settings', options('PUT', draft)),
   test: (draft: DecisionDraft, signal?: AbortSignal) => request<DecisionTestResult>('/decision-models/test', { ...options('POST', draft), signal }),
+  evaluation: (signal?: AbortSignal) => request<DecisionEvaluation | null>('/decision-models/evaluation', { signal }),
+  startEvaluation: (draft: DecisionDraft, signal?: AbortSignal) => request<DecisionEvaluation>('/decision-models/evaluation', { ...options('POST', draft), signal }),
+  cancelEvaluation: (id: string) => request<DecisionEvaluation>(`/decision-models/evaluation/${encodeURIComponent(id)}/cancel`, options('POST')),
   searchCatalog: (query: string, signal?: AbortSignal) => request<DecisionCatalogResults>(`/decision-models/catalog/search?q=${encodeURIComponent(query)}`, { signal }),
   models: (source: DecisionModelSource, signal?: AbortSignal) => request<{ models: string[] }>('/decision-models/models', { ...options('POST', source), signal }),
   download: (kind: DecisionResourceKind) => request<DecisionStatus>(`/decision-models/resources/${kind}/download`, options('POST')),
