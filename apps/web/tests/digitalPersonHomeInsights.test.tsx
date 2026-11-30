@@ -26,7 +26,7 @@ test('mobile workflow delegation opens a task modal and preserves the activity d
   id:'d',kind:'workflow_task',project_id:'target',session_id:'',task_id:'real-task',workflow_id:'flow',
   instruction:'开发登录',title:'实现登录',status:'waiting',status_reason:'manual_review',
  }]})
- taskApi.get=async(id,pid)=>{calls++;assert.equal(id,'real-task');assert.equal(pid,'target');return {id,title:'任务明细',workflow_id:'flow',status:'succeeded',steps:[],created_at:'2026-11-30T09:00:00Z'} as any}
+ taskApi.get=async(id,pid)=>{calls++;assert.equal(id,'real-task');assert.equal(pid,'target');return {id,title:'任务明细',workflow_id:'flow',status:'completed',steps:[],created_at:'2026-11-30T09:00:00Z'} as any}
  globalThis.fetch=async input=>{
   const url=String(input)
   if(url.includes('/discussion-groups'))return Response.json([])
