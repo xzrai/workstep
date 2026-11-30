@@ -121,3 +121,7 @@ PC `TaskTableView.tsx` 与移动端共用 `components/useTaskBulkActions.tsx`，
 起始步骤的唯一输入口只接返回线时，`artifact_routing.py::resolve_input_snapshot` 在没有反馈的执行中使用任务上下文，`prompt.py::_active_output_ports` 据此启用本轮输出，供提示词和全局产物清单使用。实际反馈仍优先作为该口输入。回归见 `test_artifact_port_routing.py::test_root_global_output_routes_before_and_after_return_feedback`。
 
 全局产物由流程输出的 `global` 字段声明。编辑入口是 `ArtifactOutputsEditor.tsx`，嵌套输出以树线标明所属输入。Daemon `global_artifacts.py` 在任务启动时注册 `<阶段>/Global/` 固定路径，`prompt.py` 将名称及路径加入各阶段的执行上下文，审核使用实际输出路径。正向路由由 `artifact_rounds.py` 和 `artifact_routing.py` 保留审核与调度门槛，返回线禁止选用全局输出。产物 API 和分享端复用 `artifacts.py` 投影，任务页由 `TaskArtifactBrowser.tsx` 独立展示全局文件，阶段面板由 `TaskStepIoPanel.tsx` 标记。行为测试见 daemon `test_global_artifacts.py`、Web `artifactTemplates.test.tsx` 和 `taskArtifactRoundScroll.test.tsx`。
+
+运行中追加需求由 daemon `services/step_live_messages.py` 在引擎确认送达时关联消息与 `StepRun`，`delivered_step_messages` 在项目数据库执行器内按消息序号读取同任务、同步骤、同流程运行已送达的执行／审核消息。`review_messages.py::evaluate` 将其加入审核契约，恢复缺少追加消息的旧审核检查点时重新组装；`step_execution_messages.py::start` 在审核返工提示词中继承这些消息，并明确后续要求优先于冲突的旧要求和审核反馈。未送达、失败、其他任务／步骤／运行的消息不参与。入口沿用阶段消息 API／CLI，无新增接口；回归为 `tests/test_review_gate.py` 的追加消息→审核→返工（恢复／无状态引擎）、审核中追加、检查点恢复、作用域隔离及慢 SQL canary，既有投递行为见 `tests/test_live_step_message.py`。
+
+任务聊天的执行目录相对产物链接（如 `../archive/2/report.html`）由 `apps/web/src/utils/taskArtifactFileLinks.ts` 按当前任务产物列表的步骤、轮次和轮内路径精确解析。`TaskDetailPage.tsx` 通过 `TaskFilePreview.resolvePath` 注入，`MarkdownContent.tsx` 在打开统一文件预览前转换路径，普通任务与分享页共用；未匹配路径沿用文件 API 的原有边界校验。回归见 `apps/web/tests/taskArtifactFileLinks.test.tsx`，覆盖轮次、步骤、嵌套路径、越界路径及普通／分享预览点击。

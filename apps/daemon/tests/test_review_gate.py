@@ -89,6 +89,189 @@ def test_review_config_task_override_and_invalid_metadata():
     assert mode == "auto"
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("resume", [False, True])
+async def test_execution_supplements_reach_review_and_retry(tmp_path, monkeypatch, resume):
+    """Review and rework retain delivered requirement changes, including fresh engines."""
+    db = init_db(str(tmp_path / "workstep.db"))
+    task = Task.create(id="supplements", title="移动端30%", cwd=str(tmp_path),
+                       created_at=1, updated_at=1)
+    run = WorkflowRun.create(id="supplements-run", task=task, status="running",
+                             workflow_schema_version=1, workflow_snapshot_json="{}", started_at=1)
+    started, release = asyncio.Event(), asyncio.Event()
+    review_started, release_review = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    class Engine:
+        supports_resume = resume
+        capabilities = SimpleNamespace(supports_live_step_message=True)
+
+        async def spawn(self, prompt, cwd, **kwargs):
+            calls.append(prompt)
+            if len(calls) == 1:
+                yield InternalEvent(type="session_started", data={"session_id": "execution-session"})
+                started.set()
+                await release.wait()
+                queue = kwargs["live_message_queue"]
+                for status in ("delivered", "delivered", "error"):
+                    message_id, _ = queue.get_nowait()
+                    yield InternalEvent(type="live_message", data={"message_id": message_id, "status": status})
+            elif len(calls) == 2:
+                review_started.set()
+                await release_review.wait()
+                message_id, _ = kwargs["live_message_queue"].get_nowait()
+                yield InternalEvent(type="live_message", data={"message_id": message_id, "status": "delivered"})
+            if len(calls) in (2, 4):
+                text = json.dumps({"passed": len(calls) == 4, "score": 90,
+                                   "summary": "补充验证", "issues": []}, ensure_ascii=False)
+            else:
+                text = "已按最新要求改为35%"
+            yield InternalEvent(type="agent_message_chunk", data={"content": {"text": text}})
+
+        async def stop(self):
+            release.set()
+
+    monkeypatch.setitem(ENGINE_REGISTRY, "supplements-test", Engine)
+    bus = EventBus()
+    runner = TaskRunner(bus)
+    pipeline = asyncio.create_task(runner.run_pipeline(task, {"steps": [{
+        "key": "build", "engine": "supplements-test", "prompt": "实现30%",
+        "review": {"mode": "auto", "engine": "supplements-test", "maxRetries": 1},
+    }]}, tmp_path / "artifacts", workflow_run=run))
+    try:
+        await asyncio.wait_for(started.wait(), 2)
+        sent = []
+        for content in ("先看图再提交", "改成35%", "改成99%", "改成88%"):
+            sent.append(await runner.send_live_message(task.id, "build", content))
+        release.set()
+        await asyncio.wait_for(review_started.wait(), 2)
+        await runner.send_live_message(task.id, "build", "保持35%，补齐验证")
+        release_review.set()
+        await asyncio.wait_for(pipeline, 10)
+        assert len(calls) == 4
+        for prompt in calls[1:]:
+            assert "先看图再提交" in prompt
+            assert "改成35%" in prompt
+            assert prompt.index("先看图再提交") < prompt.index("改成35%")
+            assert "改成99%" not in prompt
+            assert "改成88%" not in prompt
+        assert all("保持35%，补齐验证" in prompt for prompt in calls[2:])
+        for item in sent[:2]:
+            message = Message.get_by_id(item["message_id"])
+            assert message.step_run_id is not None
+            assert message.run_status == "succeeded"
+        reviews = list(ReviewRun.select().where(ReviewRun.workflow_run == run).order_by(ReviewRun.started_at))
+        assert [review.status for review in reviews] == ["rejected", "passed"]
+        assert all("改成35%" in review.prompt_json for review in reviews)
+    finally:
+        release.set()
+        release_review.set()
+        if not pipeline.done():
+            await pipeline
+        await runner.close()
+        await bus.close()
+        db.close()
+
+
+@pytest.mark.anyio
+async def test_delivered_step_messages_scope_and_slow_query_canary(tmp_path, monkeypatch):
+    from services.project_database import ProjectDatabaseExecutor
+    from services.step_live_messages import delivered_step_messages
+
+    db = init_db(str(tmp_path / "workstep.db"))
+    task = Task.create(id="scope-task", title="Scope", cwd=str(tmp_path), created_at=1, updated_at=1)
+    other_task = Task.create(id="other-task", title="Other", cwd=str(tmp_path), created_at=1, updated_at=1)
+    for run_id in ("current", "old"):
+        WorkflowRun.create(id=run_id, task=task, status="running",
+                           workflow_schema_version=1, workflow_snapshot_json="{}", started_at=1)
+        StepRun.create(id=run_id, run=run_id, step_key="build", attempt=1, status="running", started_at=1)
+    StepRun.create(id="other-step", run="current", step_key="other", attempt=1, status="running", started_at=1)
+    for sequence, (owner, run_id, step, channel, status, content) in enumerate([
+        (task, "old", "build", "execution", "succeeded", "旧运行消息"),
+        (task, "other-step", "other", "execution", "succeeded", "其他步骤"),
+        (other_task, "current", "build", "execution", "succeeded", "其他任务"),
+        (task, "current", "build", "execution", "failed", "失败消息"),
+        (task, "current", "build", "execution", "running", "排队消息"),
+        (task, "current", "build", "execution", "succeeded", "先看截图"),
+        (task, "current", "build", "review", "succeeded", "最终35%"),
+    ], 1):
+        Message.create(id=f"message-{sequence}", task=owner, step_run_id=run_id,
+                       step_key=step, channel=channel, role="user", run_status=status,
+                       content=content, sequence=sequence, position=0, created_at=1)
+    entered, release = threading.Event(), threading.Event()
+    original_execute = db.execute_sql
+
+    def slow_select(sql, *args, **kwargs):
+        if "SELECT" in sql and "message" in sql:
+            entered.set()
+            assert release.wait(2)
+        return original_execute(sql, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute_sql", slow_select)
+    executor = ProjectDatabaseExecutor(db, "scope-project")
+    try:
+        reading = asyncio.create_task(executor.run(lambda: delivered_step_messages(task.id, "build", "current")))
+        assert await asyncio.to_thread(entered.wait, 1)
+        await asyncio.wait_for(asyncio.sleep(0.01), 0.1)
+        assert not reading.done()
+        release.set()
+        prompt = await reading
+        assert "先看截图" in prompt and "最终35%" in prompt
+        assert prompt.index("先看截图") < prompt.index("最终35%")
+        for excluded in ("旧运行消息", "其他步骤", "其他任务", "失败消息", "排队消息"):
+            assert excluded not in prompt
+    finally:
+        release.set()
+        executor.close()
+        db.close()
+
+
+@pytest.mark.anyio
+async def test_resumed_review_refreshes_old_checkpoint_with_delivered_updates(tmp_path, monkeypatch):
+    db = init_db(str(tmp_path / "workstep.db"))
+    task = Task.create(id="resume-updates", title="30%", cwd=str(tmp_path), created_at=1, updated_at=1)
+    run = WorkflowRun.create(id="resume-run", task=task, status="running",
+                             workflow_schema_version=1, workflow_snapshot_json="{}", started_at=1)
+    step_run = StepRun.create(id="resume-step", run=run, step_key="build", attempt=1,
+                              artifact_round=1, status="succeeded", started_at=1, ended_at=1)
+    TaskStep.create(task=task, step_key="build", status="reviewing", started_at=1)
+    Message.create(id="original", task=task, channel="execution", step_key="build",
+                   step_run_id=step_run.id, role="assistant", content="已完成35%",
+                   prompt_json=json.dumps({"input_prompt": "原始要求30%"}),
+                   run_status="succeeded", sequence=1, position=0, created_at=1)
+    Message.create(id="update", task=task, channel="execution", step_key="build",
+                   step_run_id=step_run.id, role="user", content="改成35%",
+                   run_status="succeeded", sequence=2, position=0, created_at=1)
+    ReviewRun.create(id="old-review", workflow_run=run, step_run=step_run,
+                     task=task, step_key="build", mode="auto", status="failed",
+                     prompt_json=json.dumps({"input_prompt": "旧审核仅有30%"}))
+    calls = []
+
+    class Engine(CompletedExecutionEngine):
+        async def spawn(self, prompt, cwd, **kwargs):
+            calls.append(prompt)
+            yield InternalEvent(type="agent_message_chunk", data={"content": {"text":
+                '{"passed":true,"score":100,"summary":"ok","issues":[]}'}})
+
+    monkeypatch.setitem(ENGINE_REGISTRY, "resume-updates-test", Engine)
+    bus = EventBus()
+    runner = TaskRunner(bus)
+    try:
+        await runner.run_pipeline(task, {"steps": [{
+            "key": "build", "engine": "resume-updates-test",
+            "review": {"mode": "auto", "engine": "resume-updates-test"},
+        }]}, tmp_path / "artifacts", workflow_run=run)
+        assert len(calls) == 1
+        assert "<execution_contract>" in calls[0]
+        assert "原始要求30%" in calls[0] and "改成35%" in calls[0]
+        assert StepRun.select().where(StepRun.run == run).count() == 1
+        assert TaskStep.get(TaskStep.task == task).status == "passed"
+    finally:
+        await runner.close()
+        await bus.close()
+        db.close()
+
+
 class SequencedReviewEngine:
     def __init__(self, calls: list[str]):
         self.calls = calls

@@ -135,6 +135,9 @@ To delegate actual work into a separate project execution session, resolve the
 target project and origin conversation IDs first. Summarize the work in the
 user's language as a short, specific, single-line `--title` (up to 60 characters).
 Keep the full execution requirements in `--instruction`. Native tools use `title`.
+Write `--instruction` (native `instruction`) as a concise Markdown bullet list,
+one `- ` item per line, covering the relevant goal, requirements, constraints, and acceptance criteria.
+Preserve real newlines in the argument; do not flatten it into one paragraph or use literal `\n` text.
 
 Choose the execution target first. “任务/task” alone means work, not necessarily
 a workflow task. Resolve references to existing work and reuse its delegation.

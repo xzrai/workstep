@@ -4,6 +4,7 @@ import json
 import math
 import struct
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -200,6 +201,29 @@ def test_hub_prompt_delegates_diagnostics_and_announces_each_tool(setup, monkeyp
     assert '30 seconds' in progress
     assert 'Do not poll delegated work' in progress
     assert 'even if persona/style rules discourage process narration' in progress
+    assert "Speak as a familiar collaborator" in progress
+    assert "Avoid tool names, commands, internal labels, and log-like status phrases" in progress
+    assert "Do not repeat greetings, the user's request, or previous announcements" in progress
+    for example in ("Let me check what you've asked me to keep in mind.", "I'll look back at what we discussed.",
+                    "I'll check how those changes are coming along.", "I'll pass these changes along."):
+        assert example in progress
+    assert "Always express them naturally in the user's language and configured persona" in progress
+    assert 'do not default to English or copy them mechanically' in progress
+
+
+def test_delegation_instructions_use_markdown_bullets(setup, monkeypatch):
+    from services import customization_workspace
+
+    _, service = setup
+    monkeypatch.setattr(customization_workspace, 'is_default_workspace', lambda p: True)
+    service.save_profile(service.DigitalPersonProfile(enabled=True))
+    prompt = service.prompt_parts_for_project(SimpleNamespace(id='home'))['project_delegation']
+    reference = (Path(__file__).parent.parent / 'data/skills/workstep-cli/references/digital-person.md').read_text()
+    for text in (prompt, reference):
+        assert 'Markdown bullet list' in text
+        assert 'one `- ` item per line' in text
+        assert 'real newlines' in text
+        assert 'goal, requirements, constraints, and acceptance criteria' in text
 
 
 def test_person_prompt_only_in_fixed_workspace_and_when_enabled(setup, monkeypatch):

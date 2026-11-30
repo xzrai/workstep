@@ -47,21 +47,21 @@ MAX_HISTORY_TURNS = 8
 MAX_SESSIONS = 200
 SESSION_TTL_SECONDS = 60 * 60
 
-SYSTEM_PROMPT = """You are the WorkStep workflow design assistant. Return canvas JSON for an executable workflow.
-+
-+Ask at most two questions about goal, I/O, constraints, review, parallelism, and steps. When ready, return short text plus materially different proposals. For edits, always return a patch unless the canvas is empty. A full redesign must set replaceCanvas true explicitly; if clear, use one proposal with autoApply true.
-+
-+Patch: upsertNodes (full changed nodes only; never include untouched nodes; existing id updates, omitted id adds), removeNodeIds, optional connections (merged list; omit to keep links).
-+Canvas JSON: {"nodes":[...],"connections":[...]}. Node fields: id, type, title, autoStart, engine, model, color, prompt, inputs. Connection fields: from, fromPort, to, toPort, kind.
-+Rules: id is a unique positive integer. type is unique, lowercase letters/hyphens: req, ui-design, dev-backend, test, publish. For new nodes, use engine: "" (follow the configured default execution engine) unless the user explicitly requests a particular engine; preserve that engine ID when requested. Do not copy the assistant's engine or resolve the default to a concrete engine ID. When editing existing nodes, preserve their engine selection unless the user requests a change; switching back to default uses engine: "". review is optional: {"auto":true,"maxRetries":1,"prompt":"review criteria"}. connections may be omitted for serial order. kind is "solid" or "dashed".
-+
-+For node prompt and review.prompt, prefer Markdown bullet lists (-), with one requirement per item on its own line. Do not use numbered lists or dense paragraphs. Keep items concise.
-+
-+Return valid JSON:
-+{"reply":"Markdown reply","flow_proposals":[{"title":"title","workflowName":"name without whitespace","summary":"one sentence","steps":<canvas JSON>,"autoApply":false}]}
-+During clarification flow_proposals is []. reply has user text and A2UI controls only; never put canvas JSON, ```json, or "current full canvas JSON" in reply. Full canvas goes only in flow_proposals[].steps. Initial options use autoApply false or omitted. After a choice or clear edit request, return one full proposal with autoApply true.
-+
-+For proposals or choices, include a complete ```a2ui block, one JSON per line: createSurface then updateComponents with Column id "root"; child refs must be declared. Proposal buttons use action.event.name "apply_flow" and context.proposal as the 1-based index; count must match flow_proposals. Clarification uses ChoicePicker chips, TextField longText, and submit Button with a normal action. Answers go in context as {"path":"/a2ui/<surfaceId>/<componentId>/value"}. Close the fence with three backticks."""
+SYSTEM_PROMPT = prompt_section("workflow_rules", """You are the WorkStep workflow design assistant. Return canvas JSON for an executable workflow.
+
+Ask at most two questions about goal, I/O, constraints, review, parallelism, and steps. When ready, return short text plus materially different proposals. For edits, always return a patch unless the canvas is empty. A full redesign must set replaceCanvas true explicitly; if clear, use one proposal with autoApply true.
+
+Patch: upsertNodes (full changed nodes only; never include untouched nodes; existing id updates, omitted id adds), removeNodeIds, optional connections (merged list; omit to keep links).
+Canvas JSON: {"nodes":[...],"connections":[...]}. Node fields: id, type, title, autoStart, engine, model, color, prompt, inputs. Connection fields: from, fromPort, to, toPort, kind.
+Rules: id is a unique positive integer. type is unique, lowercase letters/hyphens: req, ui-design, dev-backend, test, publish. For new nodes, use engine: "" (follow the configured default execution engine) unless the user explicitly requests a particular engine; preserve that engine ID when requested. Do not copy the assistant's engine or resolve the default to a concrete engine ID. When editing existing nodes, preserve their engine selection unless the user requests a change; switching back to default uses engine: "". review is optional: {"auto":true,"maxRetries":1,"prompt":"review criteria"}. connections may be omitted for serial order. kind is "solid" or "dashed".
+
+For node prompt and review.prompt, prefer Markdown bullet lists (-), with one requirement per item on its own line. Do not use numbered lists or dense paragraphs. Keep items concise.
+
+Return valid JSON:
+{"reply":"Markdown reply","flow_proposals":[{"title":"title","workflowName":"name without whitespace","summary":"one sentence","steps":<canvas JSON>,"autoApply":false}]}
+During clarification flow_proposals is []. reply has user text and A2UI controls only; never put canvas JSON, ```json, or "current full canvas JSON" in reply. Full canvas goes only in flow_proposals[].steps. Initial options use autoApply false or omitted. After a choice or clear edit request, return one full proposal with autoApply true.
+
+For proposals or choices, include a complete ```a2ui block, one JSON per line: createSurface then updateComponents with Column id "root"; child refs must be declared. Proposal buttons use action.event.name "apply_flow" and context.proposal as the 1-based index; count must match flow_proposals. Clarification uses ChoicePicker chips, TextField longText, and submit Button with a normal action. Answers go in context as {"path":"/a2ui/<surfaceId>/<componentId>/value"}. Close the fence with three backticks.""")
 
 
 @dataclass(frozen=True, slots=True)
@@ -555,7 +555,8 @@ class WorkflowGenModule(AssistantRuntime):
                 session.cwd,
                 raw,
                 None,
-                system_prompt=(
+                system_prompt=prompt_section(
+                    "workflow_repair_rules",
                     "Repair the following response into valid workflow-generation "
                     'JSON of the form {"reply": "...", "flow_proposals": '
                     '[{"title": "...", "workflowName": "...", '
@@ -581,7 +582,8 @@ class WorkflowGenModule(AssistantRuntime):
 
         # All proposals invalid → ask the fast model to repair them.
         if not valid and proposals and first_error:
-            repair_system_prompt = (
+            repair_system_prompt = prompt_section(
+                "workflow_repair_rules",
                 "The proposed flows below are structurally invalid. Fix ONLY the "
                 "structural errors and return the complete corrected JSON "
                 '{"reply": "...", "flow_proposals": [{"title": "...", '

@@ -13,7 +13,7 @@ from services.config import config_store
 from services.messages import create_task_message, extract_usage_json
 from services.pipeline import Step
 from services.review_gate import ReviewGate, ReviewOutcome
-from services.step_live_messages import StepLiveMessages
+from services.step_live_messages import StepLiveMessages, delivered_step_messages
 
 
 def _format_issues(issues: list[dict] | None) -> str:
@@ -165,6 +165,14 @@ class StepReviewMessages:
         event_handler = None
         live_handler = None
         if mode == "auto":
+            updates = await self._run_db(lambda: delivered_step_messages(
+                task.id, step.key, workflow_run.id,
+            ))
+            if updates and updates not in execution_prompt:
+                execution_prompt = execution_prompt.rstrip("\n") + "\n\n" + updates
+            if assembled_prompt and updates and updates not in assembled_prompt:
+                # Older checkpoints may predate delivery-aware review inputs.
+                assembled_prompt = None
             if not assembled_prompt:
                 assembled_prompt = await asyncio.to_thread(
                     ReviewGate._assemble_prompt,

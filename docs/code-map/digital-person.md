@@ -83,3 +83,7 @@ CLI 即时主动思考：`cli.py` 的 `digital-person check --json` 经 `tool_re
 数字中枢中央小字历史：`digitalPersonCommentary.ts::recordedCommentary` 按来源合并 commentary 并保留收到的完整文本，不应用播报的 48 字或首句限制；历史使用 `event_summary.commentary_preview`，仍受服务端摘要保留范围约束。`DigitalPersonCaptions.tsx` 保留仅有小字、没有最终正文的完成消息；`newCommentarySentences` 继续独立负责播报短句筛选。回归入口：`tests/digitalPersonCaptions.test.tsx`（长句、多句、未完句、无正文及历史恢复）、`tests/digitalPersonSpeech.test.tsx`。
 
 移动端主页与记忆星图尺寸：`DigitalPersonHome.css` 在 ≤1023px 以页头、底栏和安全区之外的 `.digital-home-main` 可用高度的35%设置共享舞台；≥600px且高度≤500px横屏按扣除左右安全区后的可用宽度35%分栏。`MemoryAtlas.css` 保留纵屏星图全宽触控区，舞台高度与主页一致，相机工具移至左下避开右侧状态列，短竖屏在星图下方预留操作行；字幕独立滚动，桌面规则不变。真实 Chromium 生产组件隔离回归：`apps/web/scripts/check-mobile-presence-size.mjs`（320/390/430px、短屏、横屏、1023/1024边界、1440px及安全区，触控拖动／缩放／复位、星点详情、历史滚动、外观人物边界和控件命中）；既有综合检查 `check-digital-presence.mjs` 同步使用可用区域35%的验收标准。
+
+数字中枢委派内容格式：`services/digital_person.py::PROJECT_DELEGATION_PROMPT` 与技能权威源 `apps/daemon/data/skills/workstep-cli/references/digital-person.md` 引导 `instruction` 使用 Markdown `- ` 列表，每条独占一行，按需涵盖目标、要求、约束与验收标准，保留真实换行。行为入口：`tests/test_digital_person.py::test_delegation_instructions_use_markdown_bullets`。
+
+数字中枢工具前播报由 `services/digital_person.py::prompt_parts_for_project` 的 `<operation_progress>` 注入：每次调用前保留可见说明及等待进展，按既有人设用日常语言说明用户相关目的，避免工具名、内部标签、日志式措辞、重复寒暄及刻意亲昵。字幕展示与语音播报沿用现有链路。回归入口：`apps/daemon/tests/test_digital_person.py::test_hub_prompt_delegates_diagnostics_and_announces_each_tool`。

@@ -98,6 +98,17 @@ class FakeEngine:
     supports_resume = False
 
 
+def test_generation_instructions_have_no_diff_markers():
+    assert not any(line.lstrip().startswith("+") for line in SYSTEM_PROMPT.splitlines())
+
+
+def test_generation_instructions_use_standard_section_boundaries():
+    assert SYSTEM_PROMPT.startswith("<workflow_rules>\nYou are the WorkStep")
+    assert SYSTEM_PROMPT.endswith("\n</workflow_rules>\n")
+    assert '"flow_proposals"' in SYSTEM_PROMPT
+    assert "```a2ui" in SYSTEM_PROMPT
+
+
 def test_generation_instructions_use_bullets_for_step_and_review_prompts():
     assert "prompt and review.prompt" in SYSTEM_PROMPT
     assert "Markdown bullet lists (-)" in SYSTEM_PROMPT
@@ -734,6 +745,9 @@ async def test_invalid_proposal_is_repaired(gen_module, monkeypatch):
 
     async def fake_invoke(engine_id, model, cwd, prompt, session_id, on_event=None, message_history=None, system_prompt=None, system_prompt_each_turn=False):
         calls.append(prompt)
+        if len(calls) > 1:
+            assert system_prompt.startswith("<workflow_repair_rules>\n")
+            assert system_prompt.endswith("\n</workflow_repair_rules>\n")
         if len(calls) == 1:
             return (
                 json.dumps(
@@ -2805,7 +2819,8 @@ async def test_workflow_prompt_view_includes_actual_repair_call(gen_module, monk
     assert await _wait_turn(module, accepted.turn_id) == "completed"
     assert len(calls) == 2
     assert calls[1]["prompt"] == "bad JSON"
-    assert calls[1]["system_prompt"].startswith("Repair the following response")
+    assert calls[1]["system_prompt"].startswith("<workflow_repair_rules>\nRepair the following response")
+    assert calls[1]["system_prompt"].endswith("\n</workflow_repair_rules>\n")
     reply = module.history(project.id, "repair-actual")["messages"][-1]
     assert reply["prompt"].count("独立指令（system）") == 2
     for call in calls:
