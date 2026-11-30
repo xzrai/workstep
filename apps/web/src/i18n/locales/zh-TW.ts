@@ -1647,6 +1647,7 @@ export const zhTW: Messages = {
     default: '預設',
     restoreFlow: '恢復流程',
     gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cancellingProject: '正在取消…',
     cloningProject: '正在克隆…',
     initTitle: '建立專案',
     init: '確定',

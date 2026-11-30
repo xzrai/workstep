@@ -1790,7 +1790,10 @@
     "errors.cloneDisk": "無法複製到此目錄，請檢查目錄權限及剩餘磁碟空間。",
     "errors.cloneBusy": "此目錄正在新增為專案，請等待目前操作完成。",
     "errors.cloneMetadata": "儲存庫包含不安全的專案中繼資料或忽略檔案。",
-    "errors.cloneInitFailed": "儲存庫已複製，但專案初始化失敗。請清空 Git 位址後重新新增此目錄。"
+    "errors.cloneInitFailed": "儲存庫已複製，但專案初始化失敗。請清空 Git 位址後重新新增此目錄。",
+    "errors.cloneCancelled": "Git 複製已取消。",
+    "errors.cloneCapacity": "複製請求過多，請稍後重試。",
+    "errors.cloneCleanup": "無法清理複製暫存檔案，請檢查目錄權限後重試。"
   },
   "ja-JP": {
     "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
@@ -3583,7 +3586,10 @@
     "errors.cloneDisk": "このディレクトリにクローンできません。ディレクトリの権限とディスクの空き容量を確認してください。",
     "errors.cloneBusy": "このディレクトリはプロジェクトとして追加中です。現在の操作が完了するまでお待ちください。",
     "errors.cloneMetadata": "リポジトリに安全でないプロジェクトメタデータまたは除外設定ファイルが含まれています。",
-    "errors.cloneInitFailed": "リポジトリのクローンは完了しましたが、プロジェクトの初期化に失敗しました。Git アドレスを空にして、このディレクトリを再度追加してください。"
+    "errors.cloneInitFailed": "リポジトリのクローンは完了しましたが、プロジェクトの初期化に失敗しました。Git アドレスを空にして、このディレクトリを再度追加してください。",
+    "errors.cloneCancelled": "Git クローンをキャンセルしました。",
+    "errors.cloneCapacity": "クローン要求が多すぎます。しばらくしてから再試行してください。",
+    "errors.cloneCleanup": "クローンの一時ファイルを削除できません。ディレクトリの権限を確認してから再試行してください。"
   },
   "fr-FR": {
     "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
@@ -5376,7 +5382,10 @@
     "errors.cloneDisk": "Impossible de cloner dans ce répertoire. Vérifiez les droits du répertoire et l’espace disque disponible.",
     "errors.cloneBusy": "Ce répertoire est en cours d’ajout comme projet. Attendez la fin de l’opération en cours.",
     "errors.cloneMetadata": "Le dépôt contient des métadonnées de projet ou des fichiers d’exclusion non sûrs.",
-    "errors.cloneInitFailed": "Le dépôt a été cloné, mais l’initialisation du projet a échoué. Effacez l’adresse Git et ajoutez à nouveau ce répertoire."
+    "errors.cloneInitFailed": "Le dépôt a été cloné, mais l’initialisation du projet a échoué. Effacez l’adresse Git et ajoutez à nouveau ce répertoire.",
+    "errors.cloneCancelled": "Clonage Git annulé.",
+    "errors.cloneCapacity": "Trop de demandes de clonage. Réessayez plus tard.",
+    "errors.cloneCleanup": "Impossible de supprimer les fichiers temporaires du clonage. Vérifiez les droits du répertoire avant de réessayer."
   },
   "de-DE": {
     "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
@@ -7169,7 +7178,10 @@
     "errors.cloneDisk": "In dieses Verzeichnis kann nicht geklont werden. Prüfen Sie die Verzeichnisrechte und den freien Speicherplatz.",
     "errors.cloneBusy": "Dieses Verzeichnis wird gerade als Projekt hinzugefügt. Warten Sie, bis der aktuelle Vorgang abgeschlossen ist.",
     "errors.cloneMetadata": "Das Repository enthält unsichere Projektmetadaten oder Ignore-Dateien.",
-    "errors.cloneInitFailed": "Das Repository wurde geklont, aber die Projektinitialisierung ist fehlgeschlagen. Leeren Sie die Git-Adresse und fügen Sie dieses Verzeichnis erneut hinzu."
+    "errors.cloneInitFailed": "Das Repository wurde geklont, aber die Projektinitialisierung ist fehlgeschlagen. Leeren Sie die Git-Adresse und fügen Sie dieses Verzeichnis erneut hinzu.",
+    "errors.cloneCancelled": "Git-Klonen abgebrochen.",
+    "errors.cloneCapacity": "Zu viele Klonanfragen. Bitte später erneut versuchen.",
+    "errors.cloneCleanup": "Temporäre Klondateien konnten nicht entfernt werden. Prüfen Sie vor einem erneuten Versuch die Verzeichnisberechtigungen."
   },
   "ar": {
     "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
@@ -8962,6 +8974,9 @@
     "errors.cloneDisk": "يتعذّر الاستنساخ إلى هذا المجلد. تحقق من أذونات المجلد ومساحة القرص المتاحة.",
     "errors.cloneBusy": "تجري إضافة هذا المجلد كمشروع. انتظر حتى تكتمل العملية الحالية.",
     "errors.cloneMetadata": "يحتوي المستودع على بيانات وصفية للمشروع أو ملفات تجاهل غير آمنة.",
-    "errors.cloneInitFailed": "تم استنساخ المستودع، لكن تعذّرت تهيئة المشروع. امسح عنوان Git وأضف هذا المجلد مرة أخرى."
+    "errors.cloneInitFailed": "تم استنساخ المستودع، لكن تعذّرت تهيئة المشروع. امسح عنوان Git وأضف هذا المجلد مرة أخرى.",
+    "errors.cloneCancelled": "تم إلغاء استنساخ Git.",
+    "errors.cloneCapacity": "طلبات الاستنساخ كثيرة جدًا. يُرجى المحاولة لاحقًا.",
+    "errors.cloneCleanup": "تعذر تنظيف ملفات الاستنساخ المؤقتة. تحقّق من أذونات المجلد قبل إعادة المحاولة."
   }
 }

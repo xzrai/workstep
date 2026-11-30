@@ -1640,6 +1640,7 @@ export const jaJP: Messages = {
     default: 'デフォルト',
     restoreFlow: 'フローを復元',
     gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cancellingProject: 'キャンセル中…',
     cloningProject: '正在克隆…',
     initTitle: 'プロジェクトを作成',
     init: '確認',

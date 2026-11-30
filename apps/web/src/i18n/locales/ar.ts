@@ -428,6 +428,7 @@ export const ar: Messages = {
     default: "افتراضي",
     restoreFlow: "استعادة سير العمل",
     gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cancellingProject: 'جارٍ الإلغاء…',
     cloningProject: '正在克隆…',
     initTitle: "إنشاء مشروع",
     init: "تأكيد",

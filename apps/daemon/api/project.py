@@ -2,15 +2,17 @@
 
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from schemas.project import InitRequest, ReorderProjectsRequest, RegisterRequest, RenameRequest, SaveStepsRequest
+from schemas.project import CloneCancelRequest, InitRequest, ReorderProjectsRequest, RegisterRequest, RenameRequest, SaveStepsRequest
 from services.project import DEFAULT_STEPS, project_manager
 from services.workflow_definition import (
     WorkflowDefinition,
     WorkflowValidationError,
 )
+
+from api.workspace_access import require_host_workspace
 
 router = APIRouter(prefix="/api/project")
 
@@ -41,7 +43,7 @@ async def init_project(req: InitRequest, request: Request):
     from services.project_clone import project_creation, initialize_cloned_project
     from services.git.command import GitError
     try:
-        async with project_creation(req.path, req.git_url) as target:
+        async with project_creation(req.path, req.git_url, str(req.clone_id) if req.clone_id else None) as target:
             operation = asyncio.create_task(asyncio.to_thread(
                 initialize_cloned_project if req.git_url and req.git_url.strip() else project_manager.init_project,
                 *([project_manager, target] if req.git_url and req.git_url.strip() else [target]),
@@ -57,6 +59,16 @@ async def init_project(req: InitRequest, request: Request):
         raise HTTPException(status_code=e.status, detail=str(e)) from None
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/clone-cancel", dependencies=[Depends(require_host_workspace)])
+async def cancel_project_clone(req: CloneCancelRequest):
+    from services.project_clone import cancel_clone
+    from services.git.command import GitError
+    try:
+        return {"cancelled": await cancel_clone(str(req.clone_id))}
+    except GitError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
 
 
 @router.post("/register")
