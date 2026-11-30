@@ -528,7 +528,7 @@ export default function TaskConversationMessage({
                             sessionIdForStep(stepKey),
                           )
                     }
-                    messageId={msg.id}
+                    messageId={msg.thinkingPlaceholder ? undefined : msg.id}
                     artifactRound={isCoordinator ? undefined : messageArtifactRound}
                     onViewPrompt={
                       onViewingPromptChange
@@ -611,10 +611,6 @@ export default function TaskConversationMessage({
               footer={
                 !isUser &&
                 !isSystem &&
-                // 思考中（尚无正文）也展示 Token / t/s / 引擎 * 模型
-                (msg.content ||
-                  msg.run_status ===
-                  'running') &&
                 !(isReview &&
                   !msg.engine)
                   ? (
@@ -634,6 +630,7 @@ export default function TaskConversationMessage({
                         )
                       }
                       events={processEvents}
+                      eventSummary={msg.event_detail}
                       engine={
                         msg.engine
                       }

@@ -102,3 +102,33 @@ test(`task details follow after delayed mount, reopen and task switch, but prese
   }
 })
 }
+
+
+test('pending coordinator uses its resolved identity instead of the execution engine', async () => {
+  const { window } = installDomEnvironment()
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const step = { key: 'do', label: '执行', color: 'blue', prompt: '', inputs: [], outputs: [] }
+  try {
+    await act(async () => root.render(<I18nProvider><TaskDetailView
+      locale="zh-CN" durationNowMs={Date.now()} currentStep={step} activeStep={step}
+      currentStepColor="blue" activeStepColor="blue" taskCompleted={false}
+      runningSteps={[]} executionStepModel="" sessionIdForStep={() => null} onViewingPromptChange={() => {}}
+      task={{ id: 'task', title: '任务', status: 'ready', engine: 'claude', model: 'execution-model', steps: [], created_at: '2026-01-01T00:00:00Z' }}
+      coordinatorConfig={{ resolved: { engine: 'codex', model: 'coordinator-model' } } as any}
+      coordinatorRunning steps={[step]} stepProgress={[]} selectedStep={0} onStepClick={() => {}}
+      historyMessages={[]} liveMessages={{}} events={[]} content=""
+      reviews={[]} artifacts={[]} chatEnabled={false}
+    /></I18nProvider>))
+    const footer = host.querySelector('.message-response-footer')
+    assert.ok(footer)
+    assert.match(footer.textContent || '', /Codex CLI/)
+    assert.match(footer.textContent || '', /coordinator-model/)
+    assert.doesNotMatch(footer.textContent || '', /execution-model/)
+    assert.equal(host.querySelector('.chat-message-action--id'), null)
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    await window.happyDOM.close()
+  }
+})

@@ -49,9 +49,9 @@ test('an action inserted during a coordinator reply does not create another coor
   ], 'coordinator'), false)
 })
 
-test('all editable conversation containers use the shared thinking reply', () => {
+test('assistant panels use the shared thinking reply and tasks use their unified message renderer', () => {
   assert.match(assistantPanelSource, /<AssistantThinkingMessage/)
-  assert.match(taskDetailSource, /<AssistantThinkingMessage/)
+  assert.match(taskDetailSource, /<TaskConversationMessage/)
 })
 
 test('optimistic assistant reply aligns a shared processing label directly with the avatar', () => {

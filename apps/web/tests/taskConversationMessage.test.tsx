@@ -6,6 +6,34 @@ import { createRoot } from 'react-dom/client'
 import { I18nProvider } from '../src/i18n'
 import TaskConversationMessage from '../src/components/TaskConversationMessage'
 
+test('stopped thinking-only history keeps the shared footer and persisted summary', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><TaskConversationMessage
+      message={{ id: 'thinking', role: 'assistant', channel: 'execution', step_key: 'build',
+        content: '', run_status: 'cancelled', engine: 'codex', model: 'saved-model',
+        event_detail: { thought_characters: 400, event_count: 2 },
+        created_at: '2026-01-01T00:00:00Z' }}
+      task={null} steps={[{ key: 'build', label: 'Build', color: '#123456', prompt: '', inputs: [], outputs: [] }]}
+      stepProgress={[]} reviews={[]} artifacts={[]}
+      latestStepMessageIds={new Map()} latestExecutionMessageIds={new Map()}
+      locale="zh-CN" canChat={false} onOpenArtifact={() => {}}
+      sessionIdForStep={() => null} stepLastRef={{ current: {} }}
+    /></I18nProvider>))
+    const footer = container.querySelector('.message-response-footer')
+    assert.ok(footer)
+    assert.match(footer.textContent || '', /Codex CLI/)
+    assert.match(footer.textContent || '', /saved-model/)
+    assert.match(footer.textContent || '', /100/)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
 test('a task user message keeps its content and last-message step anchor', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
