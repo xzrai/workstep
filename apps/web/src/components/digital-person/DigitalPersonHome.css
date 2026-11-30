@@ -189,6 +189,8 @@
 .digital-home-end[data-action=stop]>svg{fill:var(--home-stop-ink);stroke:none}
 @media(min-width:1024px){
  .digital-home-footer{position:relative;flex-direction:row;justify-content:center;padding-bottom:max(var(--space-6),env(safe-area-inset-bottom))}
+ .digital-home--chat>.digital-home-footer{padding-block:var(--space-3)}
+ .digital-home--chat .digital-home-chat{top:var(--space-7)}
  .digital-home-header>.digital-home-dock-transcript{display:flex;align-items:center;gap:var(--space-2);flex-shrink:0;white-space:nowrap}
 }
 @media(max-width:1023px){

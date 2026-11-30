@@ -69,3 +69,5 @@ CLI 即时主动思考：`cli.py` 的 `digital-person check --json` 经 `tool_re
 系统删除恢复：`NativeCalendarControl.tsx` 自管理独立镜像清理确认，`nativeCalendarApi.removeMirrors` 调用宿主 POST `/calendar/operations/{id}/remove-mirrors`；`CalendarApplication.remove_mirrors` 事务软删除 WorkStep 镜像并退休旧重试项，保留设备未核实状态与成功计数，拒绝跨身份、非系统删除及过期 revision。回归：`test_native_calendar.py`（离线/失败/部分成功/执行中/停止、重复请求、晚到回执、API 确认和慢 I/O）、`scripts/check-native-calendar.mjs`（320/390/1023/1024/1440px，取消确认、主动清理、准确状态）。契约见 `docs/native-calendar.md`。
 
 日历并发一致性：`services/native_calendar.py::CalendarApplication.write` 统一持有 SQLite 写事务后再读改操作，覆盖领取、回执、清理及其他状态写入，防止跨进程旧快照覆盖镜像清理终态；`test_native_calendar.py` 的独立连接交错回归与真实 API 锁竞争 canary 验证两种先后顺序及事件循环响应。
+
+数字中枢桌面展开对话位置：`DigitalPersonHome.css` 在 ≥1024px 的 `.digital-home--chat` 状态将空底栏上下间距设为 12px、对话顶部设为 48px，窗口整体下移 32px，底距从 56px 缩至 24px；保留原有窗口高度和移动端布局。生产组件隔离渲染回归：`apps/web/scripts/check-desktop-hub-dialog.mjs`，覆盖 320／390／1023／1024／1440／1920px、500–1080px 桌面高度、默认／放大字号、长消息滚动及输入／发送按钮命中；临时截图与几何结果在 `tmp/desktop-hub-dialog/`。
