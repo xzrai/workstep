@@ -1779,7 +1779,18 @@
     "errors.messagebe86a720a3c0": "預設流程或最後一個流程無法刪除",
     "errors.messageaf4a6e1a6e95": "預設主題無法刪除",
     "errors.message739eb37bf1d0": "預設主題無法匯出",
-    "errors.message1313231b74ff": "預設主題無法覆蓋"
+    "errors.message1313231b74ff": "預設主題無法覆蓋",
+    "errors.cloneAddress": "Git 儲存庫位址無效，請使用 HTTPS 或 SSH 位址，不要包含密碼或查詢參數。",
+    "errors.cloneDirectory": "請選擇現有的空目錄進行複製。",
+    "errors.cloneNotEmpty": "目標目錄不是空的，請選擇空目錄。",
+    "errors.cloneChanged": "目標目錄已變更，請選擇空目錄後重試。",
+    "errors.cloneTimeout": "Git 複製逾時，請檢查網路後重試。",
+    "errors.cloneAuth": "Git 驗證失敗，請檢查 Git 設定中的主機憑證或 SSH 存取權限後重試。",
+    "errors.cloneFailed": "Git 複製失敗，請檢查儲存庫位址、存取權限及網路後重試。",
+    "errors.cloneDisk": "無法複製到此目錄，請檢查目錄權限及剩餘磁碟空間。",
+    "errors.cloneBusy": "此目錄正在新增為專案，請等待目前操作完成。",
+    "errors.cloneMetadata": "儲存庫包含不安全的專案中繼資料或忽略檔案。",
+    "errors.cloneInitFailed": "儲存庫已複製，但專案初始化失敗。請清空 Git 位址後重新新增此目錄。"
   },
   "ja-JP": {
     "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
@@ -3561,7 +3572,18 @@
     "errors.messagebe86a720a3c0": "デフォルトフローまたは最後のフローは削除できません",
     "errors.messageaf4a6e1a6e95": "デフォルトのスキンは削除できません",
     "errors.message739eb37bf1d0": "デフォルトのスキンはエクスポートできません",
-    "errors.message1313231b74ff": "デフォルトのスキンは上書きできません"
+    "errors.message1313231b74ff": "デフォルトのスキンは上書きできません",
+    "errors.cloneAddress": "Git リポジトリのアドレスが無効です。認証情報やクエリパラメーターを含まない HTTPS または SSH アドレスを使用してください。",
+    "errors.cloneDirectory": "クローン先には既存の空のディレクトリを選択してください。",
+    "errors.cloneNotEmpty": "クローン先のディレクトリが空ではありません。空のディレクトリを選択してください。",
+    "errors.cloneChanged": "クローン先のディレクトリが変更されました。空のディレクトリを選択して再試行してください。",
+    "errors.cloneTimeout": "Git クローンがタイムアウトしました。ネットワークを確認して再試行してください。",
+    "errors.cloneAuth": "Git 認証に失敗しました。Git 設定のホスト認証情報または SSH アクセス権を確認して再試行してください。",
+    "errors.cloneFailed": "Git クローンに失敗しました。リポジトリのアドレス、アクセス権、ネットワークを確認して再試行してください。",
+    "errors.cloneDisk": "このディレクトリにクローンできません。ディレクトリの権限とディスクの空き容量を確認してください。",
+    "errors.cloneBusy": "このディレクトリはプロジェクトとして追加中です。現在の操作が完了するまでお待ちください。",
+    "errors.cloneMetadata": "リポジトリに安全でないプロジェクトメタデータまたは除外設定ファイルが含まれています。",
+    "errors.cloneInitFailed": "リポジトリのクローンは完了しましたが、プロジェクトの初期化に失敗しました。Git アドレスを空にして、このディレクトリを再度追加してください。"
   },
   "fr-FR": {
     "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
@@ -5343,7 +5365,18 @@
     "errors.messageaf4a6e1a6e95": "Le thème par défaut ne peut pas être supprimé",
     "errors.message739eb37bf1d0": "Le thème par défaut ne peut pas être exporté",
     "errors.message1313231b74ff": "Le thème par défaut ne peut pas être remplacé",
-    "errors.message82c6293bb9d8": "Tous les fichiers source Python doivent figurer dans files"
+    "errors.message82c6293bb9d8": "Tous les fichiers source Python doivent figurer dans files",
+    "errors.cloneAddress": "Adresse de dépôt Git non valide. Utilisez HTTPS ou SSH sans identifiants intégrés ni paramètres de requête.",
+    "errors.cloneDirectory": "Sélectionnez un répertoire vide existant pour le clonage.",
+    "errors.cloneNotEmpty": "Le répertoire de destination n’est pas vide. Sélectionnez un répertoire vide.",
+    "errors.cloneChanged": "Le répertoire de destination a changé. Sélectionnez un répertoire vide et réessayez.",
+    "errors.cloneTimeout": "Le clonage Git a expiré. Vérifiez le réseau et réessayez.",
+    "errors.cloneAuth": "L’authentification Git a échoué. Vérifiez les identifiants de l’hôte dans les paramètres Git ou l’accès SSH, puis réessayez.",
+    "errors.cloneFailed": "Le clonage Git a échoué. Vérifiez l’adresse du dépôt, les droits d’accès et le réseau, puis réessayez.",
+    "errors.cloneDisk": "Impossible de cloner dans ce répertoire. Vérifiez les droits du répertoire et l’espace disque disponible.",
+    "errors.cloneBusy": "Ce répertoire est en cours d’ajout comme projet. Attendez la fin de l’opération en cours.",
+    "errors.cloneMetadata": "Le dépôt contient des métadonnées de projet ou des fichiers d’exclusion non sûrs.",
+    "errors.cloneInitFailed": "Le dépôt a été cloné, mais l’initialisation du projet a échoué. Effacez l’adresse Git et ajoutez à nouveau ce répertoire."
   },
   "de-DE": {
     "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
@@ -7125,7 +7158,18 @@
     "errors.message3166c886e7a1": "Die Hintergrundaufbereitung erlaubt nur gezielte Abfragen vorhandenen Wissens. Der ursprüngliche Gesprächsverlauf ist nicht zugänglich.",
     "errors.message82c6293bb9d8": "Alle Python-Quelldateien müssen in files aufgeführt sein",
     "errors.messagedb18ce64a5f0": "Der Commit wurde nicht abgeschlossen. Aktualisieren Sie den Status. Vorgemerkte Dateien bleiben vorgemerkt.",
-    "errors.messageb1583b9ba332": "Nicht festgeschriebene Änderungen im Zielarbeitsverzeichnis überschneiden sich mit dem Merge-Ergebnis. Sie wurden beibehalten. Bearbeiten Sie zuerst die betroffenen Dateien.\n"
+    "errors.messageb1583b9ba332": "Nicht festgeschriebene Änderungen im Zielarbeitsverzeichnis überschneiden sich mit dem Merge-Ergebnis. Sie wurden beibehalten. Bearbeiten Sie zuerst die betroffenen Dateien.\n",
+    "errors.cloneAddress": "Ungültige Git-Repository-Adresse. Verwenden Sie HTTPS oder SSH ohne eingebettete Zugangsdaten oder Abfrageparameter.",
+    "errors.cloneDirectory": "Wählen Sie zum Klonen ein vorhandenes leeres Verzeichnis aus.",
+    "errors.cloneNotEmpty": "Das Zielverzeichnis ist nicht leer. Wählen Sie ein leeres Verzeichnis aus.",
+    "errors.cloneChanged": "Das Zielverzeichnis wurde geändert. Wählen Sie ein leeres Verzeichnis aus und versuchen Sie es erneut.",
+    "errors.cloneTimeout": "Zeitüberschreitung beim Klonen mit Git. Prüfen Sie das Netzwerk und versuchen Sie es erneut.",
+    "errors.cloneAuth": "Die Git-Authentifizierung ist fehlgeschlagen. Prüfen Sie die Host-Zugangsdaten in den Git-Einstellungen oder den SSH-Zugriff und versuchen Sie es erneut.",
+    "errors.cloneFailed": "Das Klonen mit Git ist fehlgeschlagen. Prüfen Sie die Repository-Adresse, die Zugriffsrechte und das Netzwerk und versuchen Sie es erneut.",
+    "errors.cloneDisk": "In dieses Verzeichnis kann nicht geklont werden. Prüfen Sie die Verzeichnisrechte und den freien Speicherplatz.",
+    "errors.cloneBusy": "Dieses Verzeichnis wird gerade als Projekt hinzugefügt. Warten Sie, bis der aktuelle Vorgang abgeschlossen ist.",
+    "errors.cloneMetadata": "Das Repository enthält unsichere Projektmetadaten oder Ignore-Dateien.",
+    "errors.cloneInitFailed": "Das Repository wurde geklont, aber die Projektinitialisierung ist fehlgeschlagen. Leeren Sie die Git-Adresse und fügen Sie dieses Verzeichnis erneut hinzu."
   },
   "ar": {
     "errors.calendarMirrorOnly": "只能清理系统日历删除任务的 WorkStep 记录",
@@ -8907,6 +8951,17 @@
     "errors.messageaf4a6e1a6e95": "لا يمكن حذف الجلد الافتراضي",
     "errors.message739eb37bf1d0": "لا يمكن تصدير الجلد الافتراضي",
     "errors.message1313231b74ff": "لا يمكن تجاوز الجلد الافتراضي",
-    "errors.message6ffb0f8815a9": "تعذّر تحميل بيانات المهارات لمجموعة المستخدمين."
+    "errors.message6ffb0f8815a9": "تعذّر تحميل بيانات المهارات لمجموعة المستخدمين.",
+    "errors.cloneAddress": "عنوان مستودع Git غير صالح. استخدم HTTPS أو SSH دون بيانات اعتماد مضمنة أو معاملات استعلام.",
+    "errors.cloneDirectory": "اختر مجلدًا فارغًا موجودًا للاستنساخ.",
+    "errors.cloneNotEmpty": "مجلد الوجهة غير فارغ. اختر مجلدًا فارغًا.",
+    "errors.cloneChanged": "تم تغيير مجلد الوجهة. اختر مجلدًا فارغًا وحاول مرة أخرى.",
+    "errors.cloneTimeout": "انتهت مهلة استنساخ Git. تحقق من الشبكة وحاول مرة أخرى.",
+    "errors.cloneAuth": "فشلت مصادقة Git. تحقق من بيانات اعتماد المضيف في إعدادات Git أو صلاحية الوصول عبر SSH، ثم حاول مرة أخرى.",
+    "errors.cloneFailed": "فشل استنساخ Git. تحقق من عنوان المستودع وأذونات الوصول والشبكة، ثم حاول مرة أخرى.",
+    "errors.cloneDisk": "يتعذّر الاستنساخ إلى هذا المجلد. تحقق من أذونات المجلد ومساحة القرص المتاحة.",
+    "errors.cloneBusy": "تجري إضافة هذا المجلد كمشروع. انتظر حتى تكتمل العملية الحالية.",
+    "errors.cloneMetadata": "يحتوي المستودع على بيانات وصفية للمشروع أو ملفات تجاهل غير آمنة.",
+    "errors.cloneInitFailed": "تم استنساخ المستودع، لكن تعذّرت تهيئة المشروع. امسح عنوان Git وأضف هذا المجلد مرة أخرى."
   }
 }

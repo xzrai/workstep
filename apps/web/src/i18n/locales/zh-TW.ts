@@ -1644,6 +1644,8 @@ export const zhTW: Messages = {
     trash: '資源回收筒',
     default: '預設',
     restoreFlow: '恢復流程',
+    gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cloningProject: '正在克隆…',
     initTitle: '建立專案',
     init: '確定',
     addFlowTitle: '新增流程（AI 生成 / 範本）',

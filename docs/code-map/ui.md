@@ -157,3 +157,5 @@ Android 与 iOS 原生连接页用顶部标签切换 P2P 设备和网关地址�
 Android `MainActivity.java::rememberPage` 按 P2P 设备保存会话或任务详情。`LastPageUrl.java` 校验同源和设备路由，保存时移除片段，启动时才附加配对密钥。无记录时使用原配对入口。回归见 `LastPageUrlTest.java`。
 
 目录文件编辑由 `ProjectDirectoryFileEditor.tsx` 装配 `git/GitCodeEditor.tsx`，桌面源码使用透明输入框叠加高亮层；移动端由 `mobile.css` 显示原生输入文字、隐藏高亮正文并保留行号，使输入法草稿与删除即时可见，两层字号与行高保持一致，沿用代码区 `12px × --font-scale` 的紧凑字号。实际浏览器回归为 `apps/web/scripts/check-source-editor-layout.cjs`（320／390／1023／1024／1440px、默认／放大字号、滚动与触控定位、选中退格、输入法组合与提交后删除），文件读取和保存仍经 `fsApi.preview/saveContent`。
+
+创建项目 Git 克隆：`ProjectConnectionDialog.tsx` 在本地目录流程中收集选填 `git_url`，通过 `projectStore.initProject` → `api/project.ts` → `POST /api/project/init` 提交；处理中锁定目录、地址、模式切换与关闭入口，失败保留选项供重试。前端行为测试入口为 `tests/projectClone.test.tsx`。

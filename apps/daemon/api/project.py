@@ -30,16 +30,31 @@ async def _run_db(project_id, operation):
     return await asyncio.to_thread(execute)
 
 @router.post("/init")
-async def init_project(req: InitRequest):
+async def init_project(req: InitRequest, request: Request):
     """Initialize a new WorkStep project."""
+    if req.git_url and req.git_url.strip():
+        from api.workspace_access import require_host_workspace
+        await require_host_workspace(request)
     from api.fs_paths import _assert_preview_path
     from pathlib import Path
     await asyncio.to_thread(_assert_preview_path, Path(req.path).expanduser())
+    from services.project_clone import project_creation, initialize_cloned_project
+    from services.git.command import GitError
     try:
-        proj = await asyncio.to_thread(
-            project_manager.init_project, req.path, name=req.name, follow_project=req.follow_project
-        )
-        return await _run_db(proj.id, project_manager.project_summary)
+        async with project_creation(req.path, req.git_url) as target:
+            operation = asyncio.create_task(asyncio.to_thread(
+                initialize_cloned_project if req.git_url and req.git_url.strip() else project_manager.init_project,
+                *([project_manager, target] if req.git_url and req.git_url.strip() else [target]),
+                name=req.name, follow_project=req.follow_project
+            ))
+            try:
+                proj = await asyncio.shield(operation)
+            except asyncio.CancelledError:
+                await operation
+                raise
+            return await _run_db(proj.id, project_manager.project_summary)
+    except GitError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from None
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -51,10 +66,15 @@ async def register_project(req: RegisterRequest):
     from pathlib import Path
     await asyncio.to_thread(_assert_preview_path, Path(req.path).expanduser())
     try:
-        proj = await asyncio.to_thread(
-            project_manager.register_and_save, req.path, name=req.name
-        )
-        return await _run_db(proj.id, project_manager.project_summary)
+        from services.project_clone import project_creation
+        from services.git.command import GitError
+        async with project_creation(req.path, None) as target:
+            proj = await asyncio.to_thread(
+                project_manager.register_and_save, target, name=req.name
+            )
+            return await _run_db(proj.id, project_manager.project_summary)
+    except GitError as e:
+        raise HTTPException(status_code=e.status, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 

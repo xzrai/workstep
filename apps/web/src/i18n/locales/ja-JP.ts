@@ -1637,6 +1637,8 @@ export const jaJP: Messages = {
     trash: 'ゴミ箱',
     default: 'デフォルト',
     restoreFlow: 'フローを復元',
+    gitRepositoryUrl: 'Git 仓库地址（选填）',
+    cloningProject: '正在克隆…',
     initTitle: 'プロジェクトを作成',
     init: '確認',
     addFlowTitle: 'フローを追加（AI 生成 / テンプレート）',

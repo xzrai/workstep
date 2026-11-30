@@ -25,7 +25,7 @@ interface ProjectState {
   setActiveWorkflow: (id: string | null) => void
   setCanvasDirty: (d: boolean) => void
   setProjectRunning: (projectId: string, running: boolean) => void
-  initProject: (path: string, name?: string, followProject?: boolean) => Promise<Project>
+  initProject: (path: string, name?: string, followProject?: boolean, gitUrl?: string) => Promise<Project>
   addRemoteProject: (shareString: string) => Promise<Project>
   renameProject: (path: string, name: string) => Promise<void>
   deleteProject: (projectId: string) => Promise<Project | null>
@@ -272,9 +272,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  initProject: async (path, name, followProject = true) => {
+  initProject: async (path, name, followProject = true, gitUrl) => {
     if (name && hasWhitespace(name)) throw new Error(zhCNT('taskList.projectNameWhitespace'))
-    const proj = await projectApi.init(path, name, followProject)
+    const proj = await projectApi.init(path, name, followProject, gitUrl)
     set((s) => ({
       projects: s.projects.some((p) => p.id === proj.id)
         ? s.projects.map((p) => p.id === proj.id ? proj : p)

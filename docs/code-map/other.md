@@ -996,3 +996,5 @@ FaceRes 的常规匹配仍优先使用 Human 距离分数。最佳候选低于�
 
 
 思考失败展示：`DigitalPersonRuntime.check` 在结果校验前保存脱敏的 `draft_summary`，供失败记录详情展示已生成但未采用的内容，不更改来源校验和投递门槛；`activity_preview` 统一失败列表文案为“本轮思考未完成”，详情另提供 `failure_reason`，旧记录缺失正文时明确“本轮未保存思考内容”。`DigitalPersonRunDetail` 分开展示内容与原因；已确认无变化的关系结果统一显示“好感度 0”。回归：`test_failed_reflection_preserves_generated_content_and_separates_failure_reason`、`digitalPersonRunDetail.test.tsx`。
+
+项目创建的可选 Git 克隆入口为 `api/project.py::init_project`、`schemas/project.py::InitRequest.git_url`；`services/project_clone.py` 拥有地址校验、目录锁、异步 Git 凭据复用、临时克隆／发布及失败清理，成功后复用 `ProjectManager.init_project`。行为测试 `tests/test_project_clone.py` 覆盖目录保护、真实 Git 克隆、认证、取消、并发与健康检查。
