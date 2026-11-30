@@ -114,7 +114,7 @@ export default function TaskDetailWindow({ title, onClose, children, standalone 
   const { t } = useI18n()
   const compact = useCompactLayout()
   const dialogRef = useRef<HTMLDivElement>(null)
-  useOverlay(!standalone && (compact || modal), onClose, dialogRef, false)
+  useOverlay(!standalone && (compact || modal), onClose, dialogRef, modal && compact)
   const [panelBounds, setPanelBounds] = useState(initialPanelBounds)
   const interactionCleanupRef = useRef<(() => void) | null>(null)
 

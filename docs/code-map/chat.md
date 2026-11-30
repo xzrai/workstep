@@ -270,4 +270,4 @@ Markdown 图片选择：`MarkdownEditor.tsx` 在工具区首位使用与 `ChatIn
 
 数字中枢同批实时回复播报：`assistantStore.ts` 仅在实时 START／正文 chunk 加入内存 `live_started` 来源标记，`DigitalPersonSpeech.tsx` 用该标记与进入会话时已有消息ID区分新完成回复和历史，避免 React 合并 START/CHUNK/END 后首见 succeeded 被永久抑制；不改变持久化字段、历史自动重播策略、主动通知或静音／取消边界。回归入口 `tests/digitalPersonSpeechLive.test.tsx` 使用真实 store、StrictMode、真实播放器，覆盖短／49字／2406字正文和小正文、延迟设置初始化、历史恢复／重挂载、空白／分析与停止门控；现有 `digitalPersonSpeech.test.tsx`、`assistantStoreTimeline.test.ts` 和 `speechOutput.test.ts` 继续覆盖分句队列。运行包与源码核对、断点及Chromium证据见 [修复记录](../long-caption-speech.md#正文完全不播报的后续排查)。
 
-消息内 `workstep-task://` 链接由 `MarkdownContent.tsx` 装配 `DesktopTaskLink.tsx`，PC 使用同一任务详情弹窗，移动端沿用原跳转；项目范围解析、权限与任务可用性校验仍归 `MarkdownTaskLink.tsx`，不会扩大跨项目链接的允许范围。详情与浮层职责、API 和浏览器验收见 [数字中枢](digital-person.md) 的 PC 委派任务详情条目；回归入口 `markdownTaskLink.test.tsx` 与 `scripts/check-delegated-task-modal.cjs`。
+消息内 `workstep-task://` 链接由 `MarkdownContent.tsx` 装配 `DesktopTaskLink.tsx`，PC 使用同一任务详情弹窗，移动端沿用原跳转；项目范围解析、权限与任务可用性校验仍归 `MarkdownTaskLink.tsx`，不会扩大跨项目链接的允许范围。详情与浮层职责、API 和浏览器验收见 [数字中枢](digital-person.md) 的委派任务详情条目；回归入口 `markdownTaskLink.test.tsx` 与 `scripts/check-delegated-task-modal.cjs`。

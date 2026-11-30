@@ -1,7 +1,7 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nProvider } from '../src/i18n'
 import TaskDetailWindow from '../src/components/TaskDetailWindow'
@@ -106,5 +106,27 @@ test('desktop modal traps focus, closes with Escape and restores its opener', as
     assert.equal(closes, 1)
     await act(async () => root.unmount())
     assert.equal(document.activeElement === opener, true)
+  } finally { await act(async () => root.unmount()); await window.happyDOM.close() }
+})
+
+
+test('mobile modal Back closes only the task and keeps its URL', async () => {
+  const { window } = installDomEnvironment()
+  window.innerWidth = 390
+  Object.assign(globalThis, { history: window.history })
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const url = window.location.href
+  function App() {
+    const [open, setOpen] = useState(true)
+    return open ? <TaskDetailWindow modal title="移动任务" onClose={() => setOpen(false)}>
+      {() => <button>关闭</button>}
+    </TaskDetailWindow> : <p>委派列表</p>
+  }
+  try {
+    await act(async () => root.render(<I18nProvider><App/></I18nProvider>))
+    assert.equal(document.querySelectorAll('.task-detail-resize-handle').length, 0)
+    await act(async () => { window.history.back(); await new Promise(resolve => setTimeout(resolve, 25)) })
+    assert.equal(Boolean(host.querySelector('[role="dialog"]')), false)
+    assert.equal(host.textContent, '委派列表'); assert.equal(window.location.href, url)
   } finally { await act(async () => root.unmount()); await window.happyDOM.close() }
 })

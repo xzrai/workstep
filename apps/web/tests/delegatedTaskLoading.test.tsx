@@ -23,7 +23,7 @@ test('delegated task opening delays feedback, locks immediately and clears pendi
   await act(async()=>{row.click();row.click()})
   assert.equal(calls,1);assert.equal(row.disabled,true);assert.equal(row.getAttribute('aria-busy'),'true')
   assert.equal(Boolean(row.querySelector('.spinner')),false,'fast requests must not flash a spinner')
-  await act(async()=>finish());await wait()
+  await act(async()=>fail());await wait()
   assert.equal(row.disabled,false);assert.equal(Boolean(row.querySelector('.spinner')),false)
   await act(async()=>row.click());await wait()
   assert.equal(Boolean(row.querySelector('.spinner')),true,'slow requests keep visible feedback')

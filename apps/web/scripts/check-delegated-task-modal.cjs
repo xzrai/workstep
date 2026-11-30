@@ -32,8 +32,9 @@ const root = path.resolve(__dirname, '..'), output = path.resolve(root, '../../t
  const findHtml=dir=>{for(const item of fs.readdirSync(dir,{withFileTypes:true})){const f=path.join(dir,item.name);if(item.isDirectory()){const hit=findHtml(f);if(hit)return hit}else if(item.name==='index.html')return f}};
  const html=fs.readFileSync(findHtml(dist));
  const browser=await chromium.launch({channel:'chrome',headless:true}); const results=[];
- try { for(const width of [1024,1440,1920,390]) {
-  const page=await browser.newPage({viewport:{width,height:900}}), errors=[], requests=[];
+ try { for(const [width,height] of [[320,568],[390,844],[1023,900],[844,390],[1024,900],[1440,900]]) {
+  const page=await browser.newPage({viewport:{width,height},hasTouch:width<=1023}), errors=[], requests=[];
+  page.setDefaultTimeout(10000);
   page.on('pageerror',e=>errors.push(e.stack));
   await page.route('**/*',async route=>{
    const url=new URL(route.request().url()), p=url.pathname; requests.push(p+url.search);
@@ -48,29 +49,40 @@ const root = path.resolve(__dirname, '..'), output = path.resolve(root, '../../t
    if(p==='/api/digital-person/activity/records')return route.fulfill({json:{checking:false,run_total:0,runs:[],delegation_total:6,delegations:[{id:'activity',task_id:'succeeded',project_id:'target',session_id:'',instruction:'动态委派任务',status:'completed'}]}});
    return route.fulfill({json:{runs:[],messages:[],reviews:[],artifacts:[],files:[],rounds:[],schedules:[],tasks:[],providers:[],engines:[],assistants:[],buttons:[],active_action_ids:[],sessions:[],items:[],configured:{},available_engines:[]}});
   });
-  await page.goto('http://modal.test');if(width<=1023)await page.locator('.digital-home-activity-entry').click(); await page.locator('.digital-home-work-summary').first().waitFor();
-  await page.addStyleTag({content:'.fixture-message{position:fixed;bottom:12px;right:12px}.fixture-activity{z-index:1300;position:fixed;left:12px;bottom:12px;width:280px}.digital-home-context{height:500px}'});
-  if(width<=1023){await page.locator('.digital-home-work-summary').first().click();await page.waitForFunction(()=>window.route.startsWith('/tasks'));assert.equal(await page.locator('.task-detail-window').count(),0);results.push({width,mobileNavigation:true});await page.close();continue}
-  const list=page.locator('[data-activity-scroll="delegations"]');await list.evaluate(el=>el.scrollTop=40);
-
-  for(const [index,close] of [[0,'escape'],[1,'button']]){
-   const row=page.locator('.digital-home-work-summary').nth(index);await row.scrollIntoViewIfNeeded();await row.focus();const scroll=await list.evaluate(el=>el.scrollTop);await row.click();
-   const dialog=page.locator('.task-detail-window');await dialog.locator('.task-detail-header-close').waitFor({timeout:8000}).catch(async e=>{await page.screenshot({path:path.join(output,'failure.png')});console.error({errors,body:await page.locator('body').innerText(),requests});throw e});
+  const compact=width<=1023,activate=async locator=>compact?locator.tap():locator.click();
+  await page.goto('http://modal.test');
+  await page.addStyleTag({content:'.fixture-message{position:fixed;bottom:12px;right:12px}.fixture-activity{z-index:1300;position:fixed;left:12px;bottom:12px;width:280px}@media(min-width:1024px){.digital-home-context{height:500px}}@media(max-width:1023px){.fixture-activity,.fixture-message{display:none}}'});
+  if(compact)await page.locator('.digital-home-activity-entry').tap();
+  const list=page.locator('[data-activity-scroll="delegations"]');
+  await page.locator('.digital-home-work-summary').first().waitFor();
+  for(const [index,close] of [[0,'button'],[1,compact?'back':'escape'],[12,'button']]){
+   const row=page.locator('.digital-home-work-summary').nth(index);await row.scrollIntoViewIfNeeded();await row.focus();const scroll=await list.evaluate(el=>el.scrollTop);await activate(row);
+   const dialog=page.locator('.task-detail-window');await dialog.locator('.task-detail-header-close').waitFor();
    assert.match(await dialog.innerText(),/任务明细演示/);assert.equal(await page.evaluate(()=>window.route),'/companion?tab=activity');assert.equal(await page.evaluate(()=>window.active),'home');
-   await dialog.evaluate(async el=>{await Promise.allSettled(el.getAnimations().map(a=>a.finished))});const b=await dialog.boundingBox();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width+.5&&b.y+b.height<=900.5);assert.equal(await dialog.locator('[role="separator"]').count()>=8,true);
-   await dialog.locator('.task-detail-header-close').focus();await page.keyboard.press('Tab');assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true);
-   await page.screenshot({path:path.join(output,`${width}-${index===0?'running':'completed'}.png`)});
-   if(close==='escape')await page.keyboard.press('Escape');else await dialog.locator('.task-detail-header-close').click();
-   await dialog.waitFor({state:'detached'});assert.equal(await row.evaluate(el=>el===document.activeElement),true);assert.equal(await list.evaluate(el=>el.scrollTop),scroll);
+   await dialog.evaluate(async el=>{await Promise.allSettled(el.getAnimations().map(a=>a.finished))});
+   const b=await dialog.boundingBox();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width+.5&&b.y+b.height<=height+.5,JSON.stringify(b));
+   assert.equal(await dialog.locator('.task-detail-resize-handle').count(),compact?0:8);
+   assert.equal(await dialog.getAttribute('role'),'dialog');assert.equal(await dialog.getAttribute('aria-modal'),'true');assert.ok(await dialog.getAttribute('aria-label'));
+   const closeButton=dialog.locator('.task-detail-header-close');const buttonBounds=await closeButton.boundingBox();assert.ok(buttonBounds.x>=0&&buttonBounds.x+buttonBounds.width<=width);
+   await closeButton.focus();await page.keyboard.press('Tab');assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true);
+   if(compact)assert.equal(await dialog.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+   if(index<2)await page.screenshot({path:path.join(output,`${width}-${height}-${index===0?'running':'completed'}.png`)});
+   if(close==='back')await page.evaluate(()=>history.back());else if(close==='escape')await page.keyboard.press('Escape');else await activate(closeButton);
+   await dialog.waitFor({state:'detached'});await page.waitForTimeout(40);
+   assert.equal(await row.evaluate(el=>el===document.activeElement),true);assert.equal(await list.evaluate(el=>el.scrollTop),scroll);
+   if(index===12)assert.ok(scroll>0,'long list must really scroll');
+   if(compact)assert.equal(await page.locator('.digital-home-activity-dialog').count(),1);
   }
-  for(const index of [2,3]){await page.locator('.digital-home-work-summary').nth(index).click();await page.locator('.digital-home-work-task [role="alert"]').last().waitFor();assert.equal(await page.locator('.task-detail-window').count(),0)}
-  await page.locator('.digital-home-work-summary').nth(4).click();await page.locator('.task-detail-back').waitFor();await page.locator('.task-detail-back').click();await page.locator('.task-detail-window').waitFor({state:'detached'});
-  await page.locator('.digital-person-activity-open').click();await page.locator('.task-detail-header-close').waitFor();
-  await page.locator('.desktop-task-backdrop').click({position:{x:1,y:1}});await page.locator('.task-detail-window').waitFor({state:'detached'});
-  await page.locator('.fixture-message .markdown-task-link').click();await page.locator('.task-detail-header-close').waitFor();await page.keyboard.press('Escape');await page.locator('.task-detail-window').waitFor({state:'detached'});
+  for(const index of [2,3]){await activate(page.locator('.digital-home-work-summary').nth(index));await page.locator('.digital-home-work-task [role="alert"]').last().waitFor();assert.equal(await page.locator('.task-detail-window').count(),0)}
+  await activate(page.locator('.digital-home-work-summary').nth(4));await page.locator('.task-detail-back').waitFor();await activate(page.locator('.task-detail-back'));await page.locator('.task-detail-window').waitFor({state:'detached'});await page.waitForTimeout(40);
+  if(compact){await page.locator('.digital-home-activity-close').tap();await page.waitForTimeout(40);await page.addStyleTag({content:'.fixture-activity{display:block}'});}
+  await activate(page.locator('.digital-person-activity-open'));await page.locator('.task-detail-header-close').waitFor();
+  if(compact)await page.locator('.task-detail-header-close').tap();else await page.locator('.desktop-task-backdrop').click({position:{x:1,y:1}});
+  await page.locator('.task-detail-window').waitFor({state:'detached'});await page.waitForTimeout(40);
+  if(!compact){await page.locator('.fixture-message .markdown-task-link').click();await page.locator('.task-detail-header-close').waitFor();await page.keyboard.press('Escape');await page.locator('.task-detail-window').waitFor({state:'detached'});}
   assert.equal(await page.evaluate(()=>window.route),'/companion?tab=activity');assert.deepEqual(errors,[]);
   assert.ok(requests.some(url=>url.includes('/task/running?project_id=target')));
-  results.push({width,viewportBounded:true,states:['running','completed','missing','forbidden'],close:['Escape','button','backdrop'],focusRestored:true,listScrollPreserved:true,messageDialog:true,errors});await page.close();
+  results.push({width,height,viewportBounded:true,states:['running','completed','missing','forbidden','vanished'],close:compact?['touch','Back']:['Escape','button','backdrop'],focusRestored:true,listScrollPreserved:true,activityDialog:true,errors});await page.close();
  }} finally {await browser.close()}
  fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify(results));
 })().catch(e=>{console.error(e);process.exitCode=1});
