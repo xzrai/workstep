@@ -85,3 +85,26 @@ test('compact task window hides resize handles and header drag actions', async (
     await window.happyDOM.close()
   }
 })
+
+
+test('desktop modal traps focus, closes with Escape and restores its opener', async () => {
+  const { window } = installDomEnvironment()
+  window.innerWidth = 1440
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const opener = document.body.appendChild(document.createElement('button'))
+  opener.focus()
+  let closes = 0
+  try {
+    await act(async () => root.render(<I18nProvider><TaskDetailWindow modal title="委派任务" onClose={() => { closes++ }}>
+      {() => <button className="close">关闭</button>}
+    </TaskDetailWindow></I18nProvider>))
+    assert.equal(Boolean(host.querySelector('[role="dialog"]')?.contains(document.activeElement)), true)
+    host.querySelector<HTMLButtonElement>('.close')!.focus()
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+    assert.equal(document.activeElement?.classList.contains('task-detail-resize-n'), true)
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    assert.equal(closes, 1)
+    await act(async () => root.unmount())
+    assert.equal(document.activeElement === opener, true)
+  } finally { await act(async () => root.unmount()); await window.happyDOM.close() }
+})

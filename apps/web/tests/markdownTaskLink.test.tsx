@@ -4,13 +4,14 @@ import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
+import MarkdownTaskLink from '../src/components/MarkdownTaskLink'
 import MarkdownContent from '../src/components/MarkdownContent'
 import { I18nProvider } from '../src/i18n'
 import { useProjectStore } from '../src/stores/projectStore'
 import { taskApi, type Project } from '../src/api/client'
 
 test('created-task links open the real task in-app, including historical replies', async () => {
-  const { window } = installDomEnvironment()
+  const { window } = installDomEnvironment(); window.innerWidth = 390
   const original = taskApi.get
   const originalState = useProjectStore.getState()
   const project = { id: 'p1', name: '项目演示' } as Project
@@ -54,7 +55,7 @@ test('created-task links open the real task in-app, including historical replies
 })
 
 test('digital hub task receipts open the target project task through its scoped API', async () => {
-  const { window } = installDomEnvironment()
+  const { window } = installDomEnvironment(); window.innerWidth = 390
   const original = taskApi.get, projects = useProjectStore.getState()
   const home = { id: 'hub', name: '默认工作区', is_default_workspace: true } as Project
   const target = { id: 'target', name: '开发项目', workflows: [{ id: 'flow', name: '开发流程' }] } as Project
@@ -78,7 +79,7 @@ test('digital hub task receipts open the target project task through its scoped 
 })
 
 test('task links reject cross-project targets and report deleted tasks without navigation', async () => {
-  const { window } = installDomEnvironment()
+  const { window } = installDomEnvironment(); window.innerWidth = 390
   const original = taskApi.get
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
@@ -123,5 +124,31 @@ test('streaming task links stay disabled and completion preserves the existing t
   } finally {
     await act(async()=>root.unmount())
     await window.happyDOM.close()
+  }
+})
+
+
+test('resolved task callback preserves the hub route and never opens failed reads', async () => {
+  const { window } = installDomEnvironment()
+  const original = taskApi.get, projects = useProjectStore.getState()
+  const project = { id: 'target', name: '目标项目', workflows: [] } as unknown as Project
+  useProjectStore.setState({ projects: [project] })
+  let location = '', opened = '', calls = 0
+  taskApi.get = async id => { calls++; return { id } as any }
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  function Location() { const route = useLocation(); location = route.pathname + route.search; return null }
+  try {
+    await act(async () => root.render(<I18nProvider><MemoryRouter initialEntries={['/companion?tab=activity']}>
+      <Location/><MarkdownTaskLink target={{projectId:'target',taskId:'task'}} onOpen={(resolved, id) => {
+        assert.equal(resolved.id, 'target'); opened = id
+      }}>委派任务</MarkdownTaskLink>
+    </MemoryRouter></I18nProvider>))
+    await act(async () => host.querySelector('button')!.click())
+    assert.equal(calls, 1); assert.equal(opened, 'task'); assert.equal(location, '/companion?tab=activity')
+    opened = ''; taskApi.get = async () => { throw new Error('任务不可用') }
+    await act(async () => host.querySelector('button')!.click())
+    assert.equal(opened, ''); assert.match(host.querySelector('[role="alert"]')?.textContent || '', /任务不可用/)
+  } finally {
+    await act(async () => root.unmount()); taskApi.get = original; useProjectStore.setState(projects); await window.happyDOM.close()
   }
 })

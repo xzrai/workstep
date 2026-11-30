@@ -4,17 +4,19 @@ import { useProjectStore } from '../stores/projectStore'
 import { useTaskStore } from '../stores/taskStore'
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
 import { useI18n, localizeErrorDisplay } from '../i18n'
+import type { Project } from '../api/client'
 import type { TaskDetailLink } from '../utils/taskDetailLink'
 import Button from './Button'
 import { MarkdownStreamingContext } from './MermaidBlock'
 import './MarkdownTaskLink.css'
 
-interface Props {
+export interface MarkdownTaskLinkProps {
+  onOpen?: (project: Project, taskId: string, opener: HTMLElement | null) => void
   target: TaskDetailLink; children: ReactNode; disabled?: boolean
   className?: string; containerClassName?: string; title?: string; status?: string; variant?: 'ghost'; loadingDelay?: number
 }
 
-function TaskButton({ target, children, disabled, className, containerClassName, title, status, variant, loadingDelay = 0 }: Props) {
+function TaskButton({ target, children, disabled, className, containerClassName, title, status, variant, loadingDelay = 0, onOpen }: MarkdownTaskLinkProps) {
   const navigate = useNavigate()
   const { t } = useI18n()
   const { can } = useGatewayProjectPermissions(target.projectId)
@@ -26,6 +28,7 @@ function TaskButton({ target, children, disabled, className, containerClassName,
   const pending = useRef(false)
   const open = async () => {
     if (pending.current || disabled || !can('task.read')) return
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     pending.current = true; setBusy(true); setError('')
     if (loadingDelay) timer.current = setTimeout(() => setLoading(true), loadingDelay)
     else setLoading(true)
@@ -40,6 +43,7 @@ function TaskButton({ target, children, disabled, className, containerClassName,
         project = useProjectStore.getState().projects.find(item => item.id === target.projectId)
       }
       if (!project || task.id !== target.taskId) throw new Error(t('chatInput.taskLinkUnavailable'))
+      if (onOpen) { onOpen(project, task.id, opener); return }
       const params = new URLSearchParams({ project: project.name, task: task.id })
       if (task.workflow_id) params.set('workflow', task.workflow_id)
       navigate(`/tasks?${params}`)
@@ -49,12 +53,12 @@ function TaskButton({ target, children, disabled, className, containerClassName,
   }
   return <span className={containerClassName || 'markdown-task-link-container'}>
     <Button className={className || 'markdown-task-link chat-message-action'} title={title} data-status={status} variant={variant} size="sm" loading={loading}
-      aria-busy={busy} disabled={busy || disabled || !can('task.read')} onClick={() => void open()}>{children}</Button>
+      aria-haspopup={onOpen ? 'dialog' : undefined} aria-busy={busy} disabled={busy || disabled || !can('task.read')} onClick={() => void open()}>{children}</Button>
     {error && <span className="markdown-task-link-error" role="alert">{localizeErrorDisplay(error)}</span>}
   </span>
 }
 
-export default function MarkdownTaskLink(props: Props) {
+export default function MarkdownTaskLink(props: MarkdownTaskLinkProps) {
   const inRouter = useInRouterContext()
   const streaming = useContext(MarkdownStreamingContext)
   return inRouter ? <TaskButton {...props} disabled={props.disabled || streaming} /> : <span>{props.children}</span>

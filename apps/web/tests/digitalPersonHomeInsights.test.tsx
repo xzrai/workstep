@@ -13,8 +13,10 @@ import {useChatSessionStore} from '../src/stores/chatSessionStore'
 import {useLocation} from 'react-router-dom'
 import {taskApi} from '../src/api/client'
 
-test('workflow delegation opens its actual task instead of an execution chat',async()=>{
+test('mobile workflow delegation opens its actual task instead of an execution chat',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ window.innerWidth=390
+ Object.assign(globalThis,{history:window.history})
  const original=digitalRuntimeApi.records,originalGet=taskApi.get,originalProjects=useProjectStore.getState()
  const project={id:'target',name:'开发项目',path:'/target',workflows:[{id:'flow',name:'开发流程'}]}
  useProjectStore.setState({projects:[project] as any})
@@ -27,7 +29,8 @@ test('workflow delegation opens its actual task instead of an execution chat',as
  taskApi.get=async(id,pid)=>{calls++;assert.equal(id,'real-task');assert.equal(pid,'target');return {id,workflow_id:'flow'} as any}
  try{
   await act(async()=>root.render(<MemoryRouter initialEntries={['/companion']}><I18nProvider><Location/><DigitalPersonHomeInsights active name="小研" state="idle" activity={null} affect={null} chatShown={false} onInspect={()=>{}}/></I18nProvider></MemoryRouter>))
-  const row=host.querySelector<HTMLButtonElement>('.digital-home-work-summary')!
+  await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-activity-entry')!.click())
+  const row=document.querySelector<HTMLButtonElement>('.digital-home-work-summary')!
   assert.equal(row.dataset.status,'waiting')
   assert.equal(Boolean(row.querySelector('.task-status-spinner')),false)
   assert.equal(calls,0)

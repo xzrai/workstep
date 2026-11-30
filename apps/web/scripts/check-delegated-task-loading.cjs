@@ -12,7 +12,7 @@ buildSync({stdin:{contents:`
  import Drawer from './src/components/digital-person/DigitalPersonActivityDrawer';
  import Timeline from './src/components/digital-person/DigitalPersonDelegationTimeline';
  import './src/index.css';import './src/mobile.css';import './src/components/digital-person/DigitalPersonHome.css';
- window.calls=0;window.delay=0;window.fail=false;
+ window.calls=0;window.delay=0;window.fail=true;
  useProjectStore.setState({projects:[{id:'target',name:'开发项目',workflows:[]}]});
  taskApi.get=async()=>{window.calls++;await new Promise(resolve=>setTimeout(resolve,window.delay));if(window.fail)throw Error('任务已删除');return {id:'task'}};
  const items=['短标题','长标题文字与LongTaskTitle'.repeat(12),'执行中的委派'].map((title,i)=>({id:String(i),title,task_id:'task',project_id:'target',session_id:'',instruction:title,status:i===2?'running':'completed',created_at:'2026-11-29T09:47:00+08:00'}));

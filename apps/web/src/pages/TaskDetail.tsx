@@ -122,6 +122,7 @@ interface StepProgress extends Partial<TaskStepState> {
 }
 
 interface TaskDetailProps {
+  modal?: boolean
   debugWorkflowTools?: React.ReactNode
   focusMessageId?: string
   shared?: SharedTaskDetailBinding
@@ -130,7 +131,7 @@ interface TaskDetailProps {
   onClose: () => void
 }
 
-export default function TaskDetail({ taskId, onClose, shared, project, focusMessageId, debugWorkflowTools }: TaskDetailProps) {
+export default function TaskDetail({ taskId, onClose, shared, project, focusMessageId, debugWorkflowTools, modal }: TaskDetailProps) {
   const { t, locale } = useI18n()
   const { openTask } = useTaskRoute()
   const activeProject = useProjectStore((s) => s.activeProject)
@@ -867,7 +868,7 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
   }, [projectId])
 
   if (!task) {
-    return (
+    const unavailable = (
       <div className="task-detail-not-found">
         {taskReadStatus === 'loading' ? <><Spinner /> {t('common.loading')}</>
           : taskReadStatus === 'not-found' ? t('taskDetail.taskNotFound')
@@ -877,6 +878,9 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
         <Button variant="ghost" className="task-detail-back" onClick={onClose}>← {t('common.back')}</Button>
       </div>
     )
+    return modal ? <TaskDetailWindow modal title={t(taskReadStatus === 'loading' ? 'common.loading' : 'taskDetail.taskNotFound')} onClose={onClose}>
+      {() => unavailable}
+    </TaskDetailWindow> : unavailable
   }
 
   const currentStepColor = currentStep.color || 'var(--accent)'
@@ -913,7 +917,7 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
   }
 
   return (
-    <TaskDetailWindow title={task.title} onClose={onClose} standalone={Boolean(shared)}>
+    <TaskDetailWindow modal={modal} title={task.title} onClose={onClose} standalone={Boolean(shared)}>
       {(headerHandlers) => <TaskStepConfigController
         projectId={projectId || ''}
         taskId={task.id}

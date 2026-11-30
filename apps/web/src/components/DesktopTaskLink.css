@@ -1,0 +1,4 @@
+.desktop-task-layer { position: fixed; inset: 0; z-index: 1301; pointer-events: none; }
+.desktop-task-layer > .task-detail-window,
+.desktop-task-layer > .desktop-task-backdrop { pointer-events: auto; }
+.modal-overlay.desktop-task-backdrop { z-index: 999; }
