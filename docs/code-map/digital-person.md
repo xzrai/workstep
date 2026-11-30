@@ -87,3 +87,5 @@ CLI 即时主动思考：`cli.py` 的 `digital-person check --json` 经 `tool_re
 数字中枢委派内容格式：`services/digital_person.py::PROJECT_DELEGATION_PROMPT` 与技能权威源 `apps/daemon/data/skills/workstep-cli/references/digital-person.md` 引导 `instruction` 使用 Markdown `- ` 列表，每条独占一行，按需涵盖目标、要求、约束与验收标准，保留真实换行。行为入口：`tests/test_digital_person.py::test_delegation_instructions_use_markdown_bullets`。
 
 数字中枢工具前播报由 `services/digital_person.py::prompt_parts_for_project` 的 `<operation_progress>` 注入：每次调用前保留可见说明及等待进展，按既有人设用日常语言说明用户相关目的，避免工具名、内部标签、日志式措辞、重复寒暄及刻意亲昵。字幕展示与语音播报沿用现有链路。回归入口：`apps/daemon/tests/test_digital_person.py::test_hub_prompt_delegates_diagnostics_and_announces_each_tool`。
+
+数字中枢桌面展开对话位置：`DigitalPersonHome.css` 在 ≥1024px 的 `.digital-home--chat` 状态将空底栏上下间距设为 12px、对话顶部设为 48px，窗口整体下移 32px，底距从 56px 缩至 24px；保留原有窗口高度和移动端布局。生产组件隔离渲染回归：`apps/web/scripts/check-desktop-hub-dialog.mjs`，覆盖 320／390／1023／1024／1440／1920px、500–1080px 桌面高度、默认／放大字号、长消息滚动及输入／发送按钮命中；临时截图与几何结果在 `tmp/desktop-hub-dialog/`。

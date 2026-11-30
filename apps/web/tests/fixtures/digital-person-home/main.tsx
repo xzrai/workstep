@@ -5,6 +5,7 @@ import {MemoryRouter,useLocation} from 'react-router-dom'
 import ChatWorkspace from '../../../src/pages/ChatWorkspace'
 import {useChatSessionStore} from '../../../src/stores/chatSessionStore'
 import {I18nProvider,useLocaleStore} from '../../../src/i18n'
+import ChatInput from '../../../src/components/ChatInput'
 import DigitalPersonHome from '../../../src/components/digital-person/DigitalPersonHome'
 import type {DigitalPersonProfile} from '../../../src/api/digitalPerson'
 import {speechOutputApi} from '../../../src/api/speechOutput'
@@ -97,7 +98,7 @@ function App(){
   projectId="demo" projectName="操作手册演示" sessionId="main" active messages={messages} uiReply={uiReply} running={running}
   onSendPending={async value=>{log.inserted.push(value);return true}}
   onSend={async value=>{log.sent.push(value);cancelTurn();setDraft('');const begin=()=>{setRunning(true);setMessages(rows=>[...rows,{id:'user-'+rows.length,role:'user',content:value,status:'succeeded'},{id:'reply-'+rows.length,role:'assistant',content:'',status:'running'}]);timers.current.push(setTimeout(()=>{setMessages(rows=>rows.map((row,i)=>i===rows.length-1?{...row,content:'好，我来帮你整理今天的安排。',status:'running'}:row));timers.current.push(setTimeout(()=>{setRunning(false);setMessages(rows=>rows.map((row,i)=>i===rows.length-1?{...row,status:'succeeded'}:row))},500))},100))};if(runStartDelay)timers.current.push(setTimeout(begin,runStartDelay));else begin();return true}}
-  inputValue={draft} onDraft={setDraft} onStop={async()=>{log.stops++;cancelTurn();setRunning(false);return true}}><div className="home-fixture-transcript">{messages.map(message=><p key={message.id} data-message-id={message.id} tabIndex={-1}>{message.content}</p>)}</div></DigitalPersonHome>
+  inputValue={draft} onDraft={setDraft} onStop={async()=>{log.stops++;cancelTurn();setRunning(false);return true}}><div className="home-fixture-transcript">{messages.map(message=><p key={message.id} data-message-id={message.id} tabIndex={-1}>{message.content}</p>)}</div><ChatInput value={draft} onChange={setDraft} onSend={()=>{}} projectId="demo" sessionId="main"/></DigitalPersonHome>
 }
 const customAvatar=new URLSearchParams(location.search).has('skinAvatar')
 const workbench=new URLSearchParams(location.search).has('workbench')
