@@ -287,6 +287,10 @@ async def test_cancel_api_cleans_and_allows_retry(api_context, monkeypatch):
         response = await asyncio.wait_for(pending, 2)
         assert response.status_code == 409
         assert response.json()["detail"] == "Git clone cancelled."
+        # A retry arriving after cleanup must acknowledge the same cancellation.
+        repeated = await client.post("/api/project/clone-cancel", json={"clone_id": clone_id})
+        assert repeated.status_code == 200
+        assert repeated.json() == {"cancelled": True}
         assert stopped.is_set()
         assert list(target.iterdir()) == []
         assert not list(root.glob(".workstep-clone-*"))
@@ -406,6 +410,8 @@ async def test_late_cancel_does_not_claim_success_or_interrupt_publish(api_conte
         response = await pending
     assert response.status_code == 200
     assert (target / "README.md").read_text() == "complete"
+    repeated = await client.post("/api/project/clone-cancel", json={"clone_id": clone_id})
+    assert repeated.json() == {"cancelled": False}
 
 
 @pytest.mark.anyio
