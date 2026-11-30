@@ -117,8 +117,9 @@ try{
   if(width<=1023){
    const landscape=height<=500&&width>=600
    const stageBox=await stage.boundingBox()
-   assert.ok(Math.abs((landscape?stageBox.width:stageBox.height)-.45*(landscape?width:height))<1,
-    `${width} × ${height}: avatar uses 45% of the viewport`)
+   const mainBox=await page.locator('.digital-home-main').boundingBox()
+   assert.ok(Math.abs((landscape?stageBox.width:stageBox.height)-.4*(landscape?mainBox.width:mainBox.height))<1,
+    `${width} × ${height}: avatar uses 40% of the available main area`)
    const history=captions.locator('.digital-home-subtitles')
    const historyBox=await history.boundingBox()
    assert.ok(historyBox.height>0 && (landscape || historyBox.width>=width-40), 'history has an independent reading area')

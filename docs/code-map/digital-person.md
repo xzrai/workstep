@@ -69,3 +69,5 @@ CLI 即时主动思考：`cli.py` 的 `digital-person check --json` 经 `tool_re
 系统删除恢复：`NativeCalendarControl.tsx` 自管理独立镜像清理确认，`nativeCalendarApi.removeMirrors` 调用宿主 POST `/calendar/operations/{id}/remove-mirrors`；`CalendarApplication.remove_mirrors` 事务软删除 WorkStep 镜像并退休旧重试项，保留设备未核实状态与成功计数，拒绝跨身份、非系统删除及过期 revision。回归：`test_native_calendar.py`（离线/失败/部分成功/执行中/停止、重复请求、晚到回执、API 确认和慢 I/O）、`scripts/check-native-calendar.mjs`（320/390/1023/1024/1440px，取消确认、主动清理、准确状态）。契约见 `docs/native-calendar.md`。
 
 日历并发一致性：`services/native_calendar.py::CalendarApplication.write` 统一持有 SQLite 写事务后再读改操作，覆盖领取、回执、清理及其他状态写入，防止跨进程旧快照覆盖镜像清理终态；`test_native_calendar.py` 的独立连接交错回归与真实 API 锁竞争 canary 验证两种先后顺序及事件循环响应。
+
+移动端主页与记忆星图尺寸：`DigitalPersonHome.css` 在 ≤1023px 以页头、底栏和安全区之外的 `.digital-home-main` 可用高度的40%设置共享舞台；≥600px且高度≤500px横屏按扣除左右安全区后的可用宽度40%分栏。`MemoryAtlas.css` 保留纵屏星图全宽触控区，舞台高度与主页一致，相机工具移至左下避开右侧状态列，短竖屏在两侧控件之间竖排；字幕独立滚动，桌面规则不变。真实 Chromium 生产组件隔离回归：`apps/web/scripts/check-mobile-presence-size.mjs`（320/390/430px、短屏、横屏、1023/1024边界、1440px及安全区，触控拖动／缩放／复位、星点详情、历史滚动、外观人物边界和控件命中）；既有综合检查 `check-digital-presence.mjs` 同步使用可用区域40%的验收标准。
