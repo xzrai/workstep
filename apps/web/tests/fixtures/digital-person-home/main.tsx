@@ -15,7 +15,7 @@ import {pendingMessageInsertApi,type PendingMessageInsertItem} from '../../../sr
 import {voiceCapture} from '../../../src/utils/voiceCapture'
 import {TurnController} from '../../../src/audio/turnController'
 import {useProjectStore} from '../../../src/stores/projectStore'
-import {type AssistantChatMessage} from '../../../src/stores/assistantStore'
+import {createAssistantStore,type AssistantChatMessage} from '../../../src/stores/assistantStore'
 import {DIGITAL_OUTPUT_FRAME} from '../../../src/components/digital-person/digitalPersonVoiceEvents'
 import SkinWorkspaceFrame from '../../../src/components/SkinExtensions'
 import {defaultSkin} from '../../../src/skins/contract'
@@ -31,7 +31,7 @@ let capture:Parameters<typeof voiceCapture.start>[0]|null=null,text='帮我看�
 let ttsDelay=0,runStartDelay=0,sampleEnd=0,turn=new TurnController()
 let phoneCall=false,continuousCapture=false
 let recognitionDelay=0,audioSeconds=.5,streaming:'native'|'segment'='native'
-const log={captures:0,disposals:0,sent:[] as string[],inserted:[] as string[],stops:0,audio:0,playbackFrames:0}
+const log={captures:0,disposals:0,sent:[] as string[],inserted:[] as string[],stops:0,audio:0,synthesis:[] as string[],playbackFrames:0}
 const pending:PendingMessageInsertItem[]=[]
 let insertSequence=0
 pendingMessageInsertApi.list=async(_project,target)=>({items:pending.filter(item=>item.target_message_id===target)})
@@ -56,7 +56,7 @@ speechApi.start=async()=>({id:`voice-${++sequence}`,sample_rate:16000,max_frame_
 speechApi.cancel=async()=>({cancelled:true}) as any
 speechApi.audio=async(id,_project,sequence,_audio,final)=>{const result={id,sequence,final,text};if(recognitionDelay)await new Promise(resolve=>setTimeout(resolve,recognitionDelay));return result}
 speechOutputApi.status=async()=>({settings:{mode:'remote',model_id:'demo',voice:'demo',rate:1,volume:.1,remote_url:'https://example.invalid',remote_model:'demo'},models:[],voices:[],service:'ready'}) as any
-speechOutputApi.start=async()=>{const id=`audio-${++log.audio}`;if(ttsDelay)await new Promise(resolve=>setTimeout(resolve,ttsDelay));return {id}}
+speechOutputApi.start=async text=>{log.synthesis.push(text);const id=`audio-${++log.audio}`;if(ttsDelay)await new Promise(resolve=>setTimeout(resolve,ttsDelay));return {id}}
 speechOutputApi.cancel=async()=>({cancelled:true}) as any
 speechOutputApi.next=async()=>{
  const bytes=new Uint8Array(Math.round(32000*audioSeconds));const view=new DataView(bytes.buffer)
@@ -80,6 +80,8 @@ function feedAudio(count:number, level:number, probability:(index:number)=>numbe
  speaking:(playing:boolean,level=.6,text='今天北京天气晴朗，适合出门。')=>window.dispatchEvent(new CustomEvent(DIGITAL_OUTPUT_FRAME,{detail:{projectId:'demo',sessionId:'main',playing,level,text}}))
 }
 const initial:AssistantChatMessage[]=[{id:'user',role:'user',content:'帮我检查一下构建结果，并验证移动端的界面布局和按钮对齐。',status:'succeeded'},{id:'answer',role:'assistant',content:'已交给 WorkStep 项目新执行会话处理，后台处理中。重点检查移动端按钮、图标和文字的对齐，并验证不同屏幕下的显示。结果核验后会回到这里通知你。',status:'succeeded'}]
+const completionStore=createAssistantStore({channel:'session_chat'})
+completionStore.getState().newSession('main')
 function App(){
  const [identitySetup,setIdentitySetup]=useState<DigitalPersonProfile['identity_setup']>()
  const [messages,setMessages]=useState(initial),[running,setRunning]=useState(false),[draft,setDraft]=useState('')
@@ -94,6 +96,11 @@ function App(){
  }
 
  Object.assign((window as any).homeFixture,{setIdentitySetup,isRunning:()=>running,setHistory:setMessages,resetHistory:()=>setMessages(initial),
+  chatEvent:(event:Parameters<ReturnType<typeof completionStore.getState>['handleWsEvent']>[0])=>{
+   completionStore.getState().handleWsEvent({channel:'session_chat',session_id:'main',...event})
+   const session=completionStore.getState().sessions.main
+   setMessages(session.messages);setRunning(session.running)
+  },
   uiAction:(id:string,action:object)=>setUiReply({id,role:'assistant',status:'succeeded',content:['```workstep-ui',JSON.stringify(action),'```'].join('\n')})})
  if(new URLSearchParams(location.search).has('ordinary'))return <ChatPage embedded={{project:useProjectStore.getState().projects[0],sessionId:'main'}}/>
  return <DigitalPersonHome profile={{enabled:true,name:'小研',role:'研发伙伴',personality:'温和',duties:'跟进工作',greeting:'我在，今天想先做什么？',avatar:'robot',identity_setup:identitySetup}} activity={{level:3,experience:120,next_level_experience:200,checking:false,feedback:{},delegations:[{id:'work',project_id:'demo',session_id:'worker',instruction:'构建检查',status:'running'}]} as any}

@@ -14,6 +14,86 @@ import {DIGITAL_OUTPUT_FRAME,stopDigitalSpeech,type DigitalOutputFrame} from '..
 const profile={enabled:true,name:'合成助手',role:'',personality:'',duties:'',avatar:'robot' as const,greeting:'',auto_speak:true}
 const samples=['合成短正文。','边'.repeat(48)+'。','长正文'.repeat(801)+'。尾巴']
 
+for(const [leading,trailing] of [['\n','\n'],[' ',' '],['','\n'],['\n',''],['','']]) test(`turn completion drains playing and queued speech despite final whitespace normalization (${JSON.stringify([leading,trailing])})`,async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original=speechOutputApi.status,store=createAssistantStore({channel:'session_chat'})
+ const sent:{id:string;type:string;text?:string}[]=[],frames:DigitalOutputFrame[]=[]
+ const bridge:NonNullable<Window['WorkStepSpeech']>={postMessage:raw=>sent.push(JSON.parse(raw)),onmessage:null}
+ Object.defineProperty(window,'WorkStepSpeech',{configurable:true,value:bridge})
+ speechOutputApi.status=async()=>structuredClone(outputStatus)
+ window.addEventListener(DIGITAL_OUTPUT_FRAME,(event:Event)=>frames.push((event as CustomEvent).detail))
+ const projectId=`completion-${JSON.stringify([leading,trailing])}`
+ store.getState().newSession('s')
+ function View(){const messages=store(s=>s.sessions.s.messages);return <I18nProvider><DigitalPersonSpeech profile={profile} projectId={projectId} sessionId="s" messages={messages} active/></I18nProvider>}
+ const emit=(type:string,id:string,extra:Partial<AssistantChatEvent>={})=>act(async()=>store.getState().handleWsEvent({type,channel:'session_chat',session_id:'s',messageId:id,...extra}))
+ const speaks=()=>sent.filter(row=>row.type==='speak')
+ const finish=()=>act(async()=>bridge.onmessage?.({data:JSON.stringify({id:speaks().at(-1)!.id,status:'done'})}))
+ try{
+  await act(async()=>root.render(<View/>))
+  await emit('TEXT_MESSAGE_START','first',{role:'assistant'})
+  await emit('TEXT_MESSAGE_CHUNK','first',{delta:leading+'第一句。'})
+  await emit('TEXT_MESSAGE_CHUNK','first',{delta:'第二句。尾巴'+trailing})
+  assert.equal(speaks().length,1,'first audio remains in flight with its successor queued')
+  // engine_invocation returns joined chunks.strip(); base publishes snapshot then END.
+  await emit('TEXT_MESSAGE_CONTENT','first',{content:'第一句。第二句。尾巴'})
+  await emit('TEXT_MESSAGE_END','first',{content:'第一句。第二句。尾巴',status:'succeeded'})
+  assert.equal(sent.filter(row=>row.type==='stop').length,0,'successful completion never cancels audio')
+  assert.equal(frames.at(-1)?.busy,true)
+  await finish();assert.equal(speaks().length,2)
+  assert.equal(frames.at(-1)?.busy,true,'queued second sentence still owns playback')
+  await finish();assert.equal(frames.at(-1)?.busy,false)
+  assert.equal(speaks().map(row=>row.text).join(''),'第一句。第二句。尾巴')
+  await emit('TEXT_MESSAGE_END','first',{content:'第一句。第二句。尾巴',status:'succeeded'})
+  assert.equal(speaks().length,2,'duplicate END does not replay')
+  await emit('TEXT_MESSAGE_START','second',{role:'assistant'})
+  await emit('TEXT_MESSAGE_CHUNK','second',{delta:'下一轮。'})
+  await finish();assert.equal(frames.at(-1)?.busy,false,'audio can finish before the LLM')
+  const before=sent.length
+  await emit('TEXT_MESSAGE_END','second',{content:'下一轮。',status:'succeeded'})
+  assert.equal(sent.length,before,'later END does not restart or stop drained audio')
+  assert.equal(speaks().map(row=>row.text).join(''),'第一句。第二句。尾巴下一轮。')
+ }finally{await act(async()=>root.unmount());speechOutputApi.status=original;await window.happyDOM.close()}
+})
+
+for(const action of ['interrupt','mute','replace','unmount']) test(`completion cannot revive cancelled speech after ${action}`,async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original=speechOutputApi.status,store=createAssistantStore({channel:'session_chat'})
+ const sent:{id:string;type:string;text?:string}[]=[],frames:DigitalOutputFrame[]=[]
+ const bridge:NonNullable<Window['WorkStepSpeech']>={postMessage:raw=>sent.push(JSON.parse(raw)),onmessage:null}
+ Object.defineProperty(window,'WorkStepSpeech',{configurable:true,value:bridge})
+ speechOutputApi.status=async()=>structuredClone(outputStatus)
+ window.addEventListener(DIGITAL_OUTPUT_FRAME,(event:Event)=>frames.push((event as CustomEvent).detail))
+ const projectId=`cancel-completion-${action}`
+ store.getState().newSession('s')
+ function View({muted=false}:{muted?:boolean}){const messages=store(s=>s.sessions.s.messages);return <I18nProvider><DigitalPersonSpeech profile={profile} projectId={projectId} sessionId="s" messages={messages} active muted={muted}/></I18nProvider>}
+ const emit=(type:string,id:string,extra:Partial<AssistantChatEvent>={})=>act(async()=>store.getState().handleWsEvent({type,channel:'session_chat',session_id:'s',messageId:id,...extra}))
+ const speaks=()=>sent.filter(row=>row.type==='speak')
+ try{
+  await act(async()=>root.render(<View/>))
+  await emit('TEXT_MESSAGE_START','old',{role:'assistant'})
+  await emit('TEXT_MESSAGE_CHUNK','old',{delta:'正在播放。'})
+  await emit('TEXT_MESSAGE_CHUNK','old',{delta:'旧队列。'})
+  const old=speaks().at(-1)!
+  if(action==='interrupt')await act(async()=>stopDigitalSpeech(projectId,'s'))
+  if(action==='mute')await act(async()=>root.render(<View muted/>))
+  if(action==='unmount')await act(async()=>root.unmount())
+  if(action==='replace'){
+   await emit('TEXT_MESSAGE_START','new',{role:'assistant'})
+   await emit('TEXT_MESSAGE_CHUNK','new',{delta:'新回复。'})
+  }
+  assert.ok(sent.some(row=>row.type==='stop'&&row.id===old.id))
+  await emit('TEXT_MESSAGE_END','old',{content:'正在播放。旧队列。',status:'succeeded'})
+  await act(async()=>bridge.onmessage?.({data:JSON.stringify({id:old.id,status:'done'})}))
+  assert.deepEqual(speaks().map(row=>row.text),action==='replace'?['正在播放。','新回复。']:['正在播放。'])
+  if(action==='replace'){
+   assert.equal(frames.at(-1)?.busy,true,'old completion cannot end the new player')
+   await emit('TEXT_MESSAGE_END','new',{content:'新回复。',status:'succeeded'})
+   await act(async()=>bridge.onmessage?.({data:JSON.stringify({id:speaks().at(-1)!.id,status:'done'})}))
+  }
+  assert.equal(frames.at(-1)?.busy,false)
+ }finally{if(action!=='unmount')await act(async()=>root.unmount());speechOutputApi.status=original;await window.happyDOM.close()}
+})
+
 test('muting cancels the real queue and reopening reads new commentary and answer once',async()=>{
  const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
  const original=speechOutputApi.status,sent:{id:string;type:string;text?:string}[]=[]
