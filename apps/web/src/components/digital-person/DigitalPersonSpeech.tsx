@@ -35,6 +35,7 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
   const manual = useRef<{id:string} | null>(null)
   const recovery = useRef<{remaining: string[]; submitted: number; readingId?: string} | null>(null)
   const tracked = useRef(speechTracking())
+  const restoredIds = useRef(new Set<string>())
   const outputFrame=useRef({playing:false,level:0,busy:false,metered:false,text:''})
   const publishOutput=useCallback(()=>window.dispatchEvent(new window.CustomEvent<DigitalOutputFrame>(DIGITAL_OUTPUT_FRAME,{detail:{projectId,sessionId,...outputFrame.current,readingId:manual.current?.id}})),[projectId,sessionId])
   const latest = messages[messages.length - 1]
@@ -66,7 +67,10 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
   }, [projectId, stop])
   useEffect(() => {
     stop(); tracked.current = speechTracking()
+    restoredIds.current = new Set(messages.map(message => message.id))
     return stop
+    // Capture existing messages only on scope entry; live updates must not become history.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop])
   useEffect(() => {
     window.dispatchEvent(new window.CustomEvent('workstep:digital-person-speaking', { detail: playing }))
@@ -159,7 +163,7 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     if (reply.proactive) { stop(); tracked.current.suppressed = true; return }
     if (tracked.current.id !== reply.id) {
       stop()
-      tracked.current = speechTracking(reply.id, reply.status !== 'running')
+      tracked.current = speechTracking(reply.id, reply.status !== 'running' && (!reply.live_started || restoredIds.current.has(reply.id)))
     }
     if (reply.status === 'stopped' || reply.status === 'error') { stop(); tracked.current.suppressed = true; return }
     if (!settings || tracked.current.suppressed) return
@@ -186,7 +190,7 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     } else if (final) player.current?.enqueue([], { final })
     // Queue ownership is scoped to the existing chat/session, not every token render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reply?.id, reply?.content, reply?.status, reply?.proactive, reply?.events, profile.auto_speak, settings, active, muted, blockNew, playback])
+  }, [reply?.id, reply?.content, reply?.status, reply?.proactive, reply?.events, reply?.live_started, profile.auto_speak, settings, active, muted, blockNew, playback])
 
   return error ? <div className="digital-person-speech-failure">
     <span role="alert" className="digital-person-speech-error">{localizeErrorDisplay(error)}</span>
