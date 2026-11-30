@@ -261,3 +261,5 @@ Markdown 图片选择：`MarkdownEditor.tsx` 在工具区首位使用与 `ChatIn
 
 
 委派自动接管与工具审批：`digital_person_delegations.DELEGATION_REVIEW_RULES` 引导在原授权内自行回答简单确认、续办原会话并调整无效指令；`DigitalPersonRuntime.delegate` 持久化同任务 `automatic_takeovers`，自动续办累加，用户手动续办重置。超过3次即第4次结果仍未完成后转用户，不再因两轮原文相同提前转用户，程序上限阻止第5次自动续办。`DelegationManagement.attach` 将次数、当前审批工具参数与选项交给主动思考；输出 `approve` 动作经 `_apply_one` 使用现有 `InterventionManager`，精确核对任务轮次、问题ID、实时工具参数及 allow_once 选项后代理单次审批，不允许长期授权或跨任务／旧问题审批。危险删除、不可逆／越权操作及用户专属信息由提示词要求转用户，风险判断仍由模型承担；普通会话权限策略与主动思考自身的无人值守工具边界不变。行为回归：`test_digital_person_delegation_management.py::test_automatic_takeovers_count_per_task_and_escalate_only_after_more_than_three`、`test_reflection_approves_only_current_one_time_permission_for_its_worker`、`test_takeover_prompt_prefers_authorized_simple_confirmations_before_escalation`。
+
+消息内 `workstep-task://` 链接由 `MarkdownContent.tsx` 装配 `DesktopTaskLink.tsx`，PC 使用同一任务详情弹窗，移动端沿用原跳转；项目范围解析、权限与任务可用性校验仍归 `MarkdownTaskLink.tsx`，不会扩大跨项目链接的允许范围。详情与浮层职责、API 和浏览器验收见 [数字中枢](digital-person.md) 的 PC 委派任务详情条目；回归入口 `markdownTaskLink.test.tsx` 与 `scripts/check-delegated-task-modal.cjs`。

@@ -24,6 +24,7 @@ type HeaderHandlers = {
 }
 
 interface Props {
+  modal?: boolean
   standalone?: boolean
   title: string
   onClose: () => void
@@ -109,11 +110,11 @@ function resizePanelBounds(start: PanelBounds, edge: ResizeEdge, deltaX: number,
 }
 
 /** Owns task dialog bounds, pointer and keyboard movement, resize, and persistence. */
-export default function TaskDetailWindow({ title, onClose, children, standalone = false }: Props) {
+export default function TaskDetailWindow({ title, onClose, children, standalone = false, modal = false }: Props) {
   const { t } = useI18n()
   const compact = useCompactLayout()
   const dialogRef = useRef<HTMLDivElement>(null)
-  useOverlay(!standalone && compact, onClose, dialogRef, false)
+  useOverlay(!standalone && (compact || modal), onClose, dialogRef, false)
   const [panelBounds, setPanelBounds] = useState(initialPanelBounds)
   const interactionCleanupRef = useRef<(() => void) | null>(null)
 

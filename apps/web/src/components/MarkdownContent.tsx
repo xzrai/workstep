@@ -15,7 +15,7 @@ import WorkerMarkdownBlock from './WorkerMarkdownBlock'
 import rehypeStreamReveal, { REVEAL_WINDOW_CHARS } from '../utils/rehypeStreamReveal'
 import rehypeWebCitations, { incompleteWebCitationAtEnd } from '../utils/rehypeWebCitations'
 import { parseTaskDetailLink } from '../utils/taskDetailLink'
-import MarkdownTaskLink from './MarkdownTaskLink'
+import DesktopTaskLink from './DesktopTaskLink'
 import EditableMarkdownText from './EditableMarkdownText'
 import { rehypeEditableText } from '../utils/rehypeEditableText'
 import { useProjectStore } from '../stores/projectStore'
@@ -194,7 +194,7 @@ function MarkdownContent({
     if (task) {
       // Hub receipts refer to project tasks; the button still validates target permissions and identity.
       return task.projectId === projectId || hubWorkspace
-        ? <MarkdownTaskLink key={href} target={task}>{label}</MarkdownTaskLink>
+        ? <DesktopTaskLink key={href} target={task}>{label}</DesktopTaskLink>
         : <span>{label}</span>
     }
     const resolvedHref = href && (markdownUrlResolver?.(href) ?? href)

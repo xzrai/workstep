@@ -11,6 +11,7 @@ import {taskApi} from '../src/api/client'
 
 test('delegated task opening delays feedback, locks immediately and clears pending timers',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
+ window.innerWidth=390
  const originalGet=taskApi.get,projects=useProjectStore.getState()
  useProjectStore.setState({projects:[{id:'target',name:'开发项目',workflows:[]}] as any})
  let calls=0,finish:()=>void=()=>{},fail:()=>void=()=>{}

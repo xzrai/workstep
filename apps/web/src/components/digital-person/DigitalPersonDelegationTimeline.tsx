@@ -5,7 +5,7 @@ import {useI18n} from '../../i18n'
 import Button from '../Button'
 import Icon from '../Icon'
 import Spinner from '../Spinner'
-import MarkdownTaskLink from '../MarkdownTaskLink'
+import DesktopTaskLink from '../DesktopTaskLink'
 
 type Delegation = DigitalActivityRecords['delegations'][number]
 const activeStatuses = ['queued', 'running', 'stopping']
@@ -113,10 +113,10 @@ export default function DigitalPersonDelegationTimeline({items, viewedResults, l
         </span>
        </>
       return <li key={item.id}>
-       {item.task_id?<MarkdownTaskLink target={{projectId:item.project_id,taskId:item.task_id}}
+       {item.task_id?<DesktopTaskLink target={{projectId:item.project_id,taskId:item.task_id}}
         loadingDelay={200} containerClassName="digital-home-work-task" className="digital-home-work-summary" variant="ghost" title={title} status={status}>
         {content}
-       </MarkdownTaskLink>:<Button variant="ghost" className="digital-home-work-summary" data-status={status}
+       </DesktopTaskLink>:<Button variant="ghost" className="digital-home-work-summary" data-status={status}
         aria-haspopup="dialog" title={title} onClick={()=>onOpen(item)}>{content}</Button>}
       </li>
      })}</ol>
