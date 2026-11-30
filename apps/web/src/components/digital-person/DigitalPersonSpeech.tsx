@@ -156,7 +156,7 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
       }
       // Discard muted text without suppressing future chunks of this live turn.
       const turn = tracked.current
-      turn.text = speechText(reply?.content ?? '', reply?.status === 'succeeded')
+      turn.text = speechText(reply?.content ?? '', reply?.status === 'succeeded').trimStart()
       turn.consumed = turn.text.length
       newCommentarySentences(reply?.events, turn.commentary, true)
       turn.answerStarted ||= !!reply?.content.trim()
@@ -179,7 +179,12 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     if (!settings || tracked.current.suppressed) return
     const turn = tracked.current
     const final = reply.status === 'succeeded'
-    const text = speechText(reply.content, final)
+    // The engine's final snapshot strips outer whitespace from streamed text.
+    // Keep the speech cursor stable without cancelling audio already in flight.
+    const text = speechText(reply.content, final).trimStart()
+    if (text.length < tracked.current.consumed && text === tracked.current.text.trimEnd()) {
+      tracked.current.consumed = text.length
+    }
     if (!text.startsWith(tracked.current.text.slice(0, tracked.current.consumed))) { stop(); tracked.current.suppressed = true; return }
     tracked.current.text = text
     const { sentences, rest } = takeSpeechSentences(text.slice(tracked.current.consumed), final, tracked.current.consumed === 0, streamingSpeechLimit(settings))
