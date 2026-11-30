@@ -1388,6 +1388,7 @@ export const jaJP: Messages = {
     stepApplyButton: '選択したステップを適用',
   },
   flow: {
+    unsavedShort: '未保存', savedShort: '已保存', moreActions: '更多操作', addStepLabel: '添加步骤', layoutLabel: '布局',
     numericConfigInvalid: '有効な回数を入力してください。',
     inputArtifacts: '入力成果物',
     addDispatchStep: '+ フローステップ',

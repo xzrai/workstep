@@ -792,6 +792,7 @@ export const deDE: Messages = {
   },
   flow: {
     ...zhCN.flow,
+    unsavedShort: '未保存', savedShort: '已保存', moreActions: '更多操作', addStepLabel: '添加步骤', layoutLabel: '布局',
     executionSettings: "Ausführungseinstellungen",
     reuseSuccess: "Nach Erfolg wiederverwenden",
     reuseSuccessHint: "Im normalen Ablauf erfolgreiche Ergebnisse wiederverwenden. Direkte Nacharbeit, eine manuelle @-Erwähnung oder ein ausdrücklicher Koordinator-Auftrag führt den Schritt erneut aus.",

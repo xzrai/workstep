@@ -138,6 +138,7 @@ function CanvasEditorInner() {
     <div className={`canvas-editor-shell${aiPanelOpen ? ' canvas-editor-shell--assistant' : ''}`} style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', alignItems: 'stretch' }}>
       <div className="canvas-editor-content" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <FlowCanvas
+        toolbarLayout="workspace"
         readOnly={!canEdit}
         initialSteps={activeProject?.steps}
         projectId={activeProject?.id}
@@ -158,45 +159,43 @@ function CanvasEditorInner() {
               setCanvasDirty(false)
               navigate('/tasks')
             }}
-            style={{ height: 30, padding: '0 9px' }}
+            className="canvas-editor-back-button"
           >
-            {t('canvas.board')}
+            <Icon name="chevron-left" size={16} />
           </Button>
         }
-        toolbarMid={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {(activeProject?.workflows || []).length > 1 && (
-              <Select
-                value={activeWorkflowId || ''}
-                onChange={(e) => {
-                  const id = e.target.value
-                  if (dirty) { setPendingWfId(id); return }
-                  switchWorkflow(id)
-                }}
-                style={{ height: 28, maxWidth: 160 }}
-              >
-                {(activeProject?.workflows || []).map(wf => (
-                  <option key={wf.id} value={wf.id}>{wf.name}{wf.is_default ? t('canvas.defaultSuffix') : ''}</option>
-                ))}
-              </Select>
-            )}
-            <Button
-              variant="ghost"
-              className="ai-flow-entry-button"
-              title={activeProject?.id ? t('canvas.aiEditTitle') : t('canvas.aiEditNoProject')}
-              hidden={!can('workflow.ai_edit')} disabled={!activeProject?.id || !canEdit}
-              aria-expanded={aiPanelOpen}
-              onClick={toggleAiPanel}
-              style={{ height: 28, fontSize: 'calc(13px * var(--font-scale))', whiteSpace: 'nowrap' }}
-            >
-              {t('canvas.aiEdit')}
-            </Button>
-          </div>
-        }
+        title={<div className="canvas-editor-workflow-heading">
+          <span className="canvas-editor-workflow-caption">{t('flow.editorTitle')}</span>
+          {(activeProject?.workflows || []).length > 1 ? <Select
+            className="canvas-editor-workflow-select"
+            aria-label={t('flow.editorTitle')}
+            title={activeWorkflow?.name}
+            value={activeWorkflowId || ''}
+            onChange={e => {
+              const id = e.target.value
+              if (dirty) { setPendingWfId(id); return }
+              switchWorkflow(id)
+            }}
+          >
+            {(activeProject?.workflows || []).map(wf => <option key={wf.id} value={wf.id}>
+              {wf.name}{wf.is_default ? t('canvas.defaultSuffix') : ''}
+            </option>)}
+          </Select> : <strong title={activeWorkflow?.name}>{activeWorkflow?.name || t('flow.editorTitle')}</strong>}
+        </div>}
+        toolbarMid={can('workflow.ai_edit') ? <Button
+          variant="ghost"
+          className="ai-flow-entry-button canvas-editor-assistant-button"
+          title={activeProject?.id ? t('canvas.aiEditTitle') : t('canvas.aiEditNoProject')}
+          disabled={!activeProject?.id || !canEdit}
+          aria-label={t('canvas.aiEdit')}
+          aria-expanded={aiPanelOpen}
+          onClick={toggleAiPanel}
+        ><Icon name="sparkles" size={14} /><span>{t('canvas.aiEdit')}</span></Button> : null}
+        onDebugHistory={canDebug ? () => debugRef.current?.openHistory() : undefined}
         onDebugStep={canDebug ? nodeId => debugRef.current?.open(nodeId) : undefined}
         toolbarRight={canDebug
           ? <WorkflowDebugControls ref={debugRef} key={activeProject.id + ':' + activeWorkflowId} project={activeProject}
-              sourceId={activeWorkflowId} readDraft={() => canvasRef.current?.getDraft()} /> : null}
+              sourceId={activeWorkflowId} showHistoryButton={false} readDraft={() => canvasRef.current?.getDraft()} /> : null}
         ref={canvasRef}
       />
 

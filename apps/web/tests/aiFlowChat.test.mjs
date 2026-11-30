@@ -56,7 +56,7 @@ test('assistant store hydrates proposals and a2ui payloads from history', () => 
 test('auto-applied patches merge onto the latest live canvas', () => {
   assert.match(chatSource, /applyWorkflowPatch\(currentSteps, proposal\.patch, null\)/)
   assert.match(chatSource, /getCanvasStepsRef\.current\?\.\(\)/)
-  assert.match(chatSource, /applyFlowSteps\(steps, card\.id, false\)/)
+  assert.match(chatSource, /applyFlowSteps\(steps, card\.id, false, card\)/)
 })
 
 

@@ -792,6 +792,7 @@ export const frFR: Messages = {
   },
   flow: {
     ...zhCN.flow,
+    unsavedShort: '未保存', savedShort: '已保存', moreActions: '更多操作', addStepLabel: '添加步骤', layoutLabel: '布局',
     executionSettings: "Paramètres d’exécution",
     reuseSuccess: "Réutiliser après réussite",
     reuseSuccessHint: "Réutilise les résultats réussis pendant le déroulement normal. Une reprise directe, une mention @ manuelle ou un déclenchement explicite du coordinateur relance cette étape.",

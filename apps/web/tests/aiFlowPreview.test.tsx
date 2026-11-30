@@ -32,6 +32,7 @@ test('validated auto-apply proposals preview first and canceled confirmation nev
       }]}})
       useWorkflowGenStore.getState().markStopped(sid)
     })
+    assert.equal(el.querySelector('[data-apply-proposal]')?.closest('[data-message-id]')?.getAttribute('data-message-id'), 'a')
     assert.deepEqual(previews.at(-1), proposed)
     assert.equal(applied.length,0,'autoApply must not bypass the user in preview-enabled editors')
     const apply = el.querySelector<HTMLButtonElement>('[data-apply-proposal]')!
@@ -44,6 +45,16 @@ test('validated auto-apply proposals preview first and canceled confirmation nev
     await act(async () => resolve(true))
     assert.match(apply.textContent || '',/已应用/)
     assert.deepEqual(base.nodes.map(n => n.title),['撰写'])
+    await act(async () => {
+      useWorkflowGenStore.getState().handleWsEvent({type:'TEXT_MESSAGE_START',channel:'flow_gen',session_id:sid,messageId:'b',role:'assistant'})
+      useWorkflowGenStore.getState().handleWsEvent({type:'CUSTOM',name:'workstep.flow_proposals',channel:'flow_gen',session_id:sid,messageId:'b',value:{proposals:[{
+        id:'p2',title:'后续方案',summary:'第二轮',nodeCount:1,steps:base,
+      }]}})
+      useWorkflowGenStore.getState().markStopped(sid)
+    })
+    assert.deepEqual(Array.from(el.querySelectorAll('[data-apply-proposal]'), button => button.closest('[data-message-id]')?.getAttribute('data-message-id')), ['a', 'b'])
+    assert.equal(el.querySelector('[data-message-id="a"] [data-apply-proposal]') === apply, true)
+
   } finally {
     await act(async () => root.unmount()); el.remove(); workflowGenApi.chat=originalChat; globalThis.fetch=originalFetch
     useWorkflowGenStore.setState({sessions:{}}); await window.happyDOM.close()
