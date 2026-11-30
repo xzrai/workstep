@@ -150,7 +150,17 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
 
   useEffect(() => {
     if (muted) {
-      stop(); tracked.current = speechTracking(reply?.id, true); return
+      stop()
+      if (tracked.current.id !== reply?.id) {
+        tracked.current = speechTracking(reply?.id, !!reply && reply.status !== 'running' && (!reply.live_started || restoredIds.current.has(reply.id)))
+      }
+      // Discard muted text without suppressing future chunks of this live turn.
+      const turn = tracked.current
+      turn.text = speechText(reply?.content ?? '', reply?.status === 'succeeded')
+      turn.consumed = turn.text.length
+      newCommentarySentences(reply?.events, turn.commentary, true)
+      turn.answerStarted ||= !!reply?.content.trim()
+      return
     }
     if (manual.current) {
       tracked.current = speechTracking(reply?.id, true); return

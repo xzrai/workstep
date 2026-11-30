@@ -14,6 +14,38 @@ import {DIGITAL_OUTPUT_FRAME,stopDigitalSpeech,type DigitalOutputFrame} from '..
 const profile={enabled:true,name:'合成助手',role:'',personality:'',duties:'',avatar:'robot' as const,greeting:'',auto_speak:true}
 const samples=['合成短正文。','边'.repeat(48)+'。','长正文'.repeat(801)+'。尾巴']
 
+test('muting cancels the real queue and reopening reads new commentary and answer once',async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original=speechOutputApi.status,sent:{id:string;type:string;text?:string}[]=[]
+ const bridge:NonNullable<Window['WorkStepSpeech']>={postMessage:raw=>sent.push(JSON.parse(raw)),onmessage:null}
+ Object.defineProperty(window,'WorkStepSpeech',{configurable:true,value:bridge})
+ speechOutputApi.status=async()=>structuredClone(outputStatus)
+ let content='',events:AssistantChatEvent[]=[]
+ const render=(muted=false)=>act(async()=>root.render(<I18nProvider><DigitalPersonSpeech profile={profile} projectId="toggle-queue" sessionId="s" messages={[{id:'live',role:'assistant',status:'running',content,events}]} active muted={muted}/></I18nProvider>))
+ const speaks=()=>sent.filter(row=>row.type==='speak')
+ const commentary=(text:string)=>{events=[...events,{type:'TEXT_MESSAGE_CHUNK',phase:'commentary',source_item_id:String(events.length),delta:text}]}
+ try{
+  await render()
+  commentary('我先看看进展。');await render()
+  const cancelled=speaks().at(-1)!
+  await render(true)
+  assert.ok(sent.some(row=>row.type==='stop'&&row.id===cancelled.id))
+  commentary('静音时的说明。');await render(true);await render()
+  assert.equal(speaks().length,1)
+  commentary('我再核对一下。');await render()
+  await act(async()=>bridge.onmessage?.({data:JSON.stringify({id:cancelled.id,status:'done'})}))
+  assert.deepEqual(speaks().map(row=>row.text),['我先看看进展。','我再核对一下。'])
+  for(let i=0;i<3;i++){
+   await render(true);content+='静音。';await render(true);await render()
+   content+='恢复。';await render()
+   const current=speaks().at(-1)!
+   assert.equal(current.text,'恢复。')
+   await act(async()=>bridge.onmessage?.({data:JSON.stringify({id:current.id,status:'done'})}))
+   await render();assert.equal(speaks().length,i+3)
+  }
+ }finally{await act(async()=>root.unmount());speechOutputApi.status=original;await window.happyDOM.close()}
+})
+
 for(const commentary of [false,true]) test(`real store batched START/CHUNK/END auto-reads ${commentary?'commentary':'answer'} after display`,async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  const original=speechOutputApi.status,store=createAssistantStore({channel:'session_chat'})
