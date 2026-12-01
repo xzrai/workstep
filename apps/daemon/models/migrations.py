@@ -114,6 +114,7 @@ _ADDITIVE_COLUMNS = {
         "reviewer_device_name": "TEXT",
     },
     "chat_sessions": {
+        "kind": "TEXT NOT NULL DEFAULT 'ordinary'",
         "session_provider": "TEXT",
         "thinking_effort": "TEXT",
         "service_tier": "TEXT",

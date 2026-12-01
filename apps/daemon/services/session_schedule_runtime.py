@@ -32,6 +32,8 @@ def validate_session_target(project_id, session_id, instruction, task_id, stop_c
     session = ChatSession.get_or_none((ChatSession.id == session_id) & (ChatSession.project_id == project_id))
     if session is None or session.archived:
         raise ScheduleValidationError('Conversation does not exist or is archived')
+    if session.kind == 'roundtable':
+        raise ScheduleValidationError('Roundtables do not support conversation schedules')
     channel_destination(session_id)
 
 

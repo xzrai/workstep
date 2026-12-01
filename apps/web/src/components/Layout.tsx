@@ -7,6 +7,7 @@ import { isGatewayRemoteBrowser } from '../utils/gatewayRemote'
 import { rememberWorkspacePage } from '@workstep/gateway-ui/workspaceResume'
 import SidebarConversationTabs from './SidebarConversationTabs'
 import ChatSessionSourceBadge from './ChatSessionSourceBadge'
+import NewConversationTypeDialog from './roundtable/NewConversationTypeDialog'
 import { useVisualViewport } from '../hooks/useVisualViewport'
 import Icon from './Icon'
 import ResponsiveNavigation from './ResponsiveNavigation'
@@ -177,6 +178,10 @@ export default function Layout({ onSelectProject, children }: Props) {
     sessionError: sessionDeleteError,
     clearSessionError,
     createSession,
+    chooseSessionType,
+    sessionTypeProject,
+    submitSessionType,
+    cancelSessionType,
     deleteSession,
     archiveSession,
   } = useSidebarSessionActions()
@@ -478,7 +483,7 @@ export default function Layout({ onSelectProject, children }: Props) {
     <SkinWorkspaceFrame onOpenSettings={section => { setSettingsSection(section); setSettingsFocus(undefined); setShowSettings(true) }}>
     <div className={`app-shell${location.pathname==='/companion'?' app-shell--companion':''}`} data-ui="app-shell">
       {/* Sidebar */}
-      <ResponsiveNavigation className={`layout-sidebar${sidebarCollapsed || location.pathname==='/companion' ? ' layout-sidebar--collapsed' : ''}`} onVisibilityChange={setSidebarVisible} showNew={can('session.create')} newDisabled={!activeProject || creatingSession} newLoading={creatingSession} dismissSignal={`${showSettings}:${showInitModal}:${addWfProjectId}`} title={mobileHeaderTitle} showBrandIcon={!activeSessionId} onNew={() => { if (activeProject) void createSession(activeProject) }} style={{ width: (sidebarCollapsed || location.pathname==='/companion' ? 0 : sidebarWidth) + (compact ? 0 : WORKSPACE_TOOL_RAIL_WIDTH) }}>
+      <ResponsiveNavigation className={`layout-sidebar${sidebarCollapsed || location.pathname==='/companion' ? ' layout-sidebar--collapsed' : ''}`} onVisibilityChange={setSidebarVisible} showNew={can('session.create')} newDisabled={!activeProject || creatingSession} newLoading={creatingSession} dismissSignal={`${showSettings}:${showInitModal}:${addWfProjectId}`} title={mobileHeaderTitle} showBrandIcon={!activeSessionId} onNew={() => { if (activeProject) chooseSessionType(activeProject) }} style={{ width: (sidebarCollapsed || location.pathname==='/companion' ? 0 : sidebarWidth) + (compact ? 0 : WORKSPACE_TOOL_RAIL_WIDTH) }}>
         <div className="layout-sidebar-header">
           <div className="layout-sidebar-brand">
             <BrandIcon size={18} />
@@ -900,7 +905,7 @@ export default function Layout({ onSelectProject, children }: Props) {
                         <SidebarAddButton
                           loading={creatingSession}
                           disabled={creatingSession}
-                          onClick={(e) => { e.stopPropagation(); void createSession(p) }}
+                          onClick={(e) => { e.stopPropagation(); chooseSessionType(p) }}
                           title={t('chatSession.newSession')}
                           aria-label={t('chatSession.newSession')}
                             />
@@ -1029,6 +1034,9 @@ export default function Layout({ onSelectProject, children }: Props) {
                             </span>
                           )}
                           <Icon name="bot" size={11.6} strokeWidth={2} className="layout-session-bot" />
+                          {session.kind === 'roundtable' && <span className="sidebar-roundtable-icon" title={t('roundtable.title')}>
+                            <Icon name="messages-square" size={14} />
+                          </span>}
                           <MarqueeText text={session.title} />
                           <ChatSessionSourceBadge source={session.source} platform={session.channel_platform} botName={session.channel_name} conversationType={session.channel_conversation_type} peerName={session.channel_peer_name} />
                           <SidebarStatusIndicator
@@ -1123,7 +1131,7 @@ export default function Layout({ onSelectProject, children }: Props) {
                 icon="bot"
                 onClick={() => {
                   setMoreMenu(null)
-                  void createSession(menuTarget)
+                  chooseSessionType(menuTarget)
                 }}
               >
                 {t('chatSession.addSessionTitle')}
@@ -1288,6 +1296,8 @@ export default function Layout({ onSelectProject, children }: Props) {
         onOpenSettings={openOnboardingSettings}
         onOpenProject={openLocalProjectModal}
       />
+
+      {sessionTypeProject && <NewConversationTypeDialog onSelect={submitSessionType} onClose={cancelSessionType} />}
 
       <ProjectConnectionDialog
         open={showInitModal}

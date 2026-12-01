@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { chatSessionApi, type Project } from '../api/client'
+import { chatSessionApi, type ChatSessionKind, type Project } from '../api/client'
 import { useI18n } from '../i18n'
 import { useChatListStore, useChatSessionStore } from '../stores/chatSessionStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useRecentVisitsStore } from '../stores/recentVisitsStore'
+import { supportsRoundtable } from '../api/roundtable'
 import { useChatWorkspaceStore } from '../stores/chatWorkspaceStore'
 
 /** Owns sidebar conversation mutations and the navigation that follows removal. */
@@ -20,6 +21,7 @@ export function useSidebarSessionActions() {
   const [creatingSession, setCreatingSession] = useState(false)
   const creatingRef = useRef(false)
   const [sessionError, setSessionError] = useState('')
+  const [sessionTypeProject, setSessionTypeProject] = useState<Project | null>(null)
 
   useEffect(() => {
     if (!sessionError) return
@@ -27,15 +29,16 @@ export function useSidebarSessionActions() {
     return () => window.clearTimeout(timer)
   }, [sessionError])
 
-  const createSession = async (project: Project, groupId?: string) => {
+  const createSession = async (project: Project, groupId?: string, kind: ChatSessionKind = 'ordinary') => {
     if (creatingRef.current) return
     creatingRef.current = true
     setCreatingSession(true)
     setSessionError('')
     try {
-      const detail = await chatSessionApi.create({ project_id: project.id, ...(groupId ? { group_id: groupId } : {}) })
+      const detail = await chatSessionApi.create({ project_id: project.id, ...(groupId ? { group_id: groupId } : {}), ...(kind === 'roundtable' ? { kind } : {}) })
       useChatListStore.getState().addSession({
         id: detail.id,
+        kind: detail.kind || kind,
         project_id: detail.project_id,
         workflow_id: detail.workflow_id,
         title: detail.title,
@@ -57,6 +60,17 @@ export function useSidebarSessionActions() {
       creatingRef.current = false
       setCreatingSession(false)
     }
+  }
+
+  const chooseSessionType = (project: Project) => {
+    if (supportsRoundtable(project.id)) setSessionTypeProject(project)
+    else void createSession(project)
+  }
+
+  const submitSessionType = (kind: ChatSessionKind) => {
+    if (!sessionTypeProject) return
+    setSessionTypeProject(null)
+    void createSession(sessionTypeProject, undefined, kind)
   }
 
   const renameSession = async (sessionId: string, projectId: string, title: string) => {
@@ -124,6 +138,10 @@ export function useSidebarSessionActions() {
     sessionError,
     clearSessionError: () => setSessionError(''),
     createSession,
+    chooseSessionType,
+    sessionTypeProject,
+    submitSessionType,
+    cancelSessionType: () => setSessionTypeProject(null),
     renameSession,
     deleteSession,
     archiveSession,

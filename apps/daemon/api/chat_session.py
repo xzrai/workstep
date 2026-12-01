@@ -7,7 +7,7 @@ global WebSocket keyed by ``session_id`` on the ``session_chat`` channel.
 
 from typing import Literal
 
-from fastapi import APIRouter, Body, Header, HTTPException, Query
+from fastapi import APIRouter, Body, Header, HTTPException, Query, Request
 from pydantic import ConfigDict, Field
 
 from schemas.base import BaseSchema
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/chat-sessions", tags=["会话聊天"])
 
 class ChatSessionCreateRequest(BaseSchema):
     project_id: str
+    kind: Literal["ordinary", "roundtable"] = "ordinary"
     group_id: str | None = None
     workflow_id: str | None = None
     title: str | None = None
@@ -163,6 +164,18 @@ def _enforce_project_scope(project_id: str | None) -> None:
         raise HTTPException(status_code=403, detail="Project scope denied")
 
 
+async def _enforce_roundtable_access(request: Request, project_id: str, session_id: str):
+    from models import ChatSession
+    from api.workspace_access import require_local_device
+
+    if await _run_db(project_id, lambda: ChatSession.select().where(
+        (ChatSession.id == session_id) & (ChatSession.kind == "roundtable"),
+    ).exists()):
+        await require_local_device(request)
+        from api.roundtable import check_project
+        await check_project(project_id, edit=True)
+
+
 async def _run_db(project_id: str, operation):
     from main import project_manager
 
@@ -267,15 +280,22 @@ async def enhance_prompt(req: EnhancePromptRequest):
 
 @router.get("")
 async def list_sessions(
+    request: Request,
     project_id: str = Query(..., alias="project_id"),
     workflow_id: str | None = Query(None, alias="workflow_id"),
     archived: bool = Query(False),
+    include_roundtable: bool = Query(False),
 ):
     """List all chat sessions of a project (newest first)."""
+    if include_roundtable:
+        from api.workspace_access import require_local_device
+        await require_local_device(request)
     try:
         sessions = await _run_db(
             project_id,
-            lambda: _module().list_sessions(project_id, workflow_id, archived),
+            lambda: _module().list_sessions(
+                project_id, workflow_id, archived, **({"include_roundtable": True} if include_roundtable else {}),
+            ),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -283,11 +303,12 @@ async def list_sessions(
 
 
 @router.patch("/{session_id}/archive")
-async def archive_session(session_id: str, req: ChatSessionArchiveRequest):
+async def archive_session(session_id: str, req: ChatSessionArchiveRequest, request: Request):
     from services.remote_access import has_project_edit_scope
 
     if not has_project_edit_scope(req.project_id):
         raise HTTPException(status_code=403, detail="Project scope denied")
+    await _enforce_roundtable_access(request, req.project_id, session_id)
     try:
         result = await _run_db(
             req.project_id,
@@ -304,11 +325,18 @@ async def archive_session(session_id: str, req: ChatSessionArchiveRequest):
 
 
 @router.post("")
-async def create_session(req: ChatSessionCreateRequest):
+async def create_session(req: ChatSessionCreateRequest, request: Request):
     """Create one chat session for a project."""
     from services.chat_session_groups import create_group_session
 
     _enforce_project_scope(req.project_id)
+    if req.kind == "roundtable":
+        from api.workspace_access import require_local_device
+        from api.roundtable import check_project
+        await require_local_device(request)
+        await check_project(req.project_id, edit=True)
+        if req.engine not in (None, "tau"):
+            raise HTTPException(400, "Roundtables require the Tau engine")
     try:
         session = await _run_db(
             req.project_id,
@@ -316,12 +344,13 @@ async def create_session(req: ChatSessionCreateRequest):
                 req.project_id,
                 req.workflow_id,
                 title=req.title,
-                engine=req.engine,
+                engine="tau" if req.kind == "roundtable" else req.engine,
                 model=req.model,
                 fast_model=req.fast_model,
                 vision_model=req.vision_model,
                 provider_id=req.provider_id,
-                permission_mode=req.permission_mode,
+                permission_mode=None if req.kind == "roundtable" else req.permission_mode,
+                **({"kind": req.kind} if req.kind == "roundtable" else {}),
             )),
         )
     except ValueError as exc:
@@ -332,6 +361,7 @@ async def create_session(req: ChatSessionCreateRequest):
 @router.get("/{session_id}")
 async def get_session(
     session_id: str,
+    request: Request,
     project_id: str = Query(..., alias="project_id"),
     limit: int = Query(300, ge=1, le=300),
     offset: int = Query(0, ge=0),
@@ -342,17 +372,24 @@ async def get_session(
     )
     if session is None:
         raise HTTPException(status_code=404, detail="Chat session not found")
+    if session.get("kind") == "roundtable":
+        from api.workspace_access import require_local_device
+        await require_local_device(request)
     return session
 
 
 @router.get("/{session_id}/messages/{message_id}")
-async def get_message(session_id: str, message_id: str, project_id: str | None = Query(None)):
+async def get_message(
+    session_id: str, message_id: str, project_id: str | None = Query(None), request: Request = None,
+):
     """Read one original message; new session IDs directly address its project."""
     from main import project_manager
     from services.chat_message_read import read_message
+    from api.workspace_access import workspace_access_allowed
 
     try:
-        message = await read_message(project_manager, session_id, message_id, project_id)
+        message = await read_message(project_manager, session_id, message_id, project_id,
+                                     allow_roundtable=request is not None and await workspace_access_allowed(request, "local"))
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
@@ -409,9 +446,11 @@ async def get_message_events(
 async def rename_session(
     session_id: str,
     req: ChatSessionRenameRequest,
+    request: Request,
 ):
     """Rename one chat session."""
     _enforce_project_scope(req.project_id)
+    await _enforce_roundtable_access(request, req.project_id, session_id)
     try:
         session = await _run_db(
             req.project_id,
@@ -518,10 +557,12 @@ async def update_execution_config(session_id: str, req: ChatExecutionConfigReque
 @router.delete("/{session_id}")
 async def delete_session(
     session_id: str,
+    request: Request,
     project_id: str = Query(..., alias="project_id"),
 ):
     """Delete one chat session and all of its messages."""
     _enforce_project_scope(project_id)
+    await _enforce_roundtable_access(request, project_id, session_id)
     try:
         deleted = await _run_db(
             project_id, lambda: _module().delete_session(project_id, session_id)

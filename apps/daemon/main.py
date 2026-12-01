@@ -68,6 +68,7 @@ from api.task_draft import router as task_draft_router
 from api.task_dispatch import router as task_dispatch_router
 from api.schedule import router as schedule_router
 from api.chat_session import router as chat_session_router
+from api.roundtable import router as roundtable_router
 from api.chat_roles import router as chat_roles_router
 from api.statistics import router as statistics_router
 from api.share import router as share_router
@@ -103,6 +104,7 @@ from services.schedule import ScheduleModule
 from services.observability import configure_observability, instrument_fastapi
 from workstep_gateway_protocol.hooks import install_hook_log_filter
 from agent_assistants.chat_session import ChatSessionModule
+from agent_assistants.roundtable import RoundtableModule
 from agent_assistants.channel_chat import ChannelChatModule
 from services.channels.bots import BotManager
 from services.channels.responder import ChatSessionResponder
@@ -173,6 +175,7 @@ workflow_gen_module: WorkflowGenModule | None = None
 task_draft_module: TaskDraftModule | None = None
 schedule_module: ScheduleModule | None = None
 chat_session_module: ChatSessionModule | None = None
+roundtable_module: RoundtableModule | None = None
 channel_chat_module: ChannelChatModule | None = None
 channel_bot_manager: BotManager | None = None
 digital_person_runtime = None
@@ -213,6 +216,7 @@ async def lifespan(app: FastAPI):
 async def _application_lifespan(app: FastAPI):
     """Startup/shutdown lifecycle."""
     global prototype_module
+    global roundtable_module
     global task_service, workflow_runtime, coordinator_module, workflow_gen_module, task_draft_module, schedule_module, chat_session_module, channel_chat_module, channel_bot_manager, digital_person_runtime
     from services.resource_limits import configure_file_limit
     configure_file_limit()
@@ -280,6 +284,8 @@ async def _application_lifespan(app: FastAPI):
         coordinator=coordinator_module,
     )
     chat_session_module = ChatSessionModule(event_bus, project_manager)
+    roundtable_module = RoundtableModule(event_bus, project_manager)
+    await roundtable_module.start()
     channel_chat_module = ChannelChatModule(event_bus, project_manager)
     channel_bot_manager = BotManager(
         config_store, project_manager, event_bus, coordinator_module,
@@ -367,6 +373,7 @@ async def _application_lifespan(app: FastAPI):
             ("prototype", prototype_module), ("workflow_gen", workflow_gen_module),
             ("task_draft", task_draft_module), ("schedule", schedule_module),
             ("digital_person", digital_person_runtime), ("channel_bots", channel_bot_manager),
+            ("roundtable", roundtable_module),
             ("channel_chat", channel_chat_module), ("chat_session", chat_session_module),
         ):
             if module is not None:
@@ -465,6 +472,7 @@ app.include_router(task_draft_router)
 app.include_router(task_dispatch_router)
 app.include_router(schedule_router)
 app.include_router(chat_session_router)
+app.include_router(roundtable_router)
 app.include_router(chat_roles_router)
 app.include_router(pending_message_inserts_router)
 app.include_router(project_audit_router)

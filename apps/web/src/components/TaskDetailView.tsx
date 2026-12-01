@@ -1,5 +1,6 @@
 import type { TaskWorkflowConfiguration } from '../api/taskWorkflow'
 import ConversationLayout from './ConversationLayout'
+import ConversationHistory from './ConversationHistory'
 import { SkinExtensionSlot } from './SkinExtensions'
 import { useSkinActions } from '../skins/actions'
 import type { MessageEventsLoader } from '../utils/messageFileChanges'
@@ -694,17 +695,15 @@ export default function TaskDetailView({
           className="task-chat-history-wrapper"
           data-ui="messages" style={{ paddingBottom: composerResize.position === 'bottom' ? overlayPaddingBottom(1) : 1 }}
         >
-          <div
-            className="chat-history-scroll task-chat-history-scroll"
-            ref={scrollRef}
+          <ConversationHistory
+            className="task-chat-history-scroll"
+            scrollRef={scrollRef}
+            contentRef={contentRef}
+            contentClassName="task-conversation-content"
             onWheelCapture={onWheelCapture}
             onKeyDownCapture={onKeyDownCapture}
             onScroll={onScroll}
           >
-            <div
-              ref={contentRef}
-              className="chat-history-content task-conversation-content"
-            >
             {historyMessages.length === 0 &&
               taskActions.runs.length === 0 &&
               events.length === 0 &&
@@ -843,8 +842,7 @@ export default function TaskDetailView({
             )}
 
             <div ref={endRef} />
-            </div>
-          </div>
+          </ConversationHistory>
 
           <ConversationNewMessagesButton
             visible={!scrolledToBottom}

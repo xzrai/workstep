@@ -17,6 +17,7 @@ import {
 } from '../api/client.ts'
 import { createAssistantStore } from './assistantStore.ts'
 import { zhCNT } from '../i18n'
+import { supportsRoundtable } from '../api/roundtable'
 
 export const CHAT_SESSION_CHANNELS: readonly string[] = ['session_chat', 'channel_chat']
 
@@ -115,7 +116,7 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
       }),
     }))
     try {
-      const { sessions } = await chatSessionApi.list(projectId)
+      const { sessions } = await chatSessionApi.list(projectId, false, supportsRoundtable(projectId))
       set((state) => {
         const responseIds = new Set(sessions.map(session => session.id))
         const addedWhileLoading = (state.sessionsByProject[projectId] || []).filter(

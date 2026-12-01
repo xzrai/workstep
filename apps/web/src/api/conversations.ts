@@ -184,7 +184,10 @@ export const taskDraftApi = {
 
 // --- Codex-style session chat API ---
 
+export type ChatSessionKind = 'ordinary' | 'roundtable'
+
 export interface ChatSessionSummary {
+  kind?: ChatSessionKind
   id: string
   project_id: string
   workflow_id: string
@@ -396,6 +399,7 @@ export interface ChatMessageEventsPage {
 }
 
 export interface ChatSessionCreateInput {
+  kind?: ChatSessionKind
   group_id?: string
   project_id: string
   workflow_id?: string
@@ -453,9 +457,9 @@ export const chatSessionApi = {
     `/chat-sessions/${encodeURIComponent(sessionId)}/read?project_id=${encodeURIComponent(projectId)}`,
     {method:'POST',body:JSON.stringify({message_id:messageId})},
   ),
-  list: (projectId: string, archived = false) =>
+  list: (projectId: string, archived = false, includeRoundtable = false) =>
     request<{ sessions: ChatSessionSummary[] }>(
-      `/chat-sessions?project_id=${encodeURIComponent(projectId)}&archived=${archived}`,
+      `/chat-sessions?project_id=${encodeURIComponent(projectId)}&archived=${archived}${includeRoundtable ? '&include_roundtable=true' : ''}`,
     ),
   setArchived: (sessionId: string, projectId: string, archived: boolean) =>
     request<ChatSessionSummary>(`/chat-sessions/${encodeURIComponent(sessionId)}/archive?project_id=${encodeURIComponent(projectId)}`, {

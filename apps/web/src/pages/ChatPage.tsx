@@ -1,4 +1,6 @@
 import { useProjectProviders } from '../hooks/useProjectProviders'
+import { supportsRoundtable } from '../api/roundtable'
+import NewConversationTypeDialog from '../components/roundtable/NewConversationTypeDialog'
 import DigitalPersonHome from '../components/digital-person/DigitalPersonHome'
 import DigitalPersonWorkbenchActions from '../components/digital-person/DigitalPersonWorkbenchActions'
 import { visibleDigitalPersonMessages } from '../components/digital-person/digitalPersonUiReply'
@@ -29,7 +31,7 @@ import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
 import Spinner from '../components/Spinner'
 import MobileSheet from '../components/MobileSheet'
-import OpenLocationButton from '../components/OpenLocationButton'
+import ConversationTitleActions from '../components/ConversationTitleActions'
 import MobileOpenLocationButton from '../components/MobileOpenLocationButton'
 import ProjectDirectoryBrowserDialog from '../components/ProjectDirectoryBrowserDialog'
 import ProjectSettingsPanel from '../components/ProjectSettingsPanel'
@@ -38,6 +40,7 @@ import {
   assistantApi,
   chatSessionApi,
   type AssistantConfigInfo,
+  type ChatSessionKind,
   type Project,
 } from '../api/client'
 import { useChatListStore, useChatSessionStore } from '../stores/chatSessionStore'
@@ -133,6 +136,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
   }, [routeProjectId, sessionParam])
   const [renameOpen, setRenameOpen] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [choosingSessionType, setChoosingSessionType] = useState(false)
   const creatingRef = useRef(false)
   const [showSettingsPanel, setShowSettingsPanel] = useState(false)
   const [showArchive, setShowArchive] = useState(false)
@@ -430,16 +434,17 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
     setSendError('')
   }, [enhanceInputChanged])
 
-  const createSession = useCallback(async (onCreated?: (id: string) => void) => {
+  const createSession = useCallback(async (onCreated?: (id: string) => void, kind: ChatSessionKind = 'ordinary') => {
     if (!can('session.create')) return
     if (!activeProject?.id || creatingRef.current) return
     creatingRef.current = true
     setCreating(true)
     setSendError('')
     try {
-      const configured = activeProject.is_default_workspace ? undefined : assistantConfig?.configured
+      const configured = activeProject.is_default_workspace || kind === 'roundtable' ? undefined : assistantConfig?.configured
       const detail = await chatSessionApi.create({
         project_id: activeProject.id,
+        ...(kind === 'roundtable' ? { kind } : {}),
         engine: configured?.engine || undefined,
         provider_id: configured?.provider_id || undefined,
         model: configured?.model || undefined,
@@ -448,6 +453,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
       })
       const summary = {
         id: detail.id,
+        kind: detail.kind || kind,
         project_id: detail.project_id,
         workflow_id: detail.workflow_id,
         title: detail.title,
@@ -458,7 +464,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         updated_at: detail.updated_at,
       }
       useChatListStore.getState().addSession(summary)
-      useChatSessionStore.getState().newSession(detail.id)
+      if (kind === 'ordinary') useChatSessionStore.getState().newSession(detail.id)
       if (onCreated) {
         onCreated(detail.id)
         return
@@ -476,6 +482,18 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
       setCreating(false)
     }
   }, [activeProject, assistantConfig, projectParam, navigate, t, can])
+
+  const openSessionCreate = () => {
+    if (!embedded && !companionProfile && activeProject?.id && supportsRoundtable(activeProject.id)) {
+      setChoosingSessionType(true)
+    } else {
+      void createSession()
+    }
+  }
+  const sessionTypeDialog = choosingSessionType ? <NewConversationTypeDialog onSelect={kind => {
+    setChoosingSessionType(false)
+    void createSession(undefined, kind)
+  }} onClose={() => setChoosingSessionType(false)} /> : null
 
   const handleForkMessage = useCallback((messageId: string, preferSmart?: boolean) => {
     openFork(selectedEngine, messageId, preferSmart)
@@ -528,7 +546,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
             description={t('chatSession.noSession')}
             action={<div className="chat-session-empty-action-group">
               <div className="chat-session-empty-actions">
-                {can('session.create') && <Button variant="primary" loading={creating} onClick={() => void createSession()}>
+                {can('session.create') && <Button variant="primary" loading={creating} onClick={openSessionCreate}>
                   {t('chatSession.createFirst')}
                 </Button>}
                 {!compact && pane?.headerActions?.({ createSession, creating, canCreate: can('session.create') })}
@@ -541,6 +559,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
             </div>}
           />
         </div>
+        {sessionTypeDialog}
         {can('session.manage') && showArchive && <ArchivedChatSessionsDialog projectId={activeProject.id} projectName={activeProject.name} onClose={() => setShowArchive(false)} />}
       </>
     )
@@ -550,6 +569,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
   const sendPending = (content: string, ids: string[]) => composerDisabled ? Promise.resolve(false) : sendPendingContent(content, ids)
   const conversation = (
     <>
+      {sessionTypeDialog}
       <DigitalPersonCamera floating key={`${routeProjectId}/${sessionId}`} projectId={routeProjectId} active={pane?.active !== false}>
       <ChatRoleBinding key={`${activeProject.id}/${sessionId}`} projectId={activeProject.id} sessionId={sessionId} running={running}
         enabled={(!sessionParam || historyReady) && !isEmbedded && activeProject.type !== 'remote' && !projectScopedAccess && can('session.config')}>
@@ -614,46 +634,11 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
           setSendError('')
         }}
         copy={panelCopy}
-        headerActions={!embedded && (
-          <>
-            <div className="chat-header-hover-actions">
-            {!compact && <ChatSessionLinkButton projectName={activeProject.name} sessionId={sessionId} />}
-            {can('session.create') && <Button
-              variant="ghost"
-              size="sm"
-              loading={creating}
-              title={t('chatSession.newSession')}
-              onClick={() => void createSession()}
-            >
-              {t('chatSession.newSession')}
-            </Button>}
-            {!compact && pane?.headerActions?.({ createSession, creating, canCreate: can('session.create') })}
-            {can('session.manage') && <Button
-              variant="ghost"
-              size="sm"
-              title={t('chatSession.viewArchive')}
-              onClick={() => setShowArchive(true)}
-            >
-              <Icon name="archive" size={13} strokeWidth={2} />
-              {t('chatSession.viewArchive')}
-            </Button>}
-            {can('file.read') && <OpenLocationButton activeProject={activeProject} t={t} />}
-            </div>
-            <div className="chat-header-persistent-actions">
-            <ProjectGitButton project={activeProject} />
-            {canOpenSettings && <Button
-              variant="ghost"
-              size="sm"
-              title={t('taskList.settingsTitle')}
-              onClick={() => setShowSettingsPanel(true)}
-            >
-              <Icon name="settings" size={13} strokeWidth={2} />
-              {t('taskList.settings')}
-            </Button>}
-            {!compact && pane?.closeAction}
-            </div>
-          </>
-        )}
+        headerActions={!embedded && !compact && <ConversationTitleActions
+          project={activeProject} sessionId={sessionId} creating={creating}
+          onNew={openSessionCreate} onArchive={() => setShowArchive(true)} onSettings={() => setShowSettingsPanel(true)}
+          windowAction={pane?.headerActions?.({ createSession, creating, canCreate: can('session.create') })}
+          closeAction={pane?.closeAction} />}
         config={{
           projectId: activeProject.id,
           engines: sharedEngines,
@@ -754,7 +739,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         {can('session.create') && <Button
           variant="ghost"
           loading={creating}
-          onClick={() => { setMobileMenuOpen(false); void createSession() }}
+          onClick={() => { setMobileMenuOpen(false); openSessionCreate() }}
           className="chat-session-mobile-action"
         >
           <Icon name="plus" size={16} /> {t('chatSession.newSession')}

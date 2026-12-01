@@ -49,11 +49,17 @@ test('empty chat page shows create failure and allows another attempt', async ()
     const createButton = [...container.querySelectorAll('button')]
       .find((button) => button.textContent?.includes('新建对话'))
     assert.ok(createButton)
-    await act(async () => { createButton.click() })
+    const chooseOrdinary = async () => {
+      await act(async () => { createButton.click() })
+      const ordinary = container.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="普通对话"]')
+      assert.ok(ordinary)
+      await act(async () => { ordinary.click() })
+    }
+    await chooseOrdinary()
     assert.equal(attempts, 1)
     assert.match(container.textContent || '', /创建请求超时/)
     assert.equal(createButton.disabled, false)
-    await act(async () => { createButton.click() })
+    await chooseOrdinary()
     assert.equal(attempts, 2)
   } finally {
     await act(async () => root.unmount())

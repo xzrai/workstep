@@ -137,7 +137,7 @@ class EngineFlowTests(unittest.IsolatedAsyncioTestCase):
         self.values.start()
         self.addCleanup(self.values.stop)
 
-    async def run_body(self, handler, *, coordinator=False, overrides=None, cancel_approval=False):
+    async def run_body(self, handler, *, coordinator=False, overrides=None, cancel_approval=False, **kwargs):
         clients = []
         def factory(**kwargs):
             client = httpx.AsyncClient(transport=httpx.MockTransport(handler), **kwargs)
@@ -146,7 +146,7 @@ class EngineFlowTests(unittest.IsolatedAsyncioTestCase):
         function = self.engine.spawn_coordinator if coordinator else self.engine.spawn
         events = []
         with patch('tau_ai.http.create_async_client', factory):
-            async for event in function('test', self.root.name, config_overrides=overrides or {}):
+            async for event in function('test', self.root.name, config_overrides=overrides or {}, **kwargs):
                 events.append(event)
                 if cancel_approval and event.type == 'interaction_request':
                     await self.engine.stop()
@@ -156,6 +156,32 @@ class EngineFlowTests(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     def response(body):
         return httpx.Response(200, content=body, headers={'content-type': 'text/event-stream'})
+
+    async def test_roundtable_budget_guards_actual_requests_across_calls(self):
+        from dataclasses import replace
+
+        budget = adapter.TauRoundtableBudget()
+        payloads = []
+
+        def handler(request):
+            payloads.append(json.loads(request.content))
+            return httpx.Response(429, json={'error': {'message': 'try later'}})
+
+        with patch.object(budget, 'MAX_REQUESTS', 1), patch.object(
+            self.engine, 'resolve_provider_runtime', return_value=replace(self.config, protocol='openai_responses'),
+        ):
+            with patch.object(budget, 'MAX_REQUEST_BYTES', 1):
+                oversized = await self.run_body(handler, coordinator=True, roundtable_request_budget=budget)
+            self.assertTrue(any('input limit' in event.data.get('message', '') for event in oversized))
+            self.assertEqual(payloads, [])
+            await self.run_body(handler, coordinator=True, roundtable_request_budget=budget)
+            exhausted = await self.run_body(handler, coordinator=True, roundtable_request_budget=budget)
+
+        self.assertEqual(len(payloads), 1)
+        self.assertFalse(payloads[0].get('tools'))
+        self.assertIs(payloads[0]['store'], False)
+        self.assertEqual(payloads[0]['max_output_tokens'], budget.MAX_OUTPUT_TOKENS)
+        self.assertTrue(any('budget exhausted' in event.data.get('message', '') for event in exhausted))
 
     async def test_tool_result_then_reply_and_resume(self):
         payloads = []

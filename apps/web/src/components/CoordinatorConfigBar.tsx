@@ -51,7 +51,7 @@ export interface CoordinatorConfigBarProps {
   onEngineChange: (engineId: string) => void
   onProviderChange?: (providerId: string) => void
   onModelChange: (model: string) => void
-  onFastModelChange: (model: string) => void
+  onFastModelChange?: (model: string) => void
   onVisionModelChange?: (model: string) => void
   /** Show the thinking-effort row only when provided. */
   onThinkingEffortChange?: (value: string) => void
@@ -336,7 +336,7 @@ export default function CoordinatorConfigBar({
               ...models.map((m) => ({ value: m.id, label: m.label || m.id, description: m.description || undefined })),
             ]}
           />
-          {!stepFields && <MenuField
+          {!stepFields && onFastModelChange && <MenuField
             label={t('coord.fast')}
             title={t('coord.fastTitle')}
             value={fastModel}
@@ -439,7 +439,7 @@ export default function CoordinatorConfigBar({
               <option key={m.id} value={m.id}>{m.label || m.id}</option>
             ))}
           </Select>
-          <Select
+          {onFastModelChange && <Select
             value={fastModel}
             disabled={modelDisabled}
             onChange={(event) => onFastModelChange(event.target.value)}
@@ -450,7 +450,7 @@ export default function CoordinatorConfigBar({
             {models.map((m) => (
               <option key={m.id} value={m.id}>{m.label || m.id}</option>
             ))}
-          </Select>
+          </Select>}
           {showVision && onVisionModelChange && (
             <Select
               value={visionModel || ''}

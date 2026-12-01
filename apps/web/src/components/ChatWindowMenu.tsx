@@ -22,7 +22,8 @@ export default function ChatWindowMenu({ layout, onChange, onAdd, canAdd, creati
         if (menu.anchor) menu.close()
         else { setArranging(false); menu.openFrom(trigger.current) }
       }}>
-      {t('chatWorkspace.title')}<Icon name="chevron-down" size={12} />
+      <span className="chat-window-glyph"><Icon name="panels-top-left" /></span>
+      <span className="chat-window-label">{t('chatWorkspace.title')}</span><Icon name="chevron-down" size={12} />
     </Button>
     {menu.anchor && <FloatingMenu anchor={menu.anchor} triggerRef={trigger} side="bottom" width={150}
       title={t(arranging ? 'chatWorkspace.arrange' : 'chatWorkspace.title')} value={arranging ? layout : ''}

@@ -92,6 +92,9 @@ export interface AssistantChatMessage {
   /** In-memory live START/chunk provenance; history hydration never creates it. */
   live_started?: boolean
   author_id?: string
+  target_agent_id?: string | null
+  target_user_name?: string | null
+  round_id?: string | null
   author_username?: string
   author_name?: string
   author_type?: 'user' | 'assistant' | 'system' | 'scheduler' | 'coordinator'

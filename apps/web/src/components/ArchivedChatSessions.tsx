@@ -1,4 +1,6 @@
 import ArchivedChatPreview from './ArchivedChatPreview'
+import RoundtableChat from './roundtable/RoundtableChat'
+import { supportsRoundtable } from '../api/roundtable'
 import ChatSessionSourceBadge from './ChatSessionSourceBadge'
 import { useEffect, useMemo, useState } from 'react'
 import { chatSessionApi, type ChatSessionSummary } from '../api/client'
@@ -29,7 +31,7 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
     setSelected(new Set())
     setPreviewId(null)
     setError('')
-    void chatSessionApi.list(projectId, true).then(({ sessions: result }) => {
+    void chatSessionApi.list(projectId, true, supportsRoundtable(projectId)).then(({ sessions: result }) => {
       if (live) setSessions(result)
     }).catch((reason) => {
       if (live) setError(reason instanceof Error ? reason.message : t('chatSession.archiveLoadFailed'))
@@ -138,7 +140,11 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
       <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDeleteIds([session.id])}>{t('common.delete')}</Button>
       </div>
       </div>
-      {previewId === session.id && <ArchivedChatPreview key={`${projectId}:${session.id}`} projectId={projectId} sessionId={session.id} />}
+
+      {previewId === session.id && (session.kind === 'roundtable'
+        ? <div className="archived-roundtable-preview"><RoundtableChat key={`${projectId}:${session.id}`} readOnly
+          projectId={projectId} sessionId={session.id} title={session.title} /></div>
+        : <ArchivedChatPreview key={`${projectId}:${session.id}`} projectId={projectId} sessionId={session.id} />)}
     </div>)}
     <ConfirmDialog open={deleteIds.length > 0} title={t('chatSession.deleteTitle')}
       message={t('chatSession.archiveDeleteMessage', { count: deleteIds.length })}

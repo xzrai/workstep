@@ -37,7 +37,7 @@ test('desktop chat opens at most four independent panes, preserves drafts across
   const { window } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width: 1600, height: 1000 })
   const stylesheet = document.createElement('style')
-  stylesheet.textContent = ['../src/index.css', '../src/components/ConversationLayout.css', '../src/pages/ChatWorkspace.css']
+  stylesheet.textContent = ['../src/index.css', '../src/components/ConversationLayout.css', '../src/pages/ChatWorkspace.css', '../src/components/ConversationTitleActions.css']
     .map(path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/^@import[^;]+;/gm, '')).join('\n')
   document.head.appendChild(stylesheet)
   const project = { id: 'p', name: 'demo', path: '/demo', workflows: [] } as unknown as Project
@@ -110,7 +110,9 @@ test('desktop chat opens at most four independent panes, preserves drafts across
     assert.ok(document.querySelector('.chat-workspace-session') === null)
     assert.ok(document.querySelector('.chat-workspace-toolbar') === null)
     assert.ok(document.querySelector('.chat-workspace-pane-toolbar') === null)
-    assert.ok(button('对话窗口').previousElementSibling?.textContent?.match(/New conversation|新建对话/))
+    const titleActions = button('对话窗口').closest('.conversation-title-actions')!
+    const createButton = titleActions.querySelector('.conversation-new-label')!.closest('button')!
+    assert.ok(createButton.compareDocumentPosition(button('对话窗口')) & window.Node.DOCUMENT_POSITION_FOLLOWING)
     assert.ok(button('对话窗口').closest('.assistant-chat-header'))
     assert.ok(document.querySelector('[aria-label="关闭对话窗口"]') === null)
     assert.ok(document.querySelector('.chat-workspace-separator') === null)
@@ -149,26 +151,24 @@ test('desktop chat opens at most four independent panes, preserves drafts across
     for (const pane of document.querySelectorAll('.chat-workspace-pane')) {
       const headerStyle = window.getComputedStyle(pane.querySelector('.assistant-chat-header')!)
       assert.equal(headerStyle.flexWrap, 'nowrap')
-      assert.equal(headerStyle.height, '40px')
-      assert.equal(headerStyle.minHeight, '40px')
+      assert.equal(headerStyle.height, '48px')
+      assert.equal(headerStyle.minHeight, '48px')
       assert.equal(headerStyle.overflowX, 'visible')
       assert.equal(headerStyle.overflowY, 'visible')
-      const secondaryActions = pane.querySelector('.chat-header-hover-actions')!
-      assert.equal(window.getComputedStyle(secondaryActions).position, 'absolute')
-      assert.equal(window.getComputedStyle(secondaryActions).flexWrap, 'wrap')
-      assert.ok(pane.querySelector('.chat-header-persistent-actions'))
+      const titleActions = pane.querySelector('.conversation-title-actions')!
+      const secondaryActions = titleActions.querySelector('.conversation-title-tools')!
+      assert.ok(titleActions.querySelector('.conversation-title-more button'))
       for (const button of pane.querySelectorAll('.assistant-chat-header > button')) {
         assert.equal(window.getComputedStyle(button).flexShrink, '0')
       }
       const close = pane.querySelector<HTMLElement>('[aria-label="关闭对话窗口"]')!
-      assert.ok(close.closest('.chat-header-persistent-actions'))
+      assert.ok(close.closest('.conversation-title-actions'))
       assert.ok(close.parentElement!.lastElementChild === close, 'close stays at the far right of the header actions')
-      const newConversationButton = [...secondaryActions.querySelectorAll('button')]
-        .find(button => /New conversation|新建对话/.test(button.textContent || ''))!
+      const newConversationButton = titleActions.querySelector('.conversation-new-label')!.closest('button')!
       assert.ok(newConversationButton)
       assert.match(newConversationButton.textContent!, /New conversation|新建对话/)
-      const windowButton = newConversationButton.nextElementSibling!
-      assert.equal(windowButton.getAttribute('aria-label'), '对话窗口')
+      const windowButton = secondaryActions.querySelector('button[aria-label="对话窗口"]')!
+      assert.ok(newConversationButton.compareDocumentPosition(windowButton) & window.Node.DOCUMENT_POSITION_FOLLOWING)
       const closeStyle = window.getComputedStyle(close)
       const windowStyle = window.getComputedStyle(windowButton)
       for (const property of ['padding-top', 'padding-bottom', 'padding-left', 'padding-right', 'font-size', 'line-height']) {

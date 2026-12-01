@@ -19,6 +19,7 @@ interface Props {
   danger?: boolean
   /** Optional body content rendered below the message (e.g. forms). */
   children?: ReactNode
+  footer?: ReactNode
   /** Disable the confirm button while an async action is in flight. */
   loading?: boolean
   /** Disable confirmation until the dialog content is valid. */
@@ -35,7 +36,7 @@ interface Props {
   onCancel: () => void
 }
 
-export default function ConfirmDialog({ open, title, message, confirmText, noConfirm, hideFooter, cancelText, secondaryText, danger, children, loading, confirmDisabled, secondaryLoading, secondaryDisabled, width = 380, zIndex = 2000, className, showClose=false, onConfirm, onSecondary, onCancel }: Props) {
+export default function ConfirmDialog({ open, title, message, confirmText, noConfirm, hideFooter, cancelText, secondaryText, danger, children, footer, loading, confirmDisabled, secondaryLoading, secondaryDisabled, width = 380, zIndex = 2000, className, showClose=false, onConfirm, onSecondary, onCancel }: Props) {
   const { t } = useI18n()
   const compact = useCompactLayout()
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -78,7 +79,7 @@ export default function ConfirmDialog({ open, title, message, confirmText, noCon
         )}
 
         {/* Footer */}
-        {!hideFooter && <div className="confirm-dialog-footer">
+        {footer ? <div className="confirm-dialog-footer">{footer}</div> : !hideFooter && <div className="confirm-dialog-footer">
           <Button variant="ghost" onClick={onCancel}>{cancelText ?? t('common.cancel')}</Button>
           {!noConfirm && <Button
             variant={danger ? 'danger' : 'primary'}

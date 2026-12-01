@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Button from './Button'
 import Icon from './Icon'
 import { fsApi, type DirectoryBrowseResult, type DirectoryOpener, type Project } from '../api/client'
@@ -51,6 +51,7 @@ export interface OpenLocationButtonProps {
   /** Directory to open instead of the project root. */
   directoryPath?: string
   buttonLabel?: string
+  buttonIcon?: ReactNode
   /** Empty string allows browsing a Git worktree outside the project root. */
   browserProjectId?: string
   forceWebBrowser?: boolean
@@ -103,6 +104,7 @@ export default function OpenLocationButton({
   t,
   directoryPath,
   buttonLabel,
+  buttonIcon,
   browserProjectId,
   forceWebBrowser = false,
   browseDirectory,
@@ -240,7 +242,7 @@ export default function OpenLocationButton({
             ...mainButtonStyle,
           }}
         >
-          <OpenerIcon id={webDirectoryMode ? 'file_manager' : selectedOpener} />
+          {buttonIcon ?? <OpenerIcon id={webDirectoryMode ? 'file_manager' : selectedOpener} />}
           <span className="open-location-label">{buttonLabel || t('taskList.openLocation')}</span>
         </Button>
         {!webDirectoryMode && (

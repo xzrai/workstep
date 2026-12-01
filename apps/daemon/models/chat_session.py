@@ -17,6 +17,7 @@ class ChatSession(BaseModel):
 
     id = pw.TextField(primary_key=True)
     project_id = pw.TextField()
+    kind = pw.TextField(default="ordinary")
     workflow_id = pw.TextField()
     title = pw.TextField(default="")
     sort_order = pw.IntegerField(default=0)

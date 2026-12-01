@@ -31,7 +31,7 @@ export default function ConversationScheduleEditor({ projectId, schedule, onSave
   const loading = useChatListStore(state => state.listLoadingByProject[projectId])
   const loadError = useChatListStore(state => state.listErrorByProject[projectId])
   const fetchSessions = useChatListStore(state => state.fetchSessions)
-  const selected = sessions?.find(session => session.id === sessionId && !session.archived)
+  const selected = sessions?.find(session => session.id === sessionId && !session.archived && session.kind !== 'roundtable')
   useScheduleDraftState(JSON.stringify({ name, sessionId, instruction, rule }), revision, true, busy, onEditorStateChange)
   useEffect(() => { void fetchSessions(projectId, true) }, [projectId, fetchSessions])
   useEffect(() => {
@@ -56,7 +56,7 @@ export default function ConversationScheduleEditor({ projectId, schedule, onSave
     <Field label={t('schedules.ruleName')} required><Input aria-label={t('schedules.ruleName')} value={name} onChange={e => setName(e.target.value)} /></Field>
     <Field label={t('schedules.targetSession')} required><Select aria-label={t('schedules.targetSession')} value={sessionId} disabled={Boolean(schedule) || loading} onChange={e => setSessionId(e.target.value)}>
       <option value="">{t('schedules.selectSession')}</option>
-      {(sessions || []).filter(session => !session.archived).map(session => <option key={session.id} value={session.id}>{session.title || session.id} ({session.source === 'channel' ? session.channel_platform || t('schedules.channelConversation') : t('schedules.localConversation')})</option>)}
+      {(sessions || []).filter(session => !session.archived && session.kind !== 'roundtable').map(session => <option key={session.id} value={session.id}>{session.title || session.id} ({session.source === 'channel' ? session.channel_platform || t('schedules.channelConversation') : t('schedules.localConversation')})</option>)}
     </Select></Field>
     {loading && <span className="task-status-spinner" />}
     {loadError && <div role="alert" className="task-schedule-error">{localizeErrorDisplay(loadError)}<Button onClick={() => void fetchSessions(projectId, true)}>{t('schedules.notificationReload')}</Button></div>}

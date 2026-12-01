@@ -9,6 +9,10 @@ import { useI18n } from '../i18n'
 import { useChatListStore } from '../stores/chatSessionStore'
 import { useProjectStore } from '../stores/projectStore'
 import ChatPage from './ChatPage'
+import RoundtableChat from '../components/roundtable/RoundtableChat'
+import RoundtableTitleActions from '../components/roundtable/RoundtableTitleActions'
+import Spinner from '../components/Spinner'
+import { supportsRoundtable } from '../api/roundtable'
 import { randomUuid } from '../utils/uuid'
 import { CHAT_SESSION_DRAG_TYPE, readChatSessionDrag } from '../utils/chatSessionDrag'
 import { useRecentVisitsStore } from '../stores/recentVisitsStore'
@@ -207,7 +211,7 @@ function ProjectChatWorkspace({ project, workspaceScope }: { project: NonNullabl
         onFocusCapture={() => { if (pane.id !== state.activeId) commit(state.panes, pane.id, true, true) }}
         onPointerDown={() => { if (pane.id !== state.activeId) commit(state.panes, pane.id, true, true) }}>
         {!compact && state.revealPaneId === pane.id && <span key={state.navigationKey} className="chat-workspace-pane-reveal" aria-hidden="true" />}
-        <div className="chat-workspace-pane-content"><ChatPage pane={{
+        <div className="chat-workspace-pane-content"><WorkspaceSessionPane pane={{
           project: paneProject, active: pane.id === state.activeId, sessionId: pane.sessionId,
           onSessionChange: id => changeSession(pane.id, id),
           headerDrag: !compact && state.panes.length > 1 ? {
@@ -249,4 +253,31 @@ function ProjectChatWorkspace({ project, workspaceScope }: { project: NonNullabl
     </div>
     </div>
   </div>
+}
+
+function WorkspaceSessionPane({ pane }: { pane: NonNullable<NonNullable<Parameters<typeof ChatPage>[0]>['pane']> }) {
+  const { t } = useI18n()
+  const projectId = pane.project.id
+  const sessionId = pane.sessionId
+  const supports = supportsRoundtable(projectId)
+  const sessions = useChatListStore(state => state.sessionsByProject[projectId])
+  const listError = useChatListStore(state => state.listErrorByProject[projectId])
+  const waitForType = supports && sessionId && !sessions && !listError
+  useEffect(() => {
+    if (waitForType) void useChatListStore.getState().fetchSessions(projectId, true)
+  }, [waitForType, projectId])
+
+  if (waitForType) return <div className="chat-session-empty" role="status">
+    <Spinner />{t('common.loading')}
+    {pane.closeAction}
+  </div>
+  const session = sessions?.find(row => row.id === sessionId)
+  if (sessionId && supports && session?.kind === 'roundtable') {
+    return <RoundtableChat key={JSON.stringify([projectId, sessionId])}
+      projectId={projectId} sessionId={sessionId} title={session.title}
+      headerActions={<RoundtableTitleActions project={pane.project} sessionId={sessionId}
+        onSessionChange={id => pane.onSessionChange?.(id)} windowActions={pane.headerActions} closeAction={pane.closeAction} />}
+      headerDrag={pane.headerDrag} />
+  }
+  return <ChatPage pane={pane} />
 }

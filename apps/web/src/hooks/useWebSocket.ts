@@ -21,6 +21,7 @@ import { invalidateSpeechOutputSettings } from '../utils/speechOutputSettings'
 
 import { useEffect, useRef, useCallback } from 'react'
 import { create } from 'zustand'
+import { refreshRoundtable, ROUNDTABLE_CHANNEL, ROUNDTABLE_CHANGED } from '../components/roundtable/useRoundtable'
 import { useShallow } from 'zustand/react/shallow'
 import { useTaskStore } from '../stores/taskStore'
 import { useWorkflowGenStore } from '../stores/workflowGenStore'
@@ -359,6 +360,10 @@ export function useWebSocket() {
             if (parsed.session_id && parsed.channel === 'prototype') usePrototypeStore.getState().handleWsEvent(parsed)
             if (parsed.session_id && parsed.channel === 'flow_gen') handleGenEvent(parsed)
             if (parsed.session_id && parsed.channel === 'task_create') handleTaskDraftEvent(parsed)
+            if (parsed.session_id && parsed.project_id && parsed.channel === ROUNDTABLE_CHANNEL
+              && parsed.type === 'CUSTOM' && parsed.name === ROUNDTABLE_CHANGED) {
+              refreshRoundtable(parsed.project_id, parsed.session_id)
+            }
             if (parsed.session_id && CHAT_SESSION_CHANNELS.includes(parsed.channel || '')) handleChatSessionEvent(parsed)
             void useRecentActivityStore.getState().handleWsEvent(parsed)
             handleEvent(parsed)

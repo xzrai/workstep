@@ -1,11 +1,13 @@
 """Read exactly one persisted chat message without consulting memory."""
 
+import json
+
 from models.chat_session import ChatMessage, ChatSession
 from services.chat_identity import session_project_id
 from services.remote_access import get_current_actor
 
 
-async def read_message(manager, session_id: str, message_id: str, project_id: str | None = None) -> dict | None:
+async def read_message(manager, session_id: str, message_id: str, project_id: str | None = None, *, allow_roundtable: bool = False) -> dict | None:
     embedded = session_project_id(session_id)
     actor = get_current_actor()
     scope = actor.project_id if actor is not None else None
@@ -20,14 +22,17 @@ async def read_message(manager, session_id: str, message_id: str, project_id: st
         row = (ChatMessage.select(
             ChatMessage.id, ChatMessage.role, ChatMessage.content, ChatMessage.status,
             ChatMessage.engine, ChatMessage.model, ChatMessage.created_at, ChatMessage.ended_at,
-            ChatMessage.author_id, ChatMessage.author_name, ChatMessage.author_type,
+            ChatMessage.author_id, ChatMessage.author_name, ChatMessage.author_type, ChatMessage.context_json,
+            ChatSession.id, ChatSession.kind,
         ).join(ChatSession).where(
             ChatMessage.id == message_id, ChatSession.id == session_id,
             ChatSession.project_id == project.id,
         ).first())
         if row is None:
             return None
-        return {
+        if row.session.kind == "roundtable" and not allow_roundtable:
+            raise PermissionError("Roundtable access requires a local device")
+        message = {
             "id": row.id, "project_id": project.id, "session_id": session_id,
             "role": row.role, "content": row.content, "status": row.status,
             "engine": row.engine, "model": row.model,
@@ -35,6 +40,12 @@ async def read_message(manager, session_id: str, message_id: str, project_id: st
             "created_at": row.created_at.isoformat(),
             "ended_at": row.ended_at.isoformat() if row.ended_at else None,
         }
+        if row.session.kind == "roundtable":
+            from agent_assistants.roundtable_store import message_metadata, restore_legacy_recipients
+
+            message.update(message_metadata(json.loads(row.context_json or "{}")))
+            restore_legacy_recipients(session_id, [message])
+        return message
 
     for candidate in candidates:
         if manager.get_project_by_id(candidate) is None:

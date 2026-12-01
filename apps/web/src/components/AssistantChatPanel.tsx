@@ -1,6 +1,7 @@
 import { followConversationBottom, disposeConversationFollow } from '../utils/smoothConversationFollow'
 import Icon from './Icon'
 import ConversationLayout from './ConversationLayout'
+import ConversationHistory from './ConversationHistory'
 import { SkinExtensionSlot } from './SkinExtensions'
 import { useSkinActions } from '../skins/actions'
 import type { MessageEventsLoader } from '../utils/messageFileChanges'
@@ -13,7 +14,7 @@ import {
   ComposerOverlayHostContext,
   useComposerOverlayClearance,
 } from '../hooks/useComposerOverlayClearance'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes } from 'react'
 import MobileSheet from './MobileSheet'
 import type { A2uiClientAction } from '@a2ui/web_core/v0_9'
 
@@ -33,6 +34,7 @@ import ChatInput, {
   type ChatContextUsage,
   type ChatEngineQuota,
   type ChatInputEnhance,
+  type ChatInputMentions,
   type ChatInputEngineConfig,
   type ChatInputPermission,
   type ChatInputPlan,
@@ -125,6 +127,15 @@ export interface AssistantChatPanelProps {
   headerDrag?: Pick<HTMLAttributes<HTMLDivElement>, 'draggable' | 'onDragStart' | 'onDragEnd' | 'onPointerDownCapture'>
   headerTitle?: ReactNode
   headerContext?: ReactNode
+  /** A peer view shares the conversation space while preserving message scroll state. */
+  alternateHistory?: ReactNode
+  historyPanel?: { id: string; labelledBy: string }
+  historyAside?: ReactNode
+  renderHistoryMessage?: (message: AssistantChatMessage) => ReactNode
+  inputMentions?: ChatInputMentions
+  memberDrafts?: boolean
+  textOnly?: boolean
+  readOnly?: boolean
   headerActions?: ReactNode
   /** Assistant-specific controls rendered in the button row above the composer. */
   composerActions?: ReactNode
@@ -164,6 +175,7 @@ interface MessageItemProps {
   userName: string
   locale: string
   showUserTag: boolean
+  readOnly?: boolean
   projectId: string
   sessionId?: string | null
   a2uiEntry?: Record<string, unknown>[]
@@ -193,13 +205,13 @@ interface MessageItemProps {
  * 否则 memo 失效（功能不受影响，只是回到全量重渲染）。
  */
 const MessageItem = memo(function MessageItem({
-  message, copy, deviceId, userName, locale, showUserTag, projectId, sessionId, visibilityPermission,
+  message, copy, deviceId, userName, locale, showUserTag, projectId, sessionId, visibilityPermission, readOnly,
   a2uiEntry, respondInteraction, onViewPrompt, onLoadMessageEvents,
   renderMessageActions, renderMessageContent, onForkMessage, onSendToInput, onAsyncQuestionSubmit, canResumeQuestion, onA2uiAction,
 }: MessageItemProps) {
   const { t } = useI18n()
   const { can } = useGatewayProjectPermissions(projectId)
-  const canEdit = can(visibilityPermission)
+  const canEdit = !readOnly && can(visibilityPermission)
   const ownUserMessage = !message.author_device_id || message.author_device_id === deviceId
   const userSender = displayUserSender(
     message.author_name, userName, copy.me, t('aiFlow.historicalUser'),
@@ -314,16 +326,17 @@ export default function AssistantChatPanel({
   onA2uiAction, headerDrag, headerTitle, headerContext, headerActions, composerActions, composerStatus, composerOverlay, roleBinding, workflowSkill, afterMessages, actionRuns, onStopAction, scrollKey, quickPrompts, quickPromptsLabel,
   onQuickPromptSelect, onQuickPromptItemSelect, a2uiMessages, showUserTag = false,
   onLoadMessageEvents, onLoadOlderHistory, renderMessageActions, renderMessageContent, onForkMessage, allowSendWhileRunning = false, composerDisabled = false,
+  alternateHistory, historyPanel, historyAside, renderHistoryMessage, inputMentions, memberDrafts = false, textOnly = false, readOnly = false,
 }: AssistantChatPanelProps) {
   const deviceId = useUserSettingsStore((state) => state.deviceId)
   const userName = useUserSettingsStore((state) => state.userName)
   const { t } = useI18n()
   const { can } = useGatewayProjectPermissions(projectId)
-  const canEdit = can(visibilityPermission)
+  const canEdit = !readOnly && can(visibilityPermission)
   quickPrompts = quickPrompts?.filter(item => item.kind !== 'action' || can('action.run'))
   const engineMessages = messages.filter((message) => message.engine !== 'action')
   const { panel: pendingPanel, error: pendingError, queueEnabled, queueCurrentInput } = useAssistantPendingInserts({
-    projectId, sessionId, messages, input, onInputChange, onSendContent,
+    projectId, sessionId: memberDrafts ? undefined : sessionId, messages, input, onInputChange, onSendContent,
   })
 
   const effectiveAllowSendWhileRunning = Boolean(allowSendWhileRunning || queueEnabled)
@@ -444,10 +457,10 @@ export default function AssistantChatPanel({
     setHasUnreadMessages(false)
   }, [scrollKey])
   useEffect(() => {
-    if (engineMessages.at(-1)?.role === 'assistant' || sendError) {
+    if (memberDrafts || engineMessages.at(-1)?.role === 'assistant' || sendError) {
       setAwaitingReply(false)
     }
-  }, [messages, sendError])
+  }, [messages, sendError, memberDrafts])
 
   // 图片/媒体异步加载会撑高内容且不触发上面的跟随 effect，
   // 跟随中时在 capture 阶段监听 load 重新钉底。
@@ -506,7 +519,7 @@ export default function AssistantChatPanel({
     followRef.current = true
     setHasUnreadMessages(false)
     if (running && queueEnabled && !facePersonIds?.length) void queueCurrentInput(content)
-    else { setAwaitingReply(true); onSend(content,facePersonIds,recentFaces) }
+    else { if (!memberDrafts) setAwaitingReply(true); onSend(content,facePersonIds,recentFaces) }
   }
   useSkinActions({
     'input.set': { enabled: () => canEdit, run: args => { onInputChange(String(args?.text ?? '')); inputRef.current?.focus() } },
@@ -534,14 +547,18 @@ export default function AssistantChatPanel({
 
       <SkinExtensionSlot name="chat-header" />
       {headerContext}
-      <ConversationLayout position={composerPosition} editable={canEdit}>
+      <ConversationLayout position={composerPosition} editable={canEdit} aside={historyAside}>
 
       {/* 输入区上方的悬浮面板（如「待插入消息」）会遮住会话底部：
           由包裹层留出「面板高度 + 10px」，滚动容器随之整体变矮。 */}
       <div className={`chat-history-wrapper${scrolledToBottom ? ' is-at-bottom' : ''}`} data-ui="messages" style={{ paddingBottom: composerPosition === 'bottom' ? overlayPaddingBottom(5) : 5 }}>
-        <div
-          className={`chat-history-scroll chat-history-scroll--assistant${onLoadOlderHistory ? ' chat-history-scroll--paged' : ''}`}
-          ref={listRef}
+        {alternateHistory}
+        <ConversationHistory
+          id={historyPanel?.id}
+          role={historyPanel ? 'tabpanel' : undefined}
+          aria-labelledby={historyPanel?.labelledBy} hidden={Boolean(alternateHistory)}
+          className={`chat-history-scroll--assistant${onLoadOlderHistory ? ' chat-history-scroll--paged' : ''}`}
+          scrollRef={listRef} contentRef={contentRef} contentClassName="chat-history-content--assistant"
           onWheelCapture={(event) => {
             if (shouldPauseConversationFollow({ type: 'wheel', deltaY: event.deltaY })) {
               followRef.current = false
@@ -616,10 +633,6 @@ export default function AssistantChatPanel({
             }
           }}
         >
-          <div
-            ref={contentRef}
-            className="chat-history-content chat-history-content--assistant"
-          >
           {conversationMessages.length === 0 && copy.emptyIntro && !(welcome && running) && (
             <div className={welcome ? 'chat-session-welcome' : 'assistant-empty-intro'}>
               {welcome && <span className="chat-session-welcome-icon" aria-hidden="true"><Icon name="bot" size={40} /></span>}
@@ -633,6 +646,8 @@ export default function AssistantChatPanel({
               run={(message as AssistantChatMessage & { actionRun?: ActionRun }).actionRun}
               onStop={can('action.run') ? onStopAction : undefined}
             />
+          ) : renderHistoryMessage ? (
+            <Fragment key={message.id}>{renderHistoryMessage(message)}</Fragment>
           ) : (
             <MessageItem
               visibilityPermission={visibilityPermission}
@@ -643,6 +658,7 @@ export default function AssistantChatPanel({
               userName={userName}
               locale={locale}
               showUserTag={showUserTag}
+              readOnly={readOnly}
               projectId={projectId}
               sessionId={sessionId}
               a2uiEntry={a2uiMessages?.[message.id]}
@@ -658,7 +674,7 @@ export default function AssistantChatPanel({
               onA2uiAction={canEdit ? handleA2uiAction : undefined}
             />
           ))}
-          {showThinkingReply && (
+          {showThinkingReply && !renderHistoryMessage && (
             <AssistantThinkingMessage
               animatedAvatar
               sender={copy.agent}
@@ -676,10 +692,9 @@ export default function AssistantChatPanel({
             />
           )}
           {afterMessages}
-          </div>
-        </div>
+        </ConversationHistory>
         <ConversationNewMessagesButton
-          visible={!scrolledToBottom}
+          visible={!alternateHistory && !scrolledToBottom}
           hasNewMessages={hasUnreadMessages}
           label={t('taskDetail.newMessages')}
           ariaLabel={t('taskDetail.viewNewMessagesAria')}
@@ -755,7 +770,8 @@ export default function AssistantChatPanel({
             allowSendWhileRunning={effectiveAllowSendWhileRunning}
             stopping={stopping}
             placeholder={copy.placeholder}
-            imageAttach={{ projectId, prefix: attachmentPrefix, onError: onAttachmentError }}
+            imageAttach={textOnly ? undefined : { projectId, prefix: attachmentPrefix, onError: onAttachmentError }}
+            mentions={inputMentions}
             config={can(visibilityPermission === 'session.chat' ? 'session.config' : visibilityPermission === 'workflow.ai_edit' ? 'workflow.ai_edit' : 'task.config') ? config : undefined}
             permission={can('session.config') ? permission : undefined}
             enhance={enhance}

@@ -336,7 +336,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             ChatSession.update(updated_at=now).where(ChatSession.id == session_id).execute()
         return True, messages
 
-    def list_sessions(self, project_id: str, workflow_id: str | None = None, archived: bool = False) -> list[dict]:
+    def list_sessions(self, project_id: str, workflow_id: str | None = None, archived: bool = False, *, include_roundtable: bool = False) -> list[dict]:
         """The active project database owns sessions, including historical registry IDs."""
         if not project_id:
             raise ValueError("project_id is required")
@@ -352,6 +352,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                     if archived else (ChatSession.sort_order, ChatSession.updated_at.desc())
                 ))
             )
+            if not include_roundtable:
+                rows = rows.where(ChatSession.kind == "ordinary")
             return [self._session_summary(row, project_id) for row in rows]
 
     def set_archived(
@@ -359,7 +361,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
     ) -> dict:
         with self._project_ctx(project_id):
             row = ChatSession.get_or_none(ChatSession.id == session_id)
-            if row is None or (ordinary_only and row.project_id != project_id):
+            if row is None or (ordinary_only and (row.project_id != project_id or row.kind != "ordinary")):
                 raise ValueError("Chat session not found")
             if archived and self._digital_person_session_kind(project_id, session_id) in {'main', 'reflection'}:
                 raise ValueError('Digital hub system conversations cannot be archived or deleted')
@@ -376,6 +378,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 raise ValueError("The target must be an ordinary project conversation")
             from services.session_schedule_runtime import clear_session_schedules
             with db_proxy.atomic():
+                from .roundtable_store import guard_lifecycle
+                guard_lifecycle(row, archive=archived)
                 if archived and not row.archived:
                     row.archived_at = utc_now()
                 elif not archived:
@@ -408,39 +412,51 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         provider_id: str | None = None,
         *,
         defaults_name: str | None = None,
+        kind: str = "ordinary",
     ) -> dict:
         if not project_id:
             raise ValueError("project_id is required")
-        permission_mode = (permission_mode or "").strip()
-        if permission_mode and not is_valid_permission_mode(permission_mode):
-            raise ValueError(f"Unsupported permission mode: {permission_mode}")
-        name = defaults_name or self._execution_settings_name(project_id)
-        engine_id, default_model, default_fast_model = (
-            self._resolve_named_engine_models(name) if defaults_name
-            else self._resolve_project_engine_models(project_id)
-        )
-        defaults = config_store.get_assistant_defaults(name)
-        default_vision_model = defaults.get("vision_model", "") or None
-        if engine:
-            self._validate_engine(engine)
-            if engine != engine_id:
-                default_model = (
-                    config_store.get_engine_default_model(engine) or None
-                )
-                default_fast_model = default_model
-                default_vision_model = None
-            engine_id = engine
-        if provider_id is None:
-            if engine_id == (defaults.get("engine") or engine_id):
-                provider_id = config_store.get_assistant_config(name).get("provider_id", "")
-        validate_permission_selection(engine_id, permission_mode)
-        normalized_provider = validate_provider_override(provider_id, engine_id)
-        model = model or default_model
-        fast_model = fast_model or default_fast_model
-        vision_model = vision_model or default_vision_model
+        if kind == "roundtable":
+            if engine not in (None, "tau"):
+                raise ValueError("Roundtables require the Tau engine")
+            engine_id = "tau"
+            permission_mode = None
+            normalized_provider = validate_provider_override(provider_id, engine_id)
+            model = model or config_store.get_engine_default_model(engine_id) or None
+            fast_model = None
+            vision_model = None
+            defaults = {}
+        else:
+            permission_mode = (permission_mode or "").strip()
+            if permission_mode and not is_valid_permission_mode(permission_mode):
+                raise ValueError(f"Unsupported permission mode: {permission_mode}")
+            name = defaults_name or self._execution_settings_name(project_id)
+            engine_id, default_model, default_fast_model = (
+                self._resolve_named_engine_models(name) if defaults_name
+                else self._resolve_project_engine_models(project_id)
+            )
+            defaults = config_store.get_assistant_defaults(name)
+            default_vision_model = defaults.get("vision_model", "") or None
+            if engine:
+                self._validate_engine(engine)
+                if engine != engine_id:
+                    default_model = (
+                        config_store.get_engine_default_model(engine) or None
+                    )
+                    default_fast_model = default_model
+                    default_vision_model = None
+                engine_id = engine
+            if provider_id is None:
+                if engine_id == (defaults.get("engine") or engine_id):
+                    provider_id = config_store.get_assistant_config(name).get("provider_id", "")
+            validate_permission_selection(engine_id, permission_mode)
+            normalized_provider = validate_provider_override(provider_id, engine_id)
+            model = model or default_model
+            fast_model = fast_model or default_fast_model
+            vision_model = vision_model or default_vision_model
         session_id = new_id(project_id)
         now = utc_now()
-        with self._project_ctx(project_id):
+        with self._project_ctx(project_id), db_proxy.atomic():
             min_order = (
                 ChatSession.select(pw.fn.MIN(ChatSession.sort_order))
                 .scalar()
@@ -448,6 +464,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             ChatSession.create(
                 id=session_id,
                 project_id=project_id,
+                kind=kind,
                 workflow_id=workflow_id or "",
                 sort_order=(min_order or 0) - 1,
                 title=(title or "").strip(),
@@ -461,6 +478,9 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 created_at=now,
                 updated_at=now,
             )
+            if kind == "roundtable":
+                from .roundtable_store import initialize
+                initialize(session_id)
         return self.get_session(project_id, session_id)
 
     def get_session(self, project_id: str, session_id: str, *, limit: int | None = None, offset: int = 0) -> dict | None:
@@ -475,9 +495,15 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         else:
             with self._project_ctx(project_id):
                 normalize = self._config.history_message or default_history_message
-                history = {"messages": [normalize(item) for item in self._config.persistence._load_messages(
-                    row, limit=limit, offset=offset,
-                )]}
+                items = self._config.persistence._load_messages(row, limit=limit, offset=offset)
+                messages = [normalize(item) for item in items]
+                if row.kind == "roundtable":
+                    from .roundtable_store import message_metadata, restore_legacy_recipients
+
+                    for message, item in zip(messages, items):
+                        message.update(message_metadata(item["context"]))
+                    restore_legacy_recipients(row.id, messages)
+                history = {"messages": messages}
         for message in history.get("messages", []):
             event_summary = message.get("event_summary") or {}
             repair_commentary = bool(event_summary.get("commentary_preview")) and not event_summary.get("commentary_full")
@@ -654,11 +680,16 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 raise ValueError("Chat session not found")
             if self._digital_person_session_kind(project_id, session_id) in {'main', 'reflection'}:
                 raise ValueError('Digital hub system conversations cannot be archived or deleted')
+            from .roundtable_store import guard_lifecycle, purge_native_directory
+            guard_lifecycle(row)
+            roundtable = row.kind == "roundtable"
             engine_id, engine_session_id = row.engine, row.engine_session_id
         memory_key, sid = self._session_identity(project_id, session_id)
         removed = self.reset_scoped_session(project_id, session_id, memory_key, sid)
         with self._project_ctx(project_id) as project:
             self._event_journal.delete_session(project.workstep_dir, session_id)
+            if roundtable:
+                purge_native_directory(project, session_id)
         self._purge_engine_persistence(project_id, engine_id, engine_session_id)
         return removed
 
@@ -709,7 +740,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 continue
             with self._project_ctx(project_id):
                 row = ChatSession.get_or_none(ChatSession.id == session_id)
-                if row is None:
+                if row is None or row.kind == "roundtable":
                     skipped.append(session_id)
                     continue
                 if ChatMessage.select().where(
@@ -763,8 +794,18 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             .order_by(ChatMessage.created_at.desc())
             .first()
         )
+        if row.kind == "roundtable":
+            from models.roundtable import RoundtableRound
+            running = RoundtableRound.select().where(
+                (RoundtableRound.session == row.id) & (RoundtableRound.status == "running")
+            ).exists()
+        else:
+            running = ChatMessage.select().where(
+                (ChatMessage.session == row) & (ChatMessage.status == "running")
+            ).exists()
         return {
             "id": row.id,
+            "kind": row.kind,
             "project_id": project_id,
             "workflow_id": row.workflow_id,
             "title": row.title or "未命名会话",
@@ -790,12 +831,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             "message_count": ChatMessage.select()
             .where(ChatMessage.session == row)
             .count(),
-            "running": ChatMessage.select()
-            .where(
-                ChatMessage.session == row,
-                ChatMessage.status == "running",
-            )
-            .exists(),
+            "running": running,
             "last_message_status": last.status if last else None,
             "preview": _preview(last.content, PREVIEW_LENGTH) if last else "",
             "created_at": _iso(row.created_at),
@@ -819,7 +855,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         def ensure_session_exists() -> None:
             with self._project_ctx(project_id):
                 row = ChatSession.get_or_none(ChatSession.id == session_id)
-                if row is None:
+                if row is None or row.kind != "ordinary":
                     raise ValueError("Chat session not found")
                 validate_permission_selection(row.engine, permission_mode)
 
@@ -894,6 +930,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             row = ChatSession.get_or_none(ChatSession.id == session_id)
             if row is None:
                 raise ValueError("Chat session not found")
+            if row.kind == "roundtable":
+                raise ValueError("Roundtable conversations use the roundtable message endpoint")
             cached = self._sessions.get(memory_key)
             if cached is not None and not cached.lock.locked():
                 stored = _load_json(row.fork_context_json, None)

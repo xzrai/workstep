@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from time import monotonic
 from uuid import uuid4
 
 from engines.core.acp_base import AcpEngineBase
@@ -22,6 +23,39 @@ from engines.core.permissions import EnginePermissionPolicy
 
 SDK_VERSION = '0.4.12'
 _CANCELLED = object()
+
+
+class TauRoundtableBudget:
+    """Count actual provider requests across all members of one round."""
+
+    MAX_REQUESTS = 10
+    MAX_REQUEST_BYTES = 12 * 1024
+    MAX_OUTPUT_TOKENS = 512
+    WALL_SECONDS = 120
+    PROTOCOL = 'openai_responses'
+
+    def __init__(self):
+        self.deadline = monotonic() + self.WALL_SECONDS
+        self.requests = 0
+
+    def remaining(self):
+        return max(0.0, self.deadline - monotonic())
+
+    async def check_request(self, request):
+        if not self.remaining() or self.requests >= self.MAX_REQUESTS:
+            raise RuntimeError('Roundtable model request budget exhausted')
+        body = request.content
+        if len(body) > self.MAX_REQUEST_BYTES:
+            raise RuntimeError('Roundtable model request exceeds the input limit')
+        payload = json.loads(body)
+        if (not isinstance(payload, dict) or payload.get('tools') or payload.get('functions')
+                or payload.get('previous_response_id') or payload.get('conversation')
+                or payload.get('store') is not False):
+            raise RuntimeError('Roundtable requires tool-free requests with local history')
+        limit = payload.get('max_output_tokens')
+        if type(limit) is not int or not 0 < limit <= self.MAX_OUTPUT_TOKENS:
+            raise RuntimeError('Roundtable model request exceeds the output limit')
+        self.requests += 1
 
 
 def dependency_path():
@@ -172,12 +206,16 @@ class TauEngine(AcpEngineBase):
     def supports_live_step_message(self):
         return True
 
-    def session_path(self, session_id):
+    @staticmethod
+    def _session_filename(session_id):
         if not re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', session_id):
             raise ValueError('Invalid Tau session ID')
+        return session_id + '.jsonl'
+
+    def session_path(self, session_id):
         # Lives outside versioned packages and survives adapter updates.
         root = CONFIG_DIR / 'runtime/engines/tau-sessions'
-        return root / (session_id + '.jsonl')
+        return root / self._session_filename(session_id)
 
     async def resume_session(self, session_id, cwd, add_dirs=None, mcp_servers=None):
         if add_dirs or mcp_servers:
@@ -364,9 +402,20 @@ class TauEngine(AcpEngineBase):
                 request_timeout = seconds('request_timeout', 900)
                 read_timeout = seconds('read_timeout', 300)
                 tool_timeout = seconds('tool_timeout', 300)
-                client = await self.io(lambda: create_async_client(timeout=read_timeout, event_hooks={'response': [guard_response]}))
+                budget = kwargs.get('roundtable_request_budget')
+                hooks = {'response': [guard_response]}
                 options = dict(api_key=api_key,base_url=runtime.env['TAU_WORKSTEP_BASE_URL'],max_retries=1,
                                timeout_seconds=read_timeout, supports_images=True)
+                if budget is not None:
+                    if not kwargs.get('_disable_tools') or runtime.protocol != budget.PROTOCOL:
+                        raise ValueError('Roundtable requires a tool-free OpenAI Responses provider')
+                    remaining = budget.remaining()
+                    if not remaining:
+                        raise RuntimeError('Roundtable model request budget exhausted')
+                    request_timeout = min(request_timeout, remaining)
+                    hooks['request'] = [budget.check_request]
+                    options.update(max_tokens=budget.MAX_OUTPUT_TOKENS, max_retries=0)
+                client = await self.io(lambda: create_async_client(timeout=read_timeout, event_hooks=hooks))
                 if runtime.protocol == 'anthropic_messages':
                     provider = AnthropicProvider(AnthropicConfig(**options), client=client)
                 else:
@@ -375,7 +424,20 @@ class TauEngine(AcpEngineBase):
                          infer_api_from_model=False), client=client)
                 resolved_cwd = await self.io(lambda: str(Path(cwd).resolve()))
                 sid = session_id or uuid4().hex
-                storage_path = self.session_path(sid)
+                context_directory = kwargs.get('roundtable_context_directory') if budget is not None else None
+                if context_directory is None:
+                    storage_path = self.session_path(sid)
+                else:
+                    directory = Path(context_directory)
+                    def ensure_roundtable_directory():
+                        if directory.is_symlink() or directory.parent.is_symlink():
+                            raise ValueError('Roundtable context directory cannot be a symlink')
+                        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                        path = directory / self._session_filename(sid)
+                        if path.is_symlink():
+                            raise ValueError('Roundtable context cannot be a symlink')
+                        return path
+                    storage_path = await self.io(ensure_roundtable_directory)
                 if session_id and not await asyncio.to_thread(storage_path.is_file):
                     raise ValueError('Tau session does not exist')
                 storage = JsonlSessionStorage(storage_path)
@@ -406,6 +468,8 @@ class TauEngine(AcpEngineBase):
                                       tool_input=call.arguments,tool_use_id=call.id,session_id=sid)
                     return not approved, None if approved else 'Tool execution denied by WorkStep'
                 max_turns = int(values.get('max_turns', 30))
+                if budget is not None:
+                    max_turns = 1
                 if not 1 <= max_turns <= 1000:
                     raise ValueError('max_turns must be between 1 and 1000')
                 self._harness = AgentHarness(AgentHarnessConfig(provider=CheckedProvider(provider, request_timeout),model=runtime.model,

@@ -28,7 +28,7 @@ class ChatSessionTransitions:
             row = ChatSession.get_or_none(
                 ChatSession.id == session_id, ChatSession.project_id == project_id,
             )
-            if row is None:
+            if row is None or row.kind != "ordinary":
                 raise ValueError("Chat session not found")
             return {
                 "id": row.id, "project_id": project_id,
@@ -48,7 +48,7 @@ class ChatSessionTransitions:
             raise ValueError("Invalid service tier")
         with self._project_ctx(project_id):
             row = ChatSession.get_or_none(ChatSession.id == session_id)
-            if row is None:
+            if row is None or row.kind != "ordinary":
                 raise ValueError("Chat session not found")
             if not is_supported_effort(changes.get("thinking_effort") or "", row.engine,
                                        changes.get("model") or row.model or "", self._config.name):
@@ -169,7 +169,7 @@ class ChatSessionTransitions:
             row = ChatSession.get_or_none(
                 ChatSession.id == session_id,
             )
-            if row is None:
+            if row is None or row.kind != "ordinary":
                 raise ValueError("Chat session not found")
             provider_changed = (row.provider_id or "") != normalized_provider
             adapter = create_engine(engine)
@@ -304,7 +304,7 @@ class ChatSessionTransitions:
             source = ChatSession.get_or_none(
                 ChatSession.id == source_session_id,
             )
-            if source is None:
+            if source is None or source.kind != "ordinary":
                 raise ValueError("Chat session not found")
             persisted_running = ChatMessage.select().where(
                 ChatMessage.session == source,

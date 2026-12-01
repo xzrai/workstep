@@ -16,6 +16,7 @@ interface PendingMessageInsertsProps {
   items: PendingMessageInsert[]
   title: string
   titleTooltip: string
+  sendLabel?: string
   editingId?: string | null
   editingContent?: string
   sendingIds?: string[]
@@ -39,6 +40,7 @@ export default function PendingMessageInserts({
   items,
   title,
   titleTooltip,
+  sendLabel,
   editingId,
   editingContent = '',
   sendingIds = [],
@@ -213,21 +215,21 @@ export default function PendingMessageInserts({
                       type="button"
                       onClick={() => onSend(item)}
                       disabled={disabled || isSending}
-                      title={t('taskDetail.sendInsertTitle')}
+                      title={sendLabel ?? t('taskDetail.sendInsertTitle')}
                       className="pending-insert-button pending-insert-button--send"
                     >
-                      {t('chatInput.send')}
+                      {sendLabel ?? t('chatInput.send')}
                     </button>
                   )}
-                  <button
+                  {onEditStart && <button
                     type="button"
-                    onClick={() => onEditStart?.(item)}
+                    onClick={() => onEditStart(item)}
                     disabled={disabled || isSending}
                     title={t('taskDetail.editInsertTitle')}
                     className="pending-insert-button pending-insert-button--icon"
                   >
                     <Icon name="pencil" size={12} strokeWidth={2} />
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     onClick={() => onRemove?.(item.id)}

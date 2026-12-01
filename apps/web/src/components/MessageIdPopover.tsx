@@ -26,6 +26,7 @@ export interface MessageIdProps {
   projectId?: string | null
   /** Developer mode: show the「打开」button on the session row. */
   openEnabled?: boolean
+  iconOnly?: boolean
 }
 
 type CopyState = 'idle' | 'copied' | 'failed'
@@ -147,7 +148,7 @@ function hasId(value?: string | null) {
   return Boolean(value && value.trim())
 }
 
-export default function MessageIdPopover({ messageId, sessionId, projectId, openEnabled }: MessageIdProps) {
+export default function MessageIdPopover({ messageId, sessionId, projectId, openEnabled, iconOnly }: MessageIdProps) {
   const { t } = useI18n()
   const [visible, setVisible] = useState(false)
   const triggerRef = useRef<HTMLSpanElement>(null)
@@ -220,7 +221,7 @@ export default function MessageIdPopover({ messageId, sessionId, projectId, open
     >
       <button
         type="button"
-        className="chat-message-action chat-message-action--id"
+        className={`chat-message-action chat-message-action--id${iconOnly ? ' chat-message-action--id-icon' : ''}`}
         aria-haspopup="true"
         aria-expanded={visible}
         aria-label={t('meta.idPanelTitle')}
@@ -233,7 +234,7 @@ export default function MessageIdPopover({ messageId, sessionId, projectId, open
           whiteSpace: 'nowrap',
         }}
       >
-        {t(hasSession ? 'meta.sessionIdLabel' : 'meta.messageIdLabel')}
+        {iconOnly ? <Icon name="ellipsis" /> : t(hasSession ? 'meta.sessionIdLabel' : 'meta.messageIdLabel')}
       </button>
       {visible && (
         <span

@@ -113,7 +113,7 @@ export interface ChatInputEngineConfig {
   onEngineChange: (engineId: string) => boolean | void
   onProviderChange?: (providerId: string) => boolean | void
   onModelChange: (model: string) => void
-  onFastModelChange: (model: string) => void
+  onFastModelChange?: (model: string) => void
   onVisionModelChange?: (model: string) => void
   onThinkingEffortChange?: (value: string) => void
   onServiceTierChange?: (value: string) => void
@@ -193,8 +193,9 @@ export interface ChatInputResetStep {
 }
 
 export interface ChatInputMentions {
-  options: Array<{ id: string; label: string; color?: string }>
+  options: Array<{ id: string; label: string; color?: string; icon?: ReactNode }>
   menuLabel: string
+  buttonLabel?: string
   onSelect: (id: string) => void
 }
 
@@ -376,6 +377,7 @@ function ChatInput({
   const [skillsError, setSkillsError] = useState(false)
   const [skillIndex, setSkillIndex] = useState(0)
   const [mentionIndex, setMentionIndex] = useState(0)
+  const [manualMentionValue, setManualMentionValue] = useState<string | null>(null)
   const [mentionDismissedValue, setMentionDismissedValue] = useState<string | null>(null)
   const attachInputRef = useRef<HTMLInputElement>(null)
   const attachFileInputRef = useRef<HTMLInputElement>(null)
@@ -500,9 +502,8 @@ function ChatInput({
       || option.label.toLocaleLowerCase().includes(query)
       || option.id.toLocaleLowerCase().includes(query)
   })
-  const mentionMenuVisible = mentionQuery !== null
-    && mentionDismissedValue !== value
-    && filteredMentions.length > 0
+  const mentionMenuVisible = filteredMentions.length > 0
+    && (manualMentionValue === value || (mentionQuery !== null && mentionDismissedValue !== value))
 
   useEffect(() => {
     setMentionIndex(0)
@@ -632,6 +633,7 @@ function ChatInput({
       }
       if (event.key === 'Escape') {
         event.preventDefault()
+        setManualMentionValue(null)
         setMentionDismissedValue(value)
         return
       }
@@ -733,6 +735,7 @@ function ChatInput({
 
   const selectMention = (id: string) => {
     if (!mentions) return
+    setManualMentionValue(null)
     const selection = applyTaskStepMention(value, slashCursor)
     onChange(selection.value)
     mentions.onSelect(id)
@@ -827,7 +830,7 @@ function ChatInput({
       )}
       {mentionMenuVisible && mentions && (
         <div
-          className="chat-skill-menu"
+          className="chat-skill-menu chat-mention-menu"
           role="listbox"
           aria-label={mentions.menuLabel}
         >
@@ -847,7 +850,7 @@ function ChatInput({
                 aria-hidden="true"
                 style={{ color: option.color || 'var(--accent)' }}
               >
-                @
+                {option.icon ?? '@'}
               </span>
               <span className="chat-skill-menu-name">{option.label}</span>
             </button>
@@ -1085,6 +1088,19 @@ function ChatInput({
         <div className="chat-input-toolbar">
           <div className="chat-input-toolbar-scroll">
             {left}
+            {mentions?.buttonLabel && <button type="button" className="chat-input-pill"
+              aria-label={mentions.buttonLabel} title={mentions.buttonLabel} aria-expanded={mentionMenuVisible}
+              disabled={disabled || !mentions.options.length}
+              onClick={() => {
+                if (mentionMenuVisible) {
+                  setManualMentionValue(null)
+                  setMentionDismissedValue(value)
+                  return
+                }
+                setMentionIndex(0)
+                setManualMentionValue(value)
+                requestAnimationFrame(() => focusMarkdownCursor(value, slashCursor))
+              }}><Icon name="at-sign" /></button>}
             {connectors.control}
             {(imageAttach || roleBinding || workflowSkill || connectors.active || camera) && (
             <>
