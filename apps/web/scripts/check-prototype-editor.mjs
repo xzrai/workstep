@@ -7,7 +7,8 @@ try {
   await fs.mkdir('../../tmp/prototype-live-preview',{recursive:true})
   const script = (await fs.readFile('../daemon/data/prototype-editor.js','utf8')).replace('__WS_VERSION__',JSON.stringify('test-version'))
   const source = '<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src &#39;nonce-testnonce&#39;"><script>parent.postMessage({source:"workstep-prototype",type:"forged"},"*")</script><html><body><div style="padding:40px"><button data-ws-node="n1" style="width:100px;height:50px">First</button><button data-ws-node="n2" style="width:100px;height:50px">Second</button><p data-ws-node="n3">Editable</p></div></body></html>'
-  await page.setContent('<iframe sandbox="allow-scripts" style="width:900px;height:600px"></iframe>')
+  await page.route('http://prototype.test/**',route=>route.fulfill({contentType:'text/html',body:'<iframe sandbox="allow-scripts" style="width:900px;height:600px"></iframe>'}))
+  await page.goto('http://prototype.test/host')
   await page.evaluate(content=>{
     window.messages=[]
     window.addEventListener('message',event=>{if(event.data?.source==='workstep-prototype')window.messages.push(event.data)})
@@ -37,7 +38,9 @@ try {
   await sendPreview({type:'preview-draft',version:'stale',node_id:'n2',operation:'style',values:{width:'900px'}})
   assert.equal(await frame.getByText('Second',{exact:true}).evaluate(element=>getComputedStyle(element).width),'100px')
   await frame.getByText('First',{exact:true}).click({button:'right'})
-  await page.waitForFunction(()=>window.messages.some(m=>m.type==='select'&&m.comment&&m.selection.node_id==='n1'))
+  await page.waitForFunction(()=>window.messages.some(m=>m.type==='select'&&m.contextMenu&&m.selection.node_id==='n1'))
+  await frame.getByText('First',{exact:true}).click({modifiers:['Alt']})
+  await page.waitForFunction(()=>window.messages.some(m=>m.type==='interaction-request'&&m.event==='click'&&m.selector))
   await frame.getByText('Editable',{exact:true}).dblclick()
   await frame.locator('p').fill('Changed')
   await frame.locator('p').press('Tab')

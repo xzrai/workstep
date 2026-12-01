@@ -7,7 +7,8 @@ try{
   await fs.mkdir('../../tmp/prototype-move',{recursive:true})
   const bridge=(await fs.readFile('../daemon/data/prototype-editor.js','utf8')).replace('__WS_VERSION__',JSON.stringify('move-version'))
   const html='<!doctype html><style>body{margin:0}#stage{position:relative;margin:40px;width:720px;height:400px;padding:20px;border:1px solid #aaa}#target{position:absolute;left:80px;top:80px;width:100px;height:50px}#neighbor{position:absolute;left:300px;top:180px;width:120px;height:80px;background:#ddd}</style><div id="stage"><button id="target" data-ws-node="n1">Move me</button><div id="neighbor" data-ws-node="n2">Align here</div></div>'
-  await page.setContent('<iframe sandbox="allow-scripts" style="width:950px;height:650px"></iframe>')
+  await page.route('http://prototype-move.test/**',route=>route.fulfill({contentType:'text/html',body:'<iframe sandbox="allow-scripts" style="width:950px;height:650px"></iframe>'}))
+  await page.goto('http://prototype-move.test/host')
   await page.evaluate(source=>{window.messages=[];window.addEventListener('message',event=>{if(event.data?.source==='workstep-prototype')window.messages.push(event.data)});document.querySelector('iframe').srcdoc=source},html+'<script>'+bridge+'</script>')
   await page.waitForFunction(()=>window.messages.some(message=>message.type==='ready'))
   const host=data=>page.evaluate(message=>document.querySelector('iframe').contentWindow.postMessage({source:'workstep-prototype-host',version:'move-version',...message},'*'),data)

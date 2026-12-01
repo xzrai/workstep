@@ -6,12 +6,12 @@ import os
 from pathlib import Path
 
 
-def _find_rollout_path(thread_id: str, reported_path: str | None) -> Path | None:
+def _find_rollout_path(thread_id: str, reported_path: str | None, *, codex_home: str | None = None) -> Path | None:
     if reported_path:
         path = Path(reported_path)
         if path.is_file():
             return path
-    sessions = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
+    sessions = Path(codex_home or os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
     return next(sessions.rglob(f"*{thread_id}.jsonl"), None)
 
 

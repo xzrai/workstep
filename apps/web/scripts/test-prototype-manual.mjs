@@ -54,7 +54,7 @@ try {
  await frame.getByRole('heading',{name:'项目详情',exact:true}).waitFor()
  await page.getByRole('button',{name:'detail.html',exact:true}).click()
  await page.getByRole('button',{name:'index.html',exact:true}).click()
- await frame.getByRole('button',{name:'查看详情',exact:true}).click({button:'right'})
+ await frame.getByRole('button',{name:'查看详情',exact:true}).click()
  await page.locator('.prototype-comment textarea').fill('将这个按钮改成绿色，保留旁边按钮的样式。')
  // Screenshot contains real UI and an unsent draft, never simulated results.
  await page.screenshot({path:'../landing/src/manual/screenshots/prototype-editor.jpg',type:'jpeg',quality:88})

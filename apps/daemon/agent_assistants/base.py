@@ -1415,7 +1415,7 @@ class AssistantRuntime:
                         "content": failed_content,
                         "id": active_message_id[0],
                         "engine": session.engine,
-                        "model": session.model,
+                        "model": active_message[0].get("model") or session.model,
                         "status": "error",
                         "created_at": active_started_at[0],
                         "ended_at": utc_now().isoformat(),
@@ -1582,6 +1582,10 @@ class AssistantRuntime:
                                 )
                                 seq_holder[0] += 1
                             return
+                        if event.type in {"session_started", "session_info_update", "usage_update"}:
+                            reported_model = event.data.get("model")
+                            if isinstance(reported_model, str) and reported_model.strip():
+                                active_message[0]["model"] = reported_model.strip()
                         if event.type == "session_started":
                             resolved = str(event.data.get("session_id") or "")
                             if resolved:
@@ -1664,6 +1668,7 @@ class AssistantRuntime:
                             "compacted",
                             "goal_update",
                             "session_started",
+                            "session_info_update",
                         }:
                             await self._record_journal_event(
                                 active_journal_ref[0],
@@ -1772,7 +1777,7 @@ class AssistantRuntime:
                                         "id": next_message_id,
                                         "prompt": active_prompt[0],
                                         "engine": session.engine,
-                                        "model": session.model,
+                                        "model": active_message[0].get("model") or session.model,
                                         "author_id": session.engine or "assistant",
                                         "author_username": session.engine or "assistant",
                                         "author_name": session.engine or "助手",
@@ -1977,7 +1982,7 @@ class AssistantRuntime:
                         "content": reply,
                         "id": active_message_id[0],
                         "engine": session.engine,
-                        "model": session.model,
+                        "model": active_message[0].get("model") or session.model,
                         "status": "succeeded",
                         "created_at": active_started_at[0],
                         "ended_at": utc_now().isoformat(),
@@ -2011,7 +2016,7 @@ class AssistantRuntime:
                 turn_persisted[0] = await self._persist_session(session)
                 if turn_persisted[0]:
                     await self._record_message_usage(
-                        session, turn_id, active_message[0], turn_model,
+                        session, turn_id, active_message[0], active_message[0].get("model") or turn_model,
                     )
                 seq_holder[0] = await self._publish(
                     session,
@@ -2047,7 +2052,7 @@ class AssistantRuntime:
                         "content": stopped_content,
                         "id": active_message_id[0],
                         "engine": session.engine,
-                        "model": session.model,
+                        "model": active_message[0].get("model") or session.model,
                         "status": "stopped",
                         "created_at": active_started_at[0],
                         "ended_at": ended_at,
@@ -2088,7 +2093,7 @@ class AssistantRuntime:
                             "content": stopped_content,
                             "id": active_message_id[0],
                             "engine": session.engine,
-                            "model": session.model,
+                            "model": active_message[0].get("model") or session.model,
                             "status": "stopped",
                             "created_at": active_started_at[0],
                             "ended_at": ended_at,
@@ -2505,6 +2510,7 @@ class AssistantRuntime:
         event_sequence: int,
     ) -> int:
         """发布出口：内部事件 → AG-UI 标准事件后推送。"""
+        message_model = next((item.get("model") for item in session.messages if item.get("id") == assistant_message_id), None)
         payload = {
             "event_id": str(uuid.uuid4()),
             "project_id": session.project_id,
@@ -2512,7 +2518,7 @@ class AssistantRuntime:
             "channel": self._config.channel,
             "message_id": assistant_message_id,
             "engine": session.engine,
-            "model": session.model,
+            "model": message_model or session.model,
             "event_sequence": event_sequence,
             "type": event_type,
             # 广播出口截断超大工具载荷（30MB 级 raw_output 会冻结浏览器）；

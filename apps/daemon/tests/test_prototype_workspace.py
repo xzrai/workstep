@@ -18,6 +18,7 @@ def test_one_workspace_and_stable_documents(tmp_path):
     second = PrototypeWorkspace.open(root, root / '.workstep', root / 'detail.html')
     assert second.id == work.id
     assert len(work.state()['documents']) == 2
+    assert work.state()['source_root'] == str(root)
     assert not (work.directory / 'workspace/.workstep').exists()
 
 
@@ -177,6 +178,7 @@ def test_upload_prototype_is_not_claimed_by_parent_workspace(tmp_path, external_
     assert work.id != parent.id
     assert work.document('human-brain.html').source == '<h1>Brain</h1>'
     assert work.original() == entry.parent
+    assert work.state()['source_root'] == str(entry.parent)
     assert PrototypeWorkspace.open(root, data, entry).id == work.id
     if not external_data:
         assert PrototypeWorkspace.open(root, data, root / 'index.html').id == parent.id

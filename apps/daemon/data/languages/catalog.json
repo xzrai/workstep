@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "320c134950b9e818a89a12f7d5bc911b850c3e5901b18764cf50706fcb35e0fa",
+  "revision": "8af16b07c73dcb0d0a5d576672ed5b2efb4ed8d6c05297dcfab542dea6e7c8ae",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -1095,6 +1095,15 @@
     "gatewayRecovery.paused": "自动连接已暂停",
     "gatewayRecovery.retry": "重新连接",
     "gatewayRecovery.dismiss": "暂不重试",
+    "prototype.directoryUnavailable": "无法确定原始目录，请重新打开原型编辑器。",
+    "prototype.region": "圈选",
+    "prototype.regionCount": "{count} 个元素",
+    "prototype.eventClick": "触发点击",
+    "prototype.eventDoubleClick": "触发双击",
+    "prototype.eventEnter": "鼠标进入",
+    "prototype.eventLeave": "鼠标移出",
+    "prototype.eventFocus": "聚焦",
+    "prototype.commentElement": "评论此元素",
     "prototype.runtimeInspection": "动态渲染页面：可点选评论，由原型助手修改生成脚本；暂不支持属性直接回写。",
     "prototype.navigationBlocked": "请先完成保存，并发送或清空评论后再切换页面。",
     "prototype.files": "文件目录",

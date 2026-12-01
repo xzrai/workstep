@@ -72,5 +72,5 @@
 .face-welcome-advanced .face-welcome-fields{margin-top:var(--space-3)}
 .face-welcome-settings .face-button-pair{align-items:stretch}
 
-.digital-person-vision > [role=tabpanel]{min-width:0;padding:var(--space-5);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg)}
+.digital-person-vision > [role=tabpanel]{min-width:0;padding:var(--space-4);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg)}
 @media(max-width:1023px){.digital-person-vision > [role=tabpanel]{padding:var(--space-4)}}

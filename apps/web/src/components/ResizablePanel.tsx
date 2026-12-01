@@ -45,13 +45,14 @@ function resized(start: Bounds, edge: Edge, dx: number, dy: number, minWidth: nu
 }
 
 interface Props extends Omit<ComponentPropsWithRef<'div'>, 'ref'> {
+  dragHandleSelector?: string
   minWidth?: number
   minHeight?: number
 }
 
 /** Eight desktop resize handles for window-style dialogs. The original layout is restored on compact screens. */
 const ResizablePanel = forwardRef<HTMLDivElement, Props>(function ResizablePanel(
-  { children, className, style, minWidth = 280, minHeight = 160, onPointerDown, onKeyDown, ...rest }, forwardedRef,
+  { children, className, style, minWidth = 280, minHeight = 160, dragHandleSelector, onPointerDown, onKeyDown, ...rest }, forwardedRef,
 ) {
   const { t } = useI18n()
   const compact = useCompactLayout()
@@ -123,12 +124,14 @@ const ResizablePanel = forwardRef<HTMLDivElement, Props>(function ResizablePanel
   const startMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (compact || event.button !== 0) return
     const target = event.target as HTMLElement
-    const handle = target.closest<HTMLElement>(DRAG_TARGET)
+    const handle = target.closest<HTMLElement>(dragHandleSelector||DRAG_TARGET)
     const directHeader = handle?.parentElement === panelRef.current
     const scheduleHeader = handle?.classList.contains('schedule-header') && handle.parentElement?.parentElement === panelRef.current
-    if (!directHeader && !scheduleHeader) return
+    const scopedHeader=Boolean(dragHandleSelector&&handle?.closest('.resizable-panel')===panelRef.current)
+    if (!directHeader && !scheduleHeader && !scopedHeader) return
     if (target !== handle && target.closest(INTERACTIVE_TARGET)) return
     event.preventDefault()
+    if(scopedHeader)event.stopPropagation()
     event.currentTarget.setPointerCapture?.(event.pointerId)
     const start = currentBounds()
     const pointer = { x: event.clientX, y: event.clientY }
@@ -157,12 +160,14 @@ const ResizablePanel = forwardRef<HTMLDivElement, Props>(function ResizablePanel
   }
 
   const moveWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (compact || !(event.target as HTMLElement).matches('[data-dialog-drag-handle]')) return
+    if (compact || !(event.target as HTMLElement).matches(dragHandleSelector||'[data-dialog-drag-handle]')) return
+    if(dragHandleSelector&&(event.target as HTMLElement).closest('.resizable-panel')!==panelRef.current)return
     const step = event.shiftKey ? 40 : 12
     const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
     const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
     if (!dx && !dy) return
     event.preventDefault()
+    if(dragHandleSelector)event.stopPropagation()
     const start = currentBounds()
     setBounds(clamp({ ...start, x: start.x + dx, y: start.y + dy }))
   }

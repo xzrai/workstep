@@ -1,7 +1,7 @@
 import './helpers/domEnv.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { StrictMode, act, useEffect } from 'react'
+import { StrictMode, Suspense, act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { applySkin } from '../src/skins/runtime'
 import { defaultSkin } from '../src/skins/contract'
@@ -336,15 +336,54 @@ test('catch-up never splits a complete emoji grapheme', async () => {
 })
 
 
-test('a thousand-character live burst accelerates without paragraph-sized parse jumps', () => {
-  let remaining=1000, step=REVEAL_STEP_CHARS, frames=0
-  while(remaining>0){
-    step=revealStepFor(remaining,step)
-    assert.ok(step<=32, `paragraph-sized jump: ${step}`)
-    remaining-=Math.min(remaining,step)
-    frames++
+test('a live backlog drains linearly within the catch-up budget', () => {
+  for (const total of [200, 1000, 2048, 5000]) {
+    let remaining = total
+    let step = 0
+    const advances: number[] = []
+    while (remaining > 0 && advances.length <= MAX_CATCH_UP_FRAMES) {
+      step = revealStepFor(remaining, step)
+      advances.push(Math.min(remaining, step))
+      remaining -= advances.at(-1)!
+    }
+    assert.equal(remaining, 0, `${total} characters must drain within the budget`)
+    assert.ok(advances.slice(0, -1).every(value => value === advances[0]), 'a shrinking queue must not decelerate')
   }
-  assert.ok(frames*MIN_REVEAL_FRAME_MS<=3000,'live backlog must not take eleven seconds to drain')
+})
+
+test('a medium live burst keeps equal advances without increasing render frequency', async () => {
+  outputs = []
+  const h = await renderHarness({ content: '', streaming: true })
+  try {
+    await h.set({ content: '文'.repeat(200) })
+    for (let i = 0; i < 6; i++) await act(async () => { await sleep(90) })
+    assert.equal(outputs.at(-1)?.length, 200)
+    const lengths = outputs.map(value => value.length)
+    const advances = lengths.slice(1).map((value, i) => value - lengths[i])
+    assert.ok(advances.length <= MAX_CATCH_UP_FRAMES, 'do not schedule more Markdown updates to catch up')
+    assert.ok(advances.slice(0, -1).every(value => Math.abs(value - advances[0]) <= 5), `expected linear release, got ${advances}`)
+  } finally { await h.unmount() }
+})
+
+test('a delayed timer catches up by elapsed time in one update', async (t) => {
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  outputs = []
+  const h = await renderHarness({ content: '', streaming: true })
+  try {
+    await h.set({ content: '文'.repeat(200) })
+    assert.equal(outputs.at(-1)?.length, 40)
+    const before = outputs.length
+    // The event loop was unavailable for three intervals. One callback must
+    // advance its elapsed share without scheduling a burst of missed renders.
+    now = 270
+    await act(async () => { t.mock.timers.tick(90) })
+    assert.equal(outputs.at(-1)?.length, 160)
+    assert.equal(outputs.length, before + 1)
+    await act(async () => { t.mock.timers.tick(89) })
+    assert.equal(outputs.length, before + 1, 'leave the next parse interval free')
+  } finally { await h.unmount() }
 })
 
 test('a tiny first chunk gets a bounded buffer instead of flashing before the next packet', async () => {
@@ -376,12 +415,86 @@ test('selected slow rate stays near 90 characters per second after frame roundin
 })
 
 
-test('live pacing can slow down after a burst instead of retaining its peak speed', () => {
-  assert.ok(revealStepFor(40, 32, {}, true, 50) < 32, 'do not drain a small follow-up at the previous burst speed')
+test('a drained queue resets its speed for a slow follow-up', () => {
+  assert.equal(revealStepFor(0, 200), REVEAL_STEP_CHARS)
+  assert.ok(revealStepFor(12, 0, {}, true, 30) <= 3)
 })
 
 test('live pacing follows slow packet delivery but completion bypasses that limit', () => {
-  const live = revealStepFor(12, 8, {}, true, 30)
+  const live = revealStepFor(12, 0, {}, true, 30)
   assert.ok(live <= 3, 'leave enough buffered text between slow packets')
   assert.ok(revealStepFor(100, live, {}, false, 30) >= 20)
+})
+
+
+test('urgent input commits while a live body update is still rendering', async () => {
+  const prefix = '已经显示的正文'
+  let blocked = true
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  function Body({ content }: { content: string }) {
+    const shown = useStreamReveal(content, true, false, true)
+    if (blocked && shown !== prefix) throw gate
+    return <p data-body>{shown}</p>
+  }
+  function Conversation({ content }: { content: string }) {
+    const [draft, setDraft] = useState('')
+    return <>
+      <input aria-label="draft" value={draft} onChange={event => setDraft(event.target.value)} />
+      <button onClick={() => setDraft('正在输入')}>input</button>
+      <Suspense fallback={<p data-fallback>loading</p>}><Body content={content} /></Suspense>
+    </>
+  }
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<Conversation content={prefix} />))
+    await act(async () => root.render(<Conversation content={prefix + '新增正文'.repeat(50)} />))
+    await act(async () => host.querySelector('button')!.click())
+    assert.equal(host.querySelector('input')!.value, '正在输入', 'urgent input must commit without waiting for the body')
+    assert.equal(Boolean(host.querySelector('[data-fallback]')), false, 'keep the committed body visible while its update yields')
+    assert.equal(host.querySelector('[data-body]')?.textContent, prefix)
+    blocked = false
+    await act(async () => { release(); await gate })
+    assert.ok(host.querySelector('[data-body]')!.textContent!.length > prefix.length, 'the queued body must resume after yielding')
+  } finally {
+    blocked = false
+    release()
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})
+
+
+test('selection freeze cancels an already pending background body update', async () => {
+  const prefix = '可以选择的已显示正文'
+  let blocked = true
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  function Body({ content, frozen }: { content: string; frozen: boolean }) {
+    const shown = useStreamReveal(content, true, frozen, true)
+    if (blocked && shown !== prefix) throw gate
+    return <p>{shown}</p>
+  }
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const content = prefix + '新增正文'.repeat(50)
+  const render = (text: string, frozen = false) => act(async () => root.render(
+    <Suspense fallback={<p data-fallback>loading</p>}><Body content={text} frozen={frozen} /></Suspense>,
+  ))
+  try {
+    await render(prefix)
+    await render(content)
+    await render(content, true)
+    blocked = false
+    await act(async () => { release(); await gate })
+    assert.equal(host.textContent, prefix, 'a transition queued before selection must not change frozen text')
+    await render(content, false)
+    assert.equal(host.textContent, content, 'selection release must still flush the latest body')
+  } finally {
+    blocked = false
+    release()
+    await act(async () => root.unmount())
+    host.remove()
+  }
 })

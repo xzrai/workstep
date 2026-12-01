@@ -5,6 +5,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
 import PrototypeEditor from '../src/components/prototype/PrototypeEditor'
+import {useProjectStore} from '../src/stores/projectStore'
+import type {Project} from '../src/api/client'
 import { usePrototypeStore } from '../src/stores/prototypeStore'
 
 const workspace = {id:'a'.repeat(32), path:'index.html', root:'.', status:'idle', pending:false, error:'', bytes:20,
@@ -25,6 +27,7 @@ test('prototype editor selects exact nodes, posts versioned edits, switches docu
     },
   })
   useLocaleStore.setState({locale:'zh-CN'})
+  useProjectStore.setState({projects:[{id:'p',name:'Project',path:'/original/project',type:'local',workflows:[]} as Project],activeProject:null})
   const previousFetch = globalThis.fetch
   const calls: {path:string;body:Record<string,unknown>;query:string|null}[] = []
   let failChatOnce = true
@@ -40,7 +43,7 @@ test('prototype editor selects exact nodes, posts versioned edits, switches docu
     if(url.pathname.endsWith('/document')&&documentGate)await documentGate
     let result:unknown = {}
     if(url.pathname.endsWith('/open')||url.pathname.endsWith('/edit')||url.pathname.endsWith('/undo')) result = undoExhausted?{...workspace,history:workspace.history.map(item=>({...item,undone:true}))}:workspace
-    else if(url.pathname.endsWith('/document')) result = {inspection_only:inspectionOnly,version:renderVersion,nodes:{n2:{editable:true,text_editable:true,source:'<button>Second</button>',line:1}},html_preview:{token:'ticket-'+renderVersion,entry:url.searchParams.get('path')}}
+    else if(url.pathname.endsWith('/document')) result = {interactive:url.searchParams.get('interactive')==='true',inspection_only:inspectionOnly,version:renderVersion,nodes:{n2:{editable:true,text_editable:true,source:'<button>Second</button>',line:1}},html_preview:{token:'ticket-'+renderVersion,entry:url.searchParams.get('path')}}
     else if(url.pathname.endsWith('/diff')) result = {diff:'@@ -1 +1 @@\n-Before\n+After\n'}
     else if(url.pathname.endsWith('/history')) result = {session_id:'prototype:p:'+url.searchParams.get('path'),messages:[]}
     else if(url.pathname.endsWith('/assistant/list')) result = {assistants:[]}
@@ -86,17 +89,15 @@ test('prototype editor selects exact nodes, posts versioned edits, switches docu
     assert.equal(calls.filter(call=>call.path.endsWith('/undo')).length,3,'iframe undo is current and duplicate requests are locked')
     const modes = document.querySelector('[role="group"].prototype-mode-switch')!
     assert.ok(modes, 'browse and select share one segmented control')
-    assert.equal(modes.querySelectorAll('button').length, 2)
-    const browse = [...modes.querySelectorAll('button')].find(button=>button.textContent==='浏览')!
-    await act(async()=>browse.click())
-    assert.equal(browse.getAttribute('aria-pressed'), 'true')
-    assert.ok(calls.some(call=>call.path.endsWith('/document')))
-    documentGate=new Promise(resolve=>{releaseDocument=resolve})
+    assert.equal(modes.querySelectorAll('button').length, 3)
+    await click('圈选')
+    const regionFrame=document.querySelector('iframe')!
+    const regionSelection={...selection,kind:'region',tag:'region',node_id:null,text:'Second',region:{x:10,y:20,width:200,height:100},elements:[{node_id:'n2',selector:'button',text:'Second'}]}
+    await act(async()=>window.dispatchEvent(new window.MessageEvent('message',{source:regionFrame.contentWindow,data:{source:'workstep-prototype',token:'ticket-v1',type:'select',version:'v1',selection:regionSelection}})))
+    assert.match(document.querySelector('.prototype-comment')!.textContent!,/圈选/)
+    assert.equal(Boolean(document.querySelector('input[aria-label="width"]')),false,'region comments do not expose single-node property edits')
+    assert.match(document.querySelector('.prototype-properties')!.textContent!,/1 个元素/)
     await click('点选')
-    const browsingFrame=document.querySelector('iframe')!
-    await act(async()=>window.dispatchEvent(new window.MessageEvent('message',{source:browsingFrame.contentWindow,data:{source:'workstep-prototype',token:'ticket-v1',type:'edit',version:'v1',node_id:'n2',operation:'text',values:{text:'FORGED DURING MODE SWITCH'}}})))
-    assert.equal(calls.filter(call=>call.path.endsWith('/edit')).length,0,'old browse scripts cannot edit while the safe editor document is loading')
-    await act(async()=>{documentGate=null;releaseDocument();await new Promise(resolve=>setTimeout(resolve,0))})
     const mobile = document.querySelector<HTMLButtonElement>('button[aria-label="手机预览"]')!
     assert.ok(mobile)
     await act(async()=>mobile.click())
@@ -159,6 +160,7 @@ test('prototype editor selects exact nodes, posts versioned edits, switches docu
     await act(async()=>window.dispatchEvent(new window.MessageEvent('message',{source:navigatedFrame.contentWindow,data:{source:'workstep-prototype',token:'ticket-v1',type:'edit',node_id:'n2',operation:'text',values:{text:'New detail'},version:'v1'}})))
     assert.equal(calls.filter(call=>call.path.endsWith('/edit')).at(-1)!.body.path,'detail.html','edits target destination file')
     await click('文件目录')
+    assert.equal(document.querySelector<HTMLButtonElement>('.prototype-tree button[aria-label="打开目录"]')!.disabled,false,'directory opener survives edit/action state responses without source_root or path')
     assert.equal(directory.getAttribute('aria-expanded'),'true')
     assert.equal(document.querySelectorAll('.prototype-tree [role=treeitem][aria-expanded]').length,1)
     await click('detail.html')
@@ -223,6 +225,39 @@ test('prototype editor selects exact nodes, posts versioned edits, switches docu
     const count=calls.filter(call=>call.path.endsWith('/undo')).length
     await act(async()=>undo.dispatchEvent(undoKey()))
     assert.equal(calls.filter(call=>call.path.endsWith('/undo')).length,count,'exhausted shortcut does not request undo')
+    const pendingFrame=document.querySelector('iframe')!
+    const interactionMessages:Record<string,unknown>[]=[]
+    pendingFrame.contentWindow!.postMessage=message=>interactionMessages.push(message)
+    await act(async()=>window.dispatchEvent(new window.MessageEvent('message',{source:pendingFrame.contentWindow,data:{source:'workstep-prototype',token:'ticket-v2',type:'interaction-request',version:'v2',selector:'#open',event:'click'}})))
+    assert.equal(interactionMessages.some(message=>message.type==='trigger-event'),false,'first interaction waits for the live document to load')
+    await act(async()=>window.dispatchEvent(new window.MessageEvent('message',{source:pendingFrame.contentWindow,data:{source:'workstep-prototype',token:'ticket-v2',type:'ready',version:'v2'}})))
+    assert.deepEqual(interactionMessages.find(message=>message.type==='trigger-event'),{source:'workstep-prototype-host',type:'trigger-event',selector:'#open',event:'click',route:[]},'queued Alt/context action reaches the live page once ready')
+    const browse = [...modes.querySelectorAll('button')].find(button=>button.textContent==='浏览')!
+    await act(async()=>browse.click())
+    const interactiveFrame=document.querySelector('iframe')!
+    const interactiveSrc=interactiveFrame.src
+    const modeReads=calls.filter(call=>call.path.endsWith('/document')).length
+    await click('点选')
+    assert.equal(document.querySelector('iframe')!.src,interactiveSrc,'select mode retains the interactive document and open menus')
+    assert.equal(calls.filter(call=>call.path.endsWith('/document')).length,modeReads,'switching back to point selection never reloads the page')
+    const beforeForged=calls.filter(call=>call.path.endsWith('/edit')).length
+    await act(async()=>window.dispatchEvent(new window.MessageEvent('message',{source:interactiveFrame.contentWindow,data:{source:'workstep-prototype',token:'ticket-v2',type:'edit',version:'v2',node_id:'n2',operation:'text',values:{text:'FORGED INTERACTIVE WRITE'}}})))
+    assert.equal(calls.filter(call=>call.path.endsWith('/edit')).length,beforeForged,'active prototype scripts cannot write files through bridge events')
+    await act(async()=>window.dispatchEvent(new window.MessageEvent('message',{source:interactiveFrame.contentWindow,data:{source:'workstep-prototype',token:'ticket-v2',type:'select',version:'v2',selection:{...selection,version:'v2'}}})))
+    const interactiveWidth=document.querySelector<HTMLInputElement>('input[aria-label="width"]')!
+    await act(async()=>{setWidth.call(interactiveWidth,'333px');interactiveWidth.dispatchEvent(new window.Event('input',{bubbles:true}))})
+    await act(async()=>interactiveWidth.dispatchEvent(new window.FocusEvent('focusout',{bubbles:true})))
+    assert.equal(calls.filter(call=>call.path.endsWith('/edit')).length,beforeForged+1,'explicit host property edits remain available during interactive selection')
+    const deletionWrites=calls.filter(call=>call.path.endsWith('/edit')).length
+    const deletionMessage=(type:string,target=selection)=>window.dispatchEvent(new window.MessageEvent('message',{source:interactiveFrame.contentWindow,data:{source:'workstep-prototype',token:'ticket-v2',type,version:'v2',selection:{...target,version:'v2'}}}))
+    await act(async()=>deletionMessage('delete-request'))
+    assert.ok(document.querySelector('.confirm-dialog-panel'),'interactive right-click deletion asks for confirmation')
+    assert.equal(calls.filter(call=>call.path.endsWith('/edit')).length,deletionWrites,'request alone never deletes')
+    await act(async()=>deletionMessage('select',{...selection,node_id:'n3',text:'Wrong target'}))
+    assert.doesNotMatch(document.querySelector('.prototype-properties')!.textContent!,/Wrong target/,'confirmation keeps its selected target')
+    await act(async()=>document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click())
+    assert.equal(calls.filter(call=>call.path.endsWith('/edit')).at(-1)!.body.operation,'delete')
+    assert.equal(calls.filter(call=>call.path.endsWith('/edit')).at(-1)!.body.node_id,'n2')
     inspectionOnly=true
     await act(async()=>document.querySelector<HTMLButtonElement>('.prototype-toolbar button[aria-label="刷新"]')!.click())
     assert.match(document.querySelector('.prototype-recovery[role="status"]')!.textContent!,/动态渲染页面/)
@@ -241,6 +276,7 @@ test('prototype editor selects exact nodes, posts versioned edits, switches docu
     await act(async()=>root.unmount())
     globalThis.fetch=previousFetch
     usePrototypeStore.setState({sessions:{}})
+    useProjectStore.setState({projects:[],activeProject:null})
     container.remove()
     unrelatedStatus.remove()
     await window.happyDOM.close()

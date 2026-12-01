@@ -173,7 +173,7 @@ class PrototypeWorkspace:
     def state(self):
         with self.lock:
             data = self.load()
-            return {'id': self.id, 'root': data['root'], 'status': data['status'],
+            return {'id': self.id, 'root': data['root'], 'source_root': str(self.original(data)), 'status': data['status'],
                     'documents': [{'path': path, 'id': key} for path, key in data['documents'].items()],
                     'files': list(data['files']), 'history': data['history'],
                     'error': data.get('error', ''), 'pending': data.get('pending') is not None,

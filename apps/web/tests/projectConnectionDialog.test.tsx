@@ -11,7 +11,7 @@ import { useProjectStore } from '../src/stores/projectStore'
 import { useUserSettingsStore } from '../src/stores/userSettingsStore'
 import { useManagedModeStore } from '../src/stores/managedModeStore'
 
-test('local and remote tabs preserve drafts, collapse storage and submit the displayed target', async () => {
+test('local and remote tabs preserve drafts, show the storage checkbox and submit the displayed target', async () => {
   const { document, window } = installDomEnvironment()
   useLocaleStore.setState({ locale: 'zh-CN' })
   const settings = useUserSettingsStore.getState()
@@ -41,10 +41,9 @@ test('local and remote tabs preserve drafts, collapse storage and submit the dis
     await act(async () => root.render(<I18nProvider><ProjectConnectionDialog open onClose={() => {}} onConnected={() => {}} /></I18nProvider>))
     assert.equal(container.querySelectorAll('[role="tab"]').length, 2)
     assert.equal(container.querySelector('.project-connection-target-path')?.textContent, '/workspace')
-    assert.equal(Boolean(container.querySelector('[role="switch"]')), false)
-    await act(async () => button('存储设置跟随项目').click())
-    assert.equal(container.querySelector('[role="switch"]')?.getAttribute('aria-checked'), 'true')
-    await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
+    assert.equal(Boolean(container.querySelector('.project-connection-storage-toggle')), false)
+    assert.equal(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked, true)
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
     await input('#project-git-url', 'https://example.com/team/repo.git')
     await act(async () => container.querySelector<HTMLElement>('[role="option"]')!.click())
     assert.equal(container.querySelector('.project-connection-target-path')?.textContent, '/workspace/repo')

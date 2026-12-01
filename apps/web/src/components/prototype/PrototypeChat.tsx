@@ -58,10 +58,10 @@ export default function PrototypeChat({projectId,workspaceId,path,selection,comm
   return <AssistantChatPanel visibilityPermission="file.edit" projectId={projectId} sessionId={sid} title={t('prototype.assistant')}
     messages={session?.messages||[]} running={Boolean(session?.running)} stopping={stopping}
     composerDisabled={!sid||disabled||sending}
-    input={input} onInputChange={value=>{drafts.set(draftKey,value);setInput(value)}} sendError={error} locale={locale} attachmentPrefix={path}
+    input={input} onInputChange={value=>{drafts.set(draftKey,value);setInput(value)}} sendError={error} locale={locale} attachmentPrefix={`prototype-${workspaceId.slice(0,22)}`} onAttachmentError={setError}
     onSend={content=>void send(content ?? input).then(ok=>{if(ok){drafts.delete(draftKey);setInput('')}})} onSendContent={content=>send(content)}
     onStop={()=>{setStopping(true);void api.stop(path).catch(e=>setError(String(e))).finally(()=>setStopping(false))}}
-    composerStatus={selection?<span className="prototype-context">{t('prototype.selected')} {selection.tag} {selection.text.slice(0,32)}</span>:undefined}
+    composerStatus={selection?<span className="prototype-context">{t('prototype.selected')} {selection.kind==='region'?t('prototype.region'):selection.tag} {selection.text.slice(0,32)}</span>:undefined}
     copy={{emptyIntro:t('prototype.intro'),thinking:t('aiFlow.thinking'),me:t('aiFlow.me'),meInitials:t('aiFlow.meInitials'),agent:t('prototype.assistant'),agentInitials:'AI',placeholder:t('prototype.placeholder'),fullPrompt:t('aiFlow.fullPrompt'),closePrompt:t('aiFlow.closePrompt')}}
     config={{projectId,engines,engine,model,fastModel:'',defaultEngine:settings?.resolved?.engine||'',providers,providerId:provider,thinkingEffort:effort,
       disabled:!settings||Boolean(session?.running)||disabled,onEngineChange:value=>{setEngine(value);setModel('');setProvider('')},onModelChange:setModel,onProviderChange:setProvider,onFastModelChange:()=>{},onThinkingEffortChange:setEffort}}

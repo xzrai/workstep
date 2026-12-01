@@ -46,6 +46,7 @@ interface Props {
   config: EngineConfigPayload | null
   /** Extra controls rendered in the footer row. */
   footerSlot?: ReactNode
+  renderFieldControl?: (field: EngineConfigField, control: ReactNode) => ReactNode
   onSaved?: (result: EngineConfigSchema) => void
   /** Reports draft values upward (panel uses provider_id to follow supplier for model list). */
   onValuesChange?: (values: Record<string, string>) => void
@@ -71,6 +72,7 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
     engineId,
     config,
     footerSlot,
+    renderFieldControl,
     onSaved,
     onValuesChange,
     onFormStateChange,
@@ -241,6 +243,16 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
     const isJson = field.type === 'json'
     const isModelMap = field.type === 'model_map'
     const options = field.options || []
+    const selectControl = isSelect ? (
+      <Select id={`engine-config-${engineId}-${field.key}`} value={value} disabled={saving}
+        onChange={(event) => setFieldValue(field.key, event.target.value)}>
+        <option value="">{field.placeholder || (field.required ? t('engineForm.selectPlaceholder') : '')}</option>
+        {options.map((option) => <option key={option.value} value={option.value}
+          data-description={engineConfigOptionDescription(field, option, t, engineId)}>
+          {engineConfigOptionLabel(field, option, t, engineId)}
+        </option>)}
+      </Select>
+    ) : null
 
     return (
       <div key={field.key} style={{ minWidth: 0, gridColumn: isModelMap || isTextarea || isJson ? '1 / -1' : undefined }}>
@@ -251,24 +263,7 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
           {field.label}
           {field.required && <span style={{ color: 'var(--danger)', marginLeft: 2 }}>*</span>}
         </label>
-        {isSelect ? (
-          <Select
-            id={`engine-config-${engineId}-${field.key}`}
-            value={value}
-            disabled={saving}
-            onChange={(event) => setFieldValue(field.key, event.target.value)}
-          >
-            <option value="">
-              {field.placeholder || (field.required ? t('engineForm.selectPlaceholder') : '')}
-            </option>
-            {options.map((option) => (
-              <option key={option.value} value={option.value}
-                data-description={engineConfigOptionDescription(field, option, t, engineId)}>
-                {engineConfigOptionLabel(field, option, t, engineId)}
-              </option>
-            ))}
-          </Select>
-        ) : isPassword ? (
+        {isSelect ? (renderFieldControl ? renderFieldControl(field, selectControl) : selectControl) : isPassword ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Input
               id={`engine-config-${engineId}-${field.key}`}

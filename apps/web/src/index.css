@@ -1010,8 +1010,15 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
   .chat-message-row[data-thinking] .chat-message-action:not(.chat-message-action--id) { display: none; }
 }
 
-/* 底部统计常显，复制等操作继续使用消息行的 hover / focus 规则。 */
+/* PC 底部统计随消息悬停或键盘聚焦显示，保留占位避免布局跳动。 */
 .footer-usage-summary { font-variant-numeric: tabular-nums; }
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .message-response-footer > .footer-usage-summary { opacity: 0; }
+  .chat-message-row:hover .message-response-footer > .footer-usage-summary,
+  .chat-message-row:focus-within .message-response-footer > .footer-usage-summary,
+  .message-response-footer:hover > .footer-usage-summary,
+  .message-response-footer:focus-within > .footer-usage-summary { opacity: 1; }
+}
 
 /* 「会话 ID」下拉面板：显隐由组件内状态控制（悬停/聚焦打开，滑入面板不关闭）。 */
 .msg-id-trigger { cursor: default; }
@@ -4197,6 +4204,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .chat-composer-inner { display: flex; flex-direction: column; padding: 12px; padding-bottom: var(--chat-composer-bottom-padding, 12px); justify-content: var(--chat-composer-content-position, normal); overflow-y: visible; }
 .chat-composer-inner.is-resized,
 .chat-composer-inner.is-resizing { height: 100%; overflow-y: visible; }
+.chat-composer-inner:is(.is-resized, .is-resizing) .chat-input-root,
+.chat-composer-inner:is(.is-resized, .is-resizing) .chat-input-frame {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+}
+.chat-composer-inner:is(.is-resized, .is-resizing) .chat-input-editor {
+  flex: 1; min-height: 0 !important; max-height: none !important;
+}
 .chat-composer-inner.is-compact { height: auto; padding: 0; overflow-y: visible; }
 .chat-composer-resizing { cursor: row-resize; user-select: none; }
 .chat-composer-resize-handle {

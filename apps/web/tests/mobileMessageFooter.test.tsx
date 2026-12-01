@@ -44,3 +44,33 @@ for (const compact of [false, true]) {
     }
   })
 }
+
+for (const width of [390, 1440]) {
+  test(`footer keeps the default model visible at width ${width}`, async () => {
+    const { window, document } = installDomEnvironment()
+    window.innerWidth = width
+    useLocaleStore.setState({ locale: 'zh-CN' })
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(container)
+    const render = (model?: string, engine: string | undefined = 'codex') => root.render(
+      <I18nProvider><MessageResponseFooter content="回复" engine={engine} model={model}
+        usage={{ input_tokens: 29955, output_tokens: 36 }} /></I18nProvider>,
+    )
+    try {
+      await act(async () => render())
+      assert.match(container.querySelector('.footer-usage-summary')!.textContent!, /Codex CLI.*默认/)
+      if (width === 390) {
+        await act(async () => container.querySelector<HTMLButtonElement>('.footer-usage-toggle')!.click())
+        assert.match(container.querySelector('.footer-usage-summary')!.textContent!, /29,955.*Codex CLI.*默认/)
+      }
+      await act(async () => render('gpt-6.1-sol'))
+      assert.match(container.querySelector('.footer-usage-summary')!.textContent!, /gpt-6\.1-sol/)
+      assert.doesNotMatch(container.querySelector('.footer-usage-summary')!.textContent!, /默认/)
+      await act(async () => render('', ''))
+      assert.doesNotMatch(container.querySelector('.footer-usage-summary')!.textContent!, /默认/)
+    } finally {
+      await act(async () => root.unmount())
+      await window.happyDOM.close()
+    }
+  })
+}

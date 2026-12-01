@@ -126,10 +126,11 @@ export default function DirectoryBrowser({ onSelect, selectedPath, initialPath, 
             <div className="directory-browser-option" role={directory ? 'option' : undefined}
               aria-selected={directory ? selected : undefined} aria-disabled={directory ? Boolean(locked) : undefined}
               tabIndex={directory && !locked ? 0 : undefined} onClick={select}
+              onDoubleClick={() => { if (directory && !locked) { resetCreate(); void browse(entry.path) } }}
               onKeyDown={event => {
                 if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select() }
               }}>
-              <Icon name={directory ? 'folder' : 'file'} />
+              <Icon name={directory ? 'folder' : 'file'} className={directory ? 'directory-browser-folder' : undefined} />
               <span className="directory-browser-name" title={entry.path}>{entry.name}</span>
               {selected && <Icon name="check" />}
             </div>

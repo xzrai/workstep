@@ -250,3 +250,33 @@ test('recorded diff tree switches snapshots without requesting current workspace
     await window.happyDOM.close()
   }
 })
+
+
+test('diff dialog title copies the full path and resets feedback when switching files', async () => {
+  const { window } = installDomEnvironment()
+  Object.defineProperty(globalThis, 'history', { configurable: true, value: window.history })
+  const path = '/workspace/project/plans/roundtable-chat.md'
+  let copied = ''
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+    writeText: async (value: string) => { copied = value },
+  } })
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const render = (selected: string) => root.render(<I18nProvider><GitDiffDialog id="p"
+    files={[path, 'next.md']} path={selected} comparison={{}}
+    recordedDiff={{ path: selected, old_path: selected, base: null, target: null, before: '', after: '', patch: '', binary: false, truncated: false, submodule: false }}
+    onSelect={() => {}} onClose={() => {}} /></I18nProvider>)
+  try {
+    await act(async () => render(path))
+    const button = document.querySelector<HTMLButtonElement>('header .copyable-path')
+    assert.ok(button !== null, 'title path must be a copy button')
+    assert.equal(button!.title, path)
+    await act(async () => button!.click())
+    assert.equal(copied, path)
+    assert.match(button!.querySelector('[role="status"]')!.textContent!, /已复制|Copied/)
+    await act(async () => render('next.md'))
+    assert.equal(document.querySelector('header [role="status"]')!.textContent, '')
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

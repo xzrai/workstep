@@ -5,6 +5,7 @@ export interface PrototypeState {
   id: string
   path?: string
   root: string
+  source_root?: string
   status: string
   documents: { id: string; path: string }[]
   files: string[]
@@ -13,7 +14,17 @@ export interface PrototypeState {
   pending: boolean
   bytes: number
 }
+export interface PrototypeRegionElement {
+  node_id: string | null
+  selector: string
+  text: string
+  source_location?: {line:number}
+}
 export interface PrototypeSelection {
+  kind?: 'region'
+  region?: {x:number;y:number;width:number;height:number}
+  elements?: PrototypeRegionElement[]
+  truncated?: boolean
   node_id: string | null
   version: string
   tag: string
@@ -29,6 +40,7 @@ export interface PrototypeSelection {
 }
 export interface PrototypeDiff {diff:string;files?:{path:string;patch:string}[]}
 export interface PrototypeDocument {
+  interactive?: boolean
   inspection_only?: boolean
   version: string
   nodes: Record<string, { editable: boolean; text_editable: boolean; text_value?: string; source?: string; line: number }>
@@ -41,7 +53,7 @@ export function prototypeApi(projectId: string, workspaceId = '') {
     open: (path: string) => post<PrototypeState>(`/prototype/open?project_id=${encodeURIComponent(projectId)}`,  {project_id:projectId, path}),
     diff: (revision = 'pending') => request<PrototypeDiff>(url('/diff',{revision})),
     state: () => request<PrototypeState>(url()),
-    document: (path: string, editing = true) => request<PrototypeDocument>(url('/document',{path,editing:String(editing)})),
+    document: (path: string, editing = true, interactive = false) => request<PrototypeDocument>(url('/document',{path,editing:String(editing),interactive:String(interactive)})),
     history: (path: string) => request<{session_id:string; engine?:string; model?:string; messages:AssistantChatMessage[]}>(url('/history',{path})),
     edit: (path: string, node: string, operation: string, values: Record<string,string>, version: string) => post<PrototypeState>(url('/edit'), {path,node_id:node,operation,values,version}),
     action: (action: string) => post<PrototypeState>(url(`/action/${action}`)),

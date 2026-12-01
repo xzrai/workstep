@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useActiveSkin } from '../skins/runtime'
 import type { SkinEffects } from '../skins/contract'
 
@@ -22,13 +22,10 @@ export const MIN_REVEAL_FRAME_MS = 90
  * token 平稳到达时按这个速度逐帧浮现。
  */
 export const REVEAL_CHARS_PER_SECOND = 90
-const MAX_SMOOTH_STEP_CHARS = 32
-const LIVE_CATCH_UP_DURATION_MS = 900
-const SMOOTH_BACKLOG_LIMIT = 2048
 
 /**
- * 超大积压的追平预算（毫秒）。普通实时回复每次最多推进32字，
- * 超过2048字的批量恢复才允许更大的步长，避免长时间追字。
+ * 积压的追平预算（毫秒）。同一队列保持释放速度，
+ * 不随剩余量缩小而减速；新内容到达时可提高速度。
  */
 export const MAX_REVEAL_DURATION_MS = 450
 
@@ -44,8 +41,8 @@ export const MAX_CATCH_UP_FRAMES = Math.max(
   Math.ceil(MAX_REVEAL_DURATION_MS / MIN_REVEAL_FRAME_MS),
 )
 
-/** Keep ordinary output slow, accelerate live backlogs in bounded slices,
- * and drain promptly once the engine has finished. */
+/** Keep a fixed pace while a queue drains; only new backlog may raise it.
+ * Reset currentStep to zero between queues so slow follow-ups stay gentle. */
 export function revealStepFor(
   remaining: number,
   currentStep: number = REVEAL_STEP_CHARS,
@@ -56,20 +53,10 @@ export function revealStepFor(
   const base = Math.max(1, Math.round(((options.charsPerSecond ?? REVEAL_CHARS_PER_SECOND) * MIN_REVEAL_FRAME_MS) / 1000))
   const frames = Math.max(1, Math.ceil((options.maxDurationMs ?? MAX_REVEAL_DURATION_MS) / MIN_REVEAL_FRAME_MS))
   if (remaining <= 0) return base
-  const step = Math.max(
-    currentStep,
-    base,
-    Math.ceil(remaining / frames),
-  )
-  if (streaming && remaining <= SMOOTH_BACKLOG_LIMIT && currentStep <= MAX_SMOOTH_STEP_CHARS && base <= MAX_SMOOTH_STEP_CHARS) {
-    const liveFrames = Math.ceil(Math.max(LIVE_CATCH_UP_DURATION_MS, options.maxDurationMs ?? 0) / MIN_REVEAL_FRAME_MS)
-    // Leave a small cushion when transport is slower than the preferred reading
-    // rate. Recompute live speed instead of ratcheting until the queue is empty.
-    const deliveryStep = arrivalCharsPerSecond == null ? base
-      : Math.max(1, Math.round(arrivalCharsPerSecond * 0.85 * MIN_REVEAL_FRAME_MS / 1000))
-    return Math.min(MAX_SMOOTH_STEP_CHARS, Math.max(arrivalCharsPerSecond == null ? currentStep : 0, Math.min(base, deliveryStep), Math.ceil(remaining / liveFrames)))
-  }
-  return step
+  const deliveryStep = streaming && arrivalCharsPerSecond != null
+    ? Math.max(1, Math.round(arrivalCharsPerSecond * MIN_REVEAL_FRAME_MS / 1000))
+    : base
+  return Math.max(currentStep, deliveryStep, Math.ceil(remaining / frames))
 }
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -123,10 +110,10 @@ export default function useStreamReveal(
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastRevealAt = useRef<number | null>(null)
   const arrival = useRef<{ text: string; at: number; rate?: number }>({ text: content, at: performance.now() })
-  // Live speed may fall as the buffer shrinks; bulk/completed drains retain
-  // their peak step so their catch-up budget does not acquire a long tail.
-  const stepRef = useRef(baseStep)
-  useEffect(() => { stepRef.current = baseStep }, [baseStep, effects?.maxDurationMs])
+  // Retain the pace only until this queue empties. Markdown updates remain
+  // batched at 90ms even when a large backlog requires a larger batch.
+  const stepRef = useRef(0)
+  useEffect(() => { stepRef.current = 0 }, [baseStep, effects?.maxDurationMs])
 
   useEffect(() => {
     const now = performance.now()
@@ -149,11 +136,14 @@ export default function useStreamReveal(
         timerRef.current = null
       }
     }
-    const resetTo = (next: string) => {
+    const resetTo = (next: string, background = false) => {
       stopTimer()
       if (shownRef.current !== next) {
         shownRef.current = next
-        setShown(next)
+        // Only live reveal batches yield to urgent input. Selection release,
+        // replacements and static snapshots keep their synchronous semantics.
+        if (background) startTransition(() => setShown(next))
+        else setShown(next)
       }
     }
 
@@ -171,9 +161,10 @@ export default function useStreamReveal(
       return
     }
 
-    // 选区冻结：按住当前进度，并停掉正在跑的定时器
+    // Freeze the committed text too: a transition queued before selection
+    // may still be pending after its timer has been stopped.
     if (frozen) {
-      stopTimer()
+      resetTo(shown)
       return
     }
 
@@ -191,25 +182,32 @@ export default function useStreamReveal(
     }
 
     // 还有未揭示内容：按动态速度推进（常规节奏，积压时自动提速）。
-    // 结束后仍平滑排空，但使用快速收尾预算，避免引擎完成后长时间追字。
+    // 实时与结束态共用追平预算，避免引擎完成后长时间追字。
     if (shownRef.current.length < content.length && timerRef.current == null) {
+      stepRef.current = 0
+      let tickAt: number | null = null
       const tick = () => {
         timerRef.current = null
         const target = contentRef.current
         const remaining = target.length - shownRef.current.length
         if (remaining <= 0) {
-          stepRef.current = revealStepFor(0, 0, settings.current)
+          stepRef.current = 0
           return
         }
-        // 普通实时积压按小步推进，超大批量恢复才使用快速追平。
+        // 固定速度排空当前队列，不再按逐渐缩小的剩余量减速。
         stepRef.current = revealStepFor(remaining, stepRef.current, settings.current, streamingRef.current, arrival.current.rate)
-        lastRevealAt.current = performance.now()
-        const step = Math.min(remaining, stepRef.current)
-        resetTo(target.slice(0, revealBoundary(target, shownRef.current.length, step)))
+        const now = performance.now()
+        const elapsed = tickAt == null ? MIN_REVEAL_FRAME_MS : now - tickAt
+        tickAt = now
+        lastRevealAt.current = now
+        // A late timer advances by elapsed time in one batch, never by running
+        // missed ticks back-to-back and crowding out input/paint work.
+        const step = Math.min(remaining, Math.round(stepRef.current * elapsed / MIN_REVEAL_FRAME_MS))
+        resetTo(target.slice(0, revealBoundary(target, shownRef.current.length, step)), true)
         if (contentRef.current.length - shownRef.current.length > 0) {
           timerRef.current = setTimeout(tick, MIN_REVEAL_FRAME_MS)
         } else {
-          stepRef.current = revealStepFor(0, 0, settings.current)
+          stepRef.current = 0
         }
       }
       // Give a tiny opening at most two parse intervals to collect its next

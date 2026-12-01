@@ -106,16 +106,14 @@ test('project creation defaults to following project and sends explicit external
     await act(async () => root.render(<I18nProvider><ProjectConnectionDialog open onClose={() => {}} onConnected={() => {}} /></I18nProvider>))
     const confirm = () => [...container.querySelectorAll('button')].find(button => button.textContent === '添加项目' && button.classList.contains('btn-primary'))!
     assert.equal(confirm().disabled, false)
-    assert.equal(Boolean(container.querySelector('[role="switch"]')), false)
-    await act(async () => container.querySelector<HTMLButtonElement>('.project-connection-storage-toggle')!.click())
-    assert.equal(container.querySelector('[role="switch"]')?.getAttribute('aria-checked'), 'true')
+    assert.equal(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked, true)
     const directory = container.querySelector('[role="option"]')!
     await act(async () => directory.dispatchEvent(new MouseEvent('click', { bubbles: true })))
     assert.equal(confirm().disabled, false)
-    await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
     await act(async () => confirm().click())
     assert.deepEqual(selections, [false])
-    assert.equal(Boolean(container.querySelector('[role="switch"]')), false)
+    assert.equal(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked, true)
   } finally {
     await act(async () => root.unmount()); container.remove()
     globalThis.fetch = originalFetch
