@@ -1,5 +1,5 @@
 import SettingsHelpButton from './SettingsHelpButton'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Button from './Button'
 import Input from './Input'
 import Select from './Select'
@@ -461,6 +461,16 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                   </>
                 )
                 const isExpanded = expandedConfigs[engine.id] === true
+                const loginControl = (control?: ReactNode) => (
+                  <EngineLoginControl engineId={engine.id} active={!hidden && isExpanded}
+                    onAuthenticated={async () => {
+                      clearEngineModelCache(engine.id)
+                      await loadEngines(false)
+                      if (isExpanded) await loadEngineModels(engine.id, true)
+                      onConfigurationChanged?.()
+                    }}>{control}</EngineLoginControl>
+                )
+                const showLogin = engine.installed && engine.supports_login && !resolveEngineProvider(engine.id)
                 const onboardingCompatible = Boolean(
                   focusTarget === 'execution-engine'
                   && preferredProviderProtocol
@@ -560,18 +570,13 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                   </div>
                   </div>
                   <div className="engine-settings-card-details" hidden={!isExpanded}>
-                  {engine.installed && engine.supports_login && !resolveEngineProvider(engine.id) && <EngineLoginControl engineId={engine.id}
-                    active={!hidden && isExpanded} onAuthenticated={async () => {
-                      clearEngineModelCache(engine.id)
-                      await loadEngines(false)
-                      if (isExpanded) await loadEngineModels(engine.id, true)
-                      onConfigurationChanged?.()
-                    }} />}
+                  {showLogin && !engine.config?.fields.some(field => field.key === 'provider_id') && loginControl()}
                   {engine.config && (
                     <EngineConfigForm
                       ref={(el) => { engineFormRefs.current[engine.id] = el }}
                       engineId={engine.id}
                       config={engine.config}
+                      renderFieldControl={(field, control) => field.key === 'provider_id' && showLogin ? loginControl(control) : control}
                       modelOptions={engineModels}
                       modelOptionsLoading={Boolean(modelsLoading[engine.id])}
                       modelOptionsError={modelErrors[engine.id] || ''}

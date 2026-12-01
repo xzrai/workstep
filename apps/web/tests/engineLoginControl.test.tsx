@@ -55,7 +55,8 @@ test('device login shows the code for the authorization website and observes com
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 1100)) })
     assert.equal(changed, 1)
     assert.equal(container.querySelector('code') === null, true)
-    assert.match(container.textContent || '', /登录成功/)
+    assert.equal(container.querySelector('.engine-login-status') === null, true)
+    assert.match(container.querySelector('button')?.textContent || '', /重新登录/)
   } finally {
     Object.assign(engineApi, original)
     await act(async () => root.unmount())
@@ -100,7 +101,7 @@ test('native login opens a browser link, submits a transient code and reports ac
     })
     await act(async () => submit.click())
     assert.deepEqual(calls, [['start', 'native-test'], ['code', 'native-test', 'native', 'test-code']])
-    assert.match(container.textContent || '', /登录成功/)
+    assert.equal(container.querySelector('.engine-login-status') === null, true)
     assert.equal(changed, 1)
     assert.equal(container.querySelector('input') === null, true)
     assert.equal(container.textContent?.includes('test-code'), false)
@@ -137,7 +138,7 @@ test('recovering an in-progress login can cancel it and handles network errors w
     assert.equal(document.querySelectorAll('input').length, 1)
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === '取消登录')!.click())
     assert.equal(cancelled, 1)
-    assert.match(document.body.textContent || '', /已取消登录/)
+    assert.equal(document.querySelector('.engine-login-status') === null, true)
   } finally {
     Object.assign(engineApi, original)
     await act(async () => root.unmount())

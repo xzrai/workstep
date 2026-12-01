@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { engineApi, type EngineLoginState } from '../api/engine'
 import { useI18n } from '../i18n'
 import Button, { ButtonLink } from './Button'
@@ -8,10 +8,11 @@ import './EngineLoginControl.css'
 
 const pending = (state: EngineLoginState | null) => !!state && ['starting', 'waiting_code', 'waiting_browser', 'submitting'].includes(state.phase)
 
-export default function EngineLoginControl({ engineId, active, onAuthenticated }: {
+export default function EngineLoginControl({ engineId, active, onAuthenticated, children }: {
   engineId: string
   active: boolean
   onAuthenticated: () => void | Promise<void>
+  children?: ReactNode
 }) {
   const { t } = useI18n()
   const [state, setState] = useState<EngineLoginState | null>(null)
@@ -91,16 +92,16 @@ export default function EngineLoginControl({ engineId, active, onAuthenticated }
   const status = state?.phase === 'starting' ? t('engineLogin.starting')
     : state?.phase === 'waiting_code' ? t('engineLogin.waiting')
       : state?.phase === 'waiting_browser' ? t('engineLogin.waitingBrowser')
-      : state?.phase === 'submitting' ? t('engineLogin.submitting')
-        : state?.phase === 'succeeded' ? t('engineLogin.succeeded')
-          : state?.phase === 'cancelled' ? t('engineLogin.cancelled') : ''
+      : state?.phase === 'submitting' ? t('engineLogin.submitting') : ''
   return <section className="engine-login-control" aria-label={t('engineLogin.title')}>
+    <div className="engine-login-row">
+    {children && <div className="engine-login-provider">{children}</div>}
     <div className="engine-login-heading">
-      <span className="engine-login-title">{t('engineLogin.title')}</span>
       {!running && ready && !error && <Button disabled={busy} loading={busy} onClick={() => void run('start')}>
         {t((state?.authenticated ?? state?.phase === 'succeeded') ? 'engineLogin.again' : 'engineLogin.start')}
       </Button>}
       {running && <Button disabled={busy} loading={busy} onClick={() => void run('cancel')}>{t('engineLogin.cancel')}</Button>}
+    </div>
     </div>
     {!ready && !error && <div role="status"><Spinner /> {t('engineLogin.loading')}</div>}
     {status && <div className="engine-login-status" role="status">{spinning && <Spinner />}{status}</div>}

@@ -1,19 +1,21 @@
 .engine-login-control {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-top: 0.5px solid var(--border-soft);
+  gap: var(--space-2);
   font-size: var(--text-body);
   min-width: 0;
 }
+.engine-login-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.engine-login-provider { min-width: 0; flex: 0 1 auto; }
+.engine-login-heading { flex: 0 0 auto; }
+.engine-login-provider > .skin-select-trigger { width: auto; max-width: 100%; }
+.engine-login-heading > .btn { height: var(--mobile-control-regular, 32px); white-space: nowrap; }
 .engine-login-heading, .engine-login-status {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
 }
-.engine-login-title { font-weight: 600; }
 .engine-login-status { color: var(--text-secondary); }
 .engine-login-form {
   display: grid;
