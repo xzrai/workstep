@@ -12,12 +12,6 @@ from services import digital_person_memory_index as index
 
 OPEN, CLOSE = '<workstep-affect>', '</workstep-affect>'
 EMOTIONS = {'calm', 'happy', 'warm', 'curious', 'sad', 'angry', 'tired'}
-STYLES = {
-    'balanced': 'Balanced: value respectful cooperation, distinguish criticism from personal attacks.',
-    'warm': 'Warm and approachable: appreciate care and sharing, forgiving of awkward wording.',
-    'reserved': 'Slow to trust: warm up gradually through reliable repeated interaction, value boundaries.',
-    'tsundere': 'Proud and reserved: express care indirectly; friendly teasing may be welcome with familiar people, abuse is not affection.',
-}
 
 REVIEW_RULES = '''Use concrete evidence from relationships.unsettled; cite actual user messages and give a specific reason.
 - +0.2 to +0.5: sharing, interest, active cooperative feedback, or a successfully completed user-delegated task with concrete delivery; gratitude or praise is not required.

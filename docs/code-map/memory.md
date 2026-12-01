@@ -114,3 +114,4 @@ CLI 技能分层：`data/skills/workstep-cli/SKILL.md` 主描述仅说明能力�
 
 
 主动思考收尾不再发主会话回执：删除 `DigitalPersonRuntime._report_reflection_to_main` 及 check.finally 调用，静默、整理、失败和取消只记录运行状态，不逐轮补发消息；`_notify` 不因 trigger=manual/interval 额外加入主会话，普通通知和委派通知沿用实际目标，本地所有者的主动联系仍按原范围进入主会话。旧 main_notification 仅作历史回执只读兼容。回归：`test_digital_person_quiet_channels.py`、`test_digital_person_notification_audit.py`、`test_digital_person_delegation_management.py`、`test_digital_person_unified.py`。
+主动思考来源与纠错：`memory_pending_queue.pending_filter` 按持久化 `main_session_id` 排除数字中枢主会话，启动检查与 `memory pending` 实际领取共用条件，不删除原消息或索引。`digital_person_runtime.notification_source_groups` 在 `_decide` 的有限纠错中及提交前校验通知只能引用一个来源会话；`memory_policy.repair_instruction` 返回按会话分组的来源 ID，并为独立委派评估固定静默信封、区分动作权限与摘要权限。`activity_failure_reason` 为委派权限、评估协议与通知来源错误提供安全固定文案，列表／详情及自动关闭通知复用，不暴露原始载荷。行为回归：`test_reflection_validation_recovery.py`、`test_reflection_failures.py`、`test_memory_pending_groups.py`。

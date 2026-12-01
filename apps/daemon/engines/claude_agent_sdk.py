@@ -57,6 +57,15 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
     """
 
     ENGINE_ID = "claude_agent_sdk"
+    SUPPORTS_LOGIN = True
+
+    def create_login_session(self):
+        from engines._claude_login import ClaudeLogin
+        binary = self.resolve_binary()
+        if not binary:
+            raise ValueError('Claude runtime is not installed')
+        return ClaudeLogin(binary)
+
     SKILL_POLICY = EngineSkillPolicy.CLAUDE_PLUGIN
     PERMISSION_POLICY = EnginePermissionPolicy(
         overrides={
@@ -398,6 +407,8 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
         # 都不允许被自定义 JSON 覆盖，textarea 只补充缺失的环境变量。
         protected_env_keys = set(provider_runtime.env) | set(provider_runtime.unset_env)
         custom_env = claude_custom_settings_env(custom_settings, protected_env_keys)
+        from engines._claude_login import runtime_env
+        custom_env.update(runtime_env())
         settings_payload = {
             **claude_custom_settings_rest(custom_settings),
             # WorkStep 管理的技能开关优先于用户自定义，避免绕过技能白名单。

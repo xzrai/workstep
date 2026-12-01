@@ -560,7 +560,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                   </div>
                   </div>
                   <div className="engine-settings-card-details" hidden={!isExpanded}>
-                  {engine.installed && engine.supports_login && <EngineLoginControl engineId={engine.id}
+                  {engine.installed && engine.supports_login && !resolveEngineProvider(engine.id) && <EngineLoginControl engineId={engine.id}
                     active={!hidden && isExpanded} onAuthenticated={async () => {
                       clearEngineModelCache(engine.id)
                       await loadEngines(false)

@@ -1,8 +1,8 @@
 import { runtimeMark, runtimeStamp, timeRuntimeMark } from '../utils/runtimeDiagnostics'
-import type { Root } from 'hast'
-export interface ParseResult { content: string; source: string; tree: Root | null }
+import type { MarkdownTree } from './markdownTree'
+export interface ParseResult { content: string; source: string; tree: MarkdownTree | null }
 interface Request { id: number; content: string; incompleteCitation?: string; measure?: boolean }
-interface Reply { id: number; tree?: Root; parseMs?: number }
+interface Reply { id: number; tree?: string; parseMs?: number }
 interface ParserWorker {
   postMessage: (request: Request) => void
   terminate: () => void
@@ -50,9 +50,11 @@ export class MarkdownParseQueue {
           if (job.sentAt !== undefined && data.parseMs !== undefined) runtimeMark('markdown-parse', job.sentAt, data.parseMs)
           clearTimeout(this.timeout)
           this.active = undefined
+          let tree: MarkdownTree | null = null
+          try { if (data.tree) tree = JSON.parse(data.tree) as MarkdownTree } catch { /* Keep the plain-text fallback. */ }
           // Deliver intermediate progress even when a newer prefix is queued.
           // The subscriber rejects replacements from another content generation.
-          this.listeners.get(job.owner)?.({ content: job.content, source: job.source, tree: data.tree ?? null })
+          this.listeners.get(job.owner)?.({ content: job.content, source: job.source, tree })
           if (!this.waiting.has(job.owner)) this.listeners.delete(job.owner)
           this.pump()
         }

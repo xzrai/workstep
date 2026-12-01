@@ -1,9 +1,10 @@
 export const zhCN = {
   engineLogin: {
-    title: '账号登录', start: '登录账号', again: '重新登录', cancel: '取消登录',
+    waitingBrowser: '等待网页授权', deviceCode: '在授权网页输入验证码：',
+    title: '账号登录', start: '登录', again: '重新登录', cancel: '取消登录',
     loading: '读取登录状态…', starting: '正在准备登录…', waiting: '等待授权码',
     submitting: '正在验证授权…', succeeded: '登录成功', cancelled: '已取消登录',
-    openBrowser: '打开浏览器授权', code: '授权码', codePlaceholder: '粘贴授权码或授权后的完整 URL',
+    openBrowser: '打开浏览器授权', code: '授权码', codePlaceholder: '粘贴完整授权码',
     submit: '完成登录', readFailed: '无法读取登录状态，请重试。',
     failed: '登录未完成，请重新登录。', timeout: '登录已超时，请重新登录。',
   },
@@ -403,6 +404,13 @@ export const zhCN = {
     moveHint: '移动或重命名项目时，请保留 .workstep/project.json，以便重新关联原数据。删除身份文件会导致无法自动关联，原数据不会被删除。跨电脑迁移时，还需迁移 Home 中对应的数据目录。',
     confirmTitle: '切换项目数据存储位置',
     confirmHint: '将迁移全部项目数据，项目 ID 保持不变。运行中的任务、会话或快捷动作会阻止切换；已有 Git 工作区需先移除。迁移期间请勿关闭窗口。',
+  },
+  projectConnection: {
+    title: '添加项目', directory: '项目目录', add: '添加项目', clone: '克隆并添加',
+    cloneTarget: '克隆到', gitAddress: 'Git 仓库地址（选填）',
+    storage: '存储设置', following: '跟随项目', home: '用户目录',
+    parentDirectory: '上级目录', enterDirectory: '进入目录：{name}',
+    remoteHint: '粘贴对方提供的项目分享连接串。',
   },
   api: {
     htmlResponse: '接口返回了网页，无法读取数据。请确认后台已更新并重启。接口：{path}',

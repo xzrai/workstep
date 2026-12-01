@@ -22,7 +22,7 @@ export default function DigitalPersonDocuments({value,onChange,disabled=false,on
  const memoryPresets=[t('digitalPerson.memoryPrototype'),t('digitalPerson.memoryCosts'),t('digitalPerson.memoryUncertain')]
  const [selectedRole,selectedTraits,selectedTone,selectedRelationship]=documentPresetItems(persona,['role','personality','tone','relationship'],h)
  const [selectedDuties]=documentPresetItems(dutiesDocument,['duties'],h)
- const [selectedMemory]=documentPresetItems(value.conversation_rules??'',['memory'],h)
+ const [selectedMemory]=documentPresetItems(value.standing_agreements??'',['memory'],h)
  return <div className="digital-person-documents">
   <label className="digital-person-document-name">{t('digitalPerson.name')}<Input name="name" maxLength={80} value={value.name} disabled={disabled} onChange={e=>commit({...value,name:e.target.value})}/></label>
   <section className="digital-person-document" data-document="persona"><h3>{t('digitalPerson.documentPersona')}</h3>
@@ -41,8 +41,8 @@ export default function DigitalPersonDocuments({value,onChange,disabled=false,on
    <MarkdownEditor value={dutiesDocument} onChange={duties=>commit({...value,duties,role_binding:null})} ariaLabel={t('digitalPerson.duties')} minHeight={160} maxHeight="65vh" maxLength={8000} allowAttachments={false} disabled={disabled}/>
   </section>
   <section className="digital-person-document" data-document="memory"><h3>{t('digitalPerson.memory')}</h3>
-   {tags(t('digitalPerson.documentPresets'),memoryPresets.map((text,i)=>({text:[t('digitalPerson.memoryPrototypeLabel'),t('digitalPerson.memoryCostsLabel'),t('digitalPerson.memoryUncertainLabel')][i],selected:selectedMemory.has(text),click:()=>commit({...value,conversation_rules:toggleDocumentItem(value.conversation_rules??'','memory',text,h)})})))}
-   <MarkdownEditor value={value.conversation_rules??''} onChange={conversation_rules=>commit({...value,conversation_rules})} ariaLabel={t('digitalPerson.memory')} minHeight={140} maxHeight="65vh" maxLength={8000} allowAttachments={false} disabled={disabled}/>
+   {tags(t('digitalPerson.documentPresets'),memoryPresets.map((text,i)=>({text:[t('digitalPerson.memoryPrototypeLabel'),t('digitalPerson.memoryCostsLabel'),t('digitalPerson.memoryUncertainLabel')][i],selected:selectedMemory.has(text),click:()=>commit({...value,standing_agreements:toggleDocumentItem(value.standing_agreements??'','memory',text,h)})})))}
+   <MarkdownEditor value={value.standing_agreements??''} onChange={standing_agreements=>commit({...value,standing_agreements})} ariaLabel={t('digitalPerson.memory')} minHeight={140} maxHeight="65vh" maxLength={8000} allowAttachments={false} disabled={disabled}/>
   </section>
  </div>
 }

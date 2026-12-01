@@ -62,6 +62,14 @@ def resolve_check_sources(context, references):
     return list(dict.fromkeys(next(iter(aliases[value]))[2] for value in references))
 
 
+def notification_source_groups(context, ids, *, notify=True):
+    groups = context.get('_groups', [context])
+    selected = [group for group in groups if set(ids).intersection(m['id'] for m in group.get('conversation', []))]
+    if notify and any(group.get('conversation') for group in groups) and len(selected) != 1:
+        raise ValueError('Active notification must correspond to a specific source session')
+    return selected
+
+
 def activity_failure_reason(run):
     error = run.get('error')
     if not error:
@@ -81,6 +89,12 @@ def activity_failure_reason(run):
         return '思考结果无法匹配当前消息，本轮结果未采用'
     if error in {'Invalid sources in the check result', '检查结果来源无效'}:
         return '思考结果无法匹配当前消息，本轮结果未采用'
+    if error == 'Active notification must correspond to a specific source session':
+        return '通知引用了多个或未匹配的来源会话，本轮结果未采用'
+    if error in {'Invalid delegation action or source', 'Invalid delegation action', 'Invalid delegation actions'}:
+        return '委派动作或目标不在本轮允许范围内，本轮结果未采用'
+    if error == 'Delegation review may return only silent envelope, delegation_actions and delegation_summaries':
+        return '委派评估输出不符合要求，本轮结果未采用'
     if error in {'The CLI has not fetched the messages to review', '尚未调用 CLI 获取待整理消息'}:
         return '思考未读取待处理消息，本轮结果未采用'
     if 'JSON' in error or 'result structure' in error or '结果结构' in error:
@@ -975,6 +989,8 @@ class DigitalPersonRuntime:
                             summary_targets = {item['id']:item for item in context.get('_pending_delegations', [])
                                                if item.get('summary_allowed')}
                             validate_summaries(decision.get('delegation_summaries', []), summary_targets)
+                            if not reviewing and decision['decision'] == 'notify':
+                                notification_source_groups(context, resolve_check_sources(context, decision.get('source_ids', [])))
                         except ValueError as exc:
                             error=str(exc)
                             if error in repair_errors or len(repair_errors)>=2:
@@ -1250,9 +1266,7 @@ class DigitalPersonRuntime:
                          and isinstance(value.get('source_ids'),list)
                          and all(isinstance(mid,str) and len(locations.get(mid,()))==1 for mid in value['source_ids'])] if isinstance(decision.get('relationship_updates',[]),list) else []
                 from services import digital_person_affect as affect
-                selected = [group for group in groups if set(ids).intersection(m['id'] for m in group.get('conversation',[]))]
-                if decision['decision']=='notify' and groups[0].get('conversation') and len(selected)!=1:
-                    raise ValueError('Active notification must correspond to a specific source session')
+                selected = notification_source_groups(context, ids, notify=decision['decision']=='notify')
                 # All JSON/source validation has passed. Follow up first, then
                 # update summaries/knowledge; user delivery waits until the end.
                 run['delegation_notifications'] = []

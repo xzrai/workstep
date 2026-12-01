@@ -6,7 +6,7 @@ import Input from './Input'
 import Spinner from './Spinner'
 import './EngineLoginControl.css'
 
-const pending = (state: EngineLoginState | null) => !!state && ['starting', 'waiting_code', 'submitting'].includes(state.phase)
+const pending = (state: EngineLoginState | null) => !!state && ['starting', 'waiting_code', 'waiting_browser', 'submitting'].includes(state.phase)
 
 export default function EngineLoginControl({ engineId, active, onAuthenticated }: {
   engineId: string
@@ -90,19 +90,24 @@ export default function EngineLoginControl({ engineId, active, onAuthenticated }
   const spinning = state?.phase === 'starting' || state?.phase === 'submitting'
   const status = state?.phase === 'starting' ? t('engineLogin.starting')
     : state?.phase === 'waiting_code' ? t('engineLogin.waiting')
+      : state?.phase === 'waiting_browser' ? t('engineLogin.waitingBrowser')
       : state?.phase === 'submitting' ? t('engineLogin.submitting')
         : state?.phase === 'succeeded' ? t('engineLogin.succeeded')
           : state?.phase === 'cancelled' ? t('engineLogin.cancelled') : ''
   return <section className="engine-login-control" aria-label={t('engineLogin.title')}>
     <div className="engine-login-heading">
       <span className="engine-login-title">{t('engineLogin.title')}</span>
-      {!running && ready && <Button disabled={busy} loading={busy} onClick={() => void run('start')}>
-        {t(state?.phase === 'succeeded' ? 'engineLogin.again' : 'engineLogin.start')}
+      {!running && ready && !error && <Button disabled={busy} loading={busy} onClick={() => void run('start')}>
+        {t((state?.authenticated ?? state?.phase === 'succeeded') ? 'engineLogin.again' : 'engineLogin.start')}
       </Button>}
       {running && <Button disabled={busy} loading={busy} onClick={() => void run('cancel')}>{t('engineLogin.cancel')}</Button>}
     </div>
     {!ready && !error && <div role="status"><Spinner /> {t('engineLogin.loading')}</div>}
     {status && <div className="engine-login-status" role="status">{spinning && <Spinner />}{status}</div>}
+    {state?.phase === 'waiting_browser' && <div className="engine-login-form">
+      {state.verification_code && <div className="engine-login-device-code"><span>{t('engineLogin.deviceCode')}</span><code>{state.verification_code}</code></div>}
+      {state.authorization_url && <ButtonLink href={state.authorization_url} target="_blank" rel="noopener noreferrer">{t('engineLogin.openBrowser')}</ButtonLink>}
+    </div>}
     {state?.phase === 'waiting_code' && <form className="engine-login-form" onSubmit={event => { event.preventDefault(); if (code.trim() && !busy) void run('submit') }}>
       {state.authorization_url && <ButtonLink href={state.authorization_url} target="_blank" rel="noopener noreferrer">{t('engineLogin.openBrowser')}</ButtonLink>}
       <label htmlFor={`login-code-${engineId}`}>{t('engineLogin.code')}</label>

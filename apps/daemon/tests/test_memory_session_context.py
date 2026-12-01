@@ -99,10 +99,10 @@ from tests.test_digital_person_unified import runtime, chat_module, seed as seed
 @pytest.mark.parametrize('change', ['synonym','condition','replacement'])
 async def test_pending_preferences_enable_version_bound_updates_without_extra_read(runtime,monkeypatch,change):
     from services import memory_query
-    from tests.memory_turn_fixture import assessment_access,create_completed_user
+    from tests.memory_turn_fixture import assessment_access,create_completed_user,reflection_source_session
     from models.fields import utc_now
     current,project,_=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     texts=['日常回答简短一点。',{'synonym':'平时别说太长。','condition':'但技术分析需要详细。','replacement':'以后日常回答也详细一点。'}[change]]
     summaries=['日常回答简短。',{'condition':'日常回答简短；技术分析提供详细解释。','replacement':'日常回答提供详细解释。'}.get(change,'')]
     calls=[]

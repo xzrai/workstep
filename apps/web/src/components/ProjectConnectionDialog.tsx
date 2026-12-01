@@ -8,6 +8,7 @@ import type { Project } from '../api/client'
 import { projectApi } from '../api/project'
 import { randomUuid } from '../utils/uuid'
 import Button from './Button'
+import Icon from './Icon'
 import Input from './Input'
 import './ProjectConnectionDialog.css'
 import DirectoryBrowser from './DirectoryBrowser'
@@ -41,6 +42,8 @@ export default function ProjectConnectionDialog({
   const [remoteShareString, setRemoteShareString] = useState('')
   const [addingRemote, setAddingRemote] = useState(false)
   const [path, setPath] = useState('')
+  const [currentPath, setCurrentPath] = useState('')
+  const [storageExpanded, setStorageExpanded] = useState(false)
   const [gitUrl, setGitUrl] = useState('')
   const submitting = useRef(false)
   const cloneId = useRef<string | undefined>(undefined)
@@ -52,6 +55,7 @@ export default function ProjectConnectionDialog({
   const defaultDirectory = useUserSettingsStore((state) => state.defaultProjectDirectory)
   const settingsLoaded = useUserSettingsStore((state) => state.loaded)
   const loadSettings = useUserSettingsStore((state) => state.load)
+  const targetPath = currentPath ? path || currentPath : ''
 
   useEffect(() => {
     if (open && remoteBrowser) void loadManagedMode().then(() => setPermissionChecked(true))
@@ -79,6 +83,8 @@ export default function ProjectConnectionDialog({
     setRemoteShareString('')
     setAddingRemote(false)
     setPath('')
+    setCurrentPath('')
+    setStorageExpanded(false)
     setGitUrl('')
     setFollowProject(true)
     setError('')
@@ -86,13 +92,13 @@ export default function ProjectConnectionDialog({
   }
 
   const handleInit = async () => {
-    if (!path.trim() || submitting.current) return
+    if (!targetPath.trim() || submitting.current) return
     submitting.current = true
     setError('')
     setInitializing(true)
     try {
       cloneId.current = gitUrl.trim() ? randomUuid() : undefined
-      const project = await initProject(path.trim(), undefined, followProject, gitUrl.trim() || undefined, cloneId.current)
+      const project = await initProject(targetPath.trim(), undefined, followProject, gitUrl.trim() || undefined, cloneId.current)
       onConnected(project)
       submitting.current = false
       close()
@@ -144,78 +150,98 @@ export default function ProjectConnectionDialog({
   }
 
   return (
-    <div className="modal-overlay" onClick={close}>
+    <div className="modal-overlay project-connection-overlay" onClick={close}>
       <ResizablePanel
-        className="modal"
-        style={{ width: mode === 'local' ? 600 : 440 }}
+        className="modal project-connection-dialog"
+        role="dialog" aria-modal="true" aria-labelledby="project-connection-title"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <span className="modal-title">{t('layout.initTitle')}</span>
-          <Button variant="icon" disabled={initializing || addingRemote} onClick={close}>✕</Button>
+          <span className="modal-title" id="project-connection-title">{t('projectConnection.title')}</span>
+          <Button variant="icon" aria-label={t('common.close')} disabled={initializing || addingRemote} onClick={close}><Icon name="x" /></Button>
         </div>
-        <div className="modal-body">
-          <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
+        <div className="project-connection-tabs" role="tablist" aria-label={t('projectConnection.title')}
+          onKeyDown={event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+            const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)')]
+            if (!tabs.length) return
+            event.preventDefault()
+            const current = tabs.findIndex(tab => tab === event.target)
+            const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+              : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+            tabs[index].focus()
+            tabs[index].click()
+          }}>
             <Button
+              role="tab" id="project-local-tab" aria-controls="project-local-panel" aria-selected={mode === 'local'}
+              tabIndex={mode === 'local' ? 0 : -1}
               disabled={initializing || addingRemote}
-              variant={mode === 'local' ? 'primary' : 'ghost'}
               onClick={() => { setMode('local'); setError('') }}
             >
               {t('layout.localProject')}
             </Button>
             {!remoteBrowser && <Button
+              role="tab" id="project-remote-tab" aria-controls="project-remote-panel" aria-selected={mode === 'remote'}
+              tabIndex={mode === 'remote' ? 0 : -1}
               disabled={initializing || addingRemote}
-              variant={mode === 'remote' ? 'primary' : 'ghost'}
-              onClick={() => { setMode('remote'); setPath(''); setError('') }}
+              onClick={() => { setMode('remote'); setError('') }}
             >
               {t('layout.remoteProject')}
             </Button>}
-          </div>
-          {mode === 'local' ? (
-            <>
-              <div style={{ marginBottom: 8, color: 'var(--fg-2)', fontSize: 'calc(13px * var(--font-scale))' }}>
-                {t('browser.selectHint')}
-              </div>
-              <div inert={initializing}>
-                {settingsLoaded && <DirectoryBrowser onSelect={(selected) => { if (!submitting.current) setPath(selected) }} selectedPath={path} initialPath={defaultDirectory || undefined} />}
-              </div>
+        </div>
+        <div className="modal-body project-connection-body">
+          <div id="project-local-panel" role="tabpanel" aria-labelledby="project-local-tab" hidden={mode !== 'local'}>
+              {settingsLoaded && <DirectoryBrowser label={t('projectConnection.directory')}
+                onSelect={(selected) => { if (!submitting.current) { setPath(selected); setError('') } }}
+                onBrowse={setCurrentPath} disabled={initializing} selectedPath={path} initialPath={defaultDirectory || undefined} />}
               <div className="project-git-field">
-                <Field label={t('layout.gitRepositoryUrl')} htmlFor="project-git-url">
+                <Field label={t('projectConnection.gitAddress')} htmlFor="project-git-url">
                   <Input id="project-git-url" value={gitUrl} disabled={initializing}
                     autoComplete="off" spellCheck={false}
                     onChange={(event) => { setGitUrl(event.target.value); setError('') }}
                     placeholder="https://example.com/team/repo.git" />
                 </Field>
               </div>
-              <ProjectStorageField value={followProject} onChange={setFollowProject} disabled={initializing} />
-              <p className="project-storage-existing-hint">{t('projectStorage.existingHint')}</p>
-              {error && (
-                <div role="alert" style={{ marginTop: 8, color: 'var(--danger)', fontSize: 'calc(12px * var(--font-scale))' }}>
-                  {localizeErrorDisplay(error)}
-                </div>
-              )}
-            </>
-          ) : (
-            <Field label={t('layout.remoteShareString')} htmlFor="remote-share-string" error={error}>
+              <div className="project-connection-storage">
+                <Button className="project-connection-storage-toggle" aria-expanded={storageExpanded}
+                  aria-controls="project-storage-options" disabled={initializing} onClick={() => setStorageExpanded(value => !value)}>
+                  <span>{t('projectConnection.storage')}</span>
+                  <span className="project-connection-storage-summary">{t(followProject ? 'projectConnection.following' : 'projectConnection.home')}</span>
+                  <Icon name={storageExpanded ? 'chevron-down' : 'chevron-right'} />
+                </Button>
+                {storageExpanded && <div id="project-storage-options">
+                  <ProjectStorageField value={followProject} onChange={setFollowProject} disabled={initializing} />
+                  <p className="project-storage-existing-hint">{t('projectStorage.existingHint')}</p>
+                </div>}
+              </div>
+          </div>
+          {!remoteBrowser && mode === 'remote' && <div id="project-remote-panel" role="tabpanel" aria-labelledby="project-remote-tab">
+            <Field label={t('layout.remoteShareString')} htmlFor="remote-share-string">
               <textarea
                 id="remote-share-string"
                 value={remoteShareString}
                 onChange={(event) => { setRemoteShareString(event.target.value); setError('') }}
                 placeholder="workstep://remote-project/v1/..."
                 rows={6}
-                autoFocus
-                style={{ width: '100%', resize: 'vertical', border: '1px solid var(--border)', borderRadius: 8, padding: 10, background: 'var(--bg)', color: 'var(--fg)', fontFamily: 'var(--font-mono)', fontSize: 'calc(12px * var(--font-scale))' }}
+                disabled={addingRemote}
+                className="project-connection-share-input"
               />
-              <div style={{ marginTop: 7, color: 'var(--muted)', fontSize: 'calc(11px * var(--font-scale))' }}>
-                {t('layout.remoteShareHint')}
+              <div className="project-connection-share-hint">
+                {t('projectConnection.remoteHint')}
               </div>
             </Field>
-          )}
+          </div>}
+          {error && <div className="project-connection-error" role="alert">{localizeErrorDisplay(error)}</div>}
         </div>
-        <div className="modal-footer">
+        <div className="modal-footer project-connection-footer">
+          {mode === 'local' && <div className="project-connection-target" aria-live="polite">
+            <span>{t(gitUrl.trim() ? 'projectConnection.cloneTarget' : 'projectConnection.directory')}</span>
+            <span className="project-connection-target-path" title={targetPath}>{targetPath || t('common.loading')}</span>
+          </div>}
+          <div className="project-connection-actions">
           <Button variant="ghost" loading={cancelling} disabled={addingRemote || (initializing && !gitUrl.trim())} onClick={() => void handleCancel()}>{t(cancelling ? 'layout.cancellingProject' : 'common.cancel')}</Button>
           {mode === 'local' ? (
-            <Button variant="primary" loading={initializing} disabled={!path.trim() || initializing} onClick={handleInit}>{t(initializing && gitUrl.trim() ? 'layout.cloningProject' : 'layout.init')}</Button>
+            <Button variant="primary" loading={initializing} disabled={!targetPath.trim() || initializing} onClick={handleInit}>{t(initializing && gitUrl.trim() ? 'layout.cloningProject' : gitUrl.trim() ? 'projectConnection.clone' : 'projectConnection.add')}</Button>
           ) : (
             <Button
               variant="primary"
@@ -226,6 +252,7 @@ export default function ProjectConnectionDialog({
               {t('layout.connectRemote')}
             </Button>
           )}
+          </div>
         </div>
       </ResizablePanel>
     </div>

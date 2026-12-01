@@ -1,5 +1,6 @@
 from tests.memory_turn_fixture import assessment_access
 from tests.memory_turn_fixture import create_completed_user
+from tests.memory_turn_fixture import reflection_source_session
 import asyncio
 import pytest
 from tests.test_chat_session import chat_module
@@ -8,7 +9,7 @@ from tests.test_chat_session import chat_module
 async def seed_pending(current):
     from models.chat_session import ChatMessage
     from models.fields import utc_now
-    sid = (await current.main_session())['id']
+    sid = await reflection_source_session(current)
     await current.projects.run_db((await current.home()).id, lambda _: create_completed_user(
         id='pending-reflection', session=sid, role='user', status='completed',
         content='请解读本轮交流', created_at=utc_now()))
@@ -37,7 +38,7 @@ async def test_heartbeat_can_notify_conversation_source_once(runtime, monkeypatc
     runtime, project, _ = runtime
     from models.chat_session import ChatMessage
     from models.fields import utc_now
-    sid = (await runtime.main_session())['id']
+    sid = await reflection_source_session(runtime)
     await runtime.projects.run_db(project.id, lambda _: create_completed_user(id='watch', session=sid, role='user', status='completed', content='关注部署，有结果告诉我', created_at=utc_now()))
     async def decide(context):
         if context.get('_load'): await context['_load']()
@@ -48,7 +49,7 @@ async def test_heartbeat_can_notify_conversation_source_once(runtime, monkeypatc
     monkeypatch.setattr('services.digital_person_channels.get_bindings', lambda: [])
     first = await runtime.check()
     assert first['status'] == 'notified', first
-    assert first['deliveries'][0]['session_id'] == sid
+    assert first['deliveries'][0]['session_id'] == (await runtime.main_session())['id']
     second = await runtime.check()
     assert second['sources']['no_work'] is True, second
     assert second['deliveries'] == []
@@ -99,7 +100,7 @@ async def test_heartbeat_reset_does_not_revive_old_instructions(runtime):
     from datetime import timedelta
     from models.chat_session import ChatMessage, ChatSession
     from models.fields import utc_now
-    sid = (await runtime.main_session())['id']
+    sid = await reflection_source_session(runtime)
     def seed(_):
         now = utc_now()-timedelta(seconds=1)
         create_completed_user(id='old-watch', session=sid, role='user', status='completed', content='旧监控要求', created_at=now-timedelta(minutes=1))
@@ -378,7 +379,7 @@ async def test_real_checker_uses_separate_visible_session_and_bounded_context(ru
     from models.chat_session import ChatSession
     sessions=await runtime.projects.run_db(project.id, lambda _: [(r.id,r.archived) for r in ChatSession.select()])
     assert (main['id'],False) in sessions
-    assert len([sid for sid,archived in sessions if not archived and sid!=main['id']])==1
+    assert len([sid for sid,archived in sessions if not archived and sid!=main['id']])==2
     assert len(calls)==1
     assert len(calls[0][0])<20000
     assert (await runtime._collect())['messages']==[]
@@ -933,7 +934,7 @@ async def test_check_sources_are_isolated_and_rotate_between_initiators(runtime)
     runtime, project, _=runtime
     from models.chat_session import ChatMessage
     from models.fields import utc_now
-    first=(await runtime.main_session())['id']
+    first=await reflection_source_session(runtime)
     second=await runtime.projects.run_db(project.id,lambda _:runtime.chats.create_session(project.id))
     def seed(_):
         for sid,text in ((first,'甲的私有要求'),(second['id'],'乙的私有要求')):

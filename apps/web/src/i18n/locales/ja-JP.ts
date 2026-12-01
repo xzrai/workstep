@@ -1,6 +1,7 @@
 import { zhCN, type Messages } from './zh-CN'
 
 export const jaJP: Messages = {
+  projectConnection: zhCN.projectConnection,
   engineLogin: zhCN.engineLogin,
   nativeCalendar: zhCN.nativeCalendar,
   digitalCalendar: zhCN.digitalCalendar,

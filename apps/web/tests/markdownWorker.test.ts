@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { parseMarkdownTree } from '../src/markdown/parseMarkdownTree'
+import { parseMarkdownTree, serializeMarkdownTree } from '../src/markdown/parseMarkdownTree'
 import { renderMarkdownTree } from '../src/markdown/renderMarkdownTree'
 import { MarkdownParseQueue } from '../src/markdown/MarkdownParseQueue'
 
@@ -14,8 +14,10 @@ for (const content of [
   '[引用][a]\n\n[a]: https://example.com\n\n~~删除~~\n\n- [x] 完成',
   '<script>alert(1)</script>\n\n[危险](javascript:alert%281%29) ![x](javascript:x)',
 ]) test('worker tree keeps Markdown semantics and URL safety: '+content.slice(0,12), () => {
-  assert.equal(renderToStaticMarkup(renderMarkdownTree(parseMarkdownTree(content), {})),
-    renderToStaticMarkup(createElement(ReactMarkdown, {remarkPlugins:[remarkGfm]}, content)))
+  for (const tree of [parseMarkdownTree(content), JSON.parse(serializeMarkdownTree(parseMarkdownTree(content)))]) {
+    assert.equal(renderToStaticMarkup(renderMarkdownTree(tree, {})),
+      renderToStaticMarkup(createElement(ReactMarkdown, {remarkPlugins:[remarkGfm]}, content)))
+  }
 })
 
 test('queue coalesces pending revisions, delivers progress, isolates owners and cancels unmounted jobs', () => {
@@ -29,11 +31,11 @@ test('queue coalesces pending revisions, delivers progress, isolates owners and 
   queue.submit(a, 'latest', undefined, receive)
   queue.submit(b, 'other', undefined, receive)
   assert.equal(sent.length, 1)
-  worker.onmessage({data:{id:sent[0].id,tree:{type:'root',children:[]}}})
+  worker.onmessage({data:{id:sent[0].id,tree:JSON.stringify({type:'root',children:[]})}})
   assert.deepEqual(results,['first'], 'continuous input must not starve visible progress')
   assert.equal(sent[1].content,'latest')
   queue.cancel(b)
-  worker.onmessage({data:{id:sent[1].id,tree:{type:'root',children:[]}}})
+  worker.onmessage({data:{id:sent[1].id,tree:JSON.stringify({type:'root',children:[]})}})
   assert.deepEqual(results,['first','latest'])
   assert.equal(sent.length,2)
   queue.dispose()
@@ -80,4 +82,59 @@ test('runtime diagnostics record waiting and Worker execution separately', () =>
     if (prior) Object.defineProperty(globalThis, 'window', prior)
     else Reflect.deleteProperty(globalThis, 'window')
   }
+})
+
+
+test('worker transport omits parser positions and preserves rendered semantics', () => {
+  const content = '| 表格 | 链接 |\n| --- | --- |\n| **正文** | [文件](file:///tmp/a.ts) |\n\n```mermaid\ngraph TD; A-->B\n```'
+  const tree = parseMarkdownTree(content)
+  const encoded = serializeMarkdownTree(tree)
+  assert.equal(typeof encoded, 'string')
+  assert.ok(!encoded.includes('"position":'), 'unused source coordinates must not cross the worker boundary')
+  assert.equal(renderToStaticMarkup(renderMarkdownTree(JSON.parse(encoded), {})),
+    renderToStaticMarkup(renderMarkdownTree(tree, {})))
+})
+
+test('queue receives serialized worker output and safely rejects invalid trees', () => {
+  const sent: any[] = [], results: any[] = []
+  const worker = { postMessage: (job: any) => sent.push(job), terminate() {}, onmessage: null as any, onerror: null, onmessageerror: null }
+  const queue = new MarkdownParseQueue(() => worker)
+  try {
+    queue.submit({}, '**正文**', undefined, result => results.push(result))
+    worker.onmessage({ data: { id: sent[0].id, tree: serializeMarkdownTree(parseMarkdownTree('**正文**')) } })
+    assert.equal(renderToStaticMarkup(renderMarkdownTree(results[0].tree, {})), '<p><strong>正文</strong></p>')
+    queue.submit({}, 'fallback', undefined, result => results.push(result))
+    worker.onmessage({ data: { id: sent[1].id, tree: '{broken' } })
+    assert.equal(results[1].tree, null)
+  } finally { queue.dispose() }
+})
+
+
+test('worker renderer transforms only URL properties supported by each element', () => {
+  const calls: string[] = []
+  const tree = parseMarkdownTree('| 值 |\n| :---: |\n| [链接](https://example.com) ![图片](https://example.com/a.png) |')
+  const markup = renderToStaticMarkup(renderMarkdownTree(tree, {}, (url, key) => {
+    calls.push(key + ':' + url)
+    return url
+  }))
+  assert.deepEqual(calls, ['href:https://example.com', 'src:https://example.com/a.png'])
+  assert.ok(markup.includes('text-align:center'))
+})
+
+test('worker tree conversion waits for React to schedule individual blocks', () => {
+  let conversions = 0
+  const rendered = renderMarkdownTree(parseMarkdownTree('[first](https://example.com)\n\n[second](https://example.com)'), {}, url => {
+    conversions++
+    return url
+  })
+  assert.equal(conversions, 0, 'creating the render result must not synchronously convert the whole document')
+  assert.ok(renderToStaticMarkup(rendered).includes('second'))
+  assert.equal(conversions, 2)
+})
+
+test('long table rows can be scheduled independently without changing table components or alignment', () => {
+  const content = '| 标题 | 链接 |\n| :--- | ---: |\n' + '| **值** | [链接](https://example.com) |\n'.repeat(500)
+  const components = { table: ({ children }: any) => createElement('section', {}, createElement('table', {}, children)) }
+  assert.equal(renderToStaticMarkup(renderMarkdownTree(parseMarkdownTree(content), components)),
+    renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components }, content)))
 })

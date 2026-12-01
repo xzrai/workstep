@@ -3,6 +3,13 @@ from datetime import timedelta
 from models.chat_session import ChatMessage
 
 
+async def reflection_source_session(current):
+    """Keep the notification destination separate from reflection evidence."""
+    home = await current.home()
+    await current.main_session()
+    return await current.projects.run_db(home.id, lambda _: current.chats.create_session(home.id)['id'])
+
+
 def create_completed_user(**values):
     user=ChatMessage.create(**values)
     at=user.created_at+timedelta(milliseconds=1)

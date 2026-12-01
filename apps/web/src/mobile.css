@@ -1,3 +1,15 @@
+/* Project connection keeps one scrolling body and a fixed action group. */
+@media (max-width: 1023px) {
+  .modal-overlay.project-connection-overlay { padding: 0 !important; }
+  .modal-overlay.project-connection-overlay .project-connection-dialog { width: 100%; max-width: 100% !important; height: var(--app-viewport-height, 100dvh); max-height: var(--app-viewport-height, 100dvh) !important; border-radius: 0; }
+  .project-connection-dialog .modal-header { min-height: 48px; }
+  .project-connection-tabs > .btn { min-height: var(--mobile-control-touch); height: var(--mobile-control-touch); padding-block: 0; }
+  .directory-browser .directory-browser-option { min-height: var(--mobile-control-touch); padding-block: var(--space-2); }
+  .directory-browser .directory-browser-enter { min-width: var(--mobile-control-touch); width: var(--mobile-control-touch); height: auto; min-height: var(--mobile-control-touch); }
+  .project-connection-dialog .project-connection-footer { padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
+  .project-connection-footer .project-connection-target { flex-basis: 100%; }
+}
+
 :root {
   --mobile-button-height: 32px;
   --mobile-control-compact: var(--mobile-button-height);

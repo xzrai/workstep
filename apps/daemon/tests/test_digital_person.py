@@ -80,13 +80,43 @@ async def test_profile_roundtrip_validation_and_restart(setup):
             assert (await client.put('/api/digital-person', json={**payload, 'memory_batch_size': size})).status_code == 422
 
 
-async def test_personal_check_interval_and_conversation_rules(setup, monkeypatch):
+async def test_legacy_standing_agreements_migrate_without_losing_content(setup, monkeypatch):
+    from services import customization_workspace
+    from services.digital_person_assessment import instruction
+    app, service = setup
+    monkeypatch.setattr(customization_workspace, 'is_default_workspace', lambda _: True)
+    legacy = {'enabled': True, 'conversation_rules': '## 长期约定\n- 简洁回复'}
+    service.config_store.set('digital_person', legacy)
+    async with AsyncClient(transport=ASGITransport(app), base_url='http://test') as client:
+        saved = (await client.get('/api/digital-person')).json()
+        assert saved['standing_agreements'] == legacy['conversation_rules']
+        assert 'conversation_rules' not in saved
+        for prompt in (service.prompt_for_project(SimpleNamespace()), instruction(service.get_profile())):
+            assert '<standing_agreements>\n' + legacy['conversation_rules'] in prompt
+            assert '<conversation_rules>' not in prompt
+        assert (await client.post('/api/digital-person/standing-memory', json={'rule': '先看原型'})).status_code == 200
+        stored = service.config_store.get('digital_person')
+        assert stored['standing_agreements'].startswith(legacy['conversation_rules'])
+        assert 'conversation_rules' not in stored
+        # Older clients can still submit the previous field name.
+        assert (await client.put('/api/digital-person', json=legacy)).status_code == 200
+        stored = service.config_store.get('digital_person')
+        assert stored['standing_agreements'] == legacy['conversation_rules']
+        assert 'conversation_rules' not in stored
+        # The canonical field wins when both names are supplied, including clearing it.
+        for agreements in ('先说结论', ''):
+            response = await client.put('/api/digital-person', json={**legacy, 'standing_agreements': agreements})
+            assert response.status_code == 200
+            assert response.json()['standing_agreements'] == agreements
+
+
+async def test_personal_check_interval_and_standing_agreements(setup, monkeypatch):
     from services import customization_workspace
     app, service = setup
     monkeypatch.setattr(customization_workspace, 'is_default_workspace', lambda p: p.id == 'home')
     async with AsyncClient(transport=ASGITransport(app), base_url='http://test') as client:
         payload = (await client.get('/api/digital-person')).json()
-        payload.update(enabled=True, reflection_enabled=False, proactive_interval_minutes=15, conversation_rules='先给结论，再解释依据')
+        payload.update(enabled=True, reflection_enabled=False, proactive_interval_minutes=15, standing_agreements='先给结论，再解释依据')
         assert (await client.put('/api/digital-person', json=payload)).status_code == 200
         service.config_store._cache = None
         assert (await client.get('/api/digital-person')).json()['proactive_interval_minutes'] == 15
@@ -101,7 +131,7 @@ async def test_standing_memory_append_preserves_profile_and_deduplicates(setup, 
     app, service = setup
     monkeypatch.setattr(customization_workspace, 'is_default_workspace', lambda _: True)
     async with AsyncClient(transport=ASGITransport(app), base_url='http://test') as client:
-        profile = {'enabled': True, 'name': '小研', 'conversation_rules': '## 长期约定\n- 简洁回复'}
+        profile = {'enabled': True, 'name': '小研', 'standing_agreements': '## 长期约定\n- 简洁回复'}
         assert (await client.put('/api/digital-person', json=profile)).status_code == 200
         path = '/api/digital-person/standing-memory'
         rules = ['以后给方案，先给我看原型', '先说结论']
@@ -113,9 +143,9 @@ async def test_standing_memory_append_preserves_profile_and_deduplicates(setup, 
         service.config_store.invalidate()
         saved = (await client.get('/api/digital-person')).json()
         assert saved['name'] == '小研'
-        assert saved['conversation_rules'].startswith(profile['conversation_rules'])
+        assert saved['standing_agreements'].startswith(profile['standing_agreements'])
         for rule in rules:
-            assert saved['conversation_rules'].count(rule) == 1
+            assert saved['standing_agreements'].count(rule) == 1
             assert rule in service.prompt_for_project(SimpleNamespace())
         assert (await client.post(path, json={'rule': '长' * 8000})).status_code == 409
         assert (await client.get('/api/digital-person')).json() == saved
@@ -138,7 +168,7 @@ async def test_standing_memory_slow_save_and_failed_write(setup, monkeypatch):
         finally:
             release.set()
         assert (await pending).status_code == 503
-        assert (await client.get('/api/digital-person')).json()['conversation_rules'] == ''
+        assert (await client.get('/api/digital-person')).json()['standing_agreements'] == ''
 
 
 @pytest.mark.parametrize('endpoint', ['/api/digital-person', '/api/digital-person/voice-wake'])
@@ -636,7 +666,7 @@ async def test_markdown_identity_roundtrip_and_prompt_uses_documents(setup, monk
     async with AsyncClient(transport=ASGITransport(app), base_url='http://test') as client:
         payload=(await client.get('/api/digital-person')).json()
         payload.update(enabled=True, persona_markdown='## 身份\n私人助理\n\n## 性格\n- 耐心',
-                       duties='## 职责\n- 跟进事项',conversation_rules='## 长期约定\n- 先看原型')
+                       duties='## 职责\n- 跟进事项',standing_agreements='## 长期约定\n- 先看原型')
         result=await client.put('/api/digital-person',json=payload)
         assert result.status_code==200
         service.config_store._cache=None
@@ -644,12 +674,12 @@ async def test_markdown_identity_roundtrip_and_prompt_uses_documents(setup, monk
         assert saved['persona_markdown']==payload['persona_markdown']
         text=service.prompt_for_project(SimpleNamespace(id='home'))
         assert payload['persona_markdown'] in text and payload['duties'] in text
-        assert payload['conversation_rules'] in text and 'HARD BOUNDARY' in text
+        assert payload['standing_agreements'] in text and 'HARD BOUNDARY' in text
         assert 'Duties: ##' not in text and 'Conversation rules: ##' not in text
         assert '<duties>\n'+payload['duties']+'\n</duties>\n' in text
         from services.digital_person_assessment import instruction
         background=instruction(service.get_profile())
-        assert payload['persona_markdown'] in background and payload['conversation_rules'] in background
+        assert payload['persona_markdown'] in background and payload['standing_agreements'] in background
         assert 'Personality: '+payload['personality'] not in text
         assert (await client.put('/api/digital-person',json={**payload,'persona_markdown':'x'*16001})).status_code==422
 
@@ -680,11 +710,11 @@ def test_identity_xml_sections_preserve_user_markdown():
     from services.digital_person_assessment import instruction
     profile = DigitalPersonProfile(
         persona_markdown='## 身份\n讨论 <task> 标签',
-        duties='## 职责\n跟进事项', conversation_rules='## 回复规则\n简短',
+        duties='## 职责\n跟进事项', standing_agreements='## 回复规则\n简短',
     )
     documents = profile_documents(profile)
     for tag, content in [('persona', profile.persona_markdown), ('duties', profile.duties),
-                         ('conversation_rules', profile.conversation_rules)]:
+                         ('standing_agreements', profile.standing_agreements)]:
         assert f'<{tag}>\n{content}\n</{tag}>\n' in documents
     assessment = instruction(profile)
     assert assessment.startswith('<digital_hub_identity>\n')

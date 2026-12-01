@@ -7,7 +7,7 @@ import { defaultUrlTransform } from 'react-markdown'
 import WorkerMarkdownBlock from '../src/components/WorkerMarkdownBlock'
 import MarkdownContent from '../src/components/MarkdownContent'
 import { I18nProvider } from '../src/i18n'
-import { parseMarkdownTree } from '../src/markdown/parseMarkdownTree'
+import { parseMarkdownTree, serializeMarkdownTree } from '../src/markdown/parseMarkdownTree'
 
 class FakeWorker {
   static instance: FakeWorker
@@ -20,7 +20,7 @@ class FakeWorker {
   terminate() {}
   deliver() {
     const job = this.jobs.shift()
-    this.onmessage({ data: { id: job.id, tree: parseMarkdownTree(job.content) } })
+    this.onmessage({ data: { id: job.id, tree: serializeMarkdownTree(parseMarkdownTree(job.content)) } })
   }
 }
 Object.defineProperty(globalThis, 'Worker', { configurable: true, value: FakeWorker })
@@ -83,5 +83,28 @@ test('many short paragraphs in a long history message use one Worker parse', asy
     await act(async () => FakeWorker.instance.deliver())
     assert.equal(host.querySelectorAll('strong').length, 120)
     assert.ok(host.querySelector('.markdown-worker-fallback') === null)
+  } finally { await act(async () => root.unmount()); host.remove() }
+})
+
+test('streamed long tables preserve settled cells, links and native text across worker snapshots', async () => {
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const prefix = '| 标题 | 链接 |\n| :--- | ---: |\n' + '| **值** | [链接](https://example.com) |\n'.repeat(100)
+  const components = {}
+  let urls = 0
+  const transform = (url: string) => { urls++; return defaultUrlTransform(url) }
+  const render = (content: string) => act(async () => root.render(<WorkerMarkdownBlock content={content} components={components} urlTransform={transform} />))
+  try {
+    await render(prefix)
+    await act(async () => FakeWorker.instance.deliver())
+    const cell = host.querySelector('td'), text = host.querySelector('strong')?.firstChild
+    assert.equal(host.querySelectorAll('tbody tr').length, 100)
+    assert.equal(host.querySelector('a')?.getAttribute('href'), 'https://example.com')
+    await render(prefix + '| 新值 | 后续 |\n')
+    await act(async () => FakeWorker.instance.deliver())
+    assert.equal(host.querySelectorAll('tbody tr').length, 101)
+    assert.ok(host.querySelector('td') === cell)
+    assert.ok(host.querySelector('strong')?.firstChild === text)
+    assert.ok(host.querySelector('.markdown-worker-fallback') === null)
+    assert.equal(urls, 100, 'unchanged rows must not be reconverted on each worker snapshot')
   } finally { await act(async () => root.unmount()); host.remove() }
 })

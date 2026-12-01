@@ -9,19 +9,26 @@ class EngineLoginState:
     id: str = field(default_factory=lambda: uuid4().hex)
     phase: str = 'starting'
     authorization_url: str | None = None
+    verification_code: str | None = None
     error: str | None = None
 
     @property
     def active(self):
-        return self.phase in ('starting', 'waiting_code', 'submitting')
+        return self.phase in ('starting', 'waiting_code', 'waiting_browser', 'submitting')
 
 
 class EngineLoginSession(ABC):
+    LOGIN_METHOD: str | None = None
+
     def __init__(self):
         self.state = EngineLoginState()
 
     def snapshot(self):
         return asdict(self.state)
+
+    def is_authenticated(self) -> bool | None:
+        """Read native login status off-loop; None means unsupported."""
+        return None
 
     @abstractmethod
     async def start(self): ...

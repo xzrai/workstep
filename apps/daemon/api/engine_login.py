@@ -27,7 +27,20 @@ def response(state):
 @router.get('/{engine_id}/login')
 async def login_status(engine_id: str):
     require_catalog_project('')
-    return response(login_manager.status(engine_id))
+    state = login_manager.status(engine_id)
+    if state and state['phase'] in ('starting', 'waiting_code', 'waiting_browser', 'submitting'):
+        return response(state)
+    engine = await asyncio.to_thread(create_engine, engine_id)
+    if engine is not None and engine.SUPPORTS_LOGIN:
+        try:
+            session = await asyncio.to_thread(engine.create_login_session)
+            authenticated = await asyncio.to_thread(session.is_authenticated)
+        except Exception:
+            raise HTTPException(503, 'Native login status unavailable') from None
+        if authenticated is not None:
+            state = {**(state or {'id': '', 'phase': 'idle', 'authorization_url': None, 'error': None}),
+                     'authenticated': authenticated, 'login_method': session.LOGIN_METHOD}
+    return response(state)
 
 
 @router.post('/{engine_id}/login')

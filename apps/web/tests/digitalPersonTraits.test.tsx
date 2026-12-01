@@ -77,7 +77,7 @@ test('three shared Markdown editors preserve old values and handwritten text whi
   assert.match(profile.persona_markdown!,/自定义身份/)
   assert.ok(profile.tone?.includes(customTone))
   assert.ok(profile.duties.includes(customDuty))
-  assert.match(profile.conversation_rules!,/信息不确定时/)
+  assert.match(profile.standing_agreements!,/信息不确定时/)
   assert.equal(profile.role_binding,null)
   assert.equal(el.querySelectorAll('.digital-person-documents .markdown-editor-root').length,3)
  }finally{await act(async()=>root.unmount());digitalPersonApi.get=oldGet;digitalPersonApi.save=oldSave;digitalRuntimeApi.activity=oldActivity;await window.happyDOM.close()}

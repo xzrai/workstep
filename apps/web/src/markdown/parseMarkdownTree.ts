@@ -2,7 +2,8 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkRehype from 'remark-rehype'
-import type { Root } from 'hast'
+import type { Root, RootContent } from 'hast'
+import { markdownContainers, markdownTableContainers, type MarkdownTreeNode } from './markdownTree'
 import rehypeWebCitations from '../utils/rehypeWebCitations'
 
 // This module belongs to the worker bundle, never the UI rendering path.
@@ -11,4 +12,15 @@ export function parseMarkdownTree(content: string, incompleteCitation?: string):
   const tree = processor.runSync(processor.parse(content)) as Root
   rehypeWebCitations(incompleteCitation)(tree)
   return tree
+}
+
+/** Native structured-cloning thousands of positioned AST objects blocks the UI
+ * when the reply arrives. Transport JSON instead; display-only worker trees do
+ * not need parser coordinates after citation processing. */
+export function serializeMarkdownTree(tree: Root): string {
+  const encode = (node: RootContent): MarkdownTreeNode => node.type === 'element' && markdownContainers.has(node.tagName)
+    ? { type: node.type, tagName: node.tagName, properties: node.properties, children: node.children
+      .filter(child => !markdownTableContainers.has(node.tagName) || child.type !== 'text' || !/^\s*$/.test(child.value)).map(encode) }
+    : JSON.stringify(node, (key, value) => key === 'position' ? undefined : value)
+  return JSON.stringify({ type: 'root', children: tree.children.map(encode) })
 }

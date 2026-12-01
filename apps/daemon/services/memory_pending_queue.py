@@ -51,6 +51,7 @@ def pending_filter(project_ids, excluded=()):
       AND NOT EXISTS(SELECT 1 FROM digital_reflection_ignored x WHERE x.project_id=m.project_id AND x.message_id=m.source_message_id)
       AND NOT EXISTS(SELECT 1 FROM memories f WHERE f.project_id=m.project_id AND f.source_message_id=m.source_message_id AND f.forgotten=1)
       AND m.session_id NOT IN (SELECT value FROM json_each(COALESCE((SELECT json_extract(value_json,'$.check_sessions') FROM state WHERE key='digital_person_runtime'),'[]')))
+      AND NOT (m.source_kind='chat' AND m.session_id=COALESCE((SELECT json_extract(value_json,'$.main_session_id') FROM state WHERE key='digital_person_runtime'),''))
       AND julianday(COALESCE(json_extract(m.source_metadata_json,'$.activity_time'),m.source_time)) >= julianday(COALESCE((SELECT json_extract(value_json,'$.ignore_before') FROM state WHERE key='digital_person_assessment_policy'),'0001-01-01'))
       AND m.project_id IN (""" + ','.join('?' for _ in project_ids) + ')'
     now = time.time()

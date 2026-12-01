@@ -4,7 +4,7 @@ import hashlib
 import json
 import uuid
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from services.config import config_store
 from services.prompt_sections import prompt_section
 
@@ -30,6 +30,16 @@ class DigitalRoleReference(BaseModel):
 
 class DigitalPersonProfile(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    @model_validator(mode='before')
+    @classmethod
+    def migrate_standing_agreements(cls, value):
+        if isinstance(value, dict) and 'conversation_rules' in value:
+            value = dict(value)
+            legacy = value.pop('conversation_rules')
+            value.setdefault('standing_agreements', legacy)
+        return value
+
     enabled: bool = False
     name: str = Field(default="小研", min_length=1, max_length=80)
     role_binding: DigitalRoleReference | None = None
@@ -42,7 +52,7 @@ class DigitalPersonProfile(BaseModel):
     duties: str = Field(default="协助研发，跟进未完成事项。", min_length=1, max_length=8000)
     avatar: Literal["robot", "spark"] = "robot"
     greeting: str = Field(default="今天有什么需要一起推进的？", max_length=500)
-    conversation_rules: str = Field(default="", max_length=STANDING_MEMORY_LIMIT)
+    standing_agreements: str = Field(default="", max_length=STANDING_MEMORY_LIMIT)
     proactive_enabled: bool = False
     reflection_enabled: bool = True
     memory_batch_size: int = Field(default=100, ge=1, le=1000)
@@ -278,13 +288,15 @@ class StandingMemoryDraft(BaseModel):
 def append_standing_memory(draft: StandingMemoryDraft) -> bool:
     with _profile_lock:
         settings = config_store.get("digital_person", {})
-        rules = get_profile().conversation_rules
+        rules = get_profile().standing_agreements
         if any(line.strip().removeprefix("- ") == draft.rule for line in rules.splitlines()):
             return False
         updated_rules = "\n\n".join(part for part in (rules, f"- {draft.rule}") if part)
         if len(updated_rules) > STANDING_MEMORY_LIMIT:
             raise ValueError("Standing memory is full. Edit existing agreements in settings before adding another.")
-        config_store.set("digital_person", {**settings, "conversation_rules": updated_rules})
+        settings = {**settings, "standing_agreements": updated_rules}
+        settings.pop('conversation_rules', None)
+        config_store.set("digital_person", settings)
         return True
 
 
@@ -311,7 +323,7 @@ def profile_documents(profile, *, role=None, duties=None):
                             *([f"Tone: {profile.tone}"] if profile.tone else []))))
     responsibilities = (duties if duties is not None else profile.duties).replace(LEGACY_EDITOR_BOUNDARY, "").replace(_LEGACY_EDITOR_BOUNDARY_ZH, "")
     return "\n".join(prompt_section(name, value) for name, value in (
-        ("persona", persona), ("duties", responsibilities), ("conversation_rules", profile.conversation_rules),
+        ("persona", persona), ("duties", responsibilities), ("standing_agreements", profile.standing_agreements),
     ) if value)
 
 
@@ -372,14 +384,9 @@ def prompt_parts_for_project(project) -> dict[str, str]:
     if profile.role_binding:
         from agent_assistants.chat_roles import resolve_binding
         role, duties = resolve_binding(profile.role_binding.model_dump(), max_length=8000)
-    style = ""
-    if profile.persona_markdown is None:
-        from services.digital_person_affect import STYLES
-        style = prompt_section("conversation_style", f"{STYLES[profile.relationship_style]} {profile.relationship_preferences}".rstrip())
     sections = (
         f"Name: {profile.name}",
         profile_documents(profile, role=role, duties=duties),
-        style,
         prompt_section("memory_retrieval",
         "Before answering or acting in the host's main conversation, read the workstep-cli skill's SKILL.md, references/transport.md and references/memory.md before the first CLI call. "
         "workstep-cli is a skill name, not an executable; use its documented invocation for this runtime for all CLI operations. "

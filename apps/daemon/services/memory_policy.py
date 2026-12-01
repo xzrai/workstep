@@ -61,6 +61,20 @@ def repair_instruction(error, context):
     allowed=[f"memory:{int(row['id'])}" for row in context.get('reflection_batch',[]) if row.get('needs_knowledge',True)]
     delegations = [{key:item[key] for key in ('id','project_id','session_id','task_id','followup_allowed','summary_allowed')
                     if key in item} for item in context.get('_pending_delegations', [])]
+    action_ids = [item['id'] for item in delegations if item.get('followup_allowed')]
+    targets = ('Allowed delegation action IDs: '+json.dumps(action_ids)+'. '
+               'Allowed delegation targets and permissions: '+json.dumps(delegations)+'. '
+               'Remove actions for other IDs, including summary-only targets with followup_allowed=false. '
+               'Summaries require summary_allowed=true and exactly delegation_id, project_id, summary and the matching session_id or task_id. ')
+    if context.get('_delegation_review_mode'):
+        return ('The delegation review was not applied. Validation error: '+redact(str(error))[:1500]+'. '
+                'Return the corrected complete result in exactly one <json>...</json> pair. '
+                'decision must be silent, summary must be empty and source_ids must be []. '
+                'Only delegation_actions and delegation_summaries are optional; include no other fields. '
+                + targets + NOTIFICATION_RULES + ' Do not send messages or repeat completed operations.')
+    notification_sources = [dict(project_id=group.get('origin_project_id'), session_id=group.get('origin_session_id'),
+                                 source_ids=[row['id'] for row in group.get('conversation', [])])
+                            for group in context.get('_groups', [context]) if group.get('conversation')]
     return ('The assessment was not applied. Validation error: '+redact(str(error))[:1500]+
             '\nReturn a corrected complete assessment JSON for the same pending batch. '
             'Wrap the complete result in exactly one <json>...</json> pair. '
@@ -70,9 +84,9 @@ def repair_instruction(error, context):
             + NOTIFICATION_RULES + ' '
             'These fields remain required for historical or memory-only batches; memories is an optional separate array. '
             'Allowed current-batch source_ids: '+json.dumps(allowed)+'. '
-            'Allowed delegation targets and permissions: '+json.dumps(delegations)+'. '
-            'Use only followup_allowed IDs for delegation_actions; summaries need summary_allowed and exactly '
-            'delegation_id, project_id, summary and the matching session_id or task_id. Never output status fields. '
+            'For notify, cite exactly one source conversation from '+json.dumps(notification_sources)+'. '
+            'Do not combine conversations or choose a different origin_session_id; choose silent if no single-source notice is needed. '
+            + targets + 'Never output status fields. '
             'Earlier evidence is inherited automatically from fully read supersedes knowledge IDs. '
             'Preserve supported old information through that replacement; cite current-batch evidence for new changes. '
             'For missing relation endpoints, declare the evidenced entity or omit the unsupported relation. '

@@ -88,7 +88,7 @@ test('digital person persists its profile, guards drafts, and shows native memor
     assert.equal((profile as any).proactive_shared_context,false)
     await click('大脑')
     assert.ok(rootElement.querySelector('[aria-label="' + '默认助手引擎' + '"]') || rootElement.querySelector('select'))
-    assert.equal(rootElement.querySelector('textarea[name="conversation_rules"]') === null, true, 'brain settings do not expose conversation rules')
+    assert.equal(rootElement.querySelector('textarea[name="standing_agreements"]') === null, true, 'brain settings do not expose conversation rules')
     let savedAssistant = ''
     assistantApi.setConfig = async (name) => { savedAssistant = name; return { configured: {}, resolved: {} } as any }
     await act(async () => rootElement.querySelector<HTMLButtonElement>('.assistant-engine-footer button')!.click())

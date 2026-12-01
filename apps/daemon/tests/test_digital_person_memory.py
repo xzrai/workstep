@@ -1,4 +1,4 @@
-from tests.memory_turn_fixture import create_completed_user,create_completed_reply
+from tests.memory_turn_fixture import create_completed_user,create_completed_reply,reflection_source_session
 import asyncio
 from datetime import timedelta
 
@@ -10,7 +10,7 @@ from models.fields import utc_now
 
 
 async def seed(runtime, text, mid='source', sid=None, role='user', when=None):
-    sid = sid or (await runtime.main_session())['id']
+    sid = sid or await reflection_source_session(runtime)
     await runtime.projects.run_db((await runtime.home()).id, lambda _: (create_completed_user if role=='user' else create_completed_reply)(
         id=mid, session=sid, role=role, content=text, status='completed', created_at=when or utc_now()))
     return sid
@@ -224,7 +224,7 @@ async def test_recent_birthday_can_trigger_main_message_and_enabled_channel_noti
     run = await current.check()
     assert run['status'] == 'notified', run
     assert len(sent) == 1
-    assert [r['session_id'] for r in run['deliveries'] if r['kind']=='local'] == [sid]
+    assert [r['session_id'] for r in run['deliveries'] if r['kind']=='local'] == [(await current.main_session())['id']]
 
 
 async def test_pending_work_does_not_enable_social_when_proactive_is_off(runtime, monkeypatch):

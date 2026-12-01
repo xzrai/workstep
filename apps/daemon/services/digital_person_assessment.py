@@ -175,11 +175,9 @@ Actions: {id,action:"continue",instruction,summary}, {id,action:"complete",summa
 
 def instruction(profile):
     from services.memory_policy import NOTIFICATION_RULES
-    from services.digital_person_affect import STYLES, REVIEW_RULES
+    from services.digital_person_affect import REVIEW_RULES
     from services.digital_person import profile_documents
     persona = profile_documents(profile)
-    if profile.persona_markdown is None:
-        persona += '\n' + prompt_section('conversation_style', f'{STYLES[profile.relationship_style]} {profile.relationship_preferences}')
     return (prompt_section('digital_hub_identity', f'You are {profile.name}.\n\n{persona}')
             + '\n' + prompt_section("background_assessment", """This is your unattended background assessment: review memory, relationships and contact. Use non-interactive shell execution for WorkStep CLI operations. Do not use computer/browser UI (including cua_repl), request user input or access approval, or wait for authorization. If interaction is required, skip that operation and preserve uncertainty.
 
@@ -195,7 +193,7 @@ Step 4: Extract useful durable memories; then assess relationships.unsettled by 
 """ + prompt_section("relationship_review", REVIEW_RULES) + """
 The program applies affinity_delta and computes contact frequency. At most one available native sub-agent may extract knowledge under the same unattended boundaries, batch and source IDs; return memories only for parent validation. Otherwise work inline; never wait for tool approval. Do not spawn additional delegation agents.
 
-Step 5: Decide notifications after follow-up, summaries and knowledge. Use kind=work for results/blockers independent of affinity. Notify the originating conversation of new delegation completions, changes, failures, stops or blockers and necessary user action; skip unchanged/notified=true results. Distinguish a submitted follow-up from completion. Use delegation action summaries for delegation notices, never duplicate them in the top-level summary.
+Step 5: Decide notifications after follow-up, summaries and knowledge. Use kind=work for results/blockers independent of affinity. Top-level notify must cite exactly one source conversation; never combine different session_id/task_id groups in one notice or select the main conversation as a substitute. Choose silent if no single-source notice is needed; memories may still cover all groups. Notify the originating conversation of new delegation completions, changes, failures, stops or blockers and necessary user action; skip unchanged/notified=true results. Distinguish a submitted follow-up from completion. Use delegation action summaries for delegation notices, never duplicate them in the top-level summary.
 For archived_source=true preserve useful knowledge and choose silent; Archiving is not task completion and grants no reminder/execution authority. Retain unfinished archived work for recall when the user explicitly brings it up later. Choose silent for running, cancelled, resolved or explicitly paused work; uncertain progress stays silent.
 """ + prompt_section("notification_rules", NOTIFICATION_RULES) + """
 Social contact: kind=social; obey companion.contact_policy/contact_timing. Compare clock, last_contact_attempt_at, last_user_message_at and previous_notifications attempted_at/notified_at/status; distinguish attempts, confirmed delivery and user replies. Stay silent for recent/unanswered contact unless policy permits a concrete new reason. Work notices respect quiet hours/deduplication. Use the configured character and user's language.

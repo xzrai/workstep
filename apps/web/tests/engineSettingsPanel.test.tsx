@@ -17,6 +17,8 @@ test('engine-declared login appears only for installed capable engines', async (
   const reads: string[] = []
   engineApi.list = async () => ({ engines: [
     { id:'antigravity', installed:true, supports_login:true, config:null },
+    { id:'claude', installed:true, supports_login:true, config:null },
+    { id:'claude_agent_sdk', installed:true, supports_login:true, config:null },
     { id:'future-native', installed:false, supports_login:true, config:null },
     { id:'other', installed:true, config:null },
   ] as EngineInfo[] })
@@ -30,6 +32,12 @@ test('engine-declared login appears only for installed capable engines', async (
     await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
     assert.deepEqual(reads, ['antigravity'])
     assert.equal(card.querySelectorAll('.engine-login-control').length, 1)
+    for (const id of ['claude', 'claude_agent_sdk']) {
+      const native = document.querySelector(`[data-engine-id="${id}"]`)!
+      await act(async () => native.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
+      assert.equal(native.querySelectorAll('.engine-login-control').length, 1)
+      assert.ok(reads.includes(id))
+    }
     assert.equal(document.querySelector('[data-engine-id="other"]')!.querySelectorAll('.engine-login-control').length, 0)
     assert.equal(document.querySelector('[data-engine-id="future-native"]')!.querySelectorAll('.engine-login-control').length, 0)
   } finally {
@@ -198,7 +206,10 @@ test('provider drafts replace model options and ignore late responses', async ()
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
-  const originals = { list: engineApi.list, executionConfig: engineApi.executionConfig, models: engineApi.models }
+  const originals = { list: engineApi.list, executionConfig: engineApi.executionConfig, models: engineApi.models,
+    loginStatus: engineApi.loginStatus }
+  const loginReads: string[] = []
+  engineApi.loginStatus = async id => { loginReads.push(id); return null }
   const calls: unknown[] = []
   let finishSlow!: (result: EngineModelsResult) => void
   const result = (provider: string): EngineModelsResult => ({
@@ -210,7 +221,7 @@ test('provider drafts replace model options and ignore late responses', async ()
     default_model: '', error: null,
   })
   const item = {
-    id: 'codex', installed: true, supports_provider: true, provider_protocols: ['openai'],
+    id: 'codex', installed: true, supports_login: true, supports_provider: true, provider_protocols: ['openai'],
     config: {
       fields: [{ key: 'provider_id', label: '供应商', type: 'select', required: false,
         placeholder: '', help: '', default: '', sensitive: false, confirm_values: [],
@@ -239,6 +250,8 @@ test('provider drafts replace model options and ignore late responses', async ()
     assert.deepEqual(calls, [], 'mounting must preserve the saved provider without fetching')
     await act(async () => { container.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click() })
     assert.deepEqual(calls, [['saved', false]])
+    assert.equal(container.querySelector('.engine-login-control') === null, true)
+    assert.deepEqual(loginReads, [], 'selected supplier must not read native login state')
     assert.ok(options().includes('saved-model'))
     assert.equal(container.querySelector('option[value="saved-unnamed"]')?.textContent, 'saved-unnamed')
     assert.equal(container.querySelector('option[value="saved-blank"]')?.textContent, 'saved-blank')
@@ -252,8 +265,11 @@ test('provider drafts replace model options and ignore late responses', async ()
     assert.ok(!options().includes('slow-model'))
     await choose('')
     assert.ok(options().includes('native-model'))
+    assert.equal(container.querySelectorAll('.engine-login-control').length, 1)
+    assert.deepEqual(loginReads, ['codex'])
     await choose('saved')
     assert.ok(options().includes('saved-model'))
+    assert.equal(container.querySelector('.engine-login-control') === null, true)
     assert.deepEqual(calls, [['saved', false], ['slow', false], ['new', false], ['', false]])
   } finally {
     Object.assign(engineApi, originals)

@@ -19,6 +19,7 @@ const patterns = {
   table: '| 标题 | 内容 |\n| --- | --- |\n' + '| 行 | 值 **强调** |\n'.repeat(100),
   code: '~~~ts\n' + 'const value = 123;\n'.repeat(2000),
   live: '流式回复中的中文段落、**重点**和 English words。\n\n',
+  'live-table': '| 标题 | 内容 |\n| --- | --- |\n' + '| 行 | 值 **强调** |\n'.repeat(100),
 }
 type Chunk = { type: 'TEXT_MESSAGE_CHUNK'; delta: string; timestamp: string }
 function App() {
@@ -37,21 +38,22 @@ function App() {
     observer.observe(list.firstElementChild!)
     return () => { observer.disconnect(); disposeConversationFollow(list) }
   }, [])
-  demo.start = (kind: keyof typeof patterns) => {
-    const source = patterns[kind].repeat(kind === 'code' ? 1 : 1000)
-    let length = 24000
+  demo.start = (kind: keyof typeof patterns, initialChars = 24000) => {
+    const source = patterns[kind].repeat(Math.max(kind === 'code' ? 1 : 1000, Math.ceil(initialChars / patterns[kind].length) + (kind === 'code' ? 0 : 100)))
+    const live = kind.startsWith('live')
+    let length = initialChars
     setText(source.slice(0, length))
     const chunk = (delta: string): Chunk => ({ type: 'TEXT_MESSAGE_CHUNK', delta, timestamp: new Date().toISOString() })
-    if (kind === 'live') setEvents(source.slice(0, length).match(/[\s\S]{1,12}/g)!.map(chunk))
+    if (live) setEvents(source.slice(0, length).match(/[\s\S]{1,12}/g)!.slice(-2000).map(chunk))
     const timer = setInterval(() => {
       const next = length + 8
-      if (kind === 'live') {
+      if (live) {
         const event = chunk(source.slice(length, next))
         setEvents(events => [...events, event].slice(-2000))
       }
       length = next
       setText(source.slice(0, length))
-    }, kind === 'live' ? 12 : 40)
+    }, live ? 12 : 40)
     demo.stop = () => {
       clearInterval(timer)
       setText(source.slice(0, length) + (kind === 'code' ? '\n~~~' : '') + '\n\n终点确认')
@@ -70,7 +72,7 @@ function App() {
     /> : <MarkdownMessage content={text} streaming={running}/>}</div></main>
     <footer id="stream-composer"><ChatInput value={draft} onChange={setDraft}
       onSend={() => { demo.sent.push(draft); setDraft('') }}
-      running={running} allowSendWhileRunning connectorsEnabled={false}/></footer>
+      running={running} allowSendWhileRunning connectorsEnabled={false} imageAttach={{}}/></footer>
   </MemoryRouter></I18nProvider>
 }
 createRoot(document.getElementById('root')!).render(<App/> )

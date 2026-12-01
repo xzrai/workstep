@@ -88,6 +88,15 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
     """
 
     ENGINE_ID = "codex_sdk"
+    SUPPORTS_LOGIN = True
+
+    def create_login_session(self):
+        from engines.codex_login import CodexLogin
+        binary = self.resolve_binary()
+        if not binary:
+            raise ValueError('Codex runtime is not installed')
+        return CodexLogin(binary)
+
     SUPPORTS_QUOTA = True
     SUPPORTS_SERVICE_TIER = True
     SKILL_POLICY = EngineSkillPolicy.CODEX_CONFIG

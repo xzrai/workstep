@@ -75,7 +75,7 @@ try{
   const saved=await page.evaluate(()=>window.workspaceFixture.getProfile())
   assert.match(saved.persona_markdown,/保留我的手写要求/)
   assert.ok(saved.tone.includes(customTone))
-  assert.match(saved.conversation_rules,/我自己填写的长期约定/)
+  assert.match(saved.standing_agreements,/我自己填写的长期约定/)
   assert.ok(saved.duties.includes(customDuty))
   assert.match(saved.duties,/澄清需求/)
   for(const [locale,title,role] of [['en-US','Persona','Development partner'],['ja-JP','ペルソナ','開発パートナー']]){

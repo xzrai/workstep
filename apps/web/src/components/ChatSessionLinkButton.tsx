@@ -6,6 +6,7 @@ import { gatewayWorkspacePath } from '../utils/gatewayWorkspacePath'
 import { copyText } from '../utils/clipboard'
 import Button from './Button'
 import Icon from './Icon'
+import './ChatSessionLinkButton.css'
 
 export default function ChatSessionLinkButton({ projectName, sessionId, mobile = false }: {
   projectName: string; sessionId: string; mobile?: boolean
@@ -15,7 +16,7 @@ export default function ChatSessionLinkButton({ projectName, sessionId, mobile =
   const [result, setResult] = useState<{ sessionId: string; ok: boolean } | null>(null)
   const notice = result?.sessionId === sessionId ? t(result.ok ? 'common.copied' : 'meta.copyFailed') : ''
   return <Button variant="icon" size="sm"
-    className={mobile ? 'mobile-session-link' : undefined}
+    className={`chat-session-link${mobile ? ' mobile-session-link' : ''}`}
     aria-label={notice || t('chatSession.copyLink')}
     title={notice || t('chatSession.copyLink')}
     onClick={async () => {
@@ -33,6 +34,6 @@ export default function ChatSessionLinkButton({ projectName, sessionId, mobile =
       url.hash = ''
       setResult({ sessionId, ok: await copyText(url.href) })
     }}>
-    <Icon name={notice ? (result?.ok ? 'check' : 'x') : 'share'} size={mobile ? 20 : 16} />
+    <Icon name={notice ? (result?.ok ? 'check' : 'x') : 'link'} size={16} />
   </Button>
 }

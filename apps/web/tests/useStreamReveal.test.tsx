@@ -106,6 +106,38 @@ test('shows preloaded running history immediately instead of replaying its text'
   await h.unmount()
 })
 
+for (const streaming of [false, true]) test(`completed history loaded after an empty placeholder never queues reveal (placeholder streaming=${streaming})`, async () => {
+  outputs = []
+  const h = await renderHarness({ content: '', streaming })
+  const text = '这条消息已经完成，异步加载正文时必须立即完整显示。'.repeat(20)
+  try {
+    outputs = []
+    await h.set({ content: text, streaming: false })
+    assert.ok(outputs.length > 0)
+    assert.ok(outputs.every(out => out === text), 'completed history must never emit a partial prefix')
+    const count = outputs.length
+    await act(async () => { await sleep(200) })
+    assert.equal(outputs.length, count, 'completed history must not schedule reveal ticks')
+  } finally {
+    await h.unmount()
+  }
+})
+
+test('expanding a completed history preview displays the full body immediately', async () => {
+  outputs = []
+  const prefix = '已完成消息的预览。'
+  const h = await renderHarness({ content: prefix })
+  const text = prefix + '打开详情后读取到的完整正文。'.repeat(20)
+  try {
+    outputs = []
+    await h.set({ content: text })
+    assert.ok(outputs.length > 0)
+    assert.ok(outputs.every(out => out === text), 'a longer history snapshot is not a live delta')
+  } finally {
+    await h.unmount()
+  }
+})
+
 test('passes through when reveal disabled', async () => {
   outputs = []
   const h = await renderHarness({ content: 'abcdef', streaming: true, enabled: false })

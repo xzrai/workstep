@@ -1,5 +1,6 @@
 from tests.memory_turn_fixture import assessment_access
 from tests.memory_turn_fixture import create_completed_user
+from tests.memory_turn_fixture import reflection_source_session
 import asyncio
 import json
 from datetime import timedelta
@@ -11,7 +12,7 @@ from tests.test_digital_person_runtime import runtime
 from services import digital_person_memory_index as index
 
 async def seed(current,project,mid='new-event',when=None):
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     await current.projects.run_db(project.id,lambda _:create_completed_user(id=mid,session=sid,role='user',author_id='owner',author_name='用户',content='发布前必须先演练数据库迁移，这是我明确的要求。',status='completed',created_at=when or utc_now()-timedelta(minutes=2)))
     return sid
 
@@ -55,7 +56,7 @@ async def test_automatic_cycle_limits_to_two_batches_then_waits_for_interval(run
     store.set('digital_person', {'enabled':True, 'reflection_enabled':True,
                                'proactive_enabled':True, 'proactive_interval_minutes':5,
                                'memory_batch_size':2})
-    sid = (await current.main_session())['id']
+    sid = await reflection_source_session(current)
     base = utc_now() - timedelta(minutes=2)
     def prepare(_):
         for i in range(101):
@@ -201,7 +202,7 @@ async def test_one_configured_engine_call_stores_memory_relationship_and_notice(
     assert preview['status'] == 'available'
     assert [item['summary'] for item in preview['items']] == ['发布前先演练数据库迁移']
     assert result['relationship_updates'][0]['affinity']==51
-    assert result['deliveries'][0]['session_id']==sid
+    assert result['deliveries'][0]['session_id']==(await current.main_session())['id']
     await current.check()
     assert len(calls)==1
     with index.connect() as db:

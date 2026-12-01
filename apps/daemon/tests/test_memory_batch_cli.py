@@ -1,5 +1,6 @@
 from tests.memory_turn_fixture import assessment_access
 from tests.memory_turn_fixture import create_completed_user
+from tests.memory_turn_fixture import reflection_source_session
 import asyncio
 import json
 import pytest
@@ -15,7 +16,7 @@ from tests.test_digital_person_runtime import runtime
 @pytest.mark.parametrize('failure', ['missing', 'changed'])
 async def test_unreadable_sources_are_skipped_without_blocking_valid_batch(runtime, monkeypatch, failure):
     current, project, _ = runtime
-    sid = (await current.main_session())['id']
+    sid = await reflection_source_session(current)
     def seed(_):
         for name in ('bad', 'good'):
             create_completed_user(id=name, session=sid, role='user', status='completed',
@@ -47,7 +48,7 @@ async def test_unreadable_sources_are_skipped_without_blocking_valid_batch(runti
 
 async def test_all_unavailable_sources_are_deferred_without_completion(runtime, monkeypatch):
     current, project, _ = runtime
-    sid = (await current.main_session())['id']
+    sid = await reflection_source_session(current)
     await current.projects.run_db(project.id, lambda _: create_completed_user(
         id='offline', session=sid, role='user', status='completed', content='暂时不可读', created_at=utc_now()))
     original = memory.read_projects
@@ -114,7 +115,7 @@ async def test_cli_lazily_reads_100_across_ten_conversations_once(runtime,monkey
 
 async def test_failed_cli_assessment_releases_all_claimed_messages(runtime,monkeypatch):
     current,project,_=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     def seed(_):
         row=create_completed_user(id='retry',session=sid,role='user',status='completed',content='待整理',created_at=utc_now())
         memory.capture_message(row,'local')
@@ -143,7 +144,7 @@ async def test_manual_run_during_automatic_run_keeps_active_batch(runtime,monkey
     import pytest
     from services import memory_query
     current,project,_=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     await current.projects.run_db(project.id,lambda _:create_completed_user(id='single-run',session=sid,
         role='user',content='单例检查',created_at=utc_now()))
     entered=asyncio.Event();finish=asyncio.Event();calls=[]
@@ -201,7 +202,7 @@ async def test_pending_excludes_current_and_old_thinking_sessions_even_if_indexe
 
 async def test_running_source_is_consolidated_without_work_reminder(runtime,monkeypatch):
     current,project,_=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     base=utc_now()-timedelta(minutes=2)
     await current.mutate(lambda s:s.update(assessment_live_since=(base-timedelta(days=1)).isoformat()))
     def seed(_):
@@ -225,7 +226,7 @@ async def test_running_source_is_consolidated_without_work_reminder(runtime,monk
 async def test_lazy_source_read_does_not_block_event_loop(runtime,monkeypatch):
     import threading
     current,project,_=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     await current.projects.run_db(project.id,lambda _:create_completed_user(
         id='slow-source',session=sid,role='user',status='completed',content='慢盘测试',created_at=utc_now()))
     entered=threading.Event();release=threading.Event()

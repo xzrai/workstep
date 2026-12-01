@@ -1,11 +1,19 @@
 import { zhCN, type Messages } from './zh-CN'
 
 export const enUS: Messages = {
+  projectConnection: {
+    title: 'Add project', directory: 'Project directory', add: 'Add project', clone: 'Clone and add',
+    cloneTarget: 'Clone into', gitAddress: 'Git repository URL (optional)',
+    storage: 'Storage', following: 'With project', home: 'User directory',
+    parentDirectory: 'Parent directory', enterDirectory: 'Open directory: {name}',
+    remoteHint: 'Paste the project share string provided by the other device.',
+  },
   engineLogin: {
+    waitingBrowser: 'Waiting for browser authorization', deviceCode: 'Enter this code on the authorization page:',
     title: 'Account sign-in', start: 'Sign in', again: 'Sign in again', cancel: 'Cancel sign-in',
     loading: 'Reading sign-in status…', starting: 'Preparing sign-in…', waiting: 'Waiting for authorization code',
     submitting: 'Verifying authorization…', succeeded: 'Signed in', cancelled: 'Sign-in cancelled',
-    openBrowser: 'Authorize in browser', code: 'Authorization code', codePlaceholder: 'Paste the authorization code or full callback URL',
+    openBrowser: 'Authorize in browser', code: 'Authorization code', codePlaceholder: 'Paste the full authorization code',
     submit: 'Complete sign-in', readFailed: 'Unable to read sign-in status. Try again.',
     failed: 'Sign-in did not complete. Sign in again.', timeout: 'Sign-in expired. Sign in again.',
   },

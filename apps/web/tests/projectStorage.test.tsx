@@ -104,8 +104,10 @@ test('project creation defaults to following project and sends explicit external
   const root = createRoot(container)
   try {
     await act(async () => root.render(<I18nProvider><ProjectConnectionDialog open onClose={() => {}} onConnected={() => {}} /></I18nProvider>))
-    const confirm = () => [...container.querySelectorAll('button')].find(button => button.textContent === '确定')!
-    assert.equal(confirm().disabled, true)
+    const confirm = () => [...container.querySelectorAll('button')].find(button => button.textContent === '添加项目' && button.classList.contains('btn-primary'))!
+    assert.equal(confirm().disabled, false)
+    assert.equal(Boolean(container.querySelector('[role="switch"]')), false)
+    await act(async () => container.querySelector<HTMLButtonElement>('.project-connection-storage-toggle')!.click())
     assert.equal(container.querySelector('[role="switch"]')?.getAttribute('aria-checked'), 'true')
     const directory = container.querySelector('[role="option"]')!
     await act(async () => directory.dispatchEvent(new MouseEvent('click', { bubbles: true })))
@@ -113,7 +115,7 @@ test('project creation defaults to following project and sends explicit external
     await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
     await act(async () => confirm().click())
     assert.deepEqual(selections, [false])
-    assert.equal(container.querySelector('[role="switch"]')?.getAttribute('aria-checked'), 'true')
+    assert.equal(Boolean(container.querySelector('[role="switch"]')), false)
   } finally {
     await act(async () => root.unmount()); container.remove()
     globalThis.fetch = originalFetch
@@ -168,7 +170,7 @@ test(`gateway project picker loads permission before browsing on a phone: owner=
     const directory = container.querySelector('[role="option"]')!
     assert.ok(directory)
     await act(async () => directory.dispatchEvent(new MouseEvent('click', { bubbles: true })))
-    const confirm = [...container.querySelectorAll('button')].find(button => button.textContent === '确定')!
+    const confirm = [...container.querySelectorAll('button')].find(button => button.textContent === '添加项目' && button.classList.contains('btn-primary'))!
     await act(async () => confirm.click())
     assert.deepEqual(added, ['/demo/project'])
     await act(async () => render())
@@ -202,7 +204,7 @@ for (const owner of [true,false]) {
     const directory=container.querySelector('[role=option]')!
     assert.ok(directory)
     await act(async()=>directory.dispatchEvent(new MouseEvent('click',{bubbles:true})))
-    const confirm=[...container.querySelectorAll('button')].find(button=>button.textContent==='确定')!
+    const confirm=[...container.querySelectorAll('button')].find(button=>button.textContent==='添加项目' && button.classList.contains('btn-primary'))!
     await act(async()=>confirm.click())
     assert.equal(added,1)
    } else {

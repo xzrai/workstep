@@ -1,4 +1,5 @@
 from tests.memory_turn_fixture import create_completed_user
+from tests.memory_turn_fixture import reflection_source_session
 import asyncio
 import pytest
 from tests.test_chat_session import chat_module
@@ -88,7 +89,7 @@ async def test_model_cannot_skip_fetch_and_mark_batch_done(runtime, monkeypatch)
     from models.fields import utc_now
     from services import digital_person_memory_index as index
     current, project, _ = runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     await current.projects.run_db(project.id,lambda _:create_completed_user(
         id='unseen',session=sid,role='user',content='DO_NOT_INJECT_THIS_MESSAGE',created_at=utc_now()))
     async def invoke(*args,**kwargs):

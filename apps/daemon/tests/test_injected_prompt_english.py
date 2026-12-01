@@ -90,7 +90,8 @@ def test_handoff_and_tool_prompt_templates_have_no_cjk():
     assert not CJK_RE.search(workstep_tools_instruction())
 
 
-def test_digital_person_prompt_scaffolding_is_english(monkeypatch):
+@pytest.mark.parametrize("persona_markdown", [None, "## Relationship\nSpeak naturally."])
+def test_digital_person_prompt_scaffolding_is_english(monkeypatch, persona_markdown):
     from types import SimpleNamespace
     from services import customization_workspace, digital_person
     from services.digital_person_memory import prompt as memory_prompt
@@ -98,8 +99,9 @@ def test_digital_person_prompt_scaffolding_is_english(monkeypatch):
     profile = digital_person.DigitalPersonProfile(
         enabled=True, name="Ari", role="Developer", personality="Curious",
         tone="Direct", duties="Follow up on delegated work.",
-        conversation_rules="Keep replies brief.",
+        standing_agreements="Keep replies brief.",
         relationship_style="warm", relationship_preferences="Speak naturally.",
+        persona_markdown=persona_markdown,
     )
     monkeypatch.setattr(customization_workspace, "is_default_workspace", lambda _: True)
     monkeypatch.setattr(digital_person, "get_profile", lambda: profile)
@@ -107,8 +109,14 @@ def test_digital_person_prompt_scaffolding_is_english(monkeypatch):
     assert not CJK_RE.search(identity)
     assert "workstep-cli skill" in identity
     assert "Keep replies brief." in identity
-    assert "<conversation_style>\nWarm and approachable" in identity
-    assert "Speak naturally." in identity
+    from services.digital_person_assessment import instruction
+    for prompt in (identity, instruction(profile)):
+        assert "<conversation_style>" not in prompt
+        assert "Warm and approachable" not in prompt
+        if persona_markdown is not None:
+            assert prompt.count(persona_markdown) == 1
+        else:
+            assert "Speak naturally." not in prompt
     assert not CJK_RE.search(memory_prompt([{"content": "Original text"}]))
 
 

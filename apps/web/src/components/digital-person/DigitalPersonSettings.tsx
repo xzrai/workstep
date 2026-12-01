@@ -98,7 +98,7 @@ export default function DigitalPersonSettings({ onClose, onDirtyChange, onBusyCh
   const interval = draft?.proactive_interval_minutes ?? 5
   const contactInterval = draft?.proactive_contact_interval_minutes ?? 5
   const memoryBatchSize = draft?.memory_batch_size ?? 100
-  const valid = Boolean(Number.isInteger(memoryBatchSize) && memoryBatchSize >= 1 && memoryBatchSize <= 1000 && Number.isInteger(contactInterval) && contactInterval >= 1 && contactInterval <= 1440 && draft?.name.trim() && draft.duties.trim() && draft.duties.length<=8000 && (draft.persona_markdown?.length??0)<=16000 && (draft.conversation_rules?.length??0)<=8000 && Number.isInteger(interval) && interval >= 1 && interval <= 1440 && [draft.quiet_start ?? 22,draft.quiet_end ?? 8].every(v=>Number.isInteger(v)&&v>=0&&v<=23) && (draft.voice_rate ?? 1)>=.5 && (draft.voice_rate ?? 1)<=2)
+  const valid = Boolean(Number.isInteger(memoryBatchSize) && memoryBatchSize >= 1 && memoryBatchSize <= 1000 && Number.isInteger(contactInterval) && contactInterval >= 1 && contactInterval <= 1440 && draft?.name.trim() && draft.duties.trim() && draft.duties.length<=8000 && (draft.persona_markdown?.length??0)<=16000 && (draft.standing_agreements?.length??0)<=8000 && Number.isInteger(interval) && interval >= 1 && interval <= 1440 && [draft.quiet_start ?? 22,draft.quiet_end ?? 8].every(v=>Number.isInteger(v)&&v>=0&&v<=23) && (draft.voice_rate ?? 1)>=.5 && (draft.voice_rate ?? 1)<=2)
   const save = async (value = draft) => {
     if (!value || blocked || !Number.isInteger(memoryBatchSize) || memoryBatchSize < 1 || memoryBatchSize > 1000) return false
     setBusy(true); setError('')

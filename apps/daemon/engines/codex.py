@@ -84,6 +84,15 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
     supports_mcp = True
     RUNTIME_PACKAGE = RuntimePackage('@openai/codex', 'npm')
 
+    SUPPORTS_LOGIN = True
+
+    def create_login_session(self):
+        from engines.codex_login import CodexLogin
+        binary = self.resolve_binary()
+        if not binary:
+            raise ValueError('Codex is not installed')
+        return CodexLogin(binary)
+
     @classmethod
     def supported_provider_protocols(cls) -> set[str]:
         return {"openai_responses"}

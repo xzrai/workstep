@@ -23,6 +23,15 @@
 }
 .engine-login-form > a { justify-self: start; grid-column: 1 / -1; }
 .engine-login-form > input { width: 100%; min-width: 0; }
+.engine-login-device-code {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.engine-login-device-code code { white-space: nowrap; user-select: all; }
 .engine-login-control [role="alert"] { color: var(--danger); overflow-wrap: anywhere; }
 .engine-login-error { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 @media (max-width: 1023px) {

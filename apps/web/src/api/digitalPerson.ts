@@ -7,7 +7,7 @@ export interface DigitalPersonProfile {
   persona_markdown?: string | null
   role_binding?: {kind:'role'|'team';id:string} | null
   avatar: 'robot' | 'spark'; greeting: string
-  conversation_rules?: string
+  standing_agreements?: string
   memory_batch_size?: number
   proactive_contact_interval_minutes?: number
   proactive_interval_minutes?: number

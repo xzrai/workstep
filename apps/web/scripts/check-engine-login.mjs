@@ -12,7 +12,7 @@ await build({ root, logLevel:'error', publicDir:false, build:{outDir:output,empt
 const browser = await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true})
 const results = []
 try {
-  for (const width of [320,390,1024,1440]) {
+  for (const width of [320,390,1023,1024,1440]) {
     const page = await browser.newPage({viewport:{width,height:900}})
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
@@ -26,9 +26,9 @@ try {
     await page.goto('https://login.invalid/')
     await page.locator('.engine-settings-expand-button').click()
     const control = page.locator('.engine-login-control')
-    await control.getByRole('button',{name:'登录账号',exact:true}).waitFor()
+    await control.getByRole('button',{name:'登录',exact:true}).waitFor()
     await page.screenshot({path:path.join(output,`idle-${width}.png`)})
-    await control.getByRole('button',{name:'登录账号',exact:true}).click()
+    await control.getByRole('button',{name:'登录',exact:true}).click()
     const link = control.getByRole('link',{name:'打开浏览器授权'})
     await link.waitFor()
     assert.equal(await link.getAttribute('target'), '_blank')
@@ -51,13 +51,73 @@ try {
     await control.getByRole('button',{name:'重新登录',exact:true}).click()
     await control.getByRole('button',{name:'取消登录',exact:true}).click()
     await control.getByText('已取消登录',{exact:true}).waitFor()
-    await control.getByRole('button',{name:'登录账号',exact:true}).click()
+    await control.getByRole('button',{name:'登录',exact:true}).click()
     await page.evaluate(()=>window.engineLoginFixture.fail())
     await control.getByText('登录已超时，请重新登录。',{exact:true}).waitFor()
     await page.screenshot({path:path.join(output,`timeout-${width}.png`)})
     assert.deepEqual(errors,[])
     results.push({width,geometry,codeSubmission:true,completion:true,cancel:true,timeout:true})
     await page.close()
+    for (const engine of ['codex', 'codex_sdk']) {
+      const device = await browser.newPage({viewport:{width,height:900}})
+      await device.route('https://login.invalid/**', async route => {
+        const pathname = new URL(route.request().url()).pathname
+        if (pathname.startsWith('/api/')) return route.fulfill({json:{}})
+        const file = pathname === '/' ? path.join(output,'tests/fixtures/engine-login/index.html') : path.join(output,pathname)
+        return route.fulfill({body:await fs.readFile(file),contentType:pathname.endsWith('.js')?'text/javascript':pathname.endsWith('.css')?'text/css':'text/html'})
+      })
+      await device.goto(`https://login.invalid/?engine=${engine}`)
+      await device.locator('.engine-settings-expand-button').click()
+      const login = device.locator('.engine-login-control')
+      await login.getByRole('button',{name:'登录',exact:true}).click()
+      await login.getByText('ABCD-1234',{exact:true}).waitFor()
+      assert.equal(await login.locator('input').count(),0)
+      assert.equal(await login.locator('a').getAttribute('href'),'https://auth.openai.com/codex/device')
+      for (const scale of [1,1.3]) {
+        await device.evaluate(value => document.documentElement.style.setProperty('--font-scale',String(value)), scale)
+        assert.ok(await login.evaluate(el=>el.scrollWidth<=el.clientWidth))
+        assert.ok(await device.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+        await device.screenshot({path:path.join(output,`${engine}-${width}-${scale}.png`)})
+      }
+      await device.locator(`#engine-config-${engine}-provider_id`).selectOption('supplier')
+      assert.equal(await login.count(),0)
+      await device.locator(`#engine-config-${engine}-provider_id`).selectOption('')
+      await login.getByText('ABCD-1234',{exact:true}).waitFor()
+      await device.evaluate(()=>window.engineLoginFixture.succeed())
+      await login.getByText('登录成功',{exact:true}).waitFor()
+      await device.goto(`https://login.invalid/?engine=${engine}&authenticated=1`)
+      await device.locator('.engine-settings-expand-button').click()
+      await login.getByRole('button',{name:'重新登录',exact:true}).waitFor()
+      await device.screenshot({path:path.join(output,`${engine}-existing-auth-${width}.png`)})
+      await login.getByRole('button',{name:'重新登录',exact:true}).click()
+      await login.getByText('ABCD-1234',{exact:true}).waitFor()
+      await login.getByRole('button',{name:'取消登录',exact:true}).click()
+      results.push({width,engine,deviceCode:true,providerVisibility:true,completion:true})
+      await device.close()
+    }
+    for (const engine of ['claude', 'claude_agent_sdk']) {
+      const native = await browser.newPage({viewport:{width,height:900}})
+      await native.route('https://login.invalid/**', async route => {
+        const pathname = new URL(route.request().url()).pathname
+        if (pathname.startsWith('/api/')) return route.fulfill({json:{}})
+        const file = pathname === '/' ? path.join(output,'tests/fixtures/engine-login/index.html') : path.join(output,pathname)
+        return route.fulfill({body:await fs.readFile(file),contentType:pathname.endsWith('.js')?'text/javascript':pathname.endsWith('.css')?'text/css':'text/html'})
+      })
+      await native.goto(`https://login.invalid/?engine=${engine}&authenticated=1`)
+      await native.locator('.engine-settings-expand-button').click()
+      const control = native.locator('.engine-login-control')
+      await control.getByRole('button',{name:'重新登录',exact:true}).click()
+      assert.equal(await control.locator('a').getAttribute('href'),'https://claude.ai/oauth/authorize?state=fixture')
+      await control.getByLabel('授权码',{exact:true}).fill('test-code#fixture')
+      assert.ok(await control.evaluate(el=>el.scrollWidth<=el.clientWidth))
+      await native.screenshot({path:path.join(output,`${engine}-waiting-${width}.png`)})
+      await control.getByRole('button',{name:'完成登录',exact:true}).click()
+      await native.evaluate(()=>window.engineLoginFixture.succeed())
+      await control.getByText('登录成功',{exact:true}).waitFor()
+      assert.equal(await control.locator('input').count(),0)
+      results.push({width,engine,codeSubmission:true,completion:true})
+      await native.close()
+    }
   }
 } finally { await browser.close() }
 await fs.writeFile(path.join(output,'results.json'),JSON.stringify(results,null,2))

@@ -41,7 +41,7 @@ test('clone locks form and close, prevents duplicate submission, and recovers af
       url.dispatchEvent(new window.Event('input', { bubbles: true }))
       container.querySelector<HTMLElement>('[role="option"]')!.click()
     })
-    const submit = () => [...container.querySelectorAll('button')].find(button => button.textContent === '确定' || button.textContent === '正在克隆…')!
+    const submit = () => [...container.querySelectorAll('button')].find(button => button.textContent === '克隆并添加' || button.textContent === '正在克隆…')!
     await act(async () => { submit().click(); submit().click() })
     assert.equal(calls.length, 1)
     assert.deepEqual(calls[0].slice(0, 4), ['/demo/project', undefined, true, 'https://example.com/team/repo.git'])
@@ -134,7 +134,7 @@ for (const wonBySuccess of [false, true]) {
         url.dispatchEvent(new window.Event('input', { bubbles: true }))
         container.querySelector<HTMLElement>('[role="option"]')!.click()
       })
-      await act(async () => button('确定').click())
+      await act(async () => button('克隆并添加').click())
       assert.match(String(ids[0]), /^[0-9a-f-]{36}$/)
       assert.equal(button('取消').disabled, false)
       await act(async () => { button('取消').click(); button('取消').click() })
@@ -161,7 +161,7 @@ for (const wonBySuccess of [false, true]) {
         assert.equal(url.value, 'https://example.com/team/repo.git')
         assert.equal(connected, 0)
         assert.equal(closed, 0)
-        await act(async () => button('确定').click())
+        await act(async () => button('克隆并添加').click())
         assert.equal(ids.length, 2)
         assert.notEqual(ids[0], ids[1])
         await act(async () => resolve(project))

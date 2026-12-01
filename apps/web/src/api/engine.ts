@@ -65,8 +65,11 @@ export interface EngineInfo {
 
 export interface EngineLoginState {
   id: string
-  phase: 'starting' | 'waiting_code' | 'submitting' | 'succeeded' | 'failed' | 'cancelled'
+  phase: 'idle' | 'starting' | 'waiting_code' | 'waiting_browser' | 'submitting' | 'succeeded' | 'failed' | 'cancelled'
+  authenticated?: boolean
+  login_method?: 'device_code' | null
   authorization_url: string | null
+  verification_code?: string | null
   error: string | null
 }
 

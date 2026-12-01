@@ -8,15 +8,24 @@ import '../../../src/mobile.css'
 useLocaleStore.getState().setLocale('zh-CN')
 let state: EngineLoginState | null = null
 const submissions: string[] = []
+const engineId = new URLSearchParams(location.search).get('engine') || 'antigravity'
+const existingAuth = new URLSearchParams(location.search).has('authenticated')
 engineApi.list = async () => ({ engines:[{
-  id:'antigravity', name:'Antigravity', installed:true, configured:true, verified:false, enabled:true,
+  id:engineId, name:engineId, installed:true, configured:true, verified:false, enabled:true,
   supports_login:true, mode:'acp', provider_protocols:[], supports_coordinator:true,
-  config:{fields:[],step_fields:[],values:{},secrets:{}},
+  config:{fields:[{key:'provider_id',label:'供应商',type:'select',required:false,
+    placeholder:'沿用引擎本机配置',help:'',default:'',sensitive:false,confirm_values:[],
+    options:[{value:'supplier',label:'指定供应商'}]}],step_fields:[],values:{provider_id:''},secrets:{}},
 } as unknown as EngineInfo] })
 engineApi.executionConfig = async () => ({ engine:'antigravity',resolved_engine:'antigravity' })
-engineApi.models = async () => ({ engine_id:'antigravity',models:[{id:'gemini',label:'Gemini'}],default_model:'',error:null })
-engineApi.loginStatus = async () => state
-engineApi.startLogin = async () => state = {id:'fixture',phase:'waiting_code',authorization_url:'https://accounts.google.com/o/oauth2/auth?state=fixture',error:null}
+engineApi.models = async () => ({ engine_id:engineId,models:[{id:'fixture-model',label:'Fixture model'}],default_model:'',error:null })
+engineApi.loginStatus = async () => state || (existingAuth ? {
+  id:'',phase:'idle',authenticated:true,login_method:'device_code',authorization_url:null,error:null,
+} : null)
+engineApi.startLogin = async () => state = ['antigravity','claude','claude_agent_sdk'].includes(engineId)
+  ? {id:'fixture',phase:'waiting_code',authorization_url:engineId === 'antigravity'
+    ? 'https://accounts.google.com/o/oauth2/auth?state=fixture' : 'https://claude.ai/oauth/authorize?state=fixture',error:null}
+  : {id:'fixture',phase:'waiting_browser',authorization_url:'https://auth.openai.com/codex/device',verification_code:'ABCD-1234',error:null}
 engineApi.submitLoginCode = async (_engine, _id, code) => {
   submissions.push(code)
   return state = {id:'fixture',phase:'submitting',authorization_url:null,error:null}

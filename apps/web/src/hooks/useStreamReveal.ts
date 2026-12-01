@@ -177,6 +177,13 @@ export default function useStreamReveal(
       return
     }
 
+    // Only an existing live reveal may drain after streaming ends. Loading or
+    // expanding completed history must not start a new reveal queue.
+    if (!streaming && timerRef.current == null) {
+      resetTo(content)
+      return
+    }
+
     // 内容被替换（选区快照切换 / 父级重建）：重置并直通
     if (!content.startsWith(shownRef.current)) {
       resetTo(content)
@@ -230,5 +237,7 @@ export default function useStreamReveal(
     }
   }, [])
 
-  return shown
+  // Pass static snapshots through on their first render too, so the message
+  // wrapper does not mistake stale local state for an active reveal.
+  return !streaming && !frozen && timerRef.current == null ? content : shown
 }

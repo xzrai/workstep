@@ -116,6 +116,10 @@ function MarkdownMessage({
     revealInitial,
   )
   const revealing = renderedStreaming || revealedContent !== renderedContent
+  // Glyph settling belongs to the last live snapshot, not to history loaded
+  // after an empty/running placeholder or a shorter preview.
+  const liveRevealContent = useRef<string | null>(null)
+  if (revealing) liveRevealContent.current = renderedContent
   const [settling, setSettling] = useState(streaming)
   useEffect(() => {
     if (revealing) { setSettling(true); return }
@@ -123,6 +127,7 @@ function MarkdownMessage({
     const timer = setTimeout(() => setSettling(false), REVEAL_SETTLE_MS)
     return () => clearTimeout(timer)
   }, [revealing, revealedContent, settling])
+  const animating = revealing || (settling && liveRevealContent.current === renderedContent)
   const handleFileClick = useCallback((file: ProjectFileLink) => setPreviewFile(file), [])
   const handleImageClick = useCallback((selected: HTMLButtonElement) => {
     // Snapshot the rendered thumbnails in reading order, including duplicate URLs.
@@ -135,11 +140,11 @@ function MarkdownMessage({
 
   return (
     <>
-      <SmoothMessageHeight active={revealing || settling}>
+      <SmoothMessageHeight active={animating}>
       <MarkdownContent
         editableText={editableText}
         content={revealedContent}
-        animateReveal={reveal === 'a' && !plainText && effects?.reveal !== false && (revealing || settling) && selectionResumeContent.current !== renderedContent}
+        animateReveal={reveal === 'a' && !plainText && effects?.reveal !== false && animating && selectionResumeContent.current !== renderedContent}
         animateInitialReveal={animateInitialReveal.current}
         freezeReveal={selectionSnapshot !== null}
         streaming={renderedStreaming}

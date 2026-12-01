@@ -14,6 +14,8 @@ from tests.test_digital_person_unified import seed
     ('401 invalid api key sk-secret', '供应商认证失败'),
     ('request timed out', '思考请求超时'),
     ('engine unavailable /Users/private', '思考引擎不可用'),
+    ('Invalid delegation action or source', '委派动作或目标不在本轮允许范围内，本轮结果未采用'),
+    ('Active notification must correspond to a specific source session', '通知引用了多个或未匹配的来源会话，本轮结果未采用'),
     ('Active check incomplete:error token=private', '主动思考运行失败，请检查供应商或引擎后重试'),
 ])
 def test_safe_failure_reason(error, expected):
@@ -21,7 +23,8 @@ def test_safe_failure_reason(error, expected):
 
 async def test_three_failed_cycles_disable_and_notify_once(runtime, monkeypatch):
     current, project, _ = runtime
-    sid = await seed(current, project)
+    await seed(current, project)
+    sid = (await current.main_session())['id']
     calls = []
     async def fail(ctx):
         calls.append(1)
@@ -124,7 +127,8 @@ async def test_actual_engine_error_is_classified_and_retry_counts_once(runtime, 
 
 async def test_notification_retry_survives_publication_failure(runtime, monkeypatch):
     current, project, _ = runtime
-    sid=await seed(current,project)
+    await seed(current,project)
+    sid=(await current.main_session())['id']
     epoch=(await current.state()).get('reflection_epoch','')
     for i in range(2):await current._finish_reflection_cycle({'id':str(i),'status':'failed','error':'timeout'},epoch)
     original=current.bus.publish
@@ -188,7 +192,8 @@ async def test_delivery_failures_count_once_but_missing_targets_do_not(runtime):
 
 async def test_delivery_failure_ends_scheduled_cycle_before_later_success(runtime, monkeypatch):
     current, project, _ = runtime
-    sid = await seed(current, project)
+    await seed(current, project)
+    sid = (await current.main_session())['id']
     calls = []
     async def follow(profile):pass
     async def check(**kwargs):

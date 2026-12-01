@@ -2,7 +2,7 @@ import pytest
 from tests.test_chat_session import chat_module
 from tests.test_digital_person_runtime import runtime
 from models.chat_session import ChatMessage
-from tests.memory_turn_fixture import create_completed_user, create_completed_reply
+from tests.memory_turn_fixture import create_completed_user, create_completed_reply, reflection_source_session
 
 async def test_owner_proactive_uses_main_and_selected_channels_once(runtime,monkeypatch):
     current,project,_=runtime
@@ -58,7 +58,7 @@ async def test_recent_completion_of_long_running_message_is_included(runtime):
     from datetime import timedelta
     from models.fields import utc_now
     current,project,_=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     now=utc_now()
     await current.projects.run_db(project.id,lambda _:create_completed_reply(id='long-result',session=sid,role='assistant',status='completed',content='刚完成',created_at=now-timedelta(hours=2),ended_at=now-timedelta(seconds=10)))
     assert [m['id'] for m in (await current._collect())['conversation']]==['long-result']
@@ -90,7 +90,7 @@ async def test_assessment_recovers_old_pending_versions_once(runtime):
     from models.fields import utc_now
     from services import digital_person_memory as memory, digital_person_assessment as assessment
     current,project,_=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     now=utc_now()
     def seed(_):
         for mid,when in [('cold',now-timedelta(days=20)),('new',now-timedelta(minutes=1))]:
@@ -148,7 +148,7 @@ async def test_stop_check_cancels_unified_assessment(runtime,monkeypatch):
     import asyncio
     current,project,_=runtime
     from models.fields import utc_now
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     await current.projects.run_db(project.id,lambda _:create_completed_user(
         id='stop-source',session=sid,role='user',status='completed',content='待整理',created_at=utc_now()))
     entered=asyncio.Event()
@@ -171,7 +171,7 @@ async def test_outage_retry_and_restart_use_durable_event_receipts(runtime,monke
     from models.fields import utc_now
     from services.digital_person_runtime import DigitalPersonRuntime
     current,project,_=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     await current.projects.run_db(project.id,lambda _:create_completed_user(id='outage',session=sid,role='user',status='completed',content='停机期间未处理',created_at=utc_now()-timedelta(days=2)))
     if archived:
         from models.chat_session import ChatSession

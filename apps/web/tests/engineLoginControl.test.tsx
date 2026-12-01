@@ -7,6 +7,62 @@ import { engineApi, type EngineLoginState } from '../src/api/engine'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
 import EngineLoginControl from '../src/components/EngineLoginControl'
 
+for (const engineId of ['codex', 'codex_sdk']) test(`${engineId} labels native authentication as login or re-login`, async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = engineApi.loginStatus
+  let authenticated = true
+  engineApi.loginStatus = async () => ({ id: '', phase: 'idle', authenticated, login_method: 'device_code', authorization_url: null, error: null })
+  const render = (active: boolean) => root.render(<I18nProvider><EngineLoginControl engineId={engineId} active={active} onAuthenticated={() => {}} /></I18nProvider>)
+  try {
+    await act(async () => render(true))
+    assert.equal(container.querySelector('button')?.textContent, '重新登录')
+    authenticated = false
+    await act(async () => render(false))
+    await act(async () => render(true))
+    assert.equal(container.querySelectorAll('button').length, 1)
+    assert.equal(container.querySelector('button')?.textContent, '登录')
+  } finally {
+    engineApi.loginStatus = original
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('device login shows the code for the authorization website and observes completion without a pasted key', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = { loginStatus: engineApi.loginStatus, startLogin: engineApi.startLogin }
+  let changed = 0
+  let current: EngineLoginState | null = null
+  engineApi.loginStatus = async () => current
+  engineApi.startLogin = async () => current = {
+    id: 'device', phase: 'waiting_browser', authorization_url: 'https://auth.openai.com/codex/device',
+    verification_code: 'ABCD-1234', error: null,
+  }
+  try {
+    await act(async () => root.render(<I18nProvider><EngineLoginControl engineId="codex_sdk" active onAuthenticated={() => { changed++ }} /></I18nProvider>))
+    await act(async () => container.querySelector<HTMLButtonElement>('button')!.click())
+    assert.match(container.textContent || '', /在授权网页输入验证码：/)
+    assert.equal(container.querySelector('code')?.textContent, 'ABCD-1234')
+    assert.equal(container.querySelector('input') === null, true)
+    assert.equal(container.querySelector<HTMLAnchorElement>('a')?.href, 'https://auth.openai.com/codex/device')
+    current = { id: 'device', phase: 'succeeded', authorization_url: null, verification_code: null, error: null }
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1100)) })
+    assert.equal(changed, 1)
+    assert.equal(container.querySelector('code') === null, true)
+    assert.match(container.textContent || '', /登录成功/)
+  } finally {
+    Object.assign(engineApi, original)
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
 test('native login opens a browser link, submits a transient code and reports actual completion', async () => {
   const { window } = installDomEnvironment()
   useLocaleStore.getState().setLocale('zh-CN')
@@ -75,7 +131,7 @@ test('recovering an in-progress login can cancel it and handles network errors w
   try {
     await act(async () => root.render(<I18nProvider><EngineLoginControl engineId="test" active onAuthenticated={() => {}} /></I18nProvider>))
     assert.match(document.body.textContent || '', /offline/)
-    assert.equal([...document.querySelectorAll('button')].some(b => b.textContent === '登录账号'), false)
+    assert.equal([...document.querySelectorAll('button')].some(b => b.textContent === '登录'), false)
     fail = false
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === '重试')!.click())
     assert.equal(document.querySelectorAll('input').length, 1)

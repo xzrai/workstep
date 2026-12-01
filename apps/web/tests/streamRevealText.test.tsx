@@ -311,6 +311,32 @@ for (const streaming of [false,true]) test(`restored real message bubble display
   }
 })
 
+for (const initialStreaming of [false, true]) for (const prefix of ['', '历史消息预览。']) test(`loading a completed message body after opening a conversation does not replay it (placeholder streaming=${initialStreaming}, preview=${Boolean(prefix)})`, async () => {
+  const { window, document } = installDomEnvironment()
+  const clock = frameClock()
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const text = prefix + '已经完成的历史正文。'.repeat(20)
+  const render = (content: string, streaming: boolean) => act(async () => root.render(<I18nProvider>
+    <ChatMessageBubble role="assistant" sender="助手" initials="AI" color="#123456"
+      content={content} streaming={streaming} status={streaming ? undefined : 'completed'}
+      events={content ? [{ type: 'TEXT_MESSAGE_CHUNK', delta: content }] : []} />
+  </I18nProvider>))
+  try {
+    await render(prefix, initialStreaming)
+    await render(text, false)
+    const body = host.querySelector('.chat-bubble--assistant .markdown-message')
+    assert.equal(body?.textContent, text, 'completed history must appear in full before animation frames run')
+    assert.equal(Boolean(host.querySelector('.smooth-message-height.is-live')), false, 'completed history must not replay height expansion')
+    assert.equal(clock.size, 0, 'restored history must not request glyph animation frames')
+    await clock.advance(90)
+    assert.equal(body?.textContent, text)
+  } finally {
+    await act(async () => root.unmount())
+    clock.restore()
+    await window.happyDOM.close()
+  }
+})
+
 
 
 

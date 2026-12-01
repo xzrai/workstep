@@ -21,7 +21,7 @@ test('preset changes replace one section, preserve custom sections and support t
 test('editing Markdown synchronizes compatibility labels and never appends text to the other documents',()=>{
  const next=withPersonaDocument(profile,'## 身份\n研发伙伴\n\n## 语气\n温和亲切\n\n## 额外要求\n自定义')
  assert.equal(next.role,'研发伙伴');assert.equal(next.tone,'温和亲切')
- assert.equal(next.duties,profile.duties);assert.equal(next.conversation_rules,profile.conversation_rules)
+ assert.equal(next.duties,profile.duties);assert.equal(next.standing_agreements,profile.standing_agreements)
  assert.equal(next.role_binding,null)
  assert.ok(next.persona_markdown?.includes('自定义'))
 })
