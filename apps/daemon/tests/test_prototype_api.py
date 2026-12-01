@@ -303,3 +303,20 @@ async def test_react_shell_uses_inspection_without_direct_source_edits(editor):
     rejected=await client.post(f"/api/prototype/{work['id']}/edit?project_id=p",json={'path':'index.html','node_id':'n1','operation':'text','values':{'text':'Unsafe DOM snapshot'},'version':doc['version']})
     assert rejected.status_code==422
     assert (root/'index.html').read_text()==source
+
+
+async def test_interactive_preview_keeps_source_mapping_and_page_events(editor):
+    client, root = editor
+    source = '<button onclick="this.nextElementSibling.hidden=false">Open</button><p hidden>Menu item</p>'
+    (root / 'index.html').write_text(source)
+    work = (await client.post('/api/prototype/open', json={'project_id': 'p', 'path': 'index.html'})).json()
+    doc = (await client.get(f"/api/prototype/{work['id']}/document", params={
+        'project_id': 'p', 'path': 'index.html', 'interactive': 'true',
+    })).json()
+    assert doc['interactive'] is True
+    assert doc['inspection_only'] is False
+    assert any(node['editable'] for node in doc['nodes'].values())
+    preview = await client.get(f"/api/fs/html-resource/p/{doc['html_preview']['token']}/index.html")
+    assert "script-src 'nonce-" not in preview.text
+    assert 'const interactive = typeof true' in preview.text
+    assert (root / 'index.html').read_text() == source

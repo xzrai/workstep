@@ -1,11 +1,11 @@
-.digital-person-activity { display: grid; gap: 24px; min-width: 0; }
+.digital-person-activity { display: grid; gap: var(--space-4); min-width: 0; }
 .digital-person-activity p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
 .digital-person-activity-toolbar { display: flex; gap: 8px; align-items: center; }
 .digital-person-activity .digital-person-activity-icon { width: 32px; height: 32px; padding: 0; flex: 0 0 32px; justify-content: center; }
 .digital-person-activity .digital-person-refresh { margin-left: auto; }
 .digital-person-activity-header h2 { font-size: var(--text-title-1); font-weight: 600; }
 .digital-person-activity .digital-person-activity-header .digital-person-refresh { margin-left: 0; }
-.digital-person-activity-section { min-width:0; padding:var(--space-5); border:1px solid var(--border); border-radius:var(--radius-md); background:var(--bg); }
+.digital-person-activity-section { min-width:0; padding:var(--space-4); border:1px solid var(--border); border-radius:var(--radius-md); background:var(--bg); }
 .digital-person-activity-section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 8px; }
 .digital-person-activity-section h3 { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; margin: 0; color: var(--fg-2); }
 .digital-person-activity-section h3 > span { color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }

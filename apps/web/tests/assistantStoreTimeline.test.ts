@@ -564,3 +564,13 @@ test('full details replace compact preview events and keep new realtime events',
   assert.deepEqual(events.map(event => event.delta), ['full thought', 'live thought'])
   assert.ok(events.every(event => !event.previewOnly))
 })
+
+
+test('native model metadata fills the shared prototype reply without changing other messages',()=>{
+  const store=createAssistantStore({channel:'prototype'})
+  store.getState().hydrateSession('p',[{id:'old',role:'assistant',content:'Old',status:'succeeded',engine:'codex'}])
+  store.getState().handleWsEvent({type:'TEXT_MESSAGE_START',channel:'prototype',session_id:'p',messageId:'new',role:'assistant',engine:'codex'})
+  store.getState().handleWsEvent({type:'CUSTOM',name:'workstep.session_info_update',value:{model:'native-real-model'},channel:'prototype',session_id:'p',messageId:'new'})
+  assert.equal(store.getState().sessions.p.messages.find(item=>item.id==='new')?.model,'native-real-model')
+  assert.equal(store.getState().sessions.p.messages.find(item=>item.id==='old')?.model,undefined)
+})

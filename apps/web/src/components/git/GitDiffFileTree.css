@@ -4,9 +4,10 @@
 .git-diff-tree-controls { flex-shrink: 0; }
 .git-diff-tree-toolbar { display: flex; align-items: center; gap: 4px; padding: 8px; }
 .git-diff-tree-toolbar strong { flex: 1; min-width: 0; font-size: inherit; }
+.git-diff-tree-toolbar strong:has(+ .git-diff-tree-header-actions) { flex: 0 1 auto; }
 .git-diff-tree-toolbar small { color: var(--meta); font-weight: normal; }
-.git-diff-file-tree .git-diff-tree-toolbar button { padding: 0; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-2); }
-.git-diff-tree-toolbar button:hover { background: var(--bg); }
+.git-diff-file-tree .git-diff-tree-toolbar > button { padding: 0; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-2); }
+.git-diff-tree-toolbar > button:hover { background: var(--bg); }
 .git-diff-tree-search { display: flex; align-items: center; gap: 6px; margin: 0 8px 8px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--meta); }
 .git-diff-file-tree .git-diff-tree-search input { width: 100%; min-width: 0; height: 32px; padding: 0; border: 0; background: transparent; color: var(--fg); font: inherit; }
 .git-diff-tree-search:focus-within { outline: 2px solid var(--accent); }
@@ -33,6 +34,8 @@
   .git-diff-tree-search svg { flex-shrink: 0; }
   .git-diff-tree-list { overscroll-behavior: contain; }
   .git-diff-file-tree .git-diff-tree-entry { min-height: var(--mobile-control-regular); }
-  .git-diff-file-tree .git-diff-tree-toolbar button { width: var(--mobile-control-regular); height: var(--mobile-control-regular); }
+  .git-diff-file-tree .git-diff-tree-toolbar > button { width: var(--mobile-control-regular); height: var(--mobile-control-regular); }
   .git-diff-file-tree .git-diff-tree-search input { height: var(--mobile-control-regular); }
 }
+
+.git-diff-tree-header-actions { display: flex; align-items: center; flex-shrink: 0; margin-inline-end: auto; }

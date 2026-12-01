@@ -44,7 +44,7 @@ for (const fails of [false, true]) {
       })
       await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent === '创建')!.click())
       assert.deepEqual(selections, fails ? [] : ['/workspace/new'])
-      assert.equal(document.querySelector('[aria-selected="true"]')?.textContent?.trim(), fails ? 'existing' : 'new')
+      assert.equal(document.querySelector('[aria-selected="true"] .directory-browser-name')?.textContent, fails ? 'existing' : 'new')
       if (fails) assert.match(document.body.textContent || '', /创建失败/)
       else assert.equal(document.querySelector('input'), null)
     } finally {
@@ -79,6 +79,13 @@ test('selection toggles independently of navigation and navigation clears the pr
     await act(async () => option().click())
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="进入目录：child"]')!.click())
     assert.equal(browsed.at(-1), '/workspace/child')
+    assert.equal(option().getAttribute('aria-selected'), 'false')
+    await act(async () => {
+      option().click()
+      option().dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 2 }))
+      option().dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+    })
+    assert.equal(browsed.at(-1), '/workspace/child/child')
     assert.equal(option().getAttribute('aria-selected'), 'false')
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="上级目录"]')!.click())
     assert.equal(browsed.at(-1), '/')

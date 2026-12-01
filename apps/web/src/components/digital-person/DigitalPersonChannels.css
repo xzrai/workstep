@@ -1,7 +1,7 @@
-.digital-person-channels { display: grid; gap: 20px; max-width: 720px; }
+.digital-person-channels { display: grid; gap: var(--space-4); max-width: 720px; }
 .digital-person-channels-header h2 { margin: 0; font-size: var(--text-title-1); font-weight: 600; }
 .digital-person-channel-form-actions { justify-content: flex-end; }
-.digital-person-channels > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.digital-person-channels > p { margin: 0; color: var(--muted); font-size: var(--text-caption); line-height: 1.6; }
 .digital-person-channel-form { display: grid; gap: 16px; }
 .digital-person-channel-form > label { display: grid; gap: 8px; font-size: 13px; color: var(--fg-2); }
 .digital-person-channels > button { justify-self: end; }
@@ -16,5 +16,5 @@
   .digital-person-channel .btn { min-height: var(--mobile-control-regular); }
 }
 
-.digital-person-channel,.digital-person-channel-form{padding:var(--space-5);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg)}
+.digital-person-channel,.digital-person-channel-form{padding:var(--space-4);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg)}
 @media(max-width:1023px){.digital-person-channel,.digital-person-channel-form{padding:var(--space-4)}}

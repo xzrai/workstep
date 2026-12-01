@@ -907,8 +907,12 @@ export function createAssistantStore(
           const outputIndex = messages.findIndex((message) => message.id === mid)
           if (outputIndex >= 0) {
             const message = messages[outputIndex]
+            if(message.role==='assistant'&&(isCustom(event,CUSTOM.sessionStarted)||isCustom(event,CUSTOM.sessionInfoUpdate)||isCustom(event,CUSTOM.usage))){
+              const model=customValue(event).model
+              if(typeof model==='string'&&model.trim())messages[outputIndex]={...message,model:model.trim()}
+            }
             const summary = preserveFirstOutput(message.event_summary, [event])
-            if (summary !== message.event_summary) messages[outputIndex] = { ...message, event_summary: summary }
+            if (summary !== message.event_summary) messages[outputIndex] = { ...messages[outputIndex], event_summary: summary }
           }
         }
         return {

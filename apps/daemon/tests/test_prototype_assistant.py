@@ -215,3 +215,62 @@ async def test_nested_frame_context_keeps_actual_file_and_short_frame_location(p
     assert context['current_file']=='other.html'
     assert context['selection']['frame_path']==[{'file':'index.html','selector':'iframe#content'}]
     assert context['selection']['source_location']['source']=='<p>Other</p>'
+
+
+async def test_region_context_is_bounded_source_checked_and_keeps_request_separate(prototype):
+    from types import SimpleNamespace
+    from agent_assistants.prototype import selection_context, located_request
+    from services.prototype_source import SourceConflict
+    module, _, project, work, _ = prototype
+    (project.path / 'index.html').write_text('<p>First</p>\n<p>Second</p>')
+    work.refresh_sources()
+    selected = {'kind':'region','version':work.document('index.html').version,
+                'region':{'x':10,'y':20,'width':300,'height':120},
+                'elements':[{'node_id':'n1','selector':'p:nth-of-type(1)','text':'FORGED'},
+                            {'node_id':'n2','selector':'p:nth-of-type(2)','text':'Second'}]}
+    located = selection_context(work, 'index.html', selected)
+    assert located['elements'][0]['text'] == 'First'
+    assert located['elements'][1]['source_location']['line'] == 2
+    assert 'region' in located_request('index.html', '调整这一块的间距', located)
+    session = SimpleNamespace(project_id=project.id, engine='claude', messages=[],
+        extra={'workspace_id':work.id,'path':'index.html','selection':selected,'request':'调整这一块的间距'})
+    prompt = await asyncio.to_thread(module._prototype_prompt, session)
+    context = read_context(prompt, 'editing_context')
+    region = context['selection']
+    assert region['kind'] == 'region'
+    assert region['region'] == selected['region']
+    assert region['elements'][0] == {'selector':'p:nth-of-type(1)','text':'First','line':1}
+    assert len(prompt) < 1000
+    assert prompt.count('调整这一块的间距') == 1
+    bounded = selection_context(work, 'index.html', {**selected,'elements':selected['elements']*15})
+    assert len(bounded['elements']) == 20 and bounded['truncated']
+    from services.prototype_source import HtmlSource
+    group = HtmlSource('<section><p>First</p><p>Second</p></section>')
+    group_context = selection_context(SimpleNamespace(document=lambda _: group), 'index.html', {
+        **selected, 'version':group.version, 'elements':[{'node_id':'n1','selector':'section','text':'First / Second'}]})
+    assert group_context['elements'][0]['text'] == 'First / Second'
+
+    with pytest.raises(ValueError):
+        selection_context(work, 'index.html', {**selected,'region':{**selected['region'],'width':float('nan')}})
+    assert 'styles' not in region and 'version' not in region
+    with pytest.raises(SourceConflict):
+        selection_context(work, 'index.html', {**selected,'version':'stale'})
+
+
+@pytest.mark.parametrize("event_type", ["session_started", "session_info_update", "usage_update"])
+async def test_native_model_metadata_reaches_shared_message_and_history_without_overriding_defaults(prototype, monkeypatch, event_type):
+    from engines.core.events import InternalEvent
+    module, manager, project, work, bus = prototype
+    async def invoke(engine_id, model, cwd, prompt, session_id, on_event=None, **kwargs):
+        await on_event(InternalEvent(type=event_type,data={'session_id':'native-thread','model':'native-real-model'}))
+        return 'Done', [], 'native-thread'
+    monkeypatch.setattr(module, '_invoke', invoke)
+    accepted = await manager.run_db(project.id, lambda _: module.submit(project.id,work.id,'index.html','Check','native-model'))
+    module.start_queued_turn(accepted.turn_id)
+    await module._turn_tasks[accepted.turn_id]
+    session = next(item for item in module._sessions.values() if item.session_id == accepted.session_id)
+    message = session.messages[-1]
+    assert message['model'] == 'native-real-model'
+    assert session.model is None,'native resolution must not become an explicit future model override'
+    history = await manager.run_db(project.id,lambda _:module.history(project.id,work.load()['documents']['index.html']))
+    assert history['messages'][-1]['model'] == 'native-real-model'

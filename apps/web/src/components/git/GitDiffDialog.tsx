@@ -1,4 +1,5 @@
 import Select from '../Select'
+import CopyablePath from '../CopyablePath'
 import { useGitApi, useReadOnlyGit, useGitActionAllowed } from './GitApiContext'
 import ResizablePanel from '../ResizablePanel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -232,7 +233,7 @@ export default function GitDiffDialog({ id, files, path, comparison, onSelect, o
     </div>
   }
   return createPortal(<><div className={`git-diff-backdrop${recorded ? ' git-diff-backdrop--recorded' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) requestClose() }}><ResizablePanel ref={dialog} minWidth={360} minHeight={300} className={`git-diff-dialog ${split ? 'split' : 'unified'}${showBlame ? ' has-blame' : ''}`} role="dialog" aria-modal="true" aria-label={t('git.diff')} tabIndex={-1}>
-    <header><Icon name="file" size={17} /><strong><span title={path} data-dialog-selectable-text>{path}</span></strong><Button variant="icon" aria-label={t('git.previous')} disabled={editing || index <= 0} onClick={() => onSelect(files[index - 1])}><Icon name="chevron-right" style={{ transform: 'rotate(180deg)' }} size={16} /></Button><Button variant="icon" aria-label={t('git.next')} disabled={editing || index < 0 || index >= files.length - 1} onClick={() => onSelect(files[index + 1])}><Icon name="chevron-right" size={16} /></Button><Button variant="icon" aria-label={t('git.close')} onClick={requestClose}><Icon name="x" size={18} /></Button></header>
+    <header><Icon name="file" size={17} /><strong><CopyablePath path={path} /></strong><Button variant="icon" aria-label={t('git.previous')} disabled={editing || index <= 0} onClick={() => onSelect(files[index - 1])}><Icon name="chevron-right" style={{ transform: 'rotate(180deg)' }} size={16} /></Button><Button variant="icon" aria-label={t('git.next')} disabled={editing || index < 0 || index >= files.length - 1} onClick={() => onSelect(files[index + 1])}><Icon name="chevron-right" size={16} /></Button><Button variant="icon" aria-label={t('git.close')} onClick={requestClose}><Icon name="x" size={18} /></Button></header>
     <div className="git-diff-workspace">
       <GitDiffFileTree files={files} path={path} projectRoot={projectRoot} disabled={editing} onSelect={onSelect} />
       <div className="git-diff-main">

@@ -27,6 +27,7 @@ class PreviewTicket:
     boundary: Path | None = None
     prototype: bool = False
     inspection_only: bool = False
+    interactive: bool = False
 
 
 _tickets: OrderedDict[str, PreviewTicket] = OrderedDict()
@@ -40,7 +41,7 @@ class HtmlPreviewError(Exception):
         self.detail = detail
 
 
-def issue_ticket(file_path: Path, project_id: str | None, *, editor: bool = False, root: Path | None = None, boundary: Path | None = None, prototype: bool = False, inspection_only: bool = False) -> dict:
+def issue_ticket(file_path: Path, project_id: str | None, *, editor: bool = False, root: Path | None = None, boundary: Path | None = None, prototype: bool = False, inspection_only: bool = False, interactive: bool = False) -> dict:
     now = time.monotonic()
     with _lock:
         for key in list(_tickets):
@@ -50,7 +51,7 @@ def issue_ticket(file_path: Path, project_id: str | None, *, editor: bool = Fals
             _tickets.popitem(last=False)
         token = secrets.token_urlsafe(32)
         ticket_root = (root or file_path.parent).resolve()
-        _tickets[token] = PreviewTicket(project_id, ticket_root, now + TTL_SECONDS, editor, boundary, prototype, inspection_only)
+        _tickets[token] = PreviewTicket(project_id, ticket_root, now + TTL_SECONDS, editor, boundary, prototype, inspection_only, interactive)
     return {'token': token, 'entry': file_path.relative_to(ticket_root).as_posix()}
 
 
@@ -66,7 +67,7 @@ def prepare_editor_html(token: str, content: str, resource_path: str | None = No
     navigation = ''
     if ticket.prototype and resource_path is not None:
         config = {'token': token, 'path': resource_path, 'resource_base': frame_source, 'editing': ticket.editor, 'document': {
-            'version': document.version, 'inspection_only': ticket.inspection_only,
+            'version': document.version, 'inspection_only': ticket.inspection_only, 'interactive': ticket.interactive,
             'nodes': {key: {name: value for name, value in document.context(key).items() if name != 'source'} for key in document.nodes},
             'html_preview': {'token': token, 'entry': resource_path}}}
         script = (Path(__file__).parent.parent / 'data' / 'prototype-frames.js').read_text()
@@ -76,19 +77,18 @@ def prepare_editor_html(token: str, content: str, resource_path: str | None = No
     if not ticket.editor:
         return content + broker + navigation
     script = (Path(__file__).parent.parent / 'data' / 'prototype-editor.js').read_text()
-    # Editing messages can write files. Run only our nonce-bearing bridge in
-    # this mode, so an HTML script cannot forge an edit on behalf of the user.
-    # Browse mode keeps page scripts and read-only frame navigation.
+    # Static editing pauses page scripts. Interactive previews retain events;
+    # their bridge messages cannot authorize writes (host controls still can).
     import re
     from html import escape
     frame_policy = escape(frame_source, quote=True) if ticket.prototype and frame_source else "'none'"
     content = document.preview(disable_refresh=True)
     doctype = re.match(r'[\s\ufeff]*<!doctype[^>]*>', content, re.IGNORECASE)
     index = doctype.end() if doctype else 0
-    script_policy = "" if ticket.inspection_only else f"script-src 'nonce-{token}'; "
+    script_policy = "" if ticket.inspection_only or ticket.interactive else f"script-src 'nonce-{token}'; "
     policy = f"<meta http-equiv=\"Content-Security-Policy\" content=\"{script_policy}frame-src {frame_policy}; object-src 'none'\">"
     content = content[:index] + policy + content[index:]
-    return content + broker + f'<script nonce="{token}">' + script.replace('__WS_VERSION__', json.dumps(document.version)).replace('__WS_INSPECTION_ONLY__', json.dumps(ticket.inspection_only)) + '</script>' + navigation
+    return content + broker + f'<script nonce="{token}">' + script.replace('__WS_VERSION__', json.dumps(document.version)).replace('__WS_INSPECTION_ONLY__', json.dumps(ticket.inspection_only)).replace('__WS_INTERACTIVE__', json.dumps(ticket.interactive)) + '</script>' + navigation
 
 
 def resource_boundary(token: str, target: Path) -> Path:

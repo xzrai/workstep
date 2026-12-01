@@ -43,7 +43,6 @@ export default function ProjectConnectionDialog({
   const [addingRemote, setAddingRemote] = useState(false)
   const [path, setPath] = useState('')
   const [currentPath, setCurrentPath] = useState('')
-  const [storageExpanded, setStorageExpanded] = useState(false)
   const [gitUrl, setGitUrl] = useState('')
   const submitting = useRef(false)
   const cloneId = useRef<string | undefined>(undefined)
@@ -84,7 +83,6 @@ export default function ProjectConnectionDialog({
     setAddingRemote(false)
     setPath('')
     setCurrentPath('')
-    setStorageExpanded(false)
     setGitUrl('')
     setFollowProject(true)
     setError('')
@@ -203,16 +201,8 @@ export default function ProjectConnectionDialog({
                 </Field>
               </div>
               <div className="project-connection-storage">
-                <Button className="project-connection-storage-toggle" aria-expanded={storageExpanded}
-                  aria-controls="project-storage-options" disabled={initializing} onClick={() => setStorageExpanded(value => !value)}>
-                  <span>{t('projectConnection.storage')}</span>
-                  <span className="project-connection-storage-summary">{t(followProject ? 'projectConnection.following' : 'projectConnection.home')}</span>
-                  <Icon name={storageExpanded ? 'chevron-down' : 'chevron-right'} />
-                </Button>
-                {storageExpanded && <div id="project-storage-options">
-                  <ProjectStorageField value={followProject} onChange={setFollowProject} disabled={initializing} />
-                  <p className="project-storage-existing-hint">{t('projectStorage.existingHint')}</p>
-                </div>}
+                <ProjectStorageField control="checkbox" value={followProject} onChange={setFollowProject} disabled={initializing} />
+                <p className="project-storage-existing-hint">{t('projectStorage.existingHint')}</p>
               </div>
           </div>
           {!remoteBrowser && mode === 'remote' && <div id="project-remote-panel" role="tabpanel" aria-labelledby="project-remote-tab">

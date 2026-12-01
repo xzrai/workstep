@@ -1,4 +1,4 @@
-/* Trusted frame router. Prototype scripts are paused whenever editing is enabled. */
+/* Preview-only router for scoped local frames and host commands. */
 (() => {
   const config=__WS_FRAME_CONFIG__;
   const frames=()=>Array.from(document.querySelectorAll('iframe'));

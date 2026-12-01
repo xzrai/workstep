@@ -2,14 +2,14 @@
 .global-concurrency-settings h1 { font-size:var(--text-title-1); font-weight:650; margin:0 0 var(--space-2); }
 .global-concurrency-intro { color:var(--muted); font-size:var(--text-body); margin:0 0 var(--space-5); line-height:1.6; }
 .global-concurrency-loading { padding:var(--space-5); text-align:center; color:var(--meta); }
-.global-concurrency-form { display:flex; flex-direction:column; gap:var(--space-5); }
-.global-concurrency-limits { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:var(--space-5); }
+.global-concurrency-form { display:flex; flex-direction:column; gap:var(--space-4); }
+.global-concurrency-limits { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:var(--space-4); }
 .global-concurrency-limits > *, .global-concurrency-schedule-field, .global-concurrency-resume-field { min-width:0; padding:var(--space-4); border:1px solid var(--border); border-radius:var(--radius-md); background:var(--bg); }
 .global-concurrency-field { display:flex; flex-direction:column; gap:var(--space-2); }
 .global-concurrency-label { display:block; font-size:var(--text-body); font-weight:600; }
 .global-concurrency-settings .global-concurrency-schedule-field { display:flex; align-items:flex-start; gap:var(--space-3); cursor:pointer; }
 .global-concurrency-schedule-field > input, .global-concurrency-resume-field > input { flex-shrink:0; align-self:flex-start; margin:var(--space-1) 0 0; }
-.global-concurrency-schedule-hint { display:block; margin-top:var(--space-2); color:var(--muted); font-size:var(--text-caption); line-height:1.6; }
+.global-concurrency-schedule-hint { display:block; margin-top:var(--space-1); color:var(--muted); font-size:var(--text-caption); line-height:1.6; }
 .global-concurrency-actions { display:flex; align-items:center; justify-content:flex-end; gap:var(--space-2); }
 .global-concurrency-error, .global-concurrency-saved { font-size:var(--text-caption); }
 .global-concurrency-error { color:var(--danger); }
@@ -17,7 +17,7 @@
 .global-concurrency-task-fields {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-3);
 }
 
 .global-concurrency-retry-field {
@@ -30,7 +30,7 @@
 
 .global-concurrency-retry-field small {
   color: var(--muted);
-  font-size: calc(12px * var(--font-scale));
+  font-size: var(--text-caption);
   font-weight: 400;
   line-height: 1.5;
 }

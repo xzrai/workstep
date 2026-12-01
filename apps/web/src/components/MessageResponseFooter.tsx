@@ -273,6 +273,8 @@ export default function MessageResponseFooter({
     [events, startedAt, eventSummary],
   )
 
+  const displayModel = model || (engine ? t('chatInput.defaultModel') : '')
+
   // 进行中也展示引擎与模型：Token 估算 · t/s · 首t · 引擎 * 模型
   const summaryParts = [
     usageSummary || null,
@@ -282,7 +284,7 @@ export default function MessageResponseFooter({
       : null,
     [
       engine ? engineLabel(engine, t) : null,
-      model ? `* ${model}` : null,
+      displayModel ? `* ${displayModel}` : null,
     ].filter(Boolean).join(' ') || null,
   ].filter((part): part is string => Boolean(part))
 
@@ -292,7 +294,7 @@ export default function MessageResponseFooter({
   const summaryText = summaryParts.join(' · ') + executionModelSuffix
 
   // 移动端运行中默认滚动完整统计，结束后恢复引擎 / 模型；点击可切换。
-  const identityText = [engine ? engineLabel(engine, t) : '', model || ''].filter(Boolean).join(' / ')
+  const identityText = [engine ? engineLabel(engine, t) : '', displayModel].filter(Boolean).join(' / ')
     || t('digitalPerson.responseDetails')
   const isMobile = useCompactLayout()
   const [marqueeActive, setMarqueeActive] = useState(running)

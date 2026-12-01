@@ -32,8 +32,8 @@ function fileTree(files: string[], projectRoot?: string): TreeNode[] {
   return merge(roots)
 }
 
-export default function GitDiffFileTree({ files, path, projectRoot, disabled = false, isFileDisabled, onSelect }: {
-  files: string[]; path: string; projectRoot?: string; disabled?: boolean; isFileDisabled?: (path: string) => boolean; onSelect: (path: string) => void
+export default function GitDiffFileTree({ files, path, projectRoot, disabled = false, isFileDisabled, headerActions, draggableHeader = false, onSelect }: {
+  files: string[]; path: string; projectRoot?: string; disabled?: boolean; headerActions?: ReactNode; draggableHeader?: boolean; isFileDisabled?: (path: string) => boolean; onSelect: (path: string) => void
 }) {
   const { t } = useI18n()
   const [search, setSearch] = useState('')
@@ -76,8 +76,9 @@ export default function GitDiffFileTree({ files, path, projectRoot, disabled = f
   })
   return <aside className="git-diff-file-tree" aria-label={t('browser.projectFiles')}>
     <div className="git-diff-tree-controls">
-      <div className="git-diff-tree-toolbar">
+      <div className="git-diff-tree-toolbar" data-dialog-drag-handle={draggableHeader||undefined} tabIndex={draggableHeader?0:undefined}>
         <strong>{t('artifact.file')} <small>{files.length}</small></strong>
+        {headerActions&&<div className="git-diff-tree-header-actions">{headerActions}</div>}
         <button type="button" aria-label={t('git.expandAll')} title={t('git.expandAll')} disabled={!folders.length}
           onClick={() => setCollapsed(new Set())}><Icon name="maximize-2" size={14} /></button>
         <button type="button" aria-label={t('browser.collapseAll')} title={t('browser.collapseAll')} disabled={!folders.length || Boolean(query)}

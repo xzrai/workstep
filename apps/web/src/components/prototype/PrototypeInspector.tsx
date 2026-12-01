@@ -29,7 +29,11 @@ export default function PrototypeInspector({selection, document, disabled, onPar
   }
   return <aside className="prototype-properties">
     <strong>{t('prototype.selected')}</strong>
-    {selection ? <>
+    {selection?.kind==='region'?<>
+      <strong>{t('prototype.region')}</strong>
+      <p>{t('prototype.regionCount',{count:selection.elements?.length||0})}{selection.truncated?'…':''}</p>
+      {selection.elements?.map((element,index)=><code key={index}>{element.selector} {element.text.slice(0,60)}</code>)}
+    </>:selection ? <>
       <code>{selection.tag}{selection.classes ? `.${selection.classes}` : ''}</code>
       <Button variant="ghost" onClick={onParent}>{t('prototype.parent')}</Button>
       {!node?.editable && <p>{t('prototype.dynamic')}</p>}

@@ -23,6 +23,7 @@ _PERSISTED_EVENT_TYPES = frozenset({
     "goal_update",
     "usage_update",
     "session_started",
+    "session_info_update",
     "error",
     "engine_state",
     "a2ui",

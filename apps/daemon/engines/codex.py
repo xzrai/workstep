@@ -6,12 +6,14 @@ import logging
 import os
 import platform
 import shutil
+import time
 import uuid
 from contextlib import suppress
 from typing import AsyncIterator
 
 from engines.codex_cli_events import CodexCLIEventMapper, _is_codex_terminal_event
 from engines.codex_compaction import compact_codex_thread
+from engines.codex_runtime_model import runtime_model_event
 from engines.core.base import EngineSkillPolicy
 from engines.core.permissions import EnginePermissionPolicy
 from engines.core.acp_base import AcpEngineBase
@@ -473,6 +475,11 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             }
             if provider_runtime.provider_id or provider_runtime.has_execution_context:
                 process_kwargs["env"] = provider_runtime.child_env()
+            model_since = time.time()
+            child_env = process_kwargs.get("env", os.environ)
+            codex_home = child_env.get("CODEX_HOME") or (
+                os.path.join(child_env["HOME"], ".codex") if child_env.get("HOME") else None
+            )
             self._process = await asyncio.create_subprocess_exec(*cmd, **process_kwargs)
             self._running = True
             self._stderr = []
@@ -488,7 +495,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
 
             restart_content: str | None = None
             produced_output = False
-            async for event in self._parse_stdout(live_message_queue):
+            async for event in self._parse_stdout(live_message_queue, model_since=model_since, codex_home=codex_home):
                 yield event
                 if event.type == "live_message":
                     # 收到插入消息：终止当前进程，稍后用新消息 resume 重启。
@@ -534,6 +541,9 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             exit_code = await self._process.wait()
             self._running = False
             await stderr_task
+            model_event = await runtime_model_event(self._thread_id or "", model_since, codex_home)
+            if model_event:
+                yield model_event
             stderr_text = b"".join(self._stderr).decode(errors="replace").strip()
 
             if stderr_text:
@@ -606,6 +616,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
     async def _parse_stdout(
         self,
         live_message_queue: asyncio.Queue | None = None,
+        *, model_since: float | None = None, codex_home: str | None = None,
     ) -> AsyncIterator[InternalEvent]:
         """Parse Codex JSONL stdout, polling the live message queue.
 
@@ -615,6 +626,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
         """
         assert self._process is not None
         unphased = UnphasedMessageClassifier()
+        model_attempts = 0
         while True:
             if live_message_queue is not None and not live_message_queue.empty():
                 message_id, content = live_message_queue.get_nowait()
@@ -664,6 +676,13 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                     type="session_started",
                     data={"session_id": self._thread_id},
                 )
+
+            if model_since is not None and model_attempts < 2 and obj.get("type") in {"turn.started", "item.started"}:
+                model_attempts += 1
+                model_event = await runtime_model_event(self._thread_id or "", model_since, codex_home)
+                if model_event:
+                    model_attempts = 2
+                    yield model_event
 
             item = obj.get("item") or {}
             if item.get("type") == "collab_agent_tool_call":
