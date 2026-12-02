@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { AssistantChatMessage } from '../src/stores/assistantStore'
+import { orderRoundtableMessages } from '../src/components/roundtable/roundtableMessageOrder'
+
+const message = (id: string, options: Partial<AssistantChatMessage> = {}): AssistantChatMessage => ({
+  id, role: 'assistant', content: id, status: 'succeeded', round_id: 'round-1', ...options,
+})
+
+test('each recipient reply follows its own dispatch when members finish out of order', () => {
+  const history = [
+    message('01', { role: 'user' }),
+    message('02'),
+    message('03', { author_id: 'host', target_agent_id: 'A', references: [{ agent_id: 'host', name: '', message_id: '02' }] }),
+    message('04', { author_id: 'host', target_agent_id: 'B', references: [{ agent_id: 'host', name: '', message_id: '02' }] }),
+    message('05', { author_id: 'host', target_agent_id: 'C', references: [{ agent_id: 'host', name: '', message_id: '02' }] }),
+    message('06', { author_id: 'B', dispatch: { agent_id: 'host', name: '协调', message_id: '04', task: 'Review B' } }),
+    message('07', { author_id: 'B', target_agent_id: 'A', references: [{ agent_id: 'B', name: '', message_id: '06' }] }),
+    message('08', { author_id: 'C', dispatch: { agent_id: 'host', name: '协调', message_id: '05', task: 'Review C' } }),
+    message('09', { author_id: 'C', target_agent_id: 'A', references: [{ agent_id: 'C', name: '', message_id: '08' }] }),
+    message('10', { author_id: 'A', dispatch: { agent_id: 'host', name: '协调', message_id: '03', task: 'Review A' } }),
+    message('11', { author_id: 'A', dispatch: { agent_id: 'B', name: 'B', message_id: '07', task: 'Reply to B' } }),
+    message('12', { author_id: 'A', dispatch: { agent_id: 'C', name: 'C', message_id: '09', task: 'Reply to C' } }),
+    message('13'),
+  ]
+
+  assert.deepEqual(orderRoundtableMessages(history).map(item => item.id),
+    ['01', '02', '03', '10', '04', '06', '07', '11', '05', '08', '09', '12', '13'])
+  assert.deepEqual(history.map(item => item.id),
+    ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13'])
+})
+
+test('running replies stay live at the end and move beneath their dispatch when complete', () => {
+  const history = [
+    message('01', { target_agent_id: 'A' }),
+    message('02', { target_agent_id: 'B' }),
+    message('03', { author_id: 'B', dispatch: { agent_id: 'host', name: '协调', message_id: '02', task: 'B' } }),
+    message('04', { author_id: 'A', status: 'running',
+      dispatch: { agent_id: 'host', name: '协调', message_id: '01', task: 'A' } }),
+  ]
+  assert.deepEqual(orderRoundtableMessages(history).map(item => item.id), ['01', '02', '03', '04'])
+  history[3] = { ...history[3], status: 'succeeded' }
+  assert.deepEqual(orderRoundtableMessages(history).map(item => item.id), ['01', '04', '02', '03'])
+})
+
+test('missing, forward and cross-round dispatches retain their record order', () => {
+  const history = [
+    message('01', { dispatch: { agent_id: 'host', name: '协调', message_id: 'missing', task: 'Missing' } }),
+    message('02', { dispatch: { agent_id: 'host', name: '协调', message_id: '04', task: 'Forward' } }),
+    message('03', { round_id: 'round-2',
+      dispatch: { agent_id: 'host', name: '协调', message_id: '01', task: 'Other round' } }),
+    message('04'),
+  ]
+  assert.deepEqual(orderRoundtableMessages(history).map(item => item.id), ['01', '02', '03', '04'])
+})

@@ -42,7 +42,7 @@ export default function ProblemFeedbackSettings({ onRecord }: { onRecord?: () =>
     finally { pending.current = false; setBusy(false) }
   }
   return (
-    <div className="settings-system-page">
+    <div className="settings-system-page problem-feedback-page">
       <h1 className="settings-system-title">{t('settings.problemFeedback')}<SettingsHelpButton section="feedback" /></h1>
       <p className="settings-system-description">{t('settings.problemFeedbackIntro')}</p>
       <div className="settings-system-group problem-feedback">
@@ -56,7 +56,7 @@ export default function ProblemFeedbackSettings({ onRecord }: { onRecord?: () =>
           <p className="settings-system-description">{t('settings.feedbackScreenshotHint')}</p>
         </>}
       </div>
-      {showRuntimeDiagnostics && onRecord && <div className="settings-system-group">
+      {showRuntimeDiagnostics && onRecord && <div className="settings-system-group problem-feedback">
         <Button variant="ghost" onClick={() => setDiagnosticsOpen(true)}>{t('settings.runtimeDiagnostics')}</Button>
         {diagnosticsOpen && <Suspense fallback={null}>
           <RuntimeDiagnosticsPanel onClose={() => setDiagnosticsOpen(false)} onRecord={onRecord} />

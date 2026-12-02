@@ -297,7 +297,7 @@ def create_app(settings: GatewaySettings | None = None) -> FastAPI:
     app.add_middleware(AuditRequestContextMiddleware)
     from workstep_gateway_protocol.static_assets import StaticAssetCompressionMiddleware
     app.add_middleware(StaticAssetCompressionMiddleware,
-                       prefixes=('/assets/', '/workspace-assets/'))
+                       prefixes=('/assets/', '/workspace-assets/', '/p2p-bootstrap/'))
     return app
 
 

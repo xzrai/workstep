@@ -5,6 +5,7 @@ import { installDomEnvironment } from './helpers/domEnv'
 import { mountDirectTestPage } from '../src/webrtc/bootstrap/directTestPage'
 import { zhCN } from '../src/i18n/locales/zh-CN'
 import type { connectWebRtcDirect, WebRtcConnectionHandle } from '../src/webrtc/peerClient'
+import type { runTcpProbe } from '../src/webrtc/tcpProbeClient'
 
 test('test page requires key, sends selected family, verifies ping then closes the session', async () => {
   const { document, window } = installDomEnvironment()
@@ -23,7 +24,7 @@ test('test page requires key, sends selected family, verifies ping then closes t
   root.querySelector<HTMLButtonElement>('[data-method=ipv6] button[data-run]')!.click()
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(mode, 'ipv6'); assert.equal(pinged, 1); assert.equal(closed, 1)
-  assert.match(root.querySelector('[data-method=ipv6] summary')!.textContent!, /成功 · 42 ms/)
+  assert.match(root.querySelector('[data-method=ipv6] summary')!.textContent!, /成功 · 42 ms \/ \d+\.\ds/)
   root.querySelector<HTMLButtonElement>('[data-method=ipv6] button[data-copy]')!.click()
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(JSON.parse(copied).method, 'ipv6')
@@ -58,8 +59,13 @@ test('lists independently copyable connection methods', async () => {
     const root = document.createElement('div')
     mountDirectTestPage(root, 'device', zhCN.webrtcP2p)
     assert.deepEqual(Array.from(root.querySelectorAll('details[data-method]'), el => el.getAttribute('data-method')),
-      ['lan', 'ipv6', 'relay', 'upnp', 'udp', 'webrtc-multi', 'tcp'])
-    assert.equal(root.querySelectorAll('button[data-copy]').length, 7)
+      ['lan', 'ipv6', 'relay', 'upnp', 'udp', 'webrtc-multi', 'udp-multi', 'tcp'])
+    assert.equal(root.querySelectorAll('button[data-copy]').length, 8)
+    const udpMultiRow = root.querySelector('[data-method=udp-multi]')!
+    assert.equal(udpMultiRow.getAttribute('data-result'), 'skipped')
+    assert.equal(udpMultiRow.querySelector<HTMLButtonElement>('[data-run]')!.hidden, true)
+    assert.match(udpMultiRow.querySelector('p')!.textContent!, /WorkStep App/)
+    assert.doesNotMatch(udpMultiRow.querySelector('p')!.textContent!, /Android|安卓/)
   } finally { await window.happyDOM.close() }
 })
 
@@ -88,5 +94,117 @@ test('browser multi-port row runs without a native bridge and copies race eviden
     assert.equal(report.multiPort.started, 4)
     assert.equal(report.rttMs, 21)
     assert.equal(copied.includes(key.value), false)
+  } finally { await window.happyDOM.close() }
+})
+
+test('native UDP multi-port row works for any app bridge (Android/iOS) and copies diagnostics', async () => {
+  const { document, window } = installDomEnvironment()
+  try {
+    window.WorkStepTcpProbe = { postMessage() {}, onmessage: null }
+    const root = document.createElement('div')
+    let copied = '', calledUdpMode: boolean | undefined
+    Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { async writeText(value: string) { copied = value } } })
+    const probe = (async options => {
+      calledUdpMode = options.udpMode
+      options.onStage('udpMapping')
+      options.onDiagnostics?.({
+        stage: 'udpPunch',
+        mode: 'udp',
+        localEndpoint: '112.96.45.28:54642',
+        remoteEndpoint: '183.34.161.16:63999',
+        opened: 256,
+        sent: 1230,
+        received: 5,
+        validReceived: 5,
+        desktopSent: 3503,
+        desktopReceived: 5,
+        desktopValidReceived: 5,
+        peer: '183.34.161.16:63999',
+        desktopPeer: '112.96.45.28:37368',
+        authenticated: true,
+        desktopAuthenticated: true,
+      })
+      return 16.4
+    }) as typeof runTcpProbe
+    mountDirectTestPage(root, 'device', zhCN.webrtcP2p, undefined, probe)
+    const key = root.querySelector<HTMLInputElement>('input')!
+    key.value = 'b'.repeat(32); key.dispatchEvent(new Event('input'))
+    const row = root.querySelector('[data-method=udp-multi]')!
+    assert.equal(row.getAttribute('data-result'), 'waiting')
+    assert.equal(row.querySelector<HTMLButtonElement>('[data-run]')!.hidden, false)
+    row.querySelector<HTMLButtonElement>('[data-run]')!.click()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(calledUdpMode, true)
+    assert.equal(row.getAttribute('data-result'), 'success')
+    assert.match(row.querySelector('summary')!.textContent!, /成功 · 16 ms \/ \d+\.\ds/)
+    const detailsText = row.querySelector('dl')!.textContent!
+    assert.match(detailsText, /112\.96\.45\.28:54642/)
+    assert.match(detailsText, /183\.34\.161\.16:63999/)
+    assert.match(detailsText, /256/)
+    assert.match(detailsText, /1230 \/ 5/)
+    assert.match(detailsText, /直连延迟16 ms/)
+    assert.match(detailsText, /总耗时/)
+    row.querySelector<HTMLButtonElement>('[data-copy]')!.click()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const report = JSON.parse(copied)
+    assert.equal(report.method, 'udp-multi')
+    assert.equal(report.rttMs, 16)
+    assert.equal(report.udpMulti.opened, 256)
+    assert.equal(copied.includes(key.value), false)
+  } finally { await window.happyDOM.close() }
+})
+
+test('run-all serializes native udp-multi and tcp probes so they never collide on WorkStepTcpProbe', async () => {
+  const { document, window } = installDomEnvironment()
+  try {
+    window.WorkStepTcpProbe = { postMessage() {}, onmessage: null }
+    const root = document.createElement('div')
+    let activeNative = 0, maxConcurrentNative = 0
+    const order: string[] = []
+    const connect = (async options => ({
+      addressFamily: options.addressFamily || 'ipv4',
+      candidateInfo: { localType: 'host', remoteType: 'host', testedPath: options.testPath || 'ipv6' },
+      close() {},
+      transport: { async ping() { return 12 } },
+    } as unknown as WebRtcConnectionHandle)) as typeof connectWebRtcDirect
+    const probe = (async options => {
+      activeNative++
+      maxConcurrentNative = Math.max(maxConcurrentNative, activeNative)
+      order.push(options.udpMode ? 'udp-multi:start' : 'tcp:start')
+      await new Promise(resolve => setTimeout(resolve, 15))
+      order.push(options.udpMode ? 'udp-multi:end' : 'tcp:end')
+      activeNative--
+      return options.udpMode ? 18 : 25
+    }) as typeof runTcpProbe
+    mountDirectTestPage(root, 'device', zhCN.webrtcP2p, connect, probe)
+    const key = root.querySelector<HTMLInputElement>('input')!
+    key.value = 'c'.repeat(32); key.dispatchEvent(new Event('input'))
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await new Promise(resolve => setTimeout(resolve, 80))
+    assert.equal(maxConcurrentNative, 1)
+    assert.deepEqual(order, ['udp-multi:start', 'udp-multi:end', 'tcp:start', 'tcp:end'])
+    assert.equal(root.querySelector('[data-method=udp-multi]')!.getAttribute('data-result'), 'success')
+    assert.equal(root.querySelector('[data-method=tcp]')!.getAttribute('data-result'), 'success')
+  } finally { await window.happyDOM.close() }
+})
+
+test('back link invokes SPA callback without page reload and aborts running tests', async () => {
+  const { document, window } = installDomEnvironment()
+  try {
+    const root = document.createElement('div')
+    let backCalls = 0, aborted = 0
+    const connect = (options => new Promise((_resolve, reject) => {
+      options.signal!.addEventListener('abort', () => { aborted++; reject(new Error('cancelled')) })
+    })) as typeof connectWebRtcDirect
+    mountDirectTestPage(root, 'device', zhCN.webrtcP2p, connect, undefined, () => { backCalls++ })
+    const key = root.querySelector<HTMLInputElement>('input')!
+    key.value = 'd'.repeat(32); key.dispatchEvent(new Event('input'))
+    root.querySelector<HTMLButtonElement>('[data-method=ipv6] button[data-run]')!.click()
+    const back = root.querySelector<HTMLAnchorElement>('a.btn')!
+    const click = new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    const notCancelled = back.dispatchEvent(click)
+    assert.equal(notCancelled, false)
+    assert.equal(backCalls, 1)
+    assert.equal(aborted, 1)
   } finally { await window.happyDOM.close() }
 })

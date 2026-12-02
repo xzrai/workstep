@@ -1133,6 +1133,11 @@
   }
   .mobile-session-kebab:active,
   .mobile-session-link:active { background: var(--surface); }
+  .mobile-header .mobile-session-kebab {
+    width: var(--mobile-control-touch) !important;
+    height: var(--mobile-control-touch) !important;
+    min-height: var(--mobile-control-touch) !important;
+  }
   .mobile-session-link { order: -1; }
 
   /* 用户气泡 accent 浅底（现在有稳定 class，不再依赖结构选择器） */

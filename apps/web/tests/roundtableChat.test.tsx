@@ -46,6 +46,98 @@ test('roundtables without a topic open on history, including archived previews',
   }
 })
 
+test('roundtable history renders completed replies below their dispatches', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originalFetch = globalThis.fetch
+  const sessionId = 'ordered-roundtable'
+  const snapshot: RoundtableSnapshot = {
+    session_id: sessionId, paused: true, drafts: [], rounds: [], topic: null,
+    members: [
+      { id: 'host', name: '协调', role: 'host', prompt: '', version: 0 },
+      { id: 'a', name: '原生架构', role: 'member', prompt: '', version: 0 },
+      { id: 'b', name: '产品规划', role: 'member', prompt: '', version: 0 },
+    ],
+    messages: [
+      { id: 'm01', role: 'assistant', agent_id: 'host', content: '分工', round_id: 'r1' },
+      { id: 'm02', role: 'assistant', agent_id: 'host', target_agent_id: 'a', content: '请核对架构', round_id: 'r1',
+        references: [{ agent_id: 'host', name: '协调', message_id: 'm01' }] },
+      { id: 'm03', role: 'assistant', agent_id: 'host', target_agent_id: 'b', content: '请核对产品', round_id: 'r1',
+        references: [{ agent_id: 'host', name: '协调', message_id: 'm01' }] },
+      { id: 'm04', role: 'assistant', agent_id: 'b', content: '产品反馈', round_id: 'r1',
+        dispatch: { agent_id: 'host', name: '协调', message_id: 'm03', task: '请核对产品' } },
+      { id: 'm05', role: 'assistant', agent_id: 'b', target_agent_id: 'a', content: '请补充证据', round_id: 'r1',
+        references: [{ agent_id: 'b', name: '产品规划', message_id: 'm04' }] },
+      { id: 'm06', role: 'assistant', agent_id: 'a', content: '架构反馈', round_id: 'r1',
+        dispatch: { agent_id: 'host', name: '协调', message_id: 'm02', task: '请核对架构' } },
+      { id: 'm07', role: 'assistant', agent_id: 'a', content: '补充证据', round_id: 'r1',
+        dispatch: { agent_id: 'b', name: '产品规划', message_id: 'm05', task: '请补充证据' } },
+    ],
+  }
+  globalThis.fetch = async input => new URL(String(input), 'http://localhost').pathname.endsWith('/roundtable')
+    ? Response.json(snapshot) : Response.json({ buttons: [], runs: [], active_action_ids: [], assistants: [], providers: [] })
+  try {
+    await act(async () => root.render(<MemoryRouter><I18nProvider>
+      <RoundtableChat sessionId={sessionId} projectId="fixture" readOnly />
+    </I18nProvider></MemoryRouter>))
+    assert.deepEqual([...container.querySelectorAll('[data-roundtable-message]')].map(row => row.getAttribute('data-message-id')),
+      ['m01', 'm02', 'm06', 'm03', 'm04', 'm05', 'm07'])
+    await act(async () => container.querySelector<HTMLButtonElement>('.roundtable-seat[aria-label="原生架构"]')!.click())
+    assert.equal(document.activeElement?.getAttribute('data-message-id'), 'm07')
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = originalFetch
+    await window.happyDOM.close()
+  }
+})
+
+test('working roundtable member exposes and submits tool permission requests', async () => {
+  const { window } = installDomEnvironment()
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const originalFetch = globalThis.fetch
+  const submitted: Array<{ path: string; body: Record<string, unknown> }> = []
+  const snapshot: RoundtableSnapshot = {
+    session_id: 'approval-roundtable', active_round_id: 'r1', paused: false,
+    members: [
+      { id: 'host', name: '协调', role: 'host', prompt: '', version: 0 },
+      { id: 'developer', name: '开发', role: 'engineering', prompt: '', version: 0 },
+    ],
+    rounds: [{ id: 'r1', status: 'running', message_id: 'm1' }], drafts: [], topic: null, messages: [],
+    active_message: { id: 'm1', role: 'assistant', agent_id: 'developer', author_name: '开发',
+      content: '', status: 'running', round_id: 'r1', events: [{
+        type: 'CUSTOM', name: 'workstep.interaction_request', value: {
+          interaction_id: 'edit-approval', method: 'session/request_permission',
+          tool_call: { title: 'Edit source' },
+          options: [{ option_id: 'allow', name: 'Allow', kind: 'allow_once' }],
+        },
+      }] },
+  }
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), 'http://localhost')
+    if (url.pathname.endsWith('/roundtable')) return Response.json(snapshot)
+    if (url.pathname.endsWith('/intervention/respond')) {
+      submitted.push({ path: url.search, body: JSON.parse(String(init?.body)) as Record<string, unknown> })
+      return Response.json({ delivered: true })
+    }
+    return Response.json({ buttons: [], runs: [], active_action_ids: [], assistants: [], providers: [] })
+  }
+  try {
+    await act(async () => root.render(<MemoryRouter><I18nProvider>
+      <RoundtableChat sessionId="approval-roundtable" projectId="fixture" />
+    </I18nProvider></MemoryRouter>))
+    assert.match(document.body.textContent ?? '', /Edit source/)
+    await act(async () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Allow')!.click())
+    assert.equal(submitted.length, 1)
+    assert.equal(submitted[0].path, '?project_id=fixture')
+    assert.equal(submitted[0].body.intervention_id, 'edit-approval')
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = originalFetch
+    await window.happyDOM.close()
+  }
+})
+
 test('mobile history identifies the executing member and shows saved dispatches without a reply body', async () => {
   const { window } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width: 390, height: 844 })
@@ -148,13 +240,17 @@ test('mobile history identifies the executing member and shows saved dispatches 
     assert.equal(container.querySelectorAll('[data-message-id="product-reply"]').length, 1)
     assert.match(container.querySelector('[data-message-id="product-reply"]')?.textContent ?? '', /已停止/)
     snapshot.topic!.assignments = [{ agent_id: 'product', round_id: 'r1', task: '盘点功能' }]
+    snapshot.topic!.board = '共享进展：等待协调核实功能范围。'
     snapshot.topic!.entries = [
       { id: 'reply1', kind: 'assumption', agent_id: 'product', round_id: 'r1', content: '尚待核实的功能' },
       { id: 'direct', kind: 'suggestion', agent_id: 'product', round_id: 'other', content: '单独点名的答复' },
+      { id: 'verified', kind: 'fact', agent_id: 'host', content: '协调核实的事实' },
     ]
     await refresh()
     await act(async () => container.querySelector<HTMLButtonElement>('[id$="-board-tab"]')!.click())
-    assert.match(container.querySelector('.roundtable-board-panel .roundtable-board-card')?.textContent ?? '', /产品规划已反馈/)
+    assert.match(container.querySelector('.roundtable-board-panel .roundtable-board-shared')?.textContent ?? '', /共享进展：等待协调核实功能范围/)
+    assert.match(container.querySelector('.roundtable-board-panel')?.textContent ?? '', /协调核实的事实/)
+    assert.doesNotMatch(container.querySelector('.roundtable-board-panel')?.textContent ?? '', /尚待核实的功能|单独点名的答复/)
   } finally {
     await act(async () => root.unmount())
     globalThis.fetch = originalFetch
@@ -364,14 +460,15 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.equal(container.querySelector('.roundtable-topic h2')?.textContent, '归档会话')
     const titleBar = container.querySelector('.conversation-title-actions')!
     for (const label of ['复制对话链接', '新建对话', '对话窗口', '查看归档', '打开目录', 'Git', '设置']) {
-      assert.ok(button(label, titleBar))
+      assert.ok(button(label, titleBar), label)
     }
     await act(async () => button('新建对话', titleBar).click())
     const dialog = container.querySelector('[role="dialog"][aria-label="新建对话"]')!
     assert.ok(button('普通对话', dialog))
     assert.ok(button('圆桌会话', dialog))
     await act(async () => button('关闭', dialog).click())
-    await act(async () => button('查看原文').click())
+    assert.doesNotMatch(container.querySelector('.roundtable-board-panel')?.textContent ?? '', /保留历史/)
+    await act(async () => button('消息').click())
     assert.equal(button('消息').getAttribute('aria-selected'), 'true')
     assert.equal(container.querySelector('[data-message-id="opinion"] .chat-message-avatar-anchor')?.textContent, '研发')
     assert.equal(container.querySelector('[data-message-id="request"] .task-message-target-tag')?.textContent, '@研发')

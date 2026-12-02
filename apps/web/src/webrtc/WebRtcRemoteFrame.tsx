@@ -16,8 +16,8 @@ import { connectP2pDirect } from './directConnector'
 import { hasNativeUdpDirect, isDirectConnectionMode, loadDirectMode, saveDirectMode, type DirectConnectionMode } from './directMode'
 import { fetchWebRtcDeviceConfig, type WebRtcConnectionHandle, type WebRtcStageTiming } from './peerClient'
 import { WebRtcConnectionTimings } from './WebRtcConnectionTimings'
-import { installGlobalWebRtcTransport, shouldProxyWebRtcHttp } from './transportAdapter'
-import { formatLatencyDisplay, useWebRtcConnectionStore } from './webrtcConnectionStore'
+import { installGlobalWebRtcTransport, shouldProxyWebRtcHttp, type WebRtcTransportClient } from './transportAdapter'
+import { directConnectionLabelKey, formatLatencyDisplay, useWebRtcConnectionStore } from './webrtcConnectionStore'
 import { isWebRtcRemoteBrowser, webrtcDeviceIdFromPath, webrtcWorkspacePath } from './webrtcLocation'
 import { consumeWebRtcPairingLink, loadSessionPairKey, saveSessionPairKey, validWebRtcPairKey, PAIR_KEY_MIN_LENGTH, PAIR_KEY_MAX_LENGTH } from './pairingLink'
 import '../components/GatewayConnectionStatus.css'
@@ -101,7 +101,15 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     }
     blobCacheRef.current.clear()
     setHandle(null)
-    useWebRtcConnectionStore.setState({ connected: false, reconnecting: false, latencyMs: null, deviceName: '' })
+    useWebRtcConnectionStore.setState({
+      connected: false,
+      reconnecting: false,
+      latencyMs: null,
+      deviceName: '',
+      transportMode: undefined,
+      addressFamily: '',
+      testedPath: undefined,
+    })
   }, [clearReconnectTimer, releaseConnection])
 
   const cancelPairing = () => {
@@ -224,8 +232,44 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       const initialLatency = nextHandle.candidateInfo.rttMs !== null && Number.isFinite(nextHandle.candidateInfo.rttMs)
         ? Math.max(0, Math.round(nextHandle.candidateInfo.rttMs))
         : null
+      const waitForReconnectTransport = (signal?: AbortSignal): Promise<WebRtcTransportClient | null> => {
+        if (handleRef.current?.transport.isOpen) return Promise.resolve(handleRef.current.transport)
+        if (!mountedRef.current || manualDisconnectedRef.current) return Promise.resolve(null)
+        const saved = loadSessionPairKey(deviceId)
+        if (!saved) return Promise.resolve(null)
+        if (!isConnectingRef.current && reconnectTimerRef.current === null) {
+          void startConnect(saved, { isAutoReconnect: true })
+        }
+        return new Promise((resolve, reject) => {
+          let unsubscribe = () => {}
+          const finish = (transport: WebRtcTransportClient | null, error?: Error) => {
+            window.clearTimeout(timer)
+            unsubscribe()
+            signal?.removeEventListener('abort', onAbort)
+            if (error) reject(error)
+            else resolve(transport)
+          }
+          const onAbort = () => finish(null, new DOMException('The operation was aborted.', 'AbortError'))
+          const timer = window.setTimeout(() => finish(null), 15000)
+          const check = () => {
+            if (!mountedRef.current || manualDisconnectedRef.current) { finish(null); return }
+            const state = useWebRtcConnectionStore.getState()
+            if (state.connected && !state.reconnecting && handleRef.current?.transport.isOpen) {
+              finish(handleRef.current.transport)
+              return
+            }
+            if (!state.connected && !state.reconnecting && !isConnectingRef.current && reconnectTimerRef.current === null) {
+              finish(null)
+            }
+          }
+          unsubscribe = useWebRtcConnectionStore.subscribe(check)
+          signal?.addEventListener('abort', onAbort, { once: true })
+          if (signal?.aborted) onAbort()
+          else check()
+        })
+      }
       restoreTransportRef.current?.()
-      restoreTransportRef.current = installGlobalWebRtcTransport(nextHandle.transport)
+      restoreTransportRef.current = installGlobalWebRtcTransport(nextHandle.transport, waitForReconnectTransport)
       handleRef.current = nextHandle
       publishDirectConnection(nextHandle)
       setDeviceName(nextHandle.deviceName)
@@ -238,6 +282,9 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         reconnecting: false,
         latencyMs: initialLatency,
         deviceName: nextHandle.deviceName,
+        transportMode: nextHandle.transportMode,
+        addressFamily: nextHandle.addressFamily || '',
+        testedPath: nextHandle.candidateInfo.testedPath,
       })
       if(!isAutoReconnect)void initializeAppearancePreferences()
       if (isAutoReconnect) {
@@ -489,7 +536,14 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
             <span className="webrtc-remote-device">{deviceName}</span>
             {phase === 'connected' && info ? (
               <>
-                <StatusBadge status="completed" label={t('webrtcP2p.directConnected')} />
+                <StatusBadge
+                  status="completed"
+                  label={t(directConnectionLabelKey({
+                    transportMode: handle?.transportMode,
+                    addressFamily: handle?.addressFamily,
+                    testedPath: info.testedPath,
+                  }))}
+                />
                 <span className="webrtc-remote-path" data-testid="webrtc-candidate-path">
                   {info.localType === 'udp-multi' ? t('webrtcP2p.modes.udpMulti') : `${info.localType} ↔ ${info.remoteType}`}
                 </span>

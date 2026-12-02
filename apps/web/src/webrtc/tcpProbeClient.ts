@@ -28,8 +28,11 @@ export type TcpProbeStage = WebRtcConnectionStage | 'tcpMapping' | 'tcpPunch' | 
 
 export async function runTcpProbe(options: { deviceId: string; pairKey: string; signal: AbortSignal; mappingOnly?: boolean; udpMode?: boolean; compareUdp?: boolean; onStage: (stage: TcpProbeStage) => void; onDiagnostics?: (value: TcpProbeDiagnostics) => void }): Promise<number> {
   const { deviceId, pairKey, signal, onStage } = options
+  const isUdp = Boolean(options.udpMode || options.compareUdp)
+  const signalFailed = options.udpMode ? 'udp_signal_failed' : 'tcp_signal_failed'
+  const signalTimeout = options.udpMode ? 'udp_signal_timeout' : 'tcp_signal_timeout'
   const native = window.WorkStepTcpProbe
-  if (!native) throw new Error('tcp_native_required')
+  if (!native) throw new Error(isUdp ? 'udp_native_required' : 'tcp_native_required')
   if (!options.compareUdp && !validWebRtcPairKey(pairKey)) throw new Error('Invalid pairing key')
   let socket: WebSocket | undefined
   let nextId = 0
@@ -61,7 +64,7 @@ export async function runTcpProbe(options: { deviceId: string; pairKey: string; 
           const reply = JSON.parse(event.data)
           if (reply.id !== id) return
           if (type.startsWith('udp_')) {
-            if (reply.udp_probe_version !== 1) { reject(new Error('tcp_native_update_required')); return }
+            if (reply.udp_probe_version !== 1) { reject(new Error('udp_native_update_required')); return }
             if (typeof reply.stage==='string' && /^[a-z_]{1,32}$/.test(reply.stage)) evidence.nativeStage=reply.stage
             for (const field of ['opened','sent','received','validReceived'] as const) {
               if (Number.isInteger(reply[field]) && reply[field]>=0 && reply[field]<=100000) evidence[field]=reply[field]
@@ -142,10 +145,16 @@ export async function runTcpProbe(options: { deviceId: string; pairKey: string; 
     socket = new WebSocket(`${protocol}//${window.location.host}/ws/webrtc/client?device_id=${encodeURIComponent(deviceId)}&token=${encodeURIComponent(pair.session_token)}`)
     const ws = socket
     await bounded<void>((resolve, reject) => {
-      ws.onmessage = event => { try { if (JSON.parse(String(event.data)).type === 'client_ready') resolve() } catch { reject(new Error('tcp_signal_failed')) } }
-      ws.onerror = () => reject(new Error('tcp_signal_failed'))
-      ws.onclose = () => reject(new Error('tcp_signal_failed'))
-    }, 10000)
+      ws.onmessage = event => {
+        try {
+          const msg = JSON.parse(String(event.data)) as Record<string, unknown>
+          if (msg.type === 'client_ready') resolve()
+          else if (msg.type === 'error') reject(new Error(String(msg.code || msg.message || signalFailed)))
+        } catch { reject(new Error(signalFailed)) }
+      }
+      ws.onerror = () => reject(new Error(signalFailed))
+      ws.onclose = () => reject(new Error(signalFailed))
+    }, 10000, signalTimeout)
     if (options.udpMode) {
       advance('udpMapping')
       const mapped = await nativeCall('udp_prepare',{secret})
@@ -163,13 +172,13 @@ export async function runTcpProbe(options: { deviceId: string; pairKey: string; 
       const desktopDone = new Promise<boolean>(resolve => { finish=resolve })
       const sdp='v=0\r\no=- 0 0 IN IP4 0.0.0.0\r\ns=WorkStep\r\nt=0 0\r\nm=application 9 UDP workstep-probe\r\na=inactive\r\n'
       const peer = await bounded<Record<string,unknown>>((resolve,reject) => {
-        ws.onclose=() => { finish(false); reject(new Error('tcp_signal_failed')) }
-        ws.onerror=() => { finish(false); reject(new Error('tcp_signal_failed')) }
+        ws.onclose=() => { finish(false); reject(new Error('udp_signal_failed')) }
+        ws.onerror=() => { finish(false); reject(new Error('udp_signal_failed')) }
         ws.onmessage=event => {
           try {
             const msg=JSON.parse(String(event.data)), d=msg.udp_diagnostics
             if (msg.type!=='answer' && msg.type!=='error') return
-            if (msg.udp_probe_version!==1) { finish(false); reject(new Error('tcp_desktop_update_required')); return }
+            if (msg.udp_probe_version!==1) { finish(false); reject(new Error('udp_desktop_update_required')); return }
             if (d && typeof d==='object') {
               for (const [target,source] of [['desktopSent','sent'],['desktopReceived','received'],['desktopValidReceived','validReceived']] as const) {
                 if (!msg.udp_probe && Number.isInteger(d[source]) && d[source]>=0 && d[source]<=100000) evidence[target]=d[source]
@@ -187,7 +196,7 @@ export async function runTcpProbe(options: { deviceId: string; pairKey: string; 
                 finish(false); reject(new Error('udp_desktop_update_required'))
               } else resolve(msg.udp_probe)
             }
-          } catch { finish(false); reject(new Error('tcp_signal_failed')) }
+          } catch { finish(false); reject(new Error('udp_signal_failed')) }
         }
         ws.send(JSON.stringify({type:'offer',sdp,udp_probe:{version:1,host:mapped.host,port:mapped.port,candidatePorts:ports}}))
       },22000,'udp_desktop_timeout')

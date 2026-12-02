@@ -579,3 +579,139 @@ async def test_trickle_answer_sends_host_candidates_before_stun_is_ready(monkeyp
     finally:
         await session.close()
         await stun.close()
+
+
+@pytest.mark.asyncio
+async def test_sctp_full_inflight_window_does_not_deadlock_control_pong_or_sack():
+    """Single-chunk control replies (e.g. p2p.pong) must never deadlock behind a full 256-chunk inflight window."""
+    import time
+    from services.webrtc_p2p.sctp import SctpAssociation, _InflightChunk
+
+    sent_packets: list[bytes] = []
+
+    async def send_packet(pkt: bytes) -> None:
+        sent_packets.append(pkt)
+
+    assoc = SctpAssociation(send_packet=send_packet)
+    assoc._established.set()
+    assoc._remote_tag = 0x12345678
+    now = time.monotonic()
+    for i in range(270):
+        tsn = (assoc._local_tsn + i) & 0xFFFFFFFF
+        assoc._inflight[tsn] = _InflightChunk(
+            tsn=tsn,
+            stream_id=0,
+            ssn=i,
+            ppid=53,
+            flags=3,
+            payload=b"x" * 1000,
+            sent_at=now,
+            rto=1.0,
+        )
+    assoc._local_tsn = (assoc._local_tsn + 270) & 0xFFFFFFFF
+
+    try:
+        # Must NOT hang waiting for _inflight to drop below 256.
+        await asyncio.wait_for(
+            assoc.send_datachannel_text(stream_id=0, text='{"type":"p2p.pong","nonce":"n1"}'),
+            timeout=0.3,
+        )
+        assert len(sent_packets) == 1
+    finally:
+        await assoc.close()
+
+
+@pytest.mark.asyncio
+async def test_sctp_sends_proactive_heartbeat_when_idle():
+    """Server SCTP association emits HEARTBEAT while idle to keep mobile carrier NAT/firewall bindings warm."""
+    import struct
+    from services.webrtc_p2p.sctp import ChunkType, SctpAssociation
+
+    seen_chunks: list[int] = []
+    server_to_client: asyncio.Queue[bytes] = asyncio.Queue()
+    client_to_server: asyncio.Queue[bytes] = asyncio.Queue()
+
+    async def s2c(pkt: bytes) -> None:
+        if len(pkt) >= 16:
+            ctype = struct.unpack("!B", pkt[12:13])[0]
+            seen_chunks.append(ctype)
+        await server_to_client.put(pkt)
+
+    async def c2s(pkt: bytes) -> None:
+        if len(pkt) >= 16:
+            ctype = struct.unpack("!B", pkt[12:13])[0]
+            seen_chunks.append(ctype)
+        await client_to_server.put(pkt)
+
+    client_sctp = SctpAssociation(send_packet=c2s)
+    server_sctp = SctpAssociation(send_packet=s2c, heartbeat_interval=0.06)
+
+    async def pump(queue: asyncio.Queue[bytes], target: SctpAssociation) -> None:
+        while True:
+            pkt = await queue.get()
+            await target.handle_incoming_packet(pkt)
+
+    t1 = asyncio.create_task(pump(client_to_server, server_sctp))
+    t2 = asyncio.create_task(pump(server_to_client, client_sctp))
+    try:
+        await asyncio.gather(
+            asyncio.wait_for(client_sctp.connect(), timeout=2.0),
+            asyncio.wait_for(server_sctp.accept(), timeout=2.0),
+        )
+        await asyncio.sleep(0.22)
+        assert ChunkType.HEARTBEAT in seen_chunks
+        assert ChunkType.HEARTBEAT_ACK in seen_chunks
+    finally:
+        t1.cancel()
+        t2.cancel()
+        await asyncio.gather(t1, t2, return_exceptions=True)
+        await client_sctp.close()
+        await server_sctp.close()
+
+
+@pytest.mark.asyncio
+async def test_peer_dispatch_is_nonblocking_and_inbound_queue_fits_upload_window():
+    """Peer DataChannel message delivery must never block _ice_recv_loop, and inbound queue fits UPLOAD_WINDOW."""
+    from services.webrtc_p2p import peer as peer_module
+    from services.webrtc_p2p.bridge import UPLOAD_WINDOW, _WebRtcHttpStream
+
+    stream = _WebRtcHttpStream(app=None, stream_id="s1", start={}, bridge=None)  # type: ignore[arg-type]
+    assert stream._inbound.maxsize >= UPLOAD_WINDOW
+
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class SlowBridge:
+        async def handle_text(self, _text: str) -> None:
+            entered.set()
+            await release.wait()
+
+        async def handle_bytes(self, _raw: bytes) -> None:
+            pass
+
+        async def close(self) -> None:
+            pass
+
+    async def noop_signal(_msg):
+        pass
+
+    async def verify_key(_key):
+        return True
+
+    session = peer_module.WebRtcPeerSession(
+        session_id="nonblock-1",
+        device_id="device",
+        expected_ticket="ticket",
+        stun_urls=[],
+        verify_pair_key=verify_key,
+        asgi_app=None,
+        send_signal=noop_signal,
+    )
+    session.bridge = SlowBridge()  # type: ignore[assignment]
+    try:
+        # Calling _on_datachannel_message must return immediately without awaiting SlowBridge.handle_text.
+        await asyncio.wait_for(session._on_datachannel_message(0, 51, b'{"type":"p2p.ping"}'), timeout=0.2)
+        await asyncio.wait_for(entered.wait(), timeout=0.5)
+    finally:
+        release.set()
+        await session.close()

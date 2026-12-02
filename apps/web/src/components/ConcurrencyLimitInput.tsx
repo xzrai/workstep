@@ -1,4 +1,5 @@
 import Input from './Input'
+import './ConcurrencyLimitInput.css'
 
 interface ConcurrencyLimitInputProps {
   id: string
@@ -14,24 +15,23 @@ export default function ConcurrencyLimitInput({
   unlimitedLabel,
   onValueChange,
 }: ConcurrencyLimitInputProps) {
-  const displayValue = value === '0' ? unlimitedLabel : value
-
   return (
-    <Input
-      id={id}
-      type="text"
-      inputMode="numeric"
-      pattern="[1-9][0-9]*"
-      autoComplete="off"
-      value={displayValue}
-      onFocus={(event) => {
-        if (value === '' || value === '0') event.currentTarget.select()
-      }}
-      onChange={(event) => {
-        const next = event.target.value
-        if (next === '' || next === '0') onValueChange(next)
-        else if (/^[1-9]\d*$/.test(next)) onValueChange(next)
-      }}
-    />
+    <span className={`concurrency-limit-input${value === '0' ? ' is-unlimited' : ''}`}>
+      <Input
+        id={id}
+        type="number"
+        min={0}
+        step={1}
+        inputMode="numeric"
+        autoComplete="off"
+        value={value}
+        aria-valuetext={value === '0' ? unlimitedLabel : undefined}
+        onFocus={(event) => {
+          if (value === '' || value === '0') event.currentTarget.select()
+        }}
+        onChange={(event) => onValueChange(event.target.value)}
+      />
+      {value === '0' && <span className="concurrency-limit-unlimited" aria-hidden="true">{unlimitedLabel}</span>}
+    </span>
   )
 }

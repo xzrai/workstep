@@ -3,14 +3,12 @@ import { useI18n } from '../../i18n'
 import Button from '../Button'
 import Icon from '../Icon'
 import MarkdownMessage from '../MarkdownMessage'
-import Spinner from '../Spinner'
 
 const evidenceKinds = ['fact', 'assumption', 'decision'] as const
 
-export default function RoundtableBoard({ topic, members, activeAgentIds, question, projectId, onLocate, onPlan, onExample }: {
+export default function RoundtableBoard({ topic, members, question, projectId, onLocate, onPlan, onExample }: {
   topic: RoundtableSnapshot['topic']
   members: RoundtableSnapshot['members']
-  activeAgentIds?: ReadonlySet<string>
   question?: string
   projectId: string
   onLocate: (id: string) => void
@@ -29,16 +27,9 @@ export default function RoundtableBoard({ topic, members, activeAgentIds, questi
     </div>}
   </section>
 
-  const assignments = new Map(topic.assignments?.map(item => [item.agent_id, item]))
-  const replies = new Map<string, RoundtableEntry>()
-  for (const entry of topic.entries) {
-    if (!entry.agent_id || !(entry.kind === 'suggestion' || (entry.kind === 'assumption' && entry.round_id))) continue
-    const assignedRound = assignments.get(entry.agent_id)?.round_id
-    if (!assignedRound || entry.round_id === assignedRound) replies.set(entry.agent_id, entry)
-  }
-  const participants = members.filter(member => member.role !== 'host'
-    && (assignments.has(member.id) || replies.has(member.id) || activeAgentIds?.has(member.id)))
-  const conclusion = topic.entries.filter(entry => entry.kind === 'conclusion')
+  const hostIds = new Set(members.filter(member => member.role === 'host').map(member => member.id))
+  const isCoordinatorEntry = (entry: RoundtableEntry) => !entry.agent_id || hostIds.has(entry.agent_id)
+  const conclusion = topic.entries.filter(entry => entry.kind === 'conclusion' && isCoordinatorEntry(entry))
   const plan = topic.plan ?? topic.entries.find(entry => entry.kind === 'plan')
   const sources = (entry: RoundtableEntry) => entry.source_ids?.length ? <div className="roundtable-source-links">
     {entry.source_ids.map((id, index) => <Button key={id} variant="ghost" size="sm" onClick={() => onLocate(id)}
@@ -50,32 +41,11 @@ export default function RoundtableBoard({ topic, members, activeAgentIds, questi
       {icon}
       <div><span>{t('roundtable.topic')}</span><h2>{topic.title}</h2></div>
     </header>
-    {participants.length > 0 && <section className="roundtable-board-section">
-      <h3>{t('roundtable.assignments')}</h3>
-      <div className="roundtable-board-grid">
-        {participants.map(member => {
-          const assignment = assignments.get(member.id)
-          const reply = replies.get(member.id)
-          const running = activeAgentIds?.has(member.id)
-          const issue = assignment?.issue
-          const showIssue = issue && issue.round_id === assignment?.round_id
-          return <article className="roundtable-board-card" key={member.id}>
-            <div className="roundtable-card-heading">
-              <strong>{member.name}</strong>
-              <span className="roundtable-card-state">
-                {running && <Spinner size={12} />}
-                {t(running ? 'roundtable.running' : showIssue ? `roundtable.assignmentIssue.${issue.reason}`
-                  : reply ? 'roundtable.replied' : 'roundtable.awaitingReply')}
-              </span>
-            </div>
-            {(reply?.content || assignment?.task) && <MarkdownMessage projectId={projectId} content={reply?.content ?? assignment!.task} />}
-            {reply && sources(reply)}
-          </article>
-        })}
-      </div>
+    {(topic.board || topic.summary) && <section className="roundtable-board-shared" aria-label={t('roundtable.board')}>
+      <MarkdownMessage projectId={projectId} content={topic.board || topic.summary || ''} />
     </section>}
     {evidenceKinds.map(kind => {
-      const entries = topic.entries.filter(entry => entry.kind === kind)
+      const entries = topic.entries.filter(entry => entry.kind === kind && isCoordinatorEntry(entry))
       return entries.length > 0 && <section key={kind} className="roundtable-board-section">
         <h3>{t(`roundtable.${kind}`)}</h3>
         <div className="roundtable-board-grid">{entries.map(entry => <article key={entry.id} className="roundtable-board-card">
@@ -84,10 +54,10 @@ export default function RoundtableBoard({ topic, members, activeAgentIds, questi
         </article>)}</div>
       </section>
     })}
-    {(topic.summary || conclusion.length > 0 || plan) && <section className="roundtable-board-result">
+    {((topic.summary && topic.summary !== topic.board) || conclusion.length > 0 || plan) && <section className="roundtable-board-result">
       <div className="roundtable-result-copy">
         <h3>{t('roundtable.conclusion')}</h3>
-        {topic.summary && <MarkdownMessage projectId={projectId} content={topic.summary} />}
+        {topic.summary && topic.summary !== topic.board && <MarkdownMessage projectId={projectId} content={topic.summary} />}
         {conclusion.map(entry => <div key={entry.id}><MarkdownMessage projectId={projectId} content={entry.content} />{sources(entry)}</div>)}
       </div>
       {plan && <Button size="sm" onClick={() => onPlan({ ...plan, kind: 'plan' })}>

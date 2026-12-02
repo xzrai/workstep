@@ -10,5 +10,6 @@
 .model-pricing-filter > input { width: min(360px, 100%); }
 .model-pricing-bulk > label { width: 120px; max-width: 100%; }
 .model-pricing-bulk input { text-align: right; }
-.model-pricing-table { max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+.model-pricing-table { max-width: 100%; max-height: min(960px, max(420px, 70dvh)); overflow: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--border) var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
 .model-pricing-table table { white-space: nowrap; }
+.model-pricing-table .statistics-table th { position: sticky; top: 0; z-index: 1; background: var(--surface); }

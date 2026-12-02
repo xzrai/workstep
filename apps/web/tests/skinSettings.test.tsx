@@ -1,16 +1,18 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import SkinSettings from '../src/components/SkinSettings'
 import SkinWorkspaceFrame from '../src/components/SkinExtensions'
 import SkinRecovery from '../src/components/SkinRecovery'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { skinsApi } from '../src/api/skins'
 import { defaultSkin } from '../src/skins/contract'
 import { restoreDefaultSkin, currentSkin, saveSkin } from '../src/skins/runtime'
+
+beforeEach(() => useLocaleStore.setState({ locale: 'zh-CN' }))
 
 const ocean = { ...defaultSkin(), manifest: { ...defaultSkin().manifest, id: 'ocean', name: '海洋' }, revision: 'v1', tokens: { accent: '#0077aa' } }
 for (const schemaVersion of [1, 2]) test(`v${schemaVersion} preview is cancellable and confirmed skins leave no recovery bar`, async () => {

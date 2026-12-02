@@ -4,6 +4,10 @@ import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import MobileHeaderActions, { MobileHeaderActionsProvider, MobileHeaderActionsSlot } from '../src/components/MobileHeaderActions'
+import RoundtableTitleActions from '../src/components/roundtable/RoundtableTitleActions'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
+import type { Project } from '../src/api/client'
+import { MemoryRouter } from 'react-router-dom'
 
 test('header handoff renders one action set and ignores the previous owner cleanup', async () => {
   const { window } = installDomEnvironment()
@@ -26,6 +30,33 @@ test('header handoff renders one action set and ignores the previous owner clean
     assert.equal(document.querySelectorAll('button').length, 0)
   } finally {
     await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('mobile roundtable uses the shared top header menu without a second title action row', async () => {
+  const { window } = installDomEnvironment()
+  const historyDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'history')
+  Object.defineProperty(globalThis, 'history', { configurable: true, value: window.history })
+  window.happyDOM.setWindowSize({ width: 390, height: 844 })
+  useLocaleStore.getState().setLocale('zh-CN')
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const project = { id: 'roundtable-mobile', name: '项目' } as Project
+  try {
+    await act(async () => root.render(<MemoryRouter><I18nProvider><MobileHeaderActionsProvider>
+      <div className="mobile-header"><MobileHeaderActionsSlot beforeNew /><MobileHeaderActionsSlot /></div>
+      <RoundtableTitleActions project={project} sessionId="roundtable-1" title="会话标题" onSessionChange={() => {}} />
+    </MobileHeaderActionsProvider></I18nProvider></MemoryRouter>))
+    assert.equal(document.querySelectorAll('.conversation-title-actions').length, 0)
+    assert.equal(document.querySelectorAll('.mobile-header .mobile-session-kebab').length, 1)
+    assert.equal(document.querySelectorAll('.mobile-header .mobile-session-link').length, 1)
+    await act(async () => document.querySelector<HTMLButtonElement>('.mobile-session-kebab')!.click())
+    assert.ok(document.querySelector('.mobile-sheet[aria-label="会话菜单"]'))
+    assert.ok([...document.querySelectorAll('.mobile-sheet button')].some(button => button.textContent?.includes('重命名')))
+  } finally {
+    await act(async () => root.unmount())
+    if (historyDescriptor) Object.defineProperty(globalThis, 'history', historyDescriptor)
+    else Reflect.deleteProperty(globalThis, 'history')
     await window.happyDOM.close()
   }
 })

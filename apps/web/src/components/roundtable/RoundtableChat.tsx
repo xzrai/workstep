@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { assistantApi } from '../../api/client'
+import { taskApi } from '../../api/task'
 import { ApiError } from '../../api/transport'
 import { roundtableApi, type RoundtableEntry, type RoundtableMember } from '../../api/roundtable'
 import { useGatewayProjectPermissions } from '../../hooks/useGatewayProjectPermissions'
@@ -29,6 +30,7 @@ import RoundtableHistoryAside from './RoundtableHistoryAside'
 import RoundtableMemberDialog from './RoundtableMemberDialog'
 import RoundtableMessageRow from './RoundtableMessageRow'
 import RoundtablePlanDialog from './RoundtablePlanDialog'
+import { orderRoundtableMessages } from './roundtableMessageOrder'
 import { useRoundtable, useRoundtableMessages } from './useRoundtable'
 import './RoundtableChat.css'
 
@@ -83,15 +85,17 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const engines = useCoordinatorEngines()
   const [defaultEngine, setDefaultEngine] = useState('')
   const projectProviders = useProjectProviders(canConfigure ? projectId : '')
-  const available = useMemo(() => engines.map(engine => ({
-    ...engine,
-    supports_coordinator: engine.id === 'tau' || Boolean(engine.permission_modes?.includes('read-only')),
-    provider_protocols: engine.id === 'tau' ? ['openai_responses'] : engine.provider_protocols,
-  })), [engines])
   const members = snapshot?.members ?? []
   const host = members.find(member => member.role === 'host')
   const participants = members.filter(member => member.id !== host?.id)
   const selected = participants.find(member => member.id === recipientId)
+  const isMemberRecipient = Boolean(selected)
+  const available = useMemo(() => engines.map(engine => ({
+    ...engine,
+    supports_coordinator: engine.id === 'tau' || Boolean(engine.permission_modes?.includes('read-only')
+      && engine.permission_modes.includes('workspace-write')),
+    provider_protocols: engine.id === 'tau' && !isMemberRecipient ? ['openai_responses'] : engine.provider_protocols,
+  })), [engines, isMemberRecipient])
   const liveMessages = useMemo(() => snapshot?.active_messages ?? (snapshot?.active_message ? [snapshot.active_message] : []),
     [snapshot?.active_messages, snapshot?.active_message])
   const activeAgentIds = new Set(liveMessages.flatMap(message => message.agent_id ? [message.agent_id] : []))
@@ -104,12 +108,13 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         history.push({ ...live, status: 'running', author_id: live.agent_id || live.author_id })
       }
     }
-    return history
+    return orderRoundtableMessages(history)
   }, [messages, host?.id, liveMessages])
   const latestMessageByMember = useMemo(() => {
     const index = new Map<string, string>()
-    for (const message of messageHistory) {
-      if (message.role === 'assistant' && message.author_id) index.set(message.author_id, message.id)
+    for (const message of messages) {
+      if (message.role === 'assistant' && message.author_id && !(message.author_id === host?.id && !message.round_id
+        && message.content === '你想讨论什么问题？')) index.set(message.author_id, message.id)
     }
     for (const [memberId, messageId] of Object.entries(snapshot?.latest_message_by_member ?? {})) {
       index.set(memberId, messageId)
@@ -119,7 +124,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       if (memberId) index.set(memberId, live.id)
     }
     return index
-  }, [messageHistory, snapshot?.latest_message_by_member, liveMessages])
+  }, [messages, host?.id, snapshot?.latest_message_by_member, liveMessages])
   const member = members.find(person => person.id === memberId)
   const configuredMember = selected ?? host
   const configuredEngine = configuredMember?.engine ?? 'tau'
@@ -355,7 +360,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       historyPanel={{ id: `${viewId}-history-panel`, labelledBy: `${viewId}-history-tab` }}
       alternateHistory={view === 'board' ? <div className="roundtable-board-panel" id={`${viewId}-board-panel`}
         role="tabpanel" aria-labelledby={`${viewId}-board-tab`}>
-        {snapshot ? <RoundtableBoard {...boardProps} question={messageHistory.findLast(message => message.author_id === host?.id && message.role === 'assistant')?.content}
+        {snapshot ? <RoundtableBoard {...boardProps} question={messages.findLast(message => message.author_id === host?.id && message.role === 'assistant')?.content}
           onExample={canChat && !snapshot.archived && !running && !busy ? text => { setView('history'); void send(text) } : undefined} /> : !readError && <div className="roundtable-loading" role="status"><Spinner />{t('roundtable.loading')}</div>}
       </div> : undefined}
       actionRuns={actions.runs}
@@ -397,6 +402,8 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
           loadMessageEvents={loadMessageEvents}
           onViewPrompt={onViewPrompt}
           onSendToInput={canChat && !snapshot?.archived ? onSendToInput : undefined}
+          onInteractionRespond={canChat && !snapshot?.archived && message.status === 'running'
+            ? async (interactionId, response) => { await taskApi.respondInteraction(interactionId, response, projectId) } : undefined}
           onPlan={published ? () => setPlan({ ...published, kind: 'plan' }) : undefined} />
       }}
       textOnly
@@ -428,7 +435,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       }}
       config={{
         projectId, engines: available, engine: configuredEngine, defaultEngine: defaultOption?.id || configuredEngine,
-        error: configuredEngine === 'tau' && available.some(engine => engine.id === 'tau')
+        error: configuredEngine === 'tau' && !isMemberRecipient && available.some(engine => engine.id === 'tau')
           && !projectProviders.some(provider => provider.enabled && (provider.protocols ?? [provider.protocol]).includes('openai_responses'))
           ? t('roundtable.providerRequired') : undefined,
         model: configuredMember?.model ?? '', providerId: configuredMember?.provider_id ?? '', fastModel: configuredMember?.fast_model ?? '',

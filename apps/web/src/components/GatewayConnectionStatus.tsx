@@ -5,7 +5,7 @@ import './GatewayConnectionStatus.css'
 import { useGatewaySessionStore } from '../stores/gatewaySessionStore'
 import { gatewayRemotePortalUrl } from '../utils/gatewayRemote'
 import { useWebSocketConnectionStore } from '../stores/webSocketConnectionStore'
-import { formatLatencyDisplay, useWebRtcConnectionStore } from '../webrtc/webrtcConnectionStore'
+import { directConnectionLabelKey, formatLatencyDisplay, useWebRtcConnectionStore } from '../webrtc/webrtcConnectionStore'
 import { isWebRtcRemoteBrowser } from '../webrtc/webrtcLocation'
 
 export default function GatewayConnectionStatus({ onOpenSettings }: { onOpenSettings: () => void }) {
@@ -20,7 +20,7 @@ export default function GatewayConnectionStatus({ onOpenSettings }: { onOpenSett
     if (!webrtcConn.connected && !webrtcConn.reconnecting) return null
     const state = webrtcConn.connected ? 'online' : 'connecting'
     const latency = state === 'online' ? formatLatencyDisplay(webrtcConn.latencyMs) : formatLatencyDisplay(null)
-    const statusText = state === 'online' ? t('webrtcP2p.directConnected') : t('webrtcP2p.connecting')
+    const statusText = state === 'online' ? t(directConnectionLabelKey(webrtcConn)) : t('webrtcP2p.connecting')
     return <button type="button" className={`gateway-connection-status gateway-connection-status--${state}`}
       onClick={() => window.WorkStepP2p ? window.WorkStepP2p.postMessage('settings') : onOpenSettings()}
       title={`${statusText}${latency.suffix} · ${t('gatewayPlatform.openSettings')}`}>

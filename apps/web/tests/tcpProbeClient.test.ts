@@ -108,3 +108,69 @@ for (const failureStage of ['prepare', 'punch', 'desktopMapping'] as const) {
     } finally { globalThis.fetch=previous.fetch; globalThis.WebSocket=previous.socket; await window.happyDOM.close() }
   })
 }
+
+test('UDP multi-port signaling errors report UDP signaling codes instead of TCP punch timeout', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://signal.example/p2p/device/')
+  const previous = { fetch: globalThis.fetch, socket: globalThis.WebSocket }
+  const bridge = { onmessage: null as ((event: { data: string }) => void) | null, postMessage() {} }
+  Object.assign(window, { WorkStepTcpProbe: bridge })
+  globalThis.fetch = async input => String(input).includes('/config')
+    ? Response.json({ pair_key_salt: 'salt' })
+    : Response.json({ p2p_ticket: 'ticket', session_token: 'token' })
+
+  try {
+    // 1. WebSocket close before client_ready -> udp_signal_failed
+    class CloseSocket {
+      static OPEN = 1
+      readyState = 1
+      onclose?: () => void
+      constructor() { queueMicrotask(() => { this.readyState = 3; this.onclose?.() }) }
+      send() {}
+      close() {}
+    }
+    globalThis.WebSocket = CloseSocket as unknown as typeof WebSocket
+    await assert.rejects(
+      runTcpProbe({ udpMode: true, deviceId: 'device', pairKey: 'a'.repeat(32), signal: new AbortController().signal, onStage() {} }),
+      /udp_signal_failed/,
+    )
+
+    // 2. Signaling server error message -> fail fast with error code instead of hanging 10s
+    class ErrorMsgSocket {
+      static OPEN = 1
+      readyState = 1
+      onmessage?: (event: { data: string }) => void
+      constructor() { queueMicrotask(() => this.onmessage?.({ data: '{"type":"error","code":"device_offline"}' })) }
+      send() {}
+      close() {}
+    }
+    globalThis.WebSocket = ErrorMsgSocket as unknown as typeof WebSocket
+    await assert.rejects(
+      runTcpProbe({ udpMode: true, deviceId: 'device', pairKey: 'a'.repeat(32), signal: new AbortController().signal, onStage() {} }),
+      /device_offline/,
+    )
+
+    // 3. Signaling timeout -> udp_signal_timeout (never tcp_probe_timeout)
+    const origSetTimeout = globalThis.setTimeout
+    globalThis.setTimeout = ((fn: () => void) => origSetTimeout(fn, 5)) as typeof setTimeout
+    try {
+      class SilentSocket {
+        static OPEN = 1
+        readyState = 1
+        send() {}
+        close() {}
+      }
+      globalThis.WebSocket = SilentSocket as unknown as typeof WebSocket
+      await assert.rejects(
+        runTcpProbe({ udpMode: true, deviceId: 'device', pairKey: 'a'.repeat(32), signal: new AbortController().signal, onStage() {} }),
+        /udp_signal_timeout/,
+      )
+    } finally {
+      globalThis.setTimeout = origSetTimeout
+    }
+  } finally {
+    globalThis.fetch = previous.fetch
+    globalThis.WebSocket = previous.socket
+    await window.happyDOM.close()
+  }
+})

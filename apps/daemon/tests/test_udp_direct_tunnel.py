@@ -325,10 +325,92 @@ async def test_udp_direct_session_proxies_asgi_http_and_ws_through_bridge(monkey
 
 
 def test_peer_filters_fake_ip_tun_addresses():
-    from services.webrtc_p2p.peer import filter_usable_host_addresses
+    from types import SimpleNamespace
+    from services.webrtc_p2p.peer import (
+        _DARWIN_IP_BOUND_IF,
+        _DARWIN_IPV6_BOUND_IF,
+        _configure_physical_ice_sockets,
+        filter_usable_host_addresses,
+    )
 
-    addrs = ['192.168.52.156', '198.18.0.1', '198.19.255.254', '10.0.0.5', '240e:1234::1']
+    addrs = ['192.168.52.156', '198.18.0.1', '198.19.255.254', '10.0.0.5', '240e:1234::1', 'fdfe:dcba:9876::1']
     assert filter_usable_host_addresses(addrs) == ['192.168.52.156', '10.0.0.5', '240e:1234::1']
+
+    class FakeSock:
+        def __init__(self):
+            self.opts = []
+
+        def setsockopt(self, level, opt, val):
+            self.opts.append((level, opt, val))
+
+    class FakeTransport:
+        def __init__(self, sock):
+            self._sock = sock
+            self.closed = False
+
+        def get_extra_info(self, name):
+            return self._sock if name == 'socket' else None
+
+        def close(self):
+            self.closed = True
+
+    sock_v6 = FakeSock()
+    sock_v4 = FakeSock()
+    sock_ts = FakeSock()
+    sock_ppp = FakeSock()
+    t_v6 = FakeTransport(sock_v6)
+    t_v4 = FakeTransport(sock_v4)
+    t_ts = FakeTransport(sock_ts)
+    t_ppp = FakeTransport(sock_ppp)
+    t_tun4 = FakeTransport(FakeSock())
+    t_tun6 = FakeTransport(FakeSock())
+    c_v6 = SimpleNamespace(host='240e:3bc:4a:27a0::1')
+    c_v4 = SimpleNamespace(host='192.168.50.155')
+    c_ts = SimpleNamespace(host='100.64.10.2')
+    c_ppp = SimpleNamespace(host='183.34.161.16')
+    c_tun4 = SimpleNamespace(host='198.18.0.1')
+    c_tun6 = SimpleNamespace(host='fdfe:dcba:9876::1')
+    ice = SimpleNamespace(
+        _protocols=[
+            SimpleNamespace(local_candidate=c_v6, transport=t_v6),
+            SimpleNamespace(local_candidate=c_v4, transport=t_v4),
+            SimpleNamespace(local_candidate=c_ts, transport=t_ts),
+            SimpleNamespace(local_candidate=c_ppp, transport=t_ppp),
+            SimpleNamespace(local_candidate=c_tun4, transport=t_tun4),
+            SimpleNamespace(local_candidate=c_tun6, transport=t_tun6),
+        ],
+        _local_candidates=[c_v6, c_v4, c_ts, c_ppp, c_tun4, c_tun6],
+    )
+    import socket as _sock
+    orig_idx = _sock.if_nametoindex
+    _sock.if_nametoindex = lambda name: {'en7': 26, 'en0': 15, 'ppp0': 30}[name]
+    try:
+        bound_ipv4 = _configure_physical_ice_sockets(
+            ice,
+            ip_to_iface={
+                '240e:3bc:4a:27a0::1': 'en7',
+                '192.168.50.155': 'en7',
+                '100.64.10.2': 'utun5',
+                '183.34.161.16': 'ppp0',
+                '198.18.0.1': 'utun4',
+                'fdfe:dcba:9876::1': 'utun4',
+            },
+            platform='darwin',
+        )
+    finally:
+        _sock.if_nametoindex = orig_idx
+
+    # Only proxy Fake-IP TUN addresses are dropped; Tailscale utun & PPPoE ppp0 stay intact!
+    assert t_tun4.closed is True and t_tun6.closed is True
+    assert t_v6.closed is False and t_v4.closed is False and t_ts.closed is False and t_ppp.closed is False
+    assert [c.host for c in ice._local_candidates] == [
+        '240e:3bc:4a:27a0::1', '192.168.50.155', '100.64.10.2', '183.34.161.16',
+    ]
+    assert bound_ipv4 == 26
+    assert sock_v6.opts == [(_sock.IPPROTO_IPV6, _DARWIN_IPV6_BOUND_IF, 26)]
+    assert sock_v4.opts == [(_sock.IPPROTO_IP, _DARWIN_IP_BOUND_IF, 26)]
+    assert sock_ppp.opts == [(_sock.IPPROTO_IP, _DARWIN_IP_BOUND_IF, 30)]
+    assert sock_ts.opts == []
 
 
 @pytest.mark.asyncio

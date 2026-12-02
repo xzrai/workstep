@@ -42,8 +42,8 @@ class TauRoundtableBudget:
         self._deadline = ContextVar("roundtable_call_deadline")
         self.begin_call()
 
-    def begin_call(self):
-        self._deadline.set(monotonic() + self.WALL_SECONDS)
+    def begin_call(self, *, seconds=None):
+        self._deadline.set(monotonic() + (self.WALL_SECONDS if seconds is None else seconds))
 
     def remaining(self):
         return max(0.0, self._deadline.get() - monotonic())

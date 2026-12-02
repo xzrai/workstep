@@ -1,4 +1,17 @@
 .problem-feedback { min-width: 0; }
+.problem-feedback-page .settings-system-group.problem-feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+.problem-feedback-page .settings-system-group.problem-feedback > .btn {
+  align-self: flex-start;
+  margin-left: 0;
+}
+.problem-feedback-page .settings-system-group.problem-feedback > .settings-system-description {
+  margin: 0;
+}
 .problem-feedback .problem-feedback-report {
   display: block;
   width: 100%;

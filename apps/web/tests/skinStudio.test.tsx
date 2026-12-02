@@ -1,18 +1,20 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import {readFileSync} from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import SkinStudio from '../src/components/SkinStudio'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { skinsApi } from '../src/api/skins'
 import { defaultSkin, type SkinDocument } from '../src/skins/contract'
 import { currentSkin, restoreDefaultSkin } from '../src/skins/runtime'
 import { useChatSessionStore } from '../src/stores/chatSessionStore'
 import { ApiError } from '../src/api/transport'
 import { saveDraft } from '../src/utils/chatDraft'
+
+beforeEach(() => useLocaleStore.setState({ locale: 'zh-CN' }))
 
 test('manual controls edit the shared package, isolate preview, and protect dirty close and concurrent turns', async () => {
   const { window } = installDomEnvironment()

@@ -1,7 +1,7 @@
 import { connectWebRtcDirect, type WebRtcConnectionHandle } from '../peerClient'
 import { classifyConnectionFailure, WebRtcConnectionError, type ConnectionSnapshot, type WebRtcConnectionStage } from '../connectionDiagnostics'
 import { connectionFailureMessage, diagnosticItems, type DiagnosticLabels } from '../diagnosticPresentation'
-import { loadSessionPairKey, validWebRtcPairKey } from '../pairingLink'
+import { loadSessionPairKey, saveSessionPairKey, validWebRtcPairKey } from '../pairingLink'
 import { runTcpProbe, type TcpProbeDiagnostics } from '../tcpProbeClient'
 import { runWebRtcMultiPortProbe, type MultiPortProgress } from '../webrtcMultiPortProbe'
 
@@ -12,6 +12,7 @@ const methods = [
   { id: 'upnp', name: 'UPnP 端口映射', unavailable: '未创建路由器映射' },
   { id: 'udp', name: 'IPv4 UDP 打洞' },
   { id: 'webrtc-multi', name: 'WebRTC 多端口探测' },
+  { id: 'udp-multi', name: 'UDP 多端口（原生）' },
   { id: 'tcp', name: 'IPv4 TCP 打洞' },
 ] as const
 
@@ -26,6 +27,7 @@ interface TestReport {
   rttMs?: number
   connection?: { localType: string; remoteType: string; addressFamily?: string; testedPath?: string }
   ice?: ConnectionSnapshot
+  udpMulti?: TcpProbeDiagnostics
   tcp?: TcpProbeDiagnostics
   multiPort?: MultiPortProgress
   failure?: string
@@ -34,7 +36,14 @@ interface TestReport {
 type Labels = { steps: Record<WebRtcConnectionStage, string>; diagnostics: DiagnosticLabels; connectionTest: Record<string, string> }
 
 /** Each method owns a fresh connection with independent diagnostics and cleanup. */
-export function mountDirectTestPage(root: HTMLElement, deviceId: string, text: Labels, connect = connectWebRtcDirect) {
+export function mountDirectTestPage(
+  root: HTMLElement,
+  deviceId: string,
+  text: Labels,
+  connect = connectWebRtcDirect,
+  probe = runTcpProbe,
+  onBack?: () => void,
+): () => void {
   const t = text.connectionTest
   root.innerHTML = `<main class="direct-test-page"><h1>${t.title}</h1><form class="webrtc-pair-form"><label for="test-key">${t.key}</label><input class="ws-input" id="test-key" type="password" autocomplete="off" minlength="24" maxlength="128" required><div class="webrtc-pair-footer"><a class="btn" href="?">${t.back}</a><button class="btn cancel" type="button" disabled>${t.stop}</button><button class="btn btn-primary" type="submit" disabled>全部测试</button></div></form><p class="direct-test-status" role="status" aria-live="polite">${t.waiting}</p><div class="direct-test-methods"></div></main>`
   const form = root.querySelector('form')!
@@ -58,8 +67,12 @@ export function mountDirectTestPage(root: HTMLElement, deviceId: string, text: L
   const render = (report: TestReport) => {
     const view = views.get(report.method)!
     view.panel.dataset.result = report.result
-    view.state.textContent = report.rttMs === undefined || report.result !== 'success'
-      ? resultText[report.result] : `成功 · ${report.rttMs} ms`
+    const totalSec = report.durationMs !== undefined ? `${(report.durationMs / 1000).toFixed(1)}s` : ''
+    view.state.textContent = report.result === 'success' && report.rttMs !== undefined
+      ? (totalSec ? `成功 · ${report.rttMs} ms / ${totalSec}` : `成功 · ${report.rttMs} ms`)
+      : (totalSec && report.result !== 'waiting' && report.result !== 'running' && report.result !== 'skipped'
+        ? `${resultText[report.result]} · ${totalSec}`
+        : resultText[report.result])
     view.message.textContent = report.message
     view.copy.disabled = report.result === 'waiting' || report.result === 'running'
     const items = report.ice ? diagnosticItems(report.ice, text.diagnostics) : []
@@ -75,11 +88,25 @@ export function mountDirectTestPage(root: HTMLElement, deviceId: string, text: L
       { label: '扩展探测发包', value: String(report.multiPort.sweepSent) },
       ...(report.multiPort.winner ? [{ label: '命中连接', value: String(report.multiPort.winner) }] : []),
     )
+    if (report.udpMulti) {
+      const d = report.udpMulti
+      items.push(
+        { label: '手机探测地址', value: d.localEndpoint || t.unavailable },
+        { label: '桌面探测地址', value: d.remoteEndpoint || t.unavailable },
+        { label: '手机 UDP 端口数', value: d.opened !== undefined ? String(d.opened) : t.unavailable },
+        { label: '手机发包 / 收包', value: `${d.sent ?? '—'} / ${d.received ?? '—'}${d.validReceived !== undefined ? `（认证 ${d.validReceived}）` : ''}` },
+        { label: '桌面发包 / 收包', value: `${d.desktopSent ?? '—'} / ${d.desktopReceived ?? '—'}${d.desktopValidReceived !== undefined ? `（认证 ${d.desktopValidReceived}）` : ''}` },
+        ...(d.peer || d.desktopPeer ? [{ label: '命中路径', value: `${d.desktopPeer || '—'} ↔ ${d.peer || '—'}` }] : []),
+        { label: '双向认证', value: `手机 ${d.authenticated ? '已通过' : '未完成'} · 桌面 ${d.desktopAuthenticated ? '已通过' : '未完成'}` },
+        ...(d.errorType || d.desktopErrorType ? [{ label: t.tcpError, value: d.errorType || d.desktopErrorType || t.notReported }] : []),
+      )
+    }
     if (report.tcp) items.push(
       { label: t.tcpTarget, value: report.tcp.endpoint || t.unavailable },
       { label: t.tcpError, value: report.tcp.errorType || report.tcp.lastErrorType || t.notReported },
     )
-    if (report.durationMs !== undefined) items.push({ label: '耗时', value: `${(report.durationMs / 1000).toFixed(1)} ${t.seconds}` })
+    if (report.rttMs !== undefined && report.result === 'success') items.push({ label: '直连延迟', value: `${report.rttMs} ms` })
+    if (report.durationMs !== undefined) items.push({ label: '总耗时', value: `${(report.durationMs / 1000).toFixed(1)} ${t.seconds}` })
     view.evidence.replaceChildren(...items.map(({ label, value }) => {
       const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd')
       dt.textContent = label; dd.textContent = value; row.append(dt, dd); return row
@@ -103,8 +130,12 @@ export function mountDirectTestPage(root: HTMLElement, deviceId: string, text: L
     let handle: WebRtcConnectionHandle | undefined
     try {
       let rtt: number
-      if (method === 'tcp') {
-        rtt = await runTcpProbe({ deviceId, pairKey, signal,
+      if (method === 'udp-multi') {
+        rtt = await probe({ udpMode: true, deviceId, pairKey, signal,
+          onDiagnostics: value => { report.udpMulti = value; if (!signal.aborted) render(report) },
+          onStage: value => { report.message = t[value] || text.steps[value as WebRtcConnectionStage] || value; if (!signal.aborted) render(report) } })
+      } else if (method === 'tcp') {
+        rtt = await probe({ deviceId, pairKey, signal,
           onDiagnostics: value => { report.tcp = value; if (!signal.aborted) render(report) },
           onStage: value => { report.message = t[value] || text.steps[value as WebRtcConnectionStage] || value; if (!signal.aborted) render(report) } })
       } else if (method === 'webrtc-multi') {
@@ -160,7 +191,18 @@ export function mountDirectTestPage(root: HTMLElement, deviceId: string, text: L
     update()
     status.textContent = '测试中'
     try {
-      await Promise.all(selected.map(method => runMethod(method, pairKey, round.signal)))
+      const isNativeProbe = (method: Method) => method === 'udp-multi' || method === 'tcp'
+      const nativeSelected = selected.filter(isNativeProbe)
+      const parallelSelected = selected.filter(method => !isNativeProbe(method))
+      await Promise.all([
+        ...parallelSelected.map(method => runMethod(method, pairKey, round.signal)),
+        (async () => {
+          for (const method of nativeSelected) {
+            if (round.signal.aborted) break
+            await runMethod(method, pairKey, round.signal)
+          }
+        })(),
+      ])
     } finally {
       controller = undefined
       update()
@@ -177,6 +219,7 @@ export function mountDirectTestPage(root: HTMLElement, deviceId: string, text: L
     const testButton = panel.querySelector<HTMLButtonElement>('[data-run]')!
     const copy = panel.querySelector<HTMLButtonElement>('[data-copy]')!
     const unavailable = 'unavailable' in method ? method.unavailable
+      : method.id === 'udp-multi' && !window.WorkStepTcpProbe ? t.udp_native_required
       : method.id === 'tcp' && !window.WorkStepTcpProbe ? t.tcp_native_required : undefined
     const report: TestReport = { method: method.id, result: unavailable ? 'skipped' : 'waiting', message: unavailable || '' }
     reports.set(method.id, report)
@@ -198,9 +241,23 @@ export function mountDirectTestPage(root: HTMLElement, deviceId: string, text: L
   const cancel = () => controller?.abort()
   stop.onclick = cancel
   window.addEventListener('pagehide', cancel)
+  const backLink = root.querySelector<HTMLAnchorElement>('.webrtc-pair-footer a.btn')
+  if (backLink && onBack) {
+    backLink.onclick = event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      if (validWebRtcPairKey(key.value.trim())) saveSessionPairKey(deviceId, key.value.trim())
+      cancel()
+      onBack()
+    }
+  }
   form.onsubmit = event => {
     event.preventDefault()
     void run(methods.map(method => method.id).filter(method => reports.get(method)?.result !== 'skipped'))
   }
   update()
+  return () => {
+    cancel()
+    window.removeEventListener('pagehide', cancel)
+  }
 }

@@ -546,7 +546,7 @@ class RoundtableModule:
                 continue
             budget = TauRoundtableBudget()
             try:
-                async with asyncio.timeout(budget.WALL_SECONDS * budget.MAX_REQUESTS):
+                async with asyncio.timeout(budget.WALL_SECONDS * budget.MAX_COORDINATOR_REQUESTS):
                     partial = await self._run_round(key, claimed, budget)
                 await self._finish(key, claimed["id"], "partial" if partial else "succeeded")
             except asyncio.CancelledError:
@@ -686,7 +686,8 @@ class RoundtableModule:
                 entries.append(projected)
             projected_topic = None
             if topic:
-                projected_topic = {"id": topic["id"], "title": topic["title"], "summary": topic["summary"]}
+                projected_topic = {"id": topic["id"], "title": topic["title"], "summary": topic["summary"],
+                                   "board": topic.get("board", "")}
                 if not all(source_current(src) for src in topic.get("summary_sources", [])):
                     projected_topic["needs_review"] = True
             return active_member, {
@@ -804,7 +805,7 @@ class RoundtableModule:
             member["_revised_instruction"] = instruction
 
     async def _call_stage(self, key, turn, member, instruction, context, budget, stage):
-        budget.begin_call()
+        budget.begin_call(seconds=budget.WALL_SECONDS * 8 if stage == "member" else None)
         insert_targets = []
         for attempt in range(2):
             member["_message_details"] = {"message_id": new_id(key[0]), "started_at": utc_now().isoformat(), "events": []}
@@ -926,7 +927,7 @@ class RoundtableModule:
             ):
                 topic_id = new_id(key[0])
                 state["topics"][topic_id] = {
-                    "id": topic_id, "title": result.topic, "summary": "", "entries": [], "plan": None,
+                    "id": topic_id, "title": result.topic, "summary": "", "board": "", "entries": [], "plan": None,
                 }
                 state["topic_id"] = topic_id
                 RoundtableRound.update(topic_id=topic_id).where(RoundtableRound.id == turn["id"]).execute()
@@ -945,8 +946,10 @@ class RoundtableModule:
             dispatches = {}
             if ordered:
                 store.preserve_legacy_assignments(session.id, state["topics"][state["topic_id"]], state["members"])
-                state["topics"][state["topic_id"]]["pending_summary_round_id"] = turn["id"]
-                state["topics"][state["topic_id"]]["round_goal"] = goal
+                topic = state["topics"][state["topic_id"]]
+                topic["pending_summary_round_id"] = turn["id"]
+                topic["round_goal"] = goal
+                topic["board"] = (result.board or goal)[:1200]
                 assignments = []
                 for item in ordered:
                     target_id = targets[item.name]
@@ -1030,6 +1033,7 @@ class RoundtableModule:
                 if final:
                     topic.pop("pending_summary_round_id", None)
                     topic["summary"] = (result.summary or result.content)[:600]
+                    topic["board"] = (result.board or result.summary or result.content)[:1200]
                     topic["summary_sources"] = sources
                     self._record_findings(topic, result, message.id, member["id"], evidence_by_id, key)
                     if result.plan:
@@ -1047,6 +1051,7 @@ class RoundtableModule:
                 assignment = next(item for item in direct["assignments"] if item["name"] == work_key)
                 assignment["reply"] = {
                     "name": work_key, "content": (result.summary or result.content)[:500], "source_ids": [],
+                    **({"report": result.content[:500]} if result.summary and result.summary != result.content else {}),
                     "reference": {"name": member["name"], "agent_id": member["id"], "message_id": message.id},
                 }
             requests = []
@@ -1253,11 +1258,10 @@ class RoundtableModule:
                 if result.content.strip():
                     member["_included_insert_ids"] = included_inserts
                     lineage = lineages[name]
-                    pending_agents = {item[1] for item in assignments if item[0] not in claimed or item[0] in active_names}
                     eligible = {item.target_agent_id for item in result.follow_ups}
                     if result.follow_up and not eligible:
                         eligible.add(result.follow_up.target_agent_id)
-                    eligible -= pending_agents | set(lineage) | {store.HOST}
+                    eligible -= set(lineage) | {store.HOST}
                     slots = min(len(eligible), MAX_FOLLOW_UPS - follow_ups)
                     follow_ups += slots
                     try:
@@ -1278,7 +1282,8 @@ class RoundtableModule:
                         raise
                     reference = {"name": member["name"], "agent_id": agent_id, "message_id": reply_id}
                     replies[name] = {"reference": reference, "name": name, "content": (result.summary or result.content)[:500],
-                                     "source_ids": result.source_ids}
+                                     "source_ids": result.source_ids,
+                                     **({"report": result.content[:500]} if result.summary and result.summary != result.content else {})}
                     follow_ups += len(requests) - slots
                     for next_name, target_id, task, dependencies, origin in requests:
                         dispatchers[next_name] = origin

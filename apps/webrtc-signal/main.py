@@ -83,6 +83,8 @@ def create_app(settings: SignalSettings | None = None) -> FastAPI:
 
     from workstep_webrtc_signal.bootstrap import install_bootstrap_routes
     install_bootstrap_routes(app, settings.web_dist)
+    from workstep_gateway_protocol.static_assets import StaticAssetCompressionMiddleware
+    app.add_middleware(StaticAssetCompressionMiddleware, prefixes=('/p2p-bootstrap/',))
 
     return app
 

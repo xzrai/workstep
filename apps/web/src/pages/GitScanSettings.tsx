@@ -38,7 +38,7 @@ export default function GitScanSettings() {
     <div className="git-scan-card"><label htmlFor="git-scan-depth">{t('gitSettings.depth')}</label>
     <p id="git-scan-hint" className="git-scan-hint">{t('gitSettings.depthHint')}</p>
     <div className="git-scan-controls">
-      <Input id="git-scan-depth" type="text" inputMode="numeric" pattern="[0-9]*" value={draft} disabled={disabled} aria-describedby="git-scan-hint" aria-invalid={!valid} className="git-scan-depth-input" onChange={event => change(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void save() }} />
+      <Input id="git-scan-depth" type="number" min={0} step={1} inputMode="numeric" value={draft} disabled={disabled} aria-describedby="git-scan-hint" aria-invalid={!valid} className="git-scan-depth-input" onChange={event => change(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void save() }} />
       <span className="git-scan-levels">{t('gitSettings.levels')}</span>
       <div className="git-scan-actions">
       <Button variant="primary" loading={saving} disabled={disabled || !valid || depth === gitScanDepth} onClick={() => void save()}>{t('common.save')}</Button>

@@ -8,6 +8,7 @@
 .git-scan-actions { display:flex; align-items:center; gap:var(--space-2); max-width:100%; overflow-x:auto; }
 .git-scan-actions > .btn { flex-shrink:0; }
 .git-scan-depth-input { width:100px; }
+.git-scan-depth-input::-webkit-inner-spin-button { opacity:1; }
 .git-scan-error, .git-scan-saved { margin-top:var(--space-2); font-size:var(--text-caption); }
 .git-scan-error { color:var(--danger); }
 .git-scan-saved { color:var(--success); }

@@ -524,7 +524,7 @@ async def test_roundtable_switches_to_another_coordinator_engine(roundtable_api,
         capabilities = SimpleNamespace(supports_coordinator=True, supports_thinking_effort=True)
 
         def permission_modes(self):
-            return ("read-only",)
+            return ("read-only", "workspace-write")
 
         def spawn_coordinator_once(self, prompt, cwd, **kwargs):
             assert kwargs["session_id"] is None
@@ -580,6 +580,7 @@ async def test_roundtable_switches_to_another_coordinator_engine(roundtable_api,
     assert message["event_summary"]["tool_count"] == 1
     assert message["engine"] == "codex"
     assert message["started_at"] <= message["ended_at"]
+    assert "read-only" not in message["prompt"]
     assert "请回复" in message["prompt"]
     assert "events" not in message
     params = {"project_id": project.id}
@@ -593,6 +594,81 @@ async def test_roundtable_switches_to_another_coordinator_engine(roundtable_api,
     assert all(event["type"] != "TEXT_MESSAGE_CHUNK" for event in page["events"])
     assert page["events"][0]["delta"] == "Check available evidence"
     assert calls == ["codex"]
+
+
+@pytest.mark.anyio
+async def test_roundtable_codex_members_use_working_tools_while_coordinator_stays_read_only(roundtable_api, monkeypatch):
+    from types import SimpleNamespace
+
+    from agent_assistants import roundtable_model
+    from engines.core.events import InternalEvent
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "codex",
+    }))["id"]
+    calls = []
+
+    class CodexEngine:
+        supports_resume = False
+        capabilities = SimpleNamespace(supports_coordinator=True, supports_thinking_effort=False)
+
+        def permission_modes(self):
+            return ("read-only", "workspace-write")
+
+        def spawn_coordinator_once(self, prompt, cwd, **kwargs):
+            calls.append(("coordinator", kwargs.get("config_overrides")))
+            return kwargs["system_prompt"]
+
+        def spawn_with_retry(self, prompt, cwd, **kwargs):
+            calls.append(("member", kwargs.get("config_overrides")))
+            assert "max_turns" not in (kwargs.get("config_overrides") or {})
+            assert kwargs["capture_prompt_input"] is True
+            return kwargs["system_prompt"]
+
+    monkeypatch.setattr(roundtable_model, "create_engine", lambda engine_id: CodexEngine() if engine_id == "codex" else None)
+
+    async def fake_invoke(engine_id, model, cwd, prompt, session_id, on_event, *, spawner, **kwargs):
+        assert engine_id == "codex"
+        system = spawner(CodexEngine())
+        await on_event(InternalEvent(type="prompt_input", data={"prompt": prompt, "system_prompt": system}))
+        if "<roundtable_stage>\nUse action clarify" in system:
+            assert kwargs["permission_mode"] == "read-only"
+            result = {"action": "discuss", "topic": "实现", "content": "请开发实现。",
+                      "assignments": [{"name": "开发", "role": "engineering", "task": "修改项目代码"}]}
+        elif "<roundtable_stage>\nComplete the assigned work" in system:
+            assert kwargs["permission_mode"] == "workspace-write"
+            assert "edit code" in system
+            await on_event(InternalEvent(type="interaction_request", data={
+                "interaction_id": "roundtable-edit", "method": "session/request_permission",
+                "session_id": "native-member", "tool_call": {"title": "Edit source"},
+                "options": [{"option_id": "allow", "name": "Allow", "kind": "allow_once"}],
+            }))
+            await on_event(InternalEvent(type="interaction_response", data={
+                "interaction_id": "roundtable-edit", "response": {"option_id": "allow"},
+            }))
+            result = {"content": "已修改代码并完成检查。", "summary": "实现完成"}
+        else:
+            assert kwargs["permission_mode"] == "read-only"
+            assert prompt.find("已修改代码并完成检查。") != -1
+            result = {"content": "开发已完成。"}
+        return json.dumps(result, ensure_ascii=False), [], None
+
+    monkeypatch.setattr(roundtable_model, "invoke_engine", fake_invoke)
+    await send(client, project, session, "实现这个功能", "working-members")
+    async with asyncio.timeout(5):
+        while (await snapshot(client, project, session))["rounds"][0]["status"] in {"queued", "running"}:
+            await asyncio.sleep(0.01)
+    state = await snapshot(client, project, session)
+    assert state["rounds"][0]["status"] == "succeeded", state["rounds"]
+    assert [kind for kind, _ in calls] == ["coordinator", "member", "coordinator"]
+    assert any(message["content"] == "已修改代码并完成检查。" for message in state["messages"])
+    member_message = next(message for message in state["messages"] if message["content"] == "已修改代码并完成检查。")
+    page = successful(await client.get(f"{CHAT}/{session}/messages/{member_message['id']}/events",
+                                       params={"project_id": project.id}))
+    assert {event.get("name") for event in page["events"]} >= {
+        "workstep.interaction_request", "workstep.interaction_response",
+    }
 
 
 @pytest.mark.anyio
@@ -619,19 +695,30 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
     stages = []
 
     class FakeTau:
+        supports_resume = True
+
         def spawn_coordinator_once(self, prompt, cwd, **kwargs):
             assert kwargs["roundtable_request_budget"] is not None
+            assert "roundtable_stage" in kwargs["system_prompt"]
+            return kwargs["system_prompt"]
+
+        def spawn_with_retry(self, prompt, cwd, **kwargs):
+            assert "roundtable_request_budget" not in kwargs
+            assert "max_turns" not in (kwargs.get("config_overrides") or {})
             assert "roundtable_stage" in kwargs["system_prompt"]
             return kwargs["system_prompt"]
 
     async def fake_invoke(engine_id, model, cwd, prompt, session_id, on_event, *, spawner, **kwargs):
         assert engine_id == "tau"
         system = spawner(FakeTau())
+        assert "read-only" not in system
         await on_event(InternalEvent(type="prompt_input", data={"prompt": prompt, "system_prompt": system}))
         instruction = prompt.split("<current_message>\n", 1)[1].split("</current_message>", 1)[0].strip()
         material = prompt.split("<roundtable_materials>\n", 1)[1].split("</roundtable_materials>", 1)[0]
         materials = json.loads(material.split("\n\n", 1)[1])
-        stages.append((await snapshot(client, project, session))["active_stage"])
+        stage = (await snapshot(client, project, session))["active_stage"]
+        assert kwargs["permission_mode"] == ("ask" if stage == "member" else None)
+        stages.append(stage)
         if len(calls) < 5:
             await asyncio.sleep(0.18)
         if instruction == "核对恢复规则" and materials.get("evidence"):
@@ -647,6 +734,7 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
         if instruction == "设计归档恢复":
             result = {
                 "action": "discuss", "topic": "归档恢复", "content": "先核对规则，再写用例。",
+                "board": "目标：归档恢复。进行中：研发核对规则，测试编写用例。",
                 "assignments": [
                     {"name": "测试", "role": "qa", "task": "写恢复用例", "depends_on": ["研发"]},
                     {"name": "研发", "role": "engineering", "task": "核对恢复规则"},
@@ -654,6 +742,7 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
             }
             native = "native-host"
         elif instruction == "核对恢复规则":
+            assert materials["topic"]["board"] == "目标：归档恢复。进行中：研发核对规则，测试编写用例。"
             rows = materials.get("evidence", [])
             if rows:
                 assert rows[0]["locator"] == "docs/archive.md"
@@ -661,6 +750,7 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
                 examined.append(rows[0]["id"])
                 result = {
                     "content": "恢复不丢失对话历史。", "summary": "恢复保留历史",
+                    "board": "成员不能更新看板",
                     "source_ids": examined[:],
                 }
             else:
@@ -687,6 +777,7 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
             assert materials["source_details"][0]["id"] == examined[0]
             result = {
                 "content": "归档后可恢复，恢复后核对历史。",
+                "board": "目标：归档恢复。已核对恢复规则与历史用例。",
                 "plan": plan_content, "source_ids": examined[:],
                 "verified_findings": [
                     {"claim": "归档会话仍可恢复", "source_id": examined[0],
@@ -716,6 +807,8 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
     assert len(calls) == 5
     assert sum(message["content"] == "先核对规则，再写用例。" for message in state["messages"]) == 1
     assert state["topic"]["title"] == "归档恢复"
+    assert state["topic"]["board"] == "目标：归档恢复。已核对恢复规则与历史用例。"
+    assert any(entry.get("agent_id") for entry in state["topic"]["entries"])
     assert len({member["id"] for member in state["members"]}) == 3
     assert [row["task"] for row in state["topic"]["assignments"]] == ["核对恢复规则", "写恢复用例"]
     assert any(message["content"] == "归档后可恢复，恢复后核对历史。" for message in state["messages"])
@@ -1537,6 +1630,66 @@ async def test_roundtable_fans_out_member_requests_and_shares_work(roundtable_ap
         assert request["agent_id"] == build["id"]
         assert request["target_agent_id"] == answer["agent_id"]
         assert answer["dispatch"]["message_id"] == request["id"]
+
+
+@pytest.mark.anyio
+async def test_two_members_can_queue_follow_ups_for_a_busy_member(roundtable_api, monkeypatch):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    a_started = asyncio.Event()
+    finish_a = asyncio.Event()
+    received = []
+
+    async def model(_project, _session, member, instruction, materials, _budget, stage):
+        if stage == "host":
+            return {"action": "discuss", "topic": "Review", "content": "Review together.",
+                    "assignments": [
+                        {"name": name, "role": "Reviewer", "task": f"Start {name}."}
+                        for name in ("A", "B", "C")
+                    ]}
+        if stage == "summary":
+            return {"content": "Review complete."}
+        if instruction == "Start A.":
+            a_started.set()
+            await finish_a.wait()
+            return {"content": "A initial result."}
+        if instruction in {"Start B.", "Start C."}:
+            await a_started.wait()
+            target = next(item["id"] for item in materials["available_members"] if item["name"] == "A")
+            return {"content": f"{member['name']} result.", "follow_ups": [
+                {"target_agent_id": target, "task": f"Review {member['name']}."},
+            ]}
+        received.append((instruction, [item["content"] for item in materials["dependencies"]]))
+        return {"content": f"A answered {instruction}"}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    await send(client, project, session, "Review together.", "busy-member")
+    try:
+        async with asyncio.timeout(3):
+            while True:
+                state = await snapshot(client, project, session)
+                if {m["content"] for m in state["messages"]} >= {"B result.", "C result."}:
+                    break
+                await asyncio.sleep(0.01)
+        assert a_started.is_set()
+        assert not finish_a.is_set()
+    finally:
+        finish_a.set()
+
+    state = await wait_for_round(client, project, session, "succeeded")
+    requests = [m for m in state["messages"] if m["content"] in {"Review B.", "Review C."}]
+    assert len(requests) == 2
+    assert {m["author_name"] for m in requests} == {"B", "C"}
+    answers = [m for m in state["messages"] if m["content"].startswith("A answered Review")]
+    assert len(answers) == 2
+    assert {m["dispatch"]["message_id"] for m in answers} == {m["id"] for m in requests}
+    assert sorted(received) == [
+        ("Review B.", ["B result."]),
+        ("Review C.", ["C result."]),
+    ]
+    assert not state["drafts"]
 
 
 @pytest.mark.anyio

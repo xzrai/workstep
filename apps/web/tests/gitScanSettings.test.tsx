@@ -32,6 +32,9 @@ test('Git settings validate depth and save globally without losing a failed draf
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     assert.equal(input.value, '5')
+    assert.equal(input.type, 'number')
+    assert.equal(input.min, '0')
+    assert.equal(input.step, '1')
     for (const value of ['', '-1', '1.5']) {
       await change(value)
       assert.equal(save.disabled, true)

@@ -58,6 +58,7 @@ export interface RoundtableSnapshot {
     id: string
     title: string
     summary?: string
+    board?: string
     entries: RoundtableEntry[]
     assignments?: RoundtableAssignment[]
     plan?: Pick<RoundtableEntry, 'id' | 'content'> | null

@@ -32,6 +32,9 @@ DEFAULT_ARWND = 256 * 1024
 DEFAULT_STREAMS = 65535
 INITIAL_RTO = 0.35
 MAX_RTO = 2.0
+DEFAULT_HEARTBEAT_INTERVAL = 10.0
+BULK_INFLIGHT_LIMIT = 256
+CONTROL_INFLIGHT_LIMIT = 512
 
 
 def _make_crc32c_table() -> tuple[int, ...]:
@@ -134,12 +137,14 @@ class SctpAssociation:
         on_channel_open: Callable[[int, str, str], Awaitable[None] | None] | None = None,
         local_port: int = 5000,
         remote_port: int = 5000,
+        heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL,
     ) -> None:
         self._send_packet = send_packet
         self.on_datachannel_message = on_datachannel_message
         self.on_channel_open = on_channel_open
         self.local_port = local_port
         self.remote_port = remote_port
+        self._heartbeat_interval = max(0.0, float(heartbeat_interval))
 
         self._local_tag = secrets.randbits(32) or 1
         self._remote_tag = 0
@@ -154,8 +159,11 @@ class SctpAssociation:
         # Outbound tracking
         self._outbound_ssn: dict[int, int] = {}
         self._inflight: dict[int, _InflightChunk] = {}
+        self._inflight_space = asyncio.Event()
+        self._inflight_space.set()
         self._remote_arwnd = DEFAULT_ARWND
         self._retransmit_task: asyncio.Task | None = None
+        self._last_tx_at = time.monotonic()
 
         # Inbound tracking
         self._cum_tsn: int | None = None
@@ -178,6 +186,7 @@ class SctpAssociation:
     async def _send_chunks(self, verification_tag: int, chunks: list[bytes]) -> None:
         if self._closed:
             return
+        self._last_tx_at = time.monotonic()
         packet = self._pack_packet(verification_tag, chunks)
         await self._send_packet(packet)
 
@@ -219,9 +228,10 @@ class SctpAssociation:
             self._retransmit_task = asyncio.create_task(self._retransmit_loop())
 
     async def _retransmit_loop(self) -> None:
+        tick = min(0.1, max(0.02, self._heartbeat_interval / 2)) if self._heartbeat_interval > 0 else 0.1
         try:
             while not self._closed:
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(tick)
                 now = time.monotonic()
                 resend: list[_InflightChunk] = []
                 async with self._send_lock:
@@ -233,6 +243,14 @@ class SctpAssociation:
                             resend.append(chunk)
                 for chunk in resend[:16]:
                     await self._send_chunks(self._remote_tag, [chunk.encode()])
+                if (
+                    self.established
+                    and self._remote_tag
+                    and self._heartbeat_interval > 0
+                    and now - self._last_tx_at >= self._heartbeat_interval
+                ):
+                    hb_info = struct.pack("!HHQ", 0x0001, 12, int(now * 1000) & 0xFFFFFFFFFFFFFFFF)
+                    await self._send_chunks(self._remote_tag, [_build_chunk(ChunkType.HEARTBEAT, 0, hb_info)])
         except asyncio.CancelledError:
             pass
 
@@ -344,6 +362,8 @@ class SctpAssociation:
                             acked_tsns.append((cum_ack + offset_val) & 0xFFFFFFFF)
                     for tsn in acked_tsns:
                         self._inflight.pop(tsn, None)
+                    if len(self._inflight) <= BULK_INFLIGHT_LIMIT:
+                        self._inflight_space.set()
 
             elif ctype == ChunkType.DATA:
                 if len(body) < 12:
@@ -533,17 +553,26 @@ class SctpAssociation:
                 )
                 self._inflight[tsn] = chunk
                 encoded_chunks.append(chunk.encode())
+            if len(self._inflight) > BULK_INFLIGHT_LIMIT:
+                self._inflight_space.clear()
 
-        # Send immediately in bounded batches to stay safely below path MTU.
+        # Single-chunk control messages (e.g. p2p.pong, window_update) bypass bulk backpressure
+        # up to CONTROL_INFLIGHT_LIMIT so heartbeats and flow-control never starve behind downloads.
+        limit = CONTROL_INFLIGHT_LIMIT if len(encoded_chunks) == 1 else BULK_INFLIGHT_LIMIT
         for chunk_bytes in encoded_chunks:
-            while len(self._inflight) > 256 and not self._closed:
-                await asyncio.sleep(0.005)
+            while len(self._inflight) > limit and not self._closed:
+                self._inflight_space.clear()
+                try:
+                    await asyncio.wait_for(self._inflight_space.wait(), timeout=0.05)
+                except asyncio.TimeoutError:
+                    pass
             await self._send_chunks(self._remote_tag, [chunk_bytes])
 
     async def close(self) -> None:
         if self._closed:
             return
         self._closed = True
+        self._inflight_space.set()
         if self._retransmit_task is not None:
             self._retransmit_task.cancel()
             self._retransmit_task = None

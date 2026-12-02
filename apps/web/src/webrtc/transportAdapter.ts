@@ -784,7 +784,10 @@ export class WebRtcTransportClient {
   }
 }
 
-export function installGlobalWebRtcTransport(transport: WebRtcTransportClient): () => void {
+export function installGlobalWebRtcTransport(
+  transport: WebRtcTransportClient,
+  waitReady?: (signal?: AbortSignal) => Promise<WebRtcTransportClient | null>,
+): () => void {
   const originalFetch = globalThis.fetch
   const OriginalWebSocket = globalThis.WebSocket
 
@@ -804,7 +807,14 @@ export function installGlobalWebRtcTransport(transport: WebRtcTransportClient): 
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
     if (shouldProxyHttp(url)) {
-      return transport.fetch(input, init)
+      if (transport.isOpen || !waitReady) {
+        return transport.fetch(input, init)
+      }
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+      return waitReady(signal).then((fresh) => {
+        if (fresh?.isOpen) return fresh.fetch(input, init)
+        return transport.fetch(input, init)
+      })
     }
     return originalFetch.call(globalThis, input, init)
   }) as typeof fetch

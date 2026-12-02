@@ -5,13 +5,16 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import socket
 import struct
+import sys
 from collections.abc import Awaitable, Callable
-from ipaddress import IPv4Network, ip_address
+from ipaddress import IPv4Network, IPv6Network, ip_address
 from typing import Any
 from urllib.parse import urlsplit
 
 import aioice
+import ifaddr
 from aioice.ice import server_reflexive_candidate
 
 from workstep_gateway_protocol.webrtc import is_direct_candidate_type, is_relay_candidate_line
@@ -36,19 +39,112 @@ from .udp_port_map import PortMappingLease, release_udp_port_mapping, try_map_ud
 logger = logging.getLogger(__name__)
 
 _FAKE_IP_TUN_NET = IPv4Network("198.18.0.0/15")
+_FAKE_IPV6_TUN_NETS = (
+    IPv6Network("fdfe:dcba:9876::/48"),  # Clash / Mihomo / Sing-box default TUN ULA
+)
+_NON_PHYSICAL_IFACE_PREFIXES = ("lo", "awdl", "llw", "utun", "tun", "tap", "wg")
+_DARWIN_IP_BOUND_IF = 25
+_DARWIN_IPV6_BOUND_IF = 125
 
 
 def is_fake_ip_tun_address(host: str) -> bool:
     try:
-        addr = ip_address(host)
+        addr = ip_address(host.split("%", 1)[0])
     except ValueError:
         return False
-    return addr.version == 4 and addr in _FAKE_IP_TUN_NET
+    if addr.version == 4:
+        return addr in _FAKE_IP_TUN_NET
+    return any(addr in net for net in _FAKE_IPV6_TUN_NETS)
 
 
 def filter_usable_host_addresses(addresses: list[str]) -> list[str]:
-    """Exclude proxy Fake-IP TUN ranges (RFC 2544 198.18.0.0/15) from direct ICE candidates."""
+    """Exclude proxy Fake-IP TUN ranges (198.18.0.0/15 and Clash TUN ULA) from direct ICE candidates."""
     return [addr for addr in addresses if not is_fake_ip_tun_address(addr)]
+
+
+def _local_ip_to_interface() -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    try:
+        for adapter in ifaddr.get_adapters():
+            name = str(adapter.name or "")
+            if not name:
+                continue
+            for entry in adapter.ips:
+                raw = entry.ip[0] if isinstance(entry.ip, tuple) else entry.ip
+                if isinstance(raw, str) and raw:
+                    mapping[raw.split("%", 1)[0]] = name
+    except Exception:
+        pass
+    return mapping
+
+
+def _is_physical_interface(name: str) -> bool:
+    lower = name.lower()
+    return bool(lower) and not any(lower.startswith(prefix) for prefix in _NON_PHYSICAL_IFACE_PREFIXES)
+
+
+def _configure_physical_ice_sockets(
+    ice: Any,
+    *,
+    ip_to_iface: dict[str, str] | None = None,
+    platform: str = sys.platform,
+) -> int | None:
+    """Drop proxy Fake-IP TUN addresses and bind macOS physical ICE sockets to their own interface.
+
+    Preserves legitimate PPPoE (ppp0) and mesh/corporate VPN (Tailscale/WireGuard utun) candidates
+    while allowing physical IPv4/IPv6 UDP sockets (e.g. en7 global IPv6) to bypass proxy TUN hijacks.
+    Returns the first bound macOS physical IPv4 interface index, if any.
+    """
+    iface_map = _local_ip_to_interface() if ip_to_iface is None else ip_to_iface
+    protocols = list(getattr(ice, "_protocols", []) or [])
+    dropped_hosts: set[str] = set()
+    kept_protocols: list[Any] = []
+    physical_ipv4_ifindex: int | None = None
+
+    for protocol in protocols:
+        candidate = getattr(protocol, "local_candidate", None)
+        host = str(getattr(candidate, "host", "") or "").split("%", 1)[0]
+        ifname = iface_map.get(host, "")
+        if is_fake_ip_tun_address(host):
+            dropped_hosts.add(host)
+            transport = getattr(protocol, "transport", None)
+            if transport is not None:
+                try:
+                    transport.close()
+                except Exception:
+                    pass
+            continue
+        kept_protocols.append(protocol)
+        if platform == "darwin" and _is_physical_interface(ifname):
+            try:
+                addr = ip_address(host)
+            except ValueError:
+                continue
+            if addr.is_loopback or addr.is_link_local:
+                continue
+            transport = getattr(protocol, "transport", None)
+            sock = transport.get_extra_info("socket") if transport is not None else None
+            if sock is None:
+                continue
+            try:
+                ifindex = socket.if_nametoindex(ifname)
+                if addr.version == 6:
+                    sock.setsockopt(socket.IPPROTO_IPV6, _DARWIN_IPV6_BOUND_IF, ifindex)
+                else:
+                    sock.setsockopt(socket.IPPROTO_IP, _DARWIN_IP_BOUND_IF, ifindex)
+                    if physical_ipv4_ifindex is None:
+                        physical_ipv4_ifindex = ifindex
+            except OSError:
+                pass
+
+    if dropped_hosts and hasattr(ice, "_protocols"):
+        ice._protocols = kept_protocols
+        if hasattr(ice, "_local_candidates"):
+            ice._local_candidates = [
+                cand for cand in ice._local_candidates
+                if str(getattr(cand, "host", "") or "").split("%", 1)[0] not in dropped_hosts
+            ]
+    return physical_ipv4_ifindex
 
 
 class RelayCandidateRejected(ValueError):
@@ -82,6 +178,7 @@ async def select_reachable_stun_server(
     stun_urls: list[str],
     *,
     timeout: float = 1.2,
+    interface_index: int | None = None,
 ) -> tuple[str, int] | None:
     """Concurrently race RFC 5389 Binding requests and return the fastest reachable STUN server."""
     servers = parse_stun_servers(stun_urls)
@@ -110,6 +207,25 @@ async def select_reachable_stun_server(
         packet = struct.pack("!HHI", 0x0001, 0, 0x2112A442) + tx_id
         transport: asyncio.DatagramTransport | None = None
         try:
+            is_loopback = target[0] in {"127.0.0.1", "localhost", "::1"}
+            if sys.platform == "darwin" and interface_index is not None and not is_loopback:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    sock.setblocking(False)
+                    sock.setsockopt(socket.IPPROTO_IP, _DARWIN_IP_BOUND_IF, interface_index)
+                    sock.bind(("0.0.0.0", 0))
+                    transport, _ = await loop.create_datagram_endpoint(
+                        lambda: _ProbeProtocol(target, tx_id),
+                        sock=sock,
+                    )
+                except BaseException:
+                    sock.close()
+                    raise
+                transports.append(transport)
+                while not winner.done():
+                    transport.sendto(packet, target)
+                    await asyncio.sleep(0.25)
+                return
             transport, _ = await loop.create_datagram_endpoint(
                 lambda: _ProbeProtocol(target, tx_id),
                 remote_addr=target,
@@ -224,11 +340,14 @@ class WebRtcPeerSession:
         self._primary_stream_id: int = 0
         self._runner_task: asyncio.Task | None = None
         self._recv_task: asyncio.Task | None = None
+        self._dispatch_queue: asyncio.Queue[tuple[int, int, bytes]] = asyncio.Queue()
+        self._dispatch_task: asyncio.Task | None = None
         self._diagnostic_task: asyncio.Task | None = None
         self._local_trickle_task: asyncio.Task | None = None
         self._local_trickle_done = True
         self._remote_end_received = False
         self._port_map_lease: PortMappingLease | None = None
+        self._physical_ipv4_ifindex: int | None = None
         self._closed = False
 
     async def accept_offer(self, offer_sdp: str, *, trickle_answer: bool = False) -> str:
@@ -250,6 +369,7 @@ class WebRtcPeerSession:
         self.ice.remote_password = offer.ice_pwd
 
         await self.ice.gather_candidates()
+        self._physical_ipv4_ifindex = _configure_physical_ice_sockets(self.ice)
         if self.multi_port_probe:
             from .ice_port_probe import IcePortProbe
             self._port_probe = IcePortProbe(self.ice)
@@ -315,7 +435,11 @@ class WebRtcPeerSession:
         assert ice is not None
         tasks: list[asyncio.Task] = []
         try:
-            server = await select_reachable_stun_server(self.stun_urls, timeout=3.0)
+            server = await select_reachable_stun_server(
+                self.stun_urls,
+                timeout=3.0,
+                interface_index=self._physical_ipv4_ifindex,
+            )
             if server is not None:
                 # Query STUN on the same sockets that are already handling ICE checks.
                 ipv4_protocols = [
@@ -490,17 +614,35 @@ class WebRtcPeerSession:
             self._primary_stream_id = stream_id
 
     async def _on_datachannel_message(self, stream_id: int, ppid: int, payload: bytes) -> None:
-        if self.bridge is None:
+        if self.bridge is None or self._closed:
             return
         self._primary_stream_id = stream_id
-        if ppid == WEBRTC_STRING:
-            await self.bridge.handle_text(payload.decode("utf-8"))
-        elif ppid == WEBRTC_STRING_EMPTY:
-            await self.bridge.handle_text("")
-        elif ppid == WEBRTC_BINARY:
-            await self.bridge.handle_bytes(payload)
-        elif ppid == WEBRTC_BINARY_EMPTY:
-            await self.bridge.handle_bytes(b"")
+        if self._dispatch_task is None or self._dispatch_task.done():
+            self._dispatch_task = asyncio.create_task(self._dispatch_loop())
+        self._dispatch_queue.put_nowait((stream_id, ppid, payload))
+
+    async def _dispatch_loop(self) -> None:
+        try:
+            while not self._closed:
+                stream_id, ppid, payload = await self._dispatch_queue.get()
+                if self.bridge is None or self._closed:
+                    continue
+                self._primary_stream_id = stream_id
+                try:
+                    if ppid == WEBRTC_STRING:
+                        await self.bridge.handle_text(payload.decode("utf-8"))
+                    elif ppid == WEBRTC_STRING_EMPTY:
+                        await self.bridge.handle_text("")
+                    elif ppid == WEBRTC_BINARY:
+                        await self.bridge.handle_bytes(payload)
+                    elif ppid == WEBRTC_BINARY_EMPTY:
+                        await self.bridge.handle_bytes(b"")
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.debug("WebRTC bridge message dispatch error: %s", type(exc).__name__, exc_info=True)
+        except asyncio.CancelledError:
+            pass
 
     async def _ice_recv_loop(self) -> None:
         assert self.ice is not None and self.dtls is not None
@@ -526,6 +668,9 @@ class WebRtcPeerSession:
             self._local_trickle_task.cancel()
         if self._recv_task is not None and self._recv_task is not asyncio.current_task():
             self._recv_task.cancel()
+        if self._dispatch_task is not None and self._dispatch_task is not asyncio.current_task():
+            self._dispatch_task.cancel()
+            await asyncio.gather(self._dispatch_task, return_exceptions=True)
         if self._runner_task is not None and self._runner_task is not asyncio.current_task():
             self._runner_task.cancel()
         if self.bridge is not None:

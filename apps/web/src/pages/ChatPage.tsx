@@ -729,7 +729,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
           aria-expanded={mobileMenuOpen}
           onClick={() => setMobileMenuOpen(true)}
         >
-          <Icon name="ellipsis" size={20} />
+          <Icon name="ellipsis" size={24} />
         </button>
       </MobileHeaderActions>}
       <MobileSheet

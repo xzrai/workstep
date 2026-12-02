@@ -275,7 +275,7 @@ function WorkspaceSessionPane({ pane }: { pane: NonNullable<NonNullable<Paramete
   if (sessionId && supports && session?.kind === 'roundtable') {
     return <RoundtableChat key={JSON.stringify([projectId, sessionId])}
       projectId={projectId} sessionId={sessionId} title={session.title}
-      headerActions={<RoundtableTitleActions project={pane.project} sessionId={sessionId}
+      headerActions={<RoundtableTitleActions project={pane.project} sessionId={sessionId} title={session.title} active={pane.active !== false}
         onSessionChange={id => pane.onSessionChange?.(id)} windowActions={pane.headerActions} closeAction={pane.closeAction} />}
       headerDrag={pane.headerDrag} />
   }

@@ -602,3 +602,72 @@ test('pairing errors offer one-click diagnostics even without a connection snaps
     await window.happyDOM.close()
   }
 })
+
+test('GatewayConnectionStatus labels direct connection method (IPv6, IPv4, LAN, UDP multi-port)', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://gateway.example.com/p2p/dev-label/')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <GatewayConnectionStatus onOpenSettings={() => {}} />
+        </I18nProvider>,
+      )
+    })
+
+    const cases = [
+      { state: { connected: true, reconnecting: false, latencyMs: 15, deviceName: 'Mac', transportMode: 'webrtc' as const, addressFamily: 'ipv6', testedPath: undefined }, expected: /^V6 直连 · 15 ms$/ },
+      { state: { connected: true, reconnecting: false, latencyMs: 16, deviceName: 'Mac', transportMode: 'udp-multi' as const, addressFamily: 'ipv4', testedPath: 'udp-multi' }, expected: /^UDP 多端口 · 16 ms$/ },
+      { state: { connected: true, reconnecting: false, latencyMs: 5, deviceName: 'Mac', transportMode: 'webrtc' as const, addressFamily: 'ipv4', testedPath: 'lan' }, expected: /^局域网直连 · 5 ms$/ },
+      { state: { connected: true, reconnecting: false, latencyMs: 20, deviceName: 'Mac', transportMode: 'webrtc' as const, addressFamily: 'ipv4', testedPath: 'ipv4-punch' }, expected: /^V4 直连 · 20 ms$/ },
+      { state: { connected: true, reconnecting: false, latencyMs: 12, deviceName: 'Mac', transportMode: 'webrtc' as const, addressFamily: '', testedPath: undefined }, expected: /^直连 · 12 ms$/ },
+    ]
+    for (const item of cases) {
+      await act(async () => {
+        useWebRtcConnectionStore.setState(item.state)
+      })
+      const statusText = container.querySelector('.gateway-connection-status [role=status]')?.textContent || ''
+      assert.match(statusText, item.expected)
+    }
+  } finally {
+    await act(async () => root.unmount())
+    useWebRtcConnectionStore.setState({ connected: false, reconnecting: false, latencyMs: null, deviceName: '', transportMode: undefined, addressFamily: '', testedPath: undefined })
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+test('global WebRTC fetch waits for reconnect instead of immediately throwing DataChannel disconnected', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://gateway.example.com/p2p/dev-wait/')
+  const { installGlobalWebRtcTransport } = await import('../src/webrtc/transportAdapter')
+  type TransportLike = Parameters<typeof installGlobalWebRtcTransport>[0]
+  const closedTransport = {
+    isOpen: false,
+    async fetch() { throw new TypeError('WebRTC P2P DataChannel is disconnected') },
+    createWebSocket() { throw new Error('unused') },
+  } as unknown as TransportLike
+  const freshTransport = {
+    isOpen: true,
+    async fetch() { return new Response(JSON.stringify({ ok: true }), { status: 200 }) },
+    createWebSocket() { throw new Error('unused') },
+  } as unknown as TransportLike
+
+  let waited = 0
+  const restore = installGlobalWebRtcTransport(closedTransport, async () => {
+    waited++
+    await new Promise(resolve => setTimeout(resolve, 10))
+    return freshTransport
+  })
+  try {
+    const res = await globalThis.fetch('/api/health')
+    assert.equal(waited, 1)
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { ok: true })
+  } finally {
+    restore()
+    await window.happyDOM.close()
+  }
+})

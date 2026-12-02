@@ -5,6 +5,9 @@ export interface WebRtcConnectionState {
   reconnecting: boolean
   latencyMs: number | null
   deviceName: string
+  transportMode?: 'webrtc' | 'udp-multi'
+  addressFamily?: string
+  testedPath?: string
 }
 
 export const useWebRtcConnectionStore = create<WebRtcConnectionState>(() => ({
@@ -12,7 +15,29 @@ export const useWebRtcConnectionStore = create<WebRtcConnectionState>(() => ({
   reconnecting: false,
   latencyMs: null,
   deviceName: '',
+  transportMode: undefined,
+  addressFamily: '',
+  testedPath: undefined,
 }))
+
+export type DirectConnectionLabelKey =
+  | 'webrtcP2p.directConnected'
+  | 'webrtcP2p.directConnectedIpv6'
+  | 'webrtcP2p.directConnectedIpv4'
+  | 'webrtcP2p.directConnectedLan'
+  | 'webrtcP2p.directConnectedUdpMulti'
+
+export function directConnectionLabelKey(conn: {
+  transportMode?: 'webrtc' | 'udp-multi'
+  addressFamily?: string
+  testedPath?: string
+}): DirectConnectionLabelKey {
+  if (conn.transportMode === 'udp-multi') return 'webrtcP2p.directConnectedUdpMulti'
+  if (conn.addressFamily === 'ipv6') return 'webrtcP2p.directConnectedIpv6'
+  if (conn.testedPath === 'lan') return 'webrtcP2p.directConnectedLan'
+  if (conn.addressFamily === 'ipv4') return 'webrtcP2p.directConnectedIpv4'
+  return 'webrtcP2p.directConnected'
+}
 
 export function formatLatencyDisplay(latencyMs: number | null): {
   valid: boolean

@@ -211,3 +211,21 @@ test('digital person Markdown configuration labels and presets are localized',()
  assert.equal(zhTW.digitalPerson.documentPersona,'人設')
  assert.equal(jaJP.digitalPerson.documentPersona,'ペルソナ')
 })
+
+
+test('English appearance controls and settings navigation contain no Chinese placeholders', () => {
+  const english = flatten(enUS)
+  const keys = ['digitalPerson.title', 'providerSettings.nav', 'settings.enginesNav',
+    'decisionModels.title', 'decisionModels.modelGroup', 'decisionModels.workspaceGroup',
+    'decisionModels.desktop', 'settings.assistantNav', 'speech.settings', 'settings.pricingNav',
+    'settings.templatesNav', 'connectors.title', 'roleCenter.title', 'channelBot.title',
+    'settings.remoteAccessTitle', 'projectSettings.tabs.concurrency', 'gitSettings.title',
+    'settings.systemNav', 'settings.problemFeedback', 'sandbox.title',
+    'settings.appearancePersonal', 'settings.appearanceSyncSaving', 'settings.appearanceSyncFailed',
+    ...Object.keys(english).filter(key => key.startsWith('skins.') || key.startsWith('languages.') || key.startsWith('skinExtensions.'))]
+  for (const key of keys) {
+    assert.ok(english[key], key)
+    assert.doesNotMatch(english[key], /\p{Script=Han}/u, key)
+    assert.deepEqual(english[key].match(/\{\w+\}/g)?.sort(), zhMessages[key].match(/\{\w+\}/g)?.sort(), key)
+  }
+})

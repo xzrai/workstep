@@ -17,6 +17,7 @@ const EMPTY_EVENTS: NonNullable<AssistantChatMessage['events']> = []
 export default memo(function RoundtableMessageRow({
   message, sender, recipient, coordinatorTarget, locale, projectId, sessionId, memberRole, compact, stale, onPlan,
   loadMessageEvents, onViewPrompt, onSendToInput, onLocate,
+  onInteractionRespond,
 }: {
   message: AssistantChatMessage
   sender: string
@@ -33,6 +34,7 @@ export default memo(function RoundtableMessageRow({
   loadMessageEvents: (messageId: string, query?: FileChangesQuery) => Promise<unknown>
   onViewPrompt: (prompt: string) => void
   onSendToInput?: (content: string) => void
+  onInteractionRespond?: (interactionId: string, response: Record<string, unknown>) => Promise<void>
 }) {
   const { t } = useI18n()
   const user = message.role === 'user'
@@ -76,6 +78,7 @@ export default memo(function RoundtableMessageRow({
     status={status}
     onLoadEventDetails={message.event_detail?.available ? query => loadMessageEvents(message.id, query) : undefined}
     onSendToInput={user ? onSendToInput : undefined}
+    onInteractionRespond={onInteractionRespond}
     header={user ? <ConversationUserHeader sender={sender} authorName={message.author_name}
       ownMessage={sender === t('aiFlow.me')} locale={locale} timestamp={message.created_at} target={target} />
       : <><MessageMetaBar

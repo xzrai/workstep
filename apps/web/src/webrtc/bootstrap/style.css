@@ -12,6 +12,7 @@
 .direct-test-methods{display:grid;gap:8px}
 .direct-test-method{border:1px solid var(--border);border-radius:var(--radius-xs);min-width:0}
 .direct-test-method summary{cursor:pointer;padding:12px;min-height:44px;font-size:14px;font-weight:600}
+.direct-test-method summary::after{content:"";display:block;clear:both}
 .direct-test-method-state{float:right;font-size:13px;font-weight:400;margin-inline-start:8px;color:#555}
 .direct-test-method[data-result=success] .direct-test-method-state{color:#167243}
 .direct-test-method[data-result=failed] .direct-test-method-state{color:#b3261e}

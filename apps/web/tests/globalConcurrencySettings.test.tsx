@@ -53,9 +53,10 @@ test('global concurrency settings load and save task and chat limits', async () 
     assert.equal(retryInput?.value, '12')
     assert.equal(taskInput?.value, '3')
     assert.equal(chatInput?.value, '5')
-    assert.equal(taskInput?.type, 'text')
+    assert.equal(taskInput?.type, 'number')
     assert.equal(taskInput?.inputMode, 'numeric')
-    assert.equal(taskInput?.pattern, '[1-9][0-9]*')
+    assert.equal(taskInput?.min, '0')
+    assert.equal(taskInput?.step, '1')
     assert.ok(taskInput?.list === null)
     assert.equal(exemptInput?.checked, false)
     const autoResume = container.querySelector<HTMLInputElement>('#global-chat-auto-resume')!
@@ -95,7 +96,8 @@ test('global concurrency settings load and save task and chat limits', async () 
       setNativeValue(window, taskInput!, 'abc')
       taskInput!.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    assert.equal(taskInput?.value, '2')
+    assert.equal(taskInput?.value, '')
+    assert.equal(saveButton.disabled, true)
 
     await act(async () => {
       setNativeValue(window, taskInput!, '')
@@ -110,7 +112,9 @@ test('global concurrency settings load and save task and chat limits', async () 
       setNativeValue(window, taskInput!, '0')
       taskInput!.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    assert.equal(taskInput?.value, '不限制')
+    assert.equal(taskInput?.value, '0')
+    assert.equal(taskInput?.getAttribute('aria-valuetext'), '不限制')
+    assert.equal(saveButton.disabled, false)
   } finally {
     assistantApi.concurrencyConfig = originalGet
     assistantApi.setConcurrencyConfig = originalSet

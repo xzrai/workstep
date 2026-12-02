@@ -183,9 +183,10 @@ test('system prompt and reorderable quick buttons use separate settings tabs', a
 
     const taskLimit = container.querySelector<HTMLInputElement>('#project-max-tasks')
     const chatLimit = container.querySelector<HTMLInputElement>('#project-max-chats')
-    assert.equal(taskLimit?.value, '不限制')
-    assert.equal(chatLimit?.value, '不限制')
-    assert.equal(taskLimit?.type, 'text')
+    assert.equal(taskLimit?.value, '0')
+    assert.equal(taskLimit?.getAttribute('aria-valuetext'), '不限制')
+    assert.equal(chatLimit?.value, '0')
+    assert.equal(taskLimit?.type, 'number')
     assert.ok(taskLimit?.list === null)
     await act(async () => {
       setNativeValue(window, taskLimit!, '')

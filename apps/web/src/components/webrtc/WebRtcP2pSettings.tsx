@@ -208,12 +208,13 @@ export default function WebRtcP2pSettings() {
         <Button
           size="sm"
           variant="ghost"
+          className="webrtc-p2p-icon-btn"
           loading={loading}
           disabled={saving || checking}
           aria-label={t('webrtcP2p.refresh')}
           onClick={() => void loadSettings()}
         >
-          <Icon name="refresh" size={14} />
+          {!loading && <Icon name="refresh" size={14} />}
         </Button>
       </div>
 
