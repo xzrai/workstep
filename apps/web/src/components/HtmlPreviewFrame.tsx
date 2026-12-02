@@ -1,9 +1,13 @@
 import { forwardRef, useEffect, useState, type IframeHTMLAttributes } from 'react'
 import { isWebRtcRemoteBrowser } from '../webrtc/webrtcLocation'
 import { DirectHtmlResources } from '../webrtc/directHtmlResources'
+import Spinner from './Spinner'
+import { useI18n } from '../i18n'
+import './HtmlPreviewFrame.css'
 
 /** Keeps native HTTP frames locally; direct frames receive an isolated offline document. */
 export const HtmlPreviewFrame=forwardRef<HTMLIFrameElement,IframeHTMLAttributes<HTMLIFrameElement>>(function HtmlPreviewFrame({src,srcDoc,...props},ref){
+  const {t}=useI18n()
   const direct=isWebRtcRemoteBrowser()&&Boolean(src)
   const [result,setResult]=useState<{src:string;html:string}>()
   useEffect(()=>{
@@ -18,5 +22,9 @@ export const HtmlPreviewFrame=forwardRef<HTMLIFrameElement,IframeHTMLAttributes<
     })
     return()=>{active=false;resources.dispose()}
   },[direct,src])
-  return <iframe {...props} ref={ref} src={direct?undefined:src} srcDoc={direct?(result&&result.src===src?result.html:'<!doctype html>'):srcDoc}/>
+  const loading=direct&&(!result||result.src!==src)
+  return <>
+    {loading&&<div className="html-preview-loading" role="status"><Spinner/>{t('common.loading')}</div>}
+    <iframe {...props} ref={ref} aria-busy={loading||undefined} src={direct?undefined:src} srcDoc={direct?(result&&result.src===src?result.html:'<!doctype html>'):srcDoc}/>
+  </>
 })

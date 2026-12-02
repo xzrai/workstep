@@ -26,6 +26,10 @@ public struct P2pConnection: Equatable {
         key = String(fragment.dropFirst("pair_key=".count))
     }
 
+    public func containsNativePage(_ url: URL) -> Bool {
+        server.contains(url) && (url.path == entryURL.path || url.path.hasPrefix(entryURL.path + "/"))
+    }
+
     public enum P2pError: LocalizedError {
         case invalid
         public var errorDescription: String? { "请输入有效的 P2P 配对链接" }

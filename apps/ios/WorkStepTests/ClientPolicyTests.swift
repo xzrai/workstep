@@ -36,6 +36,11 @@ final class ClientPolicyTests {
         XCTAssertEqual(item.server.origin, "https://signal.example")
         XCTAssertEqual(item.pairingURL.absoluteString, "https://signal.example/p2p/device-1/#pair_key=\(key)")
         XCTAssertFalse(item.entryURL.absoluteString.contains(key))
+        XCTAssertTrue(item.containsNativePage(URL(string: "https://signal.example/p2p/device-1/chat")!))
+        XCTAssertTrue(item.containsNativePage(item.entryURL))
+        XCTAssertFalse(item.containsNativePage(URL(string: "https://signal.example/p2p/device-1-evil/")!))
+        XCTAssertFalse(item.containsNativePage(URL(string: "https://signal.example/p2p/other/")!))
+        XCTAssertFalse(item.containsNativePage(URL(string: "https://evil.example/p2p/device-1/")!))
         for link in ["https://host/p2p/device/", "https://host/p2p/device/#pair_key=short",
                      "https://user@host/p2p/device/#pair_key=\(key)",
                      "https://host/p2p/device/?token=one#pair_key=\(key)",

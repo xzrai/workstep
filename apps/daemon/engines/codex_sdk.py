@@ -479,6 +479,7 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
         config_overrides: dict | None = None,
         system_prompt: str | None = None,
         _coordinator_prepared: bool = False,
+        live_message_queue: asyncio.Queue | None = None,
     ) -> AsyncIterator[InternalEvent]:
         # Codex SDK resumes context by native thread id.  Keep the common
         # coordinator signature, but do not round-trip host-managed history.
@@ -493,6 +494,7 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
             session_id=session_id,
             images=images,
             read_only=not workstep_tools,
+            live_message_queue=live_message_queue,
             thinking_effort=thinking_effort,
             config_overrides=config_overrides,
             system_prompt=system_prompt,

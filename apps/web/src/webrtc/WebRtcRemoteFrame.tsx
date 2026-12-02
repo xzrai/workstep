@@ -1,6 +1,7 @@
+import { copyText } from '../utils/clipboard'
 import { WebRtcDiagnostics } from './WebRtcDiagnostics'
 import { WebRtcConnectionError, type ConnectionSnapshot } from './connectionDiagnostics'
-import { connectionFailureMessage, translatedDiagnosticLabels } from './diagnosticPresentation'
+import { connectionDiagnosticReport, connectionFailureMessage, translatedDiagnosticLabels } from './diagnosticPresentation'
 import type { TKey } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n'
@@ -11,15 +12,18 @@ import Input from '../components/Input'
 import StatusBadge from '../components/StatusBadge'
 import { useOverlay } from '../hooks/useOverlay'
 import { useVisualViewport } from '../hooks/useVisualViewport'
-import { connectWebRtcDirect, fetchWebRtcDeviceConfig, type WebRtcConnectionHandle, type WebRtcStageTiming } from './peerClient'
+import { connectP2pDirect } from './directConnector'
+import { hasNativeUdpDirect, isDirectConnectionMode, loadDirectMode, saveDirectMode, type DirectConnectionMode } from './directMode'
+import { fetchWebRtcDeviceConfig, type WebRtcConnectionHandle, type WebRtcStageTiming } from './peerClient'
 import { WebRtcConnectionTimings } from './WebRtcConnectionTimings'
 import { installGlobalWebRtcTransport, shouldProxyWebRtcHttp } from './transportAdapter'
 import { formatLatencyDisplay, useWebRtcConnectionStore } from './webrtcConnectionStore'
-import { isWebRtcRemoteBrowser, webrtcDeviceIdFromPath } from './webrtcLocation'
+import { isWebRtcRemoteBrowser, webrtcDeviceIdFromPath, webrtcWorkspacePath } from './webrtcLocation'
 import { consumeWebRtcPairingLink, loadSessionPairKey, saveSessionPairKey, validWebRtcPairKey, PAIR_KEY_MIN_LENGTH, PAIR_KEY_MAX_LENGTH } from './pairingLink'
 import '../components/GatewayConnectionStatus.css'
 import './WebRtcRemoteFrame.css'
 import { initializeAppearancePreferences } from '../utils/appearancePreferences'
+import { directMediaResourceUrl } from './useDirectResource'
 import { takeBootstrapConnection, publishDirectConnection } from './bootstrapConnection'
 
 const AUTO_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000] as const
@@ -40,9 +44,14 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const [deviceName, setDeviceName] = useState(deviceId)
   const [deviceOnline, setDeviceOnline] = useState<boolean | null>(null)
   const [pairKey, setPairKey] = useState(() => { consumeWebRtcPairingLink(); return loadSessionPairKey(deviceId) })
+  const [directMode, setDirectMode] = useState<DirectConnectionMode>(() => loadDirectMode(deviceId))
+  const directModeRef = useRef<DirectConnectionMode>(directMode)
+  useEffect(() => { directModeRef.current = directMode }, [directMode])
   const [showKey, setShowKey] = useState(false)
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error'>('idle')
   const [errorText, setErrorText] = useState('')
+  const [copyStatus, setCopyStatus] = useState('')
+  const [originalError, setOriginalError] = useState('')
   const [diagnostics, setDiagnostics] = useState<ConnectionSnapshot | null>(null)
   const [progress, setProgress] = useState<{ timings: WebRtcStageTiming[]; startedAt: number } | null>(null)
   const [handle, setHandle] = useState<WebRtcConnectionHandle | null>(null)
@@ -96,15 +105,18 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   }, [clearReconnectTimer, releaseConnection])
 
   const cancelPairing = () => {
+    const wasConnecting = phase === 'connecting'
     manualDisconnectedRef.current = true
     connectAttemptRef.current += 1
     connectAbortRef.current?.abort()
     isConnectingRef.current = false
     setShowKey(false)
     setErrorText('')
+    setCopyStatus('')
+    setOriginalError('')
     setPhase('idle')
     setProgress(null)
-    window.WorkStepP2p?.postMessage('settings')
+    if (!wasConnecting) window.WorkStepP2p?.postMessage('settings')
   }
   useOverlay(pairing, cancelPairing, pairingDialogRef, false, true, pairingDialogRef)
   useVisualViewport(pairing)
@@ -140,6 +152,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       deviceName: prev.deviceName,
     }))
     setErrorText('')
+    setCopyStatus('')
+    setOriginalError('')
     setDiagnostics(null)
     let timings: WebRtcStageTiming[] = []
     let stageStartedAt = performance.now()
@@ -175,7 +189,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     }
 
     try {
-      const nextHandle = takeBootstrapConnection(deviceId) ?? await connectWebRtcDirect({
+      const nextHandle = takeBootstrapConnection(deviceId) ?? await connectP2pDirect({
+        mode: directModeRef.current,
         deviceId, pairKey: trimmed, signal: connectionAbort.signal,
         onDiagnostics: snapshot => { if (mountedRef.current && attempt === connectAttemptRef.current) setDiagnostics(snapshot) },
         onDeviceConfig: (config) => {
@@ -246,7 +261,13 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (!mountedRef.current || attempt !== connectAttemptRef.current) return
       isConnectingRef.current = false
       const original = err instanceof Error ? err.message : String(err)
-      const msg = err instanceof WebRtcConnectionError ? connectionFailureMessage(err.diagnostics, original, translatedDiagnosticLabels(key => translate.current(key as TKey))) : original
+      setOriginalError(original)
+      const mapped = original === 'udp_multi_native_required'
+        ? translate.current('webrtcP2p.udpDirectNativeRequired')
+        : original === 'udp_direct_desktop_update_required'
+          ? translate.current('webrtcP2p.udpDirectDesktopUpdateRequired')
+          : original
+      const msg = err instanceof WebRtcConnectionError ? connectionFailureMessage(err.diagnostics, mapped, translatedDiagnosticLabels(key => translate.current(key as TKey))) : mapped
       if (err instanceof WebRtcConnectionError) setDiagnostics(err.diagnostics)
       if (isAutoReconnect && !/relay/i.test(msg) && loadSessionPairKey(deviceId)
         && autoRetryCountRef.current < AUTO_RECONNECT_DELAYS_MS.length) {
@@ -349,8 +370,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (
         !current
         || !current.transport.isOpen
-        || current.peerConnection.iceConnectionState === 'failed'
-        || current.peerConnection.iceConnectionState === 'closed'
+        || current.peerConnection?.iceConnectionState === 'failed'
+        || current.peerConnection?.iceConnectionState === 'closed'
       ) {
         void startConnect(saved, {
           isAutoReconnect: hasConnectedRef.current,
@@ -387,7 +408,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     }
   }, [active, deviceId, runPingProbe, startConnect])
 
-  // Rewrite same-origin media `src` elements inside the connected workspace to Blob URLs fetched over DataChannel.
+  // Keep audio/video seekable through the worker; images retain authenticated Blob loading.
   useEffect(() => {
     if (!active || phase !== 'connected' || !handle || typeof MutationObserver === 'undefined') return
     const MEDIA_SELECTOR = 'img[src], audio[src], video[src], source[src]'
@@ -402,6 +423,16 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         return
       }
       const requestUrl = new URL(rawSrc, window.location.href).href
+      if (new URL(requestUrl).pathname.startsWith(`${webrtcWorkspacePath()}/__host/`)) return
+      if (el instanceof HTMLAudioElement || el instanceof HTMLVideoElement
+        || (el instanceof HTMLSourceElement && el.parentElement?.matches('audio,video'))) {
+        const streaming = directMediaResourceUrl(requestUrl)
+        if (streaming) {
+          el.src = streaming
+          if (el instanceof HTMLSourceElement) (el.parentElement as HTMLMediaElement).load()
+          return
+        }
+      }
       const cached = blobCacheRef.current.get(requestUrl)
       if (cached) {
         el.src = cached
@@ -460,7 +491,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
               <>
                 <StatusBadge status="completed" label={t('webrtcP2p.directConnected')} />
                 <span className="webrtc-remote-path" data-testid="webrtc-candidate-path">
-                  {info.localType} ↔ {info.remoteType}
+                  {info.localType === 'udp-multi' ? t('webrtcP2p.modes.udpMulti') : `${info.localType} ↔ ${info.remoteType}`}
                 </span>
                 {latencyDisplay.valid && (
                   <span
@@ -543,6 +574,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
                   onChange={(event) => {
                     setPairKey(event.target.value)
                     setErrorText('')
+    setCopyStatus('')
+    setOriginalError('')
                   }}
                 />
                 <Button
@@ -556,10 +589,45 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
                 </Button>
               </div>
             </Field>
+            <Field label={t('webrtcP2p.directMode')} htmlFor="webrtc-direct-mode">
+              <select
+                id="webrtc-direct-mode"
+                className="ws-input webrtc-mode-select"
+                value={directMode}
+                onChange={(event) => {
+                  if (!isDirectConnectionMode(event.target.value)) return
+                  const nextMode = event.target.value
+                  directModeRef.current = nextMode
+                  setDirectMode(nextMode)
+                  saveDirectMode(deviceId, nextMode)
+                  setErrorText('')
+    setCopyStatus('')
+    setOriginalError('')
+                  if (phase === 'connecting' && validWebRtcPairKey(pairKey.trim())) {
+                    void startConnect(pairKey, {})
+                  }
+                }}
+              >
+                <option value="auto">{t('webrtcP2p.modes.auto')}</option>
+                <option value="webrtc">{t('webrtcP2p.modes.webrtc')}</option>
+                <option value="udp-multi" disabled={!hasNativeUdpDirect()}>
+                  {t(hasNativeUdpDirect() ? 'webrtcP2p.modes.udpMulti' : 'webrtcP2p.modes.udpMultiAppOnly')}
+                </option>
+                <option value="ipv6">{t('webrtcP2p.modes.ipv6')}</option>
+                <option value="lan">{t('webrtcP2p.modes.lan')}</option>
+              </select>
+            </Field>
             {progress && <WebRtcConnectionTimings timings={progress.timings} startedAt={progress.startedAt} failed={phase === 'error'} />}
             {diagnostics && <WebRtcDiagnostics snapshot={diagnostics} failed={phase === 'error'} />}
             {errorText && (
-              <p className="webrtc-pair-error" role="alert">{errorText}</p>
+              <div className="webrtc-error-details">
+                <p className="webrtc-pair-error" role="alert">{errorText}</p>
+                <Button type="button" variant="ghost" onClick={async () => {
+                  const copied = await copyText(connectionDiagnosticReport({ deviceId, mode: directMode, error: originalError || errorText, snapshot: diagnostics, timings: progress?.timings || [], pairKey }))
+                  setCopyStatus(t(copied ? 'webrtcP2p.diagnosticsCopied' : 'webrtcP2p.diagnosticsCopyFailed'))
+                }}>{t('webrtcP2p.copyDiagnostics')}</Button>
+                <span role="status">{copyStatus}</span>
+              </div>
             )}
             <div className="webrtc-pair-footer">
               {(window.WorkStepP2p || phase === 'connecting') && (

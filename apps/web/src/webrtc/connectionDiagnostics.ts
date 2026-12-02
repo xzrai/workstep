@@ -3,8 +3,10 @@ export const WEBRTC_CONNECTION_STAGES = ['configuration', 'pairing', 'signaling'
 export type WebRtcConnectionStage = typeof WEBRTC_CONNECTION_STAGES[number]
 export type WebRtcStageTiming = { stage: WebRtcConnectionStage; durationMs: number }
 type Counts = { host: number; srflx: number; prflx: number }
+export type IceTraffic = { requestsSent: number; requestsReceived: number; responsesSent: number; responsesReceived: number }
 export interface ConnectionSnapshot {
   stage: WebRtcConnectionStage
+  transportMode?: 'webrtc' | 'udp-multi'
   signalingUrl: string
   socketOpen: boolean
   socketState: string
@@ -15,7 +17,10 @@ export interface ConnectionSnapshot {
   dtlsState: string
   channelState: string
   probes: { sent: number; received: number; pairs: number }
+  traffic?: Partial<IceTraffic>
+  remoteTraffic?: IceTraffic
   stunErrors: { server: string; code: number }[]
+  families?: { local: { ipv4: number; ipv6: number; mdns: number }; remote: { ipv4: number; ipv6: number; mdns: number } }
 }
 export type ConnectionFailure = 'configuration' | 'pairing' | 'signal_connect' | 'signal_ready' | 'signal_lost' | 'answer' | 'local_candidates' | 'remote_candidates' | 'ice_path' | 'dtls' | 'datachannel' | 'authentication'
 
@@ -53,9 +58,9 @@ export class ConnectionDiagnostics {
     this.value = { stage: 'configuration', signalingUrl: endpoint.href, socketOpen: false, socketState: 'new',
       local: { host: 0, srflx: 0, prflx: 0 }, remote: { host: 0, srflx: 0, prflx: 0 },
       gatheringState: 'new', iceState: 'new', dtlsState: 'new', channelState: 'connecting',
-      probes: { sent: 0, received: 0, pairs: 0 }, stunErrors: [] }
+      probes: { sent: 0, received: 0, pairs: 0 }, stunErrors: [], families: { local: { ipv4: 0, ipv6: 0, mdns: 0 }, remote: { ipv4: 0, ipv6: 0, mdns: 0 } } }
   }
-  snapshot(): ConnectionSnapshot { return { ...this.value, local: { ...this.value.local }, remote: { ...this.value.remote }, probes: { ...this.value.probes }, stunErrors: this.value.stunErrors.map(item => ({ ...item })) } }
+  snapshot(): ConnectionSnapshot { return { ...this.value, traffic: this.value.traffic && { ...this.value.traffic }, remoteTraffic: this.value.remoteTraffic && { ...this.value.remoteTraffic }, families: this.value.families && { local: { ...this.value.families.local }, remote: { ...this.value.families.remote } }, local: { ...this.value.local }, remote: { ...this.value.remote }, probes: { ...this.value.probes }, stunErrors: this.value.stunErrors.map(item => ({ ...item })) } }
   private publish() { if (!this.stopped) this.change?.(this.snapshot()) }
   advance(stage: WebRtcConnectionStage) {
     if (this.stopped) return
@@ -73,6 +78,9 @@ export class ConnectionDiagnostics {
   candidate(side: 'local' | 'remote', candidate: string) {
     const type = candidate.match(/\btyp\s+(host|srflx|prflx)\b/)?.[1] as keyof Counts | undefined
     if (!type || this.seen[side].has(candidate)) return
+    const address = candidate.trim().split(/\s+/)[4] || ''
+    const family = address.endsWith('.local') ? 'mdns' : address.includes(':') ? 'ipv6' : 'ipv4'
+    if (this.value.families) this.value.families[side][family]++
     this.seen[side].add(candidate); this.value[side][type]++; this.publish()
   }
   remoteSdp(sdp: string) { for (const line of sdp.split(/\r?\n/)) if (line.startsWith('a=candidate:')) this.candidate('remote', line.slice(2)) }
@@ -81,6 +89,14 @@ export class ConnectionDiagnostics {
     const server = url.split('?')[0].replace(/^(stuns?:).*@/, '$1').slice(0, 160)
     if (this.value.stunErrors.some(item => item.server === server && item.code === code)) return
     if (this.value.stunErrors.length < 8) this.value.stunErrors.push({ server, code })
+    this.publish()
+  }
+  remoteTraffic(value: unknown) {
+    const keys = ['requestsSent', 'requestsReceived', 'responsesSent', 'responsesReceived'] as const
+    if (!value || typeof value !== 'object') return
+    const traffic = value as Record<string, unknown>
+    if (!keys.every(key => Number.isInteger(traffic[key]) && Number(traffic[key]) >= 0 && Number(traffic[key]) <= 1e9)) return
+    this.value.remoteTraffic = Object.fromEntries(keys.map(key => [key, traffic[key]])) as IceTraffic
     this.publish()
   }
   observe() {
@@ -104,11 +120,19 @@ export class ConnectionDiagnostics {
       const stats = await this.pc.getStats()
       if (this.stopped) return
       const probes = { sent: 0, received: 0, pairs: 0 }
+      const traffic: Partial<IceTraffic> = {}
       stats.forEach(item => {
-        if (item.type === 'candidate-pair') { probes.pairs++; probes.sent += item.requestsSent || 0; probes.received += item.responsesReceived || 0 }
+        if (item.type === 'candidate-pair') {
+          probes.pairs++; probes.sent += item.requestsSent || 0; probes.received += item.responsesReceived || 0
+          for (const key of ['requestsSent', 'requestsReceived', 'responsesSent', 'responsesReceived'] as const) {
+            if (typeof item[key] === 'number' && Number.isFinite(item[key]) && item[key] >= 0) traffic[key] = (traffic[key] || 0) + item[key]
+          }
+        }
         if (item.type === 'transport' && item.dtlsState) this.value.dtlsState = item.dtlsState
       })
-      this.value.probes = probes; this.observe()
+      if (probes.pairs) this.value.probes = probes
+      if (Object.keys(traffic).length) this.value.traffic = traffic
+      this.observe()
     } catch { /* Some WebViews do not expose handshake stats. Keep observed events. */ }
     finally { this.sampling = false }
   }

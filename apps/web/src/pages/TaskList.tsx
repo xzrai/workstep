@@ -569,6 +569,7 @@ export default function TaskList() {
         canArchive={can('task.archive')} canDelete={can('task.delete')}
         canCleanWorkspace={!bound && can('file.edit')}
         onArchiveTask={(id, clean) => archiveTask(id, activeProject!.id, clean)}
+        onRestoreTask={id => unarchiveTask(id, activeProject!.id)}
         onDeleteTask={(id, clean) => deleteTask(id, activeProject!.id, clean)}
         onError={setDirectoryNotice}>
         {selection => <TaskBoardMotion className="mobile-task-list"

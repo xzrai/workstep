@@ -22,9 +22,15 @@ COMMAND = ["bash", "start.sh", "8765", "dev"]
 logger = logging.getLogger('workstep.restart')
 
 
+def restart_command_environment(environment=None):
+    # A detached restart is a new uv invocation tree, not another nested run.
+    return {key: value for key, value in (os.environ if environment is None else environment).items()
+            if key != 'UV_RUN_RECURSION_DEPTH'}
+
+
 def independent_service_environment():
     # Service launchers outlive this executor and establish their own lifecycle.
-    return {key: value for key, value in os.environ.items()
+    return {key: value for key, value in restart_command_environment().items()
             if key not in {'WORKSTEP_PROCESS_OWNER', 'WORKSTEP_PROCESS_SCOPE'}}
 
 
@@ -217,6 +223,7 @@ def run_preflight_command(command, **kwargs):
     # Build output is not a second diagnostic stream. Keep just the failure
     # tail, and let subprocess timeouts/ownership cleanup bound the attempt.
     directory = ROOT / 'tmp/restart-checks'
+    kwargs['env'] = restart_command_environment(kwargs.get('env'))
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryFile(dir=directory) as output:
         try:
@@ -354,6 +361,7 @@ def main() -> None:
                                       "--lock-fd", str(lock.fileno())],
                                      cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
                                      stderr=subprocess.STDOUT, start_new_session=True,
+                                     env=restart_command_environment(),
                                      close_fds=True, pass_fds=(lock.fileno(),))
     print(f"已提交重启（执行器 {child.pid}）；此处不代表成功，最终结果见 {log_path}")
 

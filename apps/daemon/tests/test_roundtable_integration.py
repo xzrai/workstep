@@ -1,6 +1,7 @@
 """Roundtable HTTP and persisted scheduling behavior through the daemon app."""
 
 import asyncio
+import base64
 from contextlib import asynccontextmanager
 import json
 import threading
@@ -16,6 +17,10 @@ from streaming.bus import EventBus
 
 
 CHAT = "/api/chat-sessions"
+
+
+def direct_answer(request, answer):
+    return {"action": "answer", "content": answer, "answer_evidence": {"user_quote": request, "result_quote": answer}}
 
 
 @pytest.fixture
@@ -106,21 +111,29 @@ async def test_roundtable_has_its_own_entry_and_project_scope(roundtable_api):
 
 
 @pytest.mark.anyio
-async def test_roundtable_snapshot_keeps_health_responsive_while_sql_waits(roundtable_api, monkeypatch):
+@pytest.mark.parametrize("operation", ["snapshot", "submit"])
+async def test_roundtable_title_keeps_health_responsive_while_sql_waits(roundtable_api, monkeypatch, operation):
+    import main
+
     client, project, _other = roundtable_api
-    session = await create(client, project, kind="roundtable")
+    session = successful(await client.post(CHAT, json={"project_id": project.id, "kind": "roundtable"}))["id"]
     entered = threading.Event()
     release = threading.Event()
     execute = project.db.execute_sql
 
     def slow_chat_select(sql, params=None, commit=None):
-        if not entered.is_set() and sql.lstrip().startswith("SELECT"):
+        if not entered.is_set() and sql.startswith('SELECT "t1"."content" FROM "chat_messages"'):
             entered.set()
             release.wait(timeout=2)
         return execute(sql, params)
 
+    async def model(_project, _session, _member, instruction, _materials, _budget, _stage):
+        return direct_answer(instruction, "已记录请求。")
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
     monkeypatch.setattr(project.db, "execute_sql", slow_chat_select)
-    pending = asyncio.create_task(snapshot(client, project, session))
+    pending = asyncio.create_task(snapshot(client, project, session) if operation == "snapshot"
+                                  else send(client, project, session, "检查标题。", "title"))
     try:
         assert await asyncio.to_thread(entered.wait, 1)
         assert not pending.done(), "Project SQL held the event loop"
@@ -138,6 +151,50 @@ async def send(client, project, session, content, key):
         json={"project_id": project.id, "content": content},
         headers={"Idempotency-Key": key},
     ))
+
+
+@pytest.mark.anyio
+async def test_roundtable_uses_ordinary_default_and_first_user_sentence_for_title(roundtable_api, monkeypatch):
+    import main
+    from models import ChatSession
+
+    client, project, _ = roundtable_api
+    params = {"project_id": project.id}
+    ordinary = successful(await client.post(CHAT, json=params))
+    roundtable = successful(await client.post(CHAT, json={**params, "kind": "roundtable"}))
+    session = roundtable["id"]
+
+    async def model(_project, _session, _member, instruction, _materials, _budget, _stage):
+        return direct_answer(instruction, "已记录请求。")
+
+    async def check_title(expected):
+        listed = successful(await client.get(CHAT, params={**params, "include_roundtable": True}))
+        assert next(item for item in listed["sessions"] if item["id"] == session)["title"] == expected
+        assert successful(await client.get(f"{CHAT}/{session}", params=params))["title"] == expected
+        assert (await snapshot(client, project, session))["title"] == expected
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    assert roundtable["title"] == ordinary["title"] == "未命名会话"
+    await check_title("未命名会话")
+    await send(client, project, session, "![截图](.workstep/uploads/screen.png)", "image")
+    await check_title("未命名会话")
+    text = "核对移动端的权限规则" * 5
+    await send(client, project, session, f"{text}。另一个问题。", "text")
+    expected = text[:40] + "…"
+    await check_title(expected)
+
+    # Older roundtables have user history but never saved an automatic title.
+    await main.project_manager.run_db(project.id, lambda _: ChatSession.update(title="").where(
+        ChatSession.id == session,
+    ).execute())
+    await check_title(expected)
+    await send(client, project, session, "再看看后续。", "later")
+    await check_title(expected)
+
+    renamed = successful(await client.patch(f"{CHAT}/{session}", json={**params, "title": "我的会话"}))
+    assert renamed["title"] == "我的会话"
+    await send(client, project, session, "补一条消息。", "renamed")
+    await check_title("我的会话")
 
 
 async def wait_for_round(client, project, session, status):
@@ -164,6 +221,9 @@ async def test_stop_discards_late_output_and_resume_preserves_queue(roundtable_a
     async def fake_model_turn(project_id, session_id, member, instruction, materials, budget, stage):
         calls.append((project_id, session_id, instruction, stage))
         if len(calls) == 1:
+            member["_message_details"]["events"].append({
+                "type": "agent_thought_chunk", "data": {"content": {"text": "Partial reasoning"}},
+            })
             started.set()
             try:
                 await asyncio.Future()
@@ -171,12 +231,15 @@ async def test_stop_discards_late_output_and_resume_preserves_queue(roundtable_a
                 cancelled.set()
                 await release.wait()
                 return {"action": "answer", "content": stale}
-        return {"action": "answer", "content": "Resumed request answered"}
+        return direct_answer(instruction, "Resumed request answered")
 
     monkeypatch.setattr(main.roundtable_module, "_model_turn", fake_model_turn)
     await send(client, project, session, "First request", "first")
     await asyncio.wait_for(started.wait(), timeout=2)
-    assert (await snapshot(client, project, session))["active_agent_id"] == "host"
+    live = await snapshot(client, project, session)
+    assert live["active_agent_id"] == "host"
+    assert live["active_message"]["status"] == "running"
+    assert live["active_message"]["events"][0]["delta"] == "Partial reasoning"
     draft = successful(await client.post(f"{route(session)}/drafts", json={
         "project_id": project.id, "content": "Keep this draft",
     }))
@@ -196,6 +259,12 @@ async def test_stop_discards_late_output_and_resume_preserves_queue(roundtable_a
         assert during["paused"]
         assert [item["status"] for item in during["rounds"]].count("queued") == 1
         assert [message["content"] for message in during["messages"]].count("Second request") == 1
+        [stopped_message] = [message for message in during["messages"] if message["role"] == "assistant" and message["status"] == "stopped"]
+        assert stopped_message["event_detail"]["available"] is True
+        page = successful(await client.get(
+            f"{CHAT}/{session}/messages/{stopped_message['id']}/events", params={"project_id": project.id},
+        ))
+        assert page["events"][0]["delta"] == "Partial reasoning"
         assert len(calls) == 1
     finally:
         release.set()
@@ -210,8 +279,13 @@ async def test_stop_discards_late_output_and_resume_preserves_queue(roundtable_a
     assert [entry["id"] for entry in restored["drafts"]] == [draft["id"]]
     assert len(calls) == 1
     successful(await client.post(f"{route(session)}/resume", json={"project_id": project.id}))
-    finished = await wait_for_round(client, project, session, "succeeded")
-    assert len(calls) == 2
+    async with asyncio.timeout(3):
+        while True:
+            finished = await snapshot(client, project, session)
+            if any(turn["id"] == repeated[0]["round_id"] and turn["status"] == "succeeded" for turn in finished["rounds"]):
+                break
+            await asyncio.sleep(.01)
+    assert [call[2] for call in calls] == ["First request", "First request", "Second request"]
     assert all(call[:2] == (project.id, session) and call[-1] == "host" for call in calls)
     assert finished["active_round_id"] is None
     assert not finished["paused"]
@@ -221,43 +295,143 @@ async def test_stop_discards_late_output_and_resume_preserves_queue(roundtable_a
 
 
 @pytest.mark.anyio
-async def test_remote_project_read_cannot_open_local_roundtable(roundtable_api, monkeypatch):
+async def test_gateway_project_roundtable_respects_read_and_edit_grants(roundtable_api, monkeypatch):
     import main
     from services.gateway_client.bridge import ManagedHttpBridge
     from workstep_gateway_protocol import FrameType, ProxyFrame
 
-    client, project, _other = roundtable_api
+    client, project, other = roundtable_api
     session = await create(client, project, kind="roundtable")
     initial = await snapshot(client, project, session)
     message_id = initial["messages"][0]["id"]
+    draft = successful(await client.post(f"{route(session)}/drafts", json={"project_id": project.id, "content": "one"}))
     monkeypatch.setattr(main.gateway_client, "managed_config", object())
 
-    async def remote_status(path):
+    async def remote_request(method, path, *, access="read", query="", body=None):
         frames = []
 
         async def capture(frame):
             frames.append(frame)
 
         request = ManagedHttpBridge(main.app, "roundtable-scope", {
-            "method": "GET", "path": path, "query": f"project_id={project.id}",
-            "headers": [], "user_id": "reader", "username": "Reader",
-            "project_id": project.id, "access_level": "read",
+            "method": method, "path": path, "query": f"project_id={project.id}{query}",
+            "headers": [["content-type", "application/json"]],
+            "user_id": access, "username": access.title(),
+            "project_id": project.id, "access_level": access,
         }, capture, "local-device")
         request.start_task()
+        if body is not None:
+            await request.feed(ProxyFrame(
+                stream_id="roundtable-scope", type=FrameType.http_request,
+                payload={"phase": "body", "data": base64.b64encode(json.dumps(body).encode()).decode()},
+            ))
         await request.feed(ProxyFrame(
             stream_id="roundtable-scope", type=FrameType.http_request, payload={"phase": "end"},
         ))
         await asyncio.wait_for(request._task, timeout=2)
         return frames[0].payload["status"]
 
-    assert await remote_status(route(session)) == 403
-    assert await remote_status(f"{CHAT}/{session}") in {403, 404}
-    assert await remote_status(f"{CHAT}/{session}/messages/{message_id}") in {403, 404}
+    assert await remote_request("GET", CHAT, query="&include_roundtable=true") == 200
+    assert await remote_request("GET", route(session)) == 200
+    assert await remote_request("GET", f"{CHAT}/{session}") == 200
+    assert await remote_request("GET", f"{CHAT}/{session}/messages/{message_id}") == 200
+    body = {"project_id": project.id, "kind": "roundtable"}
+    assert await remote_request("POST", CHAT, body=body) == 403
+    assert await remote_request("POST", CHAT, access="edit", body=body) == 200
+    assert await remote_request("POST", f"{route(session)}/reset", body=body) == 403
+    assert await remote_request("POST", f"{route(session)}/reset", access="edit", body=body) == 200
+    assert await remote_request("POST", f"{route(session)}/reset", access="edit",
+                                body={"project_id": other.id}) == 403
+    batch = {"project_id": project.id, "target_agent_id": "host", "ids": [draft["id"]], "action": "clear"}
+    path = f"{route(session)}/drafts/batch"
+    assert await remote_request("POST", path, body=batch) == 403
+    assert await remote_request("POST", path, access="edit", body={**batch, "project_id": other.id}) == 403
+    assert await remote_request("POST", path, access="edit", body=batch) == 200
+    assert await remote_request("POST", f"{route(session)}/plans/plan1/handoff", access="edit",
+                                body={"project_id": project.id, "workflow_id": "workflow1"}) == 403
 
+
+@pytest.mark.anyio
+async def test_paired_webrtc_can_create_list_and_open_roundtables(roundtable_api):
+    import main
+    from services.webrtc_p2p.bridge import WebRtcDataBridge
+    from workstep_gateway_protocol import FrameType, ProxyFrame
+    from workstep_gateway_protocol.webrtc import (
+        DataChannelBinaryKind, decode_binary_frame, encode_binary_frame,
+    )
+
+    _, project, _ = roundtable_api
+    outgoing = asyncio.Queue()
+    bodies = []
+
+    async def send_text(text):
+        await outgoing.put(json.loads(text))
+
+    async def send_bytes(data):
+        kind, _, _, chunk = decode_binary_frame(data)
+        assert kind == DataChannelBinaryKind.http_response_body
+        bodies.append(chunk)
+
+    async def verify_pair_key(key):
+        return key == "roundtable-test-pair-key"
+
+    bridge = WebRtcDataBridge(
+        app=main.app, device_id="test-device", expected_ticket="test-ticket",
+        candidate_info={}, send_text=send_text, send_bytes=send_bytes, verify_pair_key=verify_pair_key,
+    )
+
+    async def request(method, path, *, include_roundtable=False, body=None):
+        stream = "roundtable-mobile"
+        query = f"project_id={project.id}"
+        if include_roundtable:
+            query += "&include_roundtable=true"
+        await bridge.handle_text(ProxyFrame(
+            stream_id=stream, type=FrameType.http_request,
+            payload={"phase": "start", "method": method, "path": path, "query": query,
+                     "headers": [["content-type", "application/json"]]},
+        ).model_dump_json())
+        if body is not None:
+            await bridge.handle_bytes(encode_binary_frame(
+                DataChannelBinaryKind.http_request_body, stream, json.dumps(body).encode(), final=True,
+            ))
+        else:
+            await bridge.handle_text(ProxyFrame(
+                stream_id=stream, type=FrameType.http_request, payload={"phase": "end"},
+            ).model_dump_json())
+        while True:
+            frame = await asyncio.wait_for(outgoing.get(), timeout=2)
+            if frame["type"] != FrameType.http_response:
+                continue
+            payload = frame["payload"]
+            if payload["phase"] == "start":
+                assert payload["status"] == 200, payload
+            if payload["phase"] == "end":
+                result = json.loads(b"".join(bodies))
+                bodies.clear()
+                return result
+
+    try:
+        await bridge.handle_text(json.dumps({
+            "type": "p2p.auth", "ticket": "test-ticket", "pair_key": "roundtable-test-pair-key",
+        }))
+        assert (await asyncio.wait_for(outgoing.get(), timeout=2))["type"] == "p2p.ready"
+        created = await request("POST", CHAT, body={"project_id": project.id, "kind": "roundtable"})
+        sessions = await request("GET", CHAT, include_roundtable=True)
+        assert [(row["id"], row["kind"]) for row in sessions["sessions"]] == [(created["id"], "roundtable")]
+        state = await request("GET", route(created["id"]))
+        assert state["session_id"] == created["id"]
+        assert state["messages"][0]["role"] == "assistant"
+        draft = await request("POST", f"{route(created['id'])}/drafts", body={"project_id": project.id, "content": "one"})
+        changed = await request("POST", f"{route(created['id'])}/drafts/batch", body={
+            "project_id": project.id, "target_agent_id": "host", "ids": [draft["id"]], "action": "clear",
+        })
+        assert changed["updated"]
+    finally:
+        await bridge.close()
 
 
 @asynccontextmanager
-async def open_socket(app):
+async def open_socket(app, **identity):
     to_app = asyncio.Queue()
     from_app = asyncio.Queue()
     task = asyncio.create_task(app({
@@ -266,7 +440,7 @@ async def open_socket(app):
         "query_string": b"", "root_path": "", "client": ("127.0.0.1", 1235),
         "server": ("localhost", 80),
         "headers": [(b"host", b"localhost"), (b"origin", b"http://localhost")],
-        "subprotocols": [],
+        "subprotocols": [], **identity,
     }, to_app.get, from_app.put))
 
     async def send(payload):
@@ -288,7 +462,8 @@ async def open_socket(app):
 
 
 @pytest.mark.anyio
-async def test_roundtable_socket_requires_the_selected_session(roundtable_api):
+@pytest.mark.parametrize("gateway", [False, True], ids=["local", "gateway-project"])
+async def test_roundtable_socket_requires_the_selected_session(roundtable_api, monkeypatch, gateway):
     import main
 
     client, project, other = roundtable_api
@@ -302,14 +477,22 @@ async def test_roundtable_socket_requires_the_selected_session(roundtable_api):
             "project_id": project_id, "session_id": session_id, "value": {},
         })
 
-    async with open_socket(main.app) as (send_socket, receive_socket):
+    identity = {}
+    if gateway:
+        from services.gateway_client.identity import ManagedActor
+        monkeypatch.setattr(main.gateway_client, "managed_config", object())
+        identity["gateway_remote_actor"] = ManagedActor(
+            "reader", "Reader", "device", "gateway-remote", 0, project.id, "read",
+        )
+
+    async with open_socket(main.app, **identity) as (send_socket, receive_socket):
         await publish(project.id, session)
         await send_socket({"type": "ping", "nonce": "ready"})
         assert await receive_socket() == {"type": "pong", "nonce": "ready"}
 
         await send_socket({
             "type": "subscribe", "project_id": project.id,
-            "session_ids": [session], "channels": ["roundtable"],
+            "session_ids": [session, unrelated], "channels": ["roundtable"],
         })
         await send_socket({"type": "ping", "nonce": "subscribed"})
         assert await receive_socket() == {"type": "pong", "nonce": "subscribed"}
@@ -325,13 +508,103 @@ async def test_roundtable_socket_requires_the_selected_session(roundtable_api):
 
 
 @pytest.mark.anyio
+async def test_roundtable_switches_to_another_coordinator_engine(roundtable_api, monkeypatch):
+    from types import SimpleNamespace
+
+    from agent_assistants import roundtable_model
+
+    client, project, _ = roundtable_api
+    created = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau", "model": "old-model",
+    }))
+    session = created["id"]
+
+    class OtherEngine:
+        supports_resume = False
+        capabilities = SimpleNamespace(supports_coordinator=True, supports_thinking_effort=True)
+
+        def permission_modes(self):
+            return ("read-only",)
+
+        def spawn_coordinator_once(self, prompt, cwd, **kwargs):
+            assert kwargs["session_id"] is None
+            assert kwargs["thinking_effort"] == "high"
+            assert "roundtable_stage" in kwargs["system_prompt"]
+            assert "roundtable_request_budget" not in kwargs
+            assert "workstep_tools" not in kwargs
+            return kwargs["system_prompt"]
+
+    monkeypatch.setattr(roundtable_model, "create_engine",
+                        lambda engine_id: OtherEngine() if engine_id == "codex" else None)
+    patched = successful(await client.patch(f"{route(session)}/members/host", json={
+        "project_id": project.id, "engine": "codex", "version": 0,
+    }))
+    assert patched["members"][0]["engine"] == "codex"
+    assert patched["members"][0]["model"] is None
+    assert successful(await client.get(f"{CHAT}/{session}", params={"project_id": project.id}))["engine"] == "codex"
+    assert (await client.patch(f"{route(session)}/members/host", json={
+        "project_id": project.id, "engine": "unknown", "version": 1,
+    })).status_code == 400
+    options = {"fast_model": "quick", "vision_model": "vision", "thinking_effort": "high", "service_tier": "priority"}
+    configured = successful(await client.patch(f"{route(session)}/members/host", json={
+        "project_id": project.id, "version": 1, **options,
+    }))
+    assert {key: configured["members"][0][key] for key in options} == options
+    calls = []
+
+    async def fake_invoke(engine_id, model, cwd, prompt, session_id, on_event, *, spawner, **kwargs):
+        assert engine_id == "codex"
+        assert kwargs["permission_mode"] == "read-only"
+        assert kwargs["service_tier"] == "priority"
+        from engines.core.events import InternalEvent
+        system = spawner(OtherEngine())
+        await on_event(InternalEvent(type="prompt_input", data={"prompt": prompt, "system_prompt": system}))
+        calls.append(engine_id)
+        return json.dumps(direct_answer("请回复", "Received")), [
+            {"type": "agent_thought_chunk", "data": {"content": {"text": "Check available evidence"}}},
+            {"type": "tool_call", "data": {"tool_call_id": "read-1", "title": "Read available evidence", "kind": "read"}},
+            {"type": "tool_call_update", "data": {"tool_call_id": "read-1", "status": "completed"}},
+            {"type": "agent_message_chunk", "data": {"content": {"text": "private structured payload"}}},
+        ], None
+
+    monkeypatch.setattr(roundtable_model, "invoke_engine", fake_invoke)
+    await send(client, project, session, "请回复", "different-engine")
+    async with asyncio.timeout(5):
+        while (await snapshot(client, project, session))["rounds"][0]["status"] in {"queued", "running"}:
+            await asyncio.sleep(0.01)
+    state = await snapshot(client, project, session)
+    assert state["rounds"][0]["status"] == "succeeded"
+    assert state["messages"][-1]["content"] == "Received"
+    message = state["messages"][-1]
+    assert message["event_detail"]["available"] is True
+    assert message["event_summary"]["tool_count"] == 1
+    assert message["engine"] == "codex"
+    assert message["started_at"] <= message["ended_at"]
+    assert "请回复" in message["prompt"]
+    assert "events" not in message
+    params = {"project_id": project.id}
+    message_url = f"{CHAT}/{session}/messages/{message['id']}"
+    detail = successful(await client.get(message_url, params=params))
+    assert detail["event_detail"]["available"] is True
+    history = successful(await client.get(f"{CHAT}/{session}", params=params))
+    assert history["messages"][-1]["event_detail"]["available"] is True
+    page = successful(await client.get(f"{message_url}/events", params=params))
+    assert "TOOL_CALL_START" in [event["type"] for event in page["events"]]
+    assert all(event["type"] != "TEXT_MESSAGE_CHUNK" for event in page["events"])
+    assert page["events"][0]["delta"] == "Check available evidence"
+    assert calls == ["codex"]
+
+
+@pytest.mark.anyio
 async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundtable_api, monkeypatch):
     import main
     from agent_assistants import roundtable_model
     from models import Task
 
     client, project, _other = roundtable_api
-    session = await create(client, project, kind="roundtable")
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
     evidence = project.path / "docs" / "archive.md"
     evidence.parent.mkdir()
     evidence.write_text("已归档的对话保留消息，并可由用户恢复。", encoding="utf-8")
@@ -339,17 +612,37 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
     calls = []
     plan_content = "增加归档恢复入口，再验证对话历史完整性。"
 
+    from engines.tau import TauRoundtableBudget
+    from engines.core.events import InternalEvent
+    monkeypatch.setattr(TauRoundtableBudget, "WALL_SECONDS", 0.7)
+    observed_live = []
+    stages = []
+
     class FakeTau:
-        def spawn_coordinator(self, prompt, cwd, **kwargs):
+        def spawn_coordinator_once(self, prompt, cwd, **kwargs):
             assert kwargs["roundtable_request_budget"] is not None
             assert "roundtable_stage" in kwargs["system_prompt"]
+            return kwargs["system_prompt"]
 
     async def fake_invoke(engine_id, model, cwd, prompt, session_id, on_event, *, spawner, **kwargs):
         assert engine_id == "tau"
-        spawner(FakeTau())
+        system = spawner(FakeTau())
+        await on_event(InternalEvent(type="prompt_input", data={"prompt": prompt, "system_prompt": system}))
         instruction = prompt.split("<current_message>\n", 1)[1].split("</current_message>", 1)[0].strip()
         material = prompt.split("<roundtable_materials>\n", 1)[1].split("</roundtable_materials>", 1)[0]
         materials = json.loads(material.split("\n\n", 1)[1])
+        stages.append((await snapshot(client, project, session))["active_stage"])
+        if len(calls) < 5:
+            await asyncio.sleep(0.18)
+        if instruction == "核对恢复规则" and materials.get("evidence"):
+            assert "<roundtable_board>" in prompt and "<result_schema>" in prompt
+            await on_event(InternalEvent(type="agent_message_chunk", data={"content": {"text": '{"content":"正在核对'}}))
+            live = (await snapshot(client, project, session))["active_message"]
+            assert live["content"] == "正在核对"
+            assert live["author_name"] == "研发"
+            assert "<member_role>\nengineering\n</member_role>" in live["prompt"]
+            assert instruction in live["prompt"]
+            observed_live.append(live["id"])
         calls.append(instruction)
         if instruction == "设计归档恢复":
             result = {
@@ -374,6 +667,10 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
                 result = {"lookup": {"path": "docs/archive.md"}}
             native = "native-engineering"
         elif instruction.startswith("向测试转问 "):
+            assert session_id == "native-engineering"
+            assert "<roundtable_board_update>" in prompt
+            assert "<result_schema>" not in prompt
+            assert "<roundtable_rules>" in system
             result = {"content": "请测试再核对。", "follow_up": {
                 "target_agent_id": instruction.removeprefix("向测试转问 "), "task": "复核直接回复",
             }}
@@ -411,8 +708,13 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
             await asyncio.sleep(0.01)
     assert state["rounds"][0]["status"] == "succeeded", state["rounds"]
     assert calls[:4] == ["设计归档恢复", "核对恢复规则", "核对恢复规则", "写恢复用例"]
+    assert stages == ["host", "member", "member", "member", "summary"]
+    assert state["active_stage"] is None
+    assert state["active_message"] is None
+    assert len(observed_live) == 1
+    assert any(row["id"] == observed_live[0] and row["status"] == "succeeded" for row in state["messages"])
     assert len(calls) == 5
-    assert all(message["content"] != "先核对规则，再写用例。" for message in state["messages"])
+    assert sum(message["content"] == "先核对规则，再写用例。" for message in state["messages"]) == 1
     assert state["topic"]["title"] == "归档恢复"
     assert len({member["id"] for member in state["members"]}) == 3
     assert [row["task"] for row in state["topic"]["assignments"]] == ["核对恢复规则", "写恢复用例"]
@@ -437,11 +739,24 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
             await asyncio.sleep(0.01)
     assert directed["rounds"][-1]["status"] == "succeeded"
     sent = next(message for message in directed["messages"] if message["id"] == accepted["message_id"])
-    follow_up = next(message for message in directed["messages"] if message["content"] == "请测试再核对。")
+    original_reply = next(message for message in directed["messages"] if message["content"] == "请测试再核对。")
+    follow_up = next(message for message in directed["messages"] if message["content"] == "复核直接回复")
     assert sent["target_agent_id"] == dev_id
     assert follow_up["target_agent_id"] == qa_id
+    assert follow_up["references"][0]["message_id"] == original_reply["id"]
+    assert directed["messages"].index(follow_up) == directed["messages"].index(original_reply) + 1
     answer = next(message for message in directed["messages"] if message["content"] == "已复核直接回复。")
     assert answer["target_agent_id"] == dev_id
+    assert answer["dispatch"] == {"agent_id": dev_id, "name": "研发", "message_id": follow_up["id"], "task": "复核直接回复"}
+    assert [ref["message_id"] for ref in answer["references"]] == [follow_up["id"], original_reply["id"]]
+    dispatch = next(m for m in state["messages"] if m.get("assignments"))
+    qa_reply = next(m for m in state["messages"] if m["content"] == "恢复后比对完整历史。")
+    qa_notice = next(m for m in state["messages"] if m["content"] == "写恢复用例" and m.get("target_agent_id") == qa_id)
+    assert qa_notice["references"][0]["message_id"] == dispatch["id"]
+    assert qa_reply["dispatch"]["message_id"] == qa_notice["id"]
+    assert qa_reply["dispatch"]["task"] == "写恢复用例"
+    assert any(ref["name"] == "研发" and any(m["id"] == ref["message_id"] and m["agent_id"] == dev_id
+               for m in state["messages"]) for ref in qa_reply["references"])
     assert directed["latest_message_by_member"][dev_id] == follow_up["id"]
     assert directed["latest_message_by_member"][qa_id] == answer["id"]
     from agent_assistants import roundtable_store
@@ -453,6 +768,21 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
         assert window["latest_message_by_member"] == directed["latest_message_by_member"]
     page = successful(await client.get(f"{CHAT}/{session}", params={"project_id": project.id, "limit": 3}))
     assert next(message for message in page["messages"] if message["id"] == follow_up["id"])["target_agent_id"] == qa_id
+    # Old sessions retain their original prompts, board feedback and host dispatch. Recover those exact links.
+    from models import ChatMessage
+    def strip_relations(_project):
+        row = ChatMessage.get_by_id(qa_reply["id"])
+        context = json.loads(row.context_json)
+        context.pop("references")
+        context.pop("dispatch")
+        row.context_json = json.dumps(context)
+        row.save(only=[ChatMessage.context_json])
+    await main.project_manager.run_db(project.id, strip_relations)
+    restored = successful(await client.get(f"{CHAT}/{session}/messages/{qa_reply['id']}", params={"project_id": project.id}))
+    assert restored["dispatch"]["message_id"] == dispatch["id"]
+    assert {ref["message_id"] for ref in restored["references"]} == {
+        dispatch["id"] if ref["message_id"] == qa_notice["id"] else ref["message_id"] for ref in qa_reply["references"]
+    }
     original = successful(await client.get(f"{CHAT}/{session}/messages/{sent['id']}", params={"project_id": project.id}))
     assert original["target_agent_id"] == dev_id
 
@@ -499,7 +829,7 @@ async def test_member_reset_rejects_old_version_and_late_model_result(roundtable
                 cancelled.set()
                 return {"action": "answer", "content": stale}
         assert current["version"] == member["version"] + 1
-        return {"action": "answer", "content": "Fresh member generation"}
+        return direct_answer(instruction, "Fresh member generation")
 
     monkeypatch.setattr(main.roundtable_module, "_model_turn", fake_model_turn)
     await send(client, project, session, "before reset", "before")
@@ -517,3 +847,888 @@ async def test_member_reset_rejects_old_version_and_late_model_result(roundtable
     visible = [message["content"] for message in state["messages"]]
     assert stale not in visible
     assert "Fresh member generation" in visible
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("nudge,legacy", [
+    ("toolbar", True), ("？", True), ("还好", True), ("好的。", False), ("接着把剩下两项方案做完", False), ("改聊部署流程", False),
+    ("这个方向和我想的一致，按刚才那个思路来。", False), ("我还没想清楚", False), ("沿着之前确定的范围往下推进", False),
+])
+async def test_follow_up_resumes_unfinished_assignments(roundtable_api, monkeypatch, nudge, legacy):
+    import main
+    from agent_assistants import roundtable_store
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    calls = []
+    product_feedback = "Android 功能清单需要核实"
+    decisions = []
+
+    async def model_turn(_project, _session, member, instruction, materials, budget, stage):
+        calls.append((stage, member["name"]))
+        if stage == "host":
+            if instruction == "规划原生应用":
+                return {"action": "discuss", "content": "分工如下", "topic": "原生应用", "assignments": [
+                    {"name": "产品", "role": "Product", "task": "盘点功能"},
+                    {"name": "架构", "role": "Architecture", "task": "设计架构", "depends_on": ["产品"]},
+                    {"name": "体验", "role": "UX", "task": "设计交互", "depends_on": ["架构"]},
+                ]}
+            if instruction == "只告诉我还有谁没反馈":
+                return {"action": "answer", "content": "架构和体验还没反馈。",
+                        "defer_work": {"reason": "status_only", "user_quote": "只告诉我还有谁没反馈"}}
+            if instruction == "先别做，等我确认":
+                return {"action": "answer", "content": "等你确认。",
+                        "defer_work": {"reason": "hold", "user_quote": "先别做"}}
+            if instruction == "列一下本轮已知的风险":
+                return {"action": "answer", "content": "功能范围仍需核实。",
+                        "defer_work": {"reason": "standalone", "user_quote": "列一下本轮已知的风险"}}
+            if instruction == "这个方向和我想的一致，按刚才那个思路来。":
+                decisions.append(materials.get("decision_correction"))
+                if decisions[-1]:
+                    return {"action": "resume", "content": "请架构和体验继续。"}
+                return {"action": "answer", "content": "好的，就按这个方向。"}
+            if instruction == "沿着之前确定的范围往下推进":
+                decisions.append(materials.get("decision_correction"))
+                return {"action": "answer", "content": "好的，就按这个方向。"}
+            if instruction == "我还没想清楚":
+                decisions.append(materials.get("decision_correction"))
+                return {"action": "answer", "content": "了解。",
+                        "defer_work": {"reason": "hold", "user_quote": "先停下"}}
+            if instruction == "改聊部署流程":
+                return {"action": "answer", "topic": "部署流程", "new_topic": True, "content": "可以讨论部署流程。",
+                        "defer_work": {"reason": "change_topic", "user_quote": "改聊部署流程"}}
+            if instruction == "接着把剩下两项方案做完":
+                assert [row["name"] for row in materials["unfinished_assignments"]] == ["架构", "体验"]
+                return {"action": "resume", "content": "请架构和体验继续。"}
+            return direct_answer(instruction, "还有工作要做。")
+        if stage == "summary":
+            return {"content": "现有结果已汇总。"}
+        if member["name"] == "产品":
+            return {"content": product_feedback, "finding_kind": "unverified"}
+        if member["name"] == "架构":
+            if calls.count(("member", "架构")) == 1:
+                raise TimeoutError()
+            assert materials["dependencies"][0]["content"] == product_feedback
+        if member["name"] == "体验":
+            assert materials["dependencies"][-1]["name"] == "架构"
+        return {"content": member["name"] + "已反馈"}
+
+    async def run(content, key):
+        accepted = await send(client, project, session, content, key)
+        async with asyncio.timeout(3):
+            while True:
+                state = await snapshot(client, project, session)
+                turn = next(t for t in state["rounds"] if t["id"] == accepted["round_id"])
+                if turn["status"] not in {"queued", "running"}:
+                    return state, turn
+                await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model_turn)
+    initial, first = await run("规划原生应用", "initial")
+    assert first["status"] == "partial"
+    assert [a.get("issue", {}).get("reason") for a in initial["topic"]["assignments"]] == [
+        None, "timeout", "dependency",
+    ]
+    if legacy:
+        def old_assignments(_session, state):
+            for item in state["topics"][state["topic_id"]]["assignments"]:
+                item.pop("depends_on", None)
+        await main.project_manager.run_db(project.id, lambda _: roundtable_store.update(project.id, session, old_assignments))
+    member_calls = [call for call in calls if call[0] == "member"]
+    _, question = await run("只告诉我还有谁没反馈", "status")
+    assert [call for call in calls if call[0] == "member"] == member_calls
+    assert question["status"] == "succeeded"
+    if nudge == "toolbar":
+        state = await snapshot(client, project, session)
+        assert state["resume_from_round_id"] == first["id"]
+        body = {"project_id": project.id, "from_round_id": first["id"]}
+        results = await asyncio.gather(*[client.post(f"{route(session)}/resume", json=body) for _ in range(2)])
+        for response in results:
+            successful(response)
+        async with asyncio.timeout(3):
+            while True:
+                state = await snapshot(client, project, session)
+                if len(state["rounds"]) == 3 and state["rounds"][-1]["status"] == "succeeded":
+                    break
+                await asyncio.sleep(0.01)
+        assert not state["resume_from_round_id"]
+        assert [call for call in calls if call[0] == "member"] == member_calls + [("member", "架构"), ("member", "体验")]
+        assert calls[-1][0] == "summary"
+        assert [m["content"] for m in state["messages"] if m["role"] == "user"] == ["规划原生应用", "只告诉我还有谁没反馈"]
+        assert not any(a.get("issue") for a in state["topic"]["assignments"])
+        replay = successful(await client.post(f"{route(session)}/resume", json=body))
+        assert len(replay["rounds"]) == 3
+        return
+    if nudge == "我还没想清楚":
+        finished, invalid = await run(nudge, "misquoted")
+        assert invalid["status"] == "partial" and not finished["paused"]
+        assert len(decisions) == 2
+        assert not any(message["content"] == "了解。" for message in finished["messages"])
+        return
+    if nudge == "改聊部署流程":
+        _, standalone = await run("列一下本轮已知的风险", "standalone")
+        assert standalone["status"] == "succeeded"
+        before = len(calls)
+        held, hold = await run("先别做，等我确认", "hold")
+        assert held["paused"] and hold["status"] == "succeeded"
+        assert [stage for stage, _ in calls[before:]] == ["host"]
+        await send(client, project, session, nudge, "change-topic")
+        await send(client, project, session, nudge, "change-topic")
+        await client.post(f"{route(session)}/resume", json={"project_id": project.id})
+        _, changed = await run(nudge, "change-topic")
+        assert changed["status"] == "succeeded"
+        before = len(calls)
+        await run("好的。", "acknowledge-new-topic")
+        assert [stage for stage, _ in calls[before:]] == ["host"]
+        return
+    if nudge == "还好":
+        await client.post(f"{route(session)}/stop", json={"project_id": project.id})
+        queued = await send(client, project, session, nudge, "continue")
+        paused = await snapshot(client, project, session)
+        assert paused["paused"] and next(t for t in paused["rounds"] if t["id"] == queued["round_id"])["status"] == "queued"
+        assert [call for call in calls if call[0] == "member"] == member_calls
+        await client.post(f"{route(session)}/resume", json={"project_id": project.id})
+    assert question["status"] == "succeeded"
+    finished, resumed = await run(nudge, "continue")
+    if decisions:
+        assert len(decisions) == 2 and decisions[-1]
+        assert not any(message["content"] == "好的，就按这个方向。" for message in finished["messages"])
+    assert resumed["status"] == "succeeded"
+    assert [call for call in calls if call[0] == "member"] == member_calls + [("member", "架构"), ("member", "体验")]
+    if nudge == "还好":
+        assert [stage for stage, _ in calls[-2:]] == ["summary", "host"]
+        resumed = next(turn for turn in finished["rounds"] if turn["message_id"] == first["message_id"] and turn["id"] != first["id"])
+    else:
+        assert calls[-1][0] == "summary"
+    assert [item["round_id"] for item in finished["topic"]["assignments"]] == [first["id"], resumed["id"], resumed["id"]]
+    assert sum(message["content"] == product_feedback for message in finished["messages"]) == 1
+    before = len(calls)
+    await run("？", "nothing-left")
+    assert [stage for stage, _ in calls[before:]] == ["host"]
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("corrects", [True, False])
+@pytest.mark.parametrize("request_text,promise,quote", [
+    ("规划移动端", "我来安排。", "完整功能清单"),
+    ("规划移动端", "好的。", "好的"),
+    ("Plan the mobile app", "OK.", "OK"),
+    ("Plan the mobile app", "Yes.", "Yes"),
+    ("规划移动端", "好的，我来规划。", "好的，我来规划。"),
+    ("规划移动端", "好的，仍按 Android 优先、双端全功能对齐 Web 的方向规划。",
+     "好的，仍按 Android 优先、双端全功能对齐 Web 的方向规划。"),
+    ("Plan the mobile app", "Sure, I’ll put together a plan.", "I’ll put together a plan."),
+])
+async def test_fresh_topic_promise_does_not_finish_work(roundtable_api, monkeypatch, corrects, request_text, promise, quote):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    stages = []
+
+    async def model_turn(_project, _session, member, instruction, materials, budget, stage):
+        stages.append(stage)
+        if stage == "host":
+            if corrects and materials.get("decision_correction"):
+                return {"action": "discuss", "topic": "移动端", "content": "请产品盘点。",
+                        "assignments": [{"name": "产品", "role": "Product", "task": "盘点移动端范围"}]}
+            return {"action": "answer", "content": promise,
+                    "answer_evidence": {"user_quote": request_text, "result_quote": quote}}
+        return {"content": "首期包括消息和任务。"}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model_turn)
+    await send(client, project, session, request_text, "new-topic")
+    state = await wait_for_round(client, project, session, "succeeded" if corrects else "partial")
+    assert stages == (["host", "host", "member", "summary"] if corrects else ["host", "host"])
+    assert not any(m["content"] == promise for m in state["messages"])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("failed_stage", ["host", "summary"])
+async def test_continue_retries_only_missing_coordinator_stage(roundtable_api, monkeypatch, failed_stage):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    calls = []
+    request = "核对移动端功能"
+    recovered = False
+
+    async def model_turn(_project, _session, _member, instruction, materials, budget, stage):
+        calls.append(stage)
+        if stage == "host":
+            assert instruction == request
+            if stage == failed_stage and not recovered:
+                return {"action": "answer", "content": "我来安排。"}
+            return {"action": "discuss", "topic": "移动端", "content": "请产品盘点。",
+                    "assignments": [{"name": "产品", "role": "Product", "task": "列出功能"}]}
+        if stage == failed_stage and not recovered:
+            raise TimeoutError()
+        if stage == "summary":
+            assert materials["dependencies"][0]["content"] == "消息和任务。"
+        return {"content": "消息和任务。"}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model_turn)
+    accepted = await send(client, project, session, request, "initial")
+    state = await wait_for_round(client, project, session, "partial")
+    assert state["resume_from_round_id"] == accepted["round_id"]
+    recovered = True
+    before = len(calls)
+    successful(await client.post(f"{route(session)}/resume", json={
+        "project_id": project.id, "from_round_id": accepted["round_id"],
+    }))
+    state = await wait_for_round(client, project, session, "succeeded")
+    assert calls[before:] == (["summary"] if failed_stage == "summary" else ["host", "member", "summary"])
+    assert state["resume_from_round_id"] is None
+    assert [m["content"] for m in state["messages"] if m["role"] == "user"] == [request]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("request_text,reply,excerpt", [
+    ("首期哪个平台？", "Android。", "Android"),
+    ("只需确认收到", "好的。", "好的"),
+    ("首期支持 iOS 吗？", "是的。", "是的"),
+    ("Does the app support iOS?", "Yes.", "Yes"),
+    ("规划移动端", "我来规划。第一阶段实现 Android 消息和任务。", "第一阶段实现 Android 消息和任务"),
+    ("只需确认：是否会按这个方向规划？", "好的，我来规划。", "我来规划。"),
+    ("Just confirm you will prepare the plan.", "I will prepare a plan.", "I will prepare a plan."),
+])
+async def test_delivered_direct_answer_finishes_once(roundtable_api, monkeypatch, request_text, reply, excerpt):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    stages = []
+
+    async def model_turn(_project, _session, member, instruction, materials, budget, stage):
+        stages.append(stage)
+        return {"action": "answer", "content": reply,
+                "answer_evidence": {"user_quote": request_text, "result_quote": excerpt}}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model_turn)
+    await send(client, project, session, request_text, "direct")
+    state = await wait_for_round(client, project, session, "succeeded")
+    assert stages == ["host"] and any(m["content"] == reply for m in state["messages"])
+
+
+@pytest.mark.anyio
+async def test_pending_insert_applies_to_original_call_before_dispatch(roundtable_api, monkeypatch):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    route_messages = f"{route(session)}/messages"
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def model_turn(_project, _session, member, instruction, materials, budget, stage):
+        calls.append((member["id"], stage, instruction))
+        if len(calls) == 1:
+            started.set()
+            await release.wait()
+            return direct_answer("Initial question", "Original answer")
+        return direct_answer("Use the revised scope", "Revised answer")
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model_turn)
+    turn = await send(client, project, session, "Initial question", "initial")
+    await asyncio.wait_for(started.wait(), 2)
+    active_id = (await snapshot(client, project, session))["active_message"]["id"]
+    payload = {"project_id": project.id, "target_agent_id": "host", "pending_for_message_id": active_id,
+               "content": "Use the revised scope"}
+    headers = {"Idempotency-Key": "insert"}
+    try:
+        stale = await client.post(route_messages, json={**payload, "pending_for_message_id": "wrong"}, headers=headers)
+        assert stale.status_code == 409
+        attempts = await asyncio.gather(*(client.post(route_messages, json=payload, headers=headers) for _ in range(2)))
+        accepted = successful(attempts[0])
+        assert successful(attempts[1]) == accepted
+        pending = (await snapshot(client, project, session))["drafts"]
+        assert [(item["id"], item["pending_round_id"], item["target_agent_id"]) for item in pending] == [
+            (accepted["draft_id"], turn["round_id"], "host")]
+    finally:
+        release.set()
+    done = await wait_for_round(client, project, session, "succeeded")
+    assert len(calls) == 2 and calls[1][:2] == ("host", "host")
+    assert payload["content"] in calls[1][2]
+    assert not done["drafts"]
+    assert len(done["rounds"]) == 1
+    assert next(m for m in done["messages"] if m["id"] == accepted["draft_id"])["created_at"] == pending[0]["created_at"]
+    assert [m["content"] for m in done["messages"]].count(payload["content"]) == 1
+    assert any(m["content"] == "Revised answer" for m in done["messages"])
+    assert successful(await client.post(route_messages, json=payload, headers=headers)) == accepted
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("stop", [True, False], ids=["stopped", "failed"])
+async def test_pending_member_insert_survives_interruption_for_manual_delivery(roundtable_api, monkeypatch, stop):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    base = route(session)
+    member_started, finish_first, processing, interrupt = (asyncio.Event() for _ in range(4))
+    recipients = []
+    supplement = "Check Android support"
+
+    async def model_turn(_project, _session, member, instruction, materials, budget, stage):
+        if stage == "host":
+            return {"action": "discuss", "topic": "Devices", "content": "Check supported devices",
+                    "assignments": [{"name": "Product", "role": "product", "task": "Check device types"}]}
+        if stage == "summary":
+            return {"content": "Device list summarized."}
+        recipients.append(member["id"])
+        if instruction == "Check device types":
+            member_started.set()
+            await finish_first.wait()
+        elif instruction != supplement:
+            processing.set()
+            await interrupt.wait()
+            raise RuntimeError("simulated interrupted revision")
+        return {"content": "Device list ready"}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model_turn)
+    await send(client, project, session, "Identify device types", "initial")
+    await asyncio.wait_for(member_started.wait(), 2)
+    live = await snapshot(client, project, session)
+    payload = {"project_id": project.id, "pending_for_message_id": live["active_message"]["id"],
+               "target_agent_id": live["active_agent_id"], "content": supplement}
+
+    async def insert(key, **changes):
+        return await client.post(f"{base}/messages", json={**payload, **changes}, headers={"Idempotency-Key": key})
+
+    try:
+        assert (await insert("wrong-member", target_agent_id="host")).status_code == 409
+        discard = successful(await insert("discard"))
+        successful(await client.delete(f"{base}/drafts/{discard['draft_id']}", params={"project_id": project.id}))
+        assert successful(await insert("discard")) == discard
+        assert not (await snapshot(client, project, session))["drafts"]
+        accepted = successful(await insert("insert"))
+        finish_first.set()
+        await asyncio.wait_for(processing.wait(), 2)
+        assert (await snapshot(client, project, session))["drafts"][0]["processing"]
+        blocked = await client.delete(f"{base}/drafts/{accepted['draft_id']}", params={"project_id": project.id})
+        assert blocked.status_code == 409
+        assert (await insert("stale")).status_code == 409
+        if stop:
+            successful(await client.post(f"{base}/stop", json={"project_id": project.id}))
+        interrupt.set()
+        done = await wait_for_round(client, project, session, "stopped" if stop else "partial")
+        assert not done["drafts"][0]["processing"]
+        assert done["drafts"][0]["target_agent_id"] == live["active_agent_id"]
+        send_draft = {"project_id": project.id, "draft_id": accepted["draft_id"], "target_agent_id": "host"}
+        manual = successful(await client.post(f"{base}/messages", json=send_draft, headers={"Idempotency-Key": "manual"}))
+        if stop:
+            successful(await client.post(f"{base}/resume", json={"project_id": project.id}))
+        async with asyncio.timeout(3):
+            while True:
+                done = await snapshot(client, project, session)
+                if any(turn["id"] == manual["round_id"] and turn["status"] == "succeeded" for turn in done["rounds"]):
+                    break
+                await asyncio.sleep(.01)
+        assert not done["drafts"]
+        assert [item["content"] for item in done["messages"]].count(supplement) == 1
+        assert recipients == [live["active_agent_id"]] * (4 if stop else 3)
+        assert successful(await insert("insert")) == accepted
+    finally:
+        finish_first.set()
+        interrupt.set()
+
+
+@pytest.mark.anyio
+async def test_pending_member_revision_keeps_supplement_across_evidence_lookup(roundtable_api, monkeypatch):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    member_started, release = asyncio.Event(), asyncio.Event()
+    stages = []
+    supplement = "Check the actual requirement"
+
+    async def model_turn(_project, _session, member, instruction, materials, budget, stage):
+        stages.append(stage)
+        if stage == "host":
+            return {"action": "discuss", "topic": "Devices", "content": "Check devices",
+                    "assignments": [{"name": "Product", "role": "product", "task": "Check device types"}]}
+        if stage == "summary":
+            assert materials["dependencies"][0]["content"] == "Revised after lookup"
+            return {"content": "Devices verified"}
+        if not member_started.is_set():
+            member_started.set()
+            await release.wait()
+            return {"content": "Initial device list"}
+        assert supplement in instruction
+        if materials["evidence"]:
+            return {"content": "Revised after lookup"}
+        return {"lookup": {"message_id": submitted["message_id"]}}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model_turn)
+    submitted = await send(client, project, session, "Identify devices", "initial")
+    await asyncio.wait_for(member_started.wait(), 2)
+    try:
+        live = await snapshot(client, project, session)
+        accepted = successful(await client.post(f"{route(session)}/messages", json={
+            "project_id": project.id, "pending_for_message_id": live["active_message"]["id"],
+            "target_agent_id": live["active_agent_id"], "content": supplement,
+        }, headers={"Idempotency-Key": "insert"}))
+    finally:
+        release.set()
+    done = await wait_for_round(client, project, session, "succeeded")
+    assert stages == ["host", "member", "member", "member", "summary"]
+    assert not done["drafts"]
+    assert [m["id"] for m in done["messages"] if m["content"] == supplement] == [accepted["draft_id"]]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("confirmed", [True, False], ids=["confirmed", "missing-receipt"])
+@pytest.mark.parametrize("batch", [True, False], ids=["batch", "single"])
+async def test_live_roundtable_draft_edit_and_send_wait_for_engine_delivery(roundtable_api, monkeypatch, confirmed, batch):
+    import main
+    from agent_assistants import roundtable_model
+    from engines.core.events import InternalEvent
+    from types import SimpleNamespace
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    base = route(session)
+    ready, received, acknowledge, finish = (asyncio.Event() for _ in range(4))
+    expected = "revised\n\nsecond" if batch else "revised"
+    observed = []
+
+    class Engine:
+        supports_resume = False
+        capabilities = SimpleNamespace(supports_live_step_message=True)
+
+        def spawn_coordinator_once(self, **kwargs):
+            self.queue = kwargs["live_message_queue"]
+
+    async def invoke(engine_id, model, cwd, prompt, session_id, on_event, *, spawner, **kwargs):
+        engine = Engine()
+        spawner(engine)
+        await on_event(InternalEvent(type="prompt_input", data={"prompt": prompt, "system_prompt": "Stage rules"}))
+        await on_event(InternalEvent(type="agent_thought_chunk", data={"content": {"text": "First thought"}}))
+        await on_event(InternalEvent(type="agent_message_chunk", data={"content": {"text": '{"content":"Prior words'}}))
+        ready.set()
+        message_id, content = await engine.queue.get()
+        observed.append(content)
+        received.set()
+        await acknowledge.wait()
+        if confirmed:
+            await on_event(InternalEvent(type="live_message", data={"message_id": message_id, "status": "delivered"}))
+        await finish.wait()
+        return json.dumps(direct_answer(expected if confirmed else "Start", "Included the edit")), [], None
+
+    monkeypatch.setattr(roundtable_model, "invoke_engine", invoke)
+    await send(client, project, session, "Start", "start")
+    try:
+        await asyncio.wait_for(ready.wait(), 2)
+        live = await snapshot(client, project, session)
+        draft = successful(await client.post(f"{base}/messages", json={
+            "project_id": project.id, "content": "old", "target_agent_id": live["active_agent_id"],
+            "pending_for_message_id": live["active_message"]["id"],
+        }, headers={"Idempotency-Key": "insert"}))
+        edit = f"{base}/drafts/{draft['draft_id']}"
+        updated = successful(await client.patch(edit, json={"project_id": project.id, "content": "revised"}))
+        assert updated["content"] == "revised"
+        payload = {"draft_id": draft["draft_id"]}
+        if batch:
+            second = successful(await client.post(f"{base}/messages", json={
+                "project_id": project.id, "content": "second", "target_agent_id": live["active_agent_id"],
+                "pending_for_message_id": live["active_message"]["id"],
+            }, headers={"Idempotency-Key": "insert-second"}))
+            payload = {"draft_ids": [draft["draft_id"], second["draft_id"]], "target_agent_id": live["active_agent_id"]}
+        post = lambda: client.post(f"{base}/messages", json={"project_id": project.id, **payload},
+                                   headers={"Idempotency-Key": "send"})
+        accepted = successful(await post())
+        assert accepted["status"] == "queued"
+        assert successful(await post()) == accepted
+        await asyncio.wait_for(received.wait(), 2)
+        assert (await client.patch(edit, json={"project_id": project.id, "content": "late"})).status_code == 409
+        assert (await snapshot(client, project, session))["drafts"][0]["processing"]
+        acknowledge.set()
+        if not confirmed:
+            finish.set()
+            done = await wait_for_round(client, project, session, "succeeded")
+            assert [row["content"] for row in done["drafts"]] == (["revised", "second"] if batch else ["revised"])
+            assert all(row["delivery_unconfirmed"] and not row["processing"] for row in done["drafts"])
+            assert observed == [expected] and not any(m["content"] == expected for m in done["messages"])
+            return
+        async with asyncio.timeout(2):
+            while (await snapshot(client, project, session))["drafts"]:
+                await asyncio.sleep(.01)
+        finish.set()
+        done = await wait_for_round(client, project, session, "succeeded")
+        assert observed == [expected]
+        history = done["messages"]
+        prior = next(i for i, item in enumerate(history) if item["content"] == "Prior words")
+        assert [item["content"] for item in history[prior:prior + 3]] == ["Prior words", expected, "Included the edit"]
+        assert "Stage rules" in history[prior]["prompt"]
+        assert history[prior]["event_detail"]["available"]
+        assert history[prior + 2]["prompt"] == expected
+        assert len(done["rounds"]) == 1
+        assert [m["id"] for m in done["messages"] if m["content"] == expected] == [draft["draft_id"]]
+        assert successful(await post())["message_id"] == draft["draft_id"]
+    finally:
+        acknowledge.set()
+        finish.set()
+
+
+@pytest.mark.anyio
+async def test_restart_keeps_unacknowledged_live_insert_for_manual_decision(roundtable_api):
+    import main
+    from agent_assistants import roundtable_store as store
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+
+    def simulate_restart(project_db):
+        def persisted(_session, state):
+            state["active_round_id"] = "round"
+            state["drafts"].append({
+                "id": "insert", "pending_round_id": "round", "pending_for_message_id": "original",
+                "content": "Keep this supplement", "target_agent_id": "host",
+                "processing": True, "live_requested": True,
+            })
+        store.update(project.id, session, persisted)
+        store.recover(project_db)
+
+    await main.project_manager.run_db(project.id, simulate_restart)
+    state = await snapshot(client, project, session)
+    assert state["paused"] and state["active_round_id"] is None
+    draft, = state["drafts"]
+    assert draft["delivery_unconfirmed"] and not draft["processing"]
+    assert not draft.get("live_requested") and draft["content"] == "Keep this supplement"
+
+
+@pytest.mark.anyio
+async def test_batch_drafts_reorder_send_and_clear(roundtable_api, monkeypatch):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    base = route(session)
+    monkeypatch.setattr(main.roundtable_module, "_kick", lambda *_: None)
+    body = {"project_id": project.id, "target_agent_id": "host"}
+    ids = [successful(await client.post(f"{base}/drafts", json=dict(body, content=content)))["id"]
+           for content in ("first", "second", "keep")]
+    batch = lambda action, ids, **kwargs: client.post(
+        f"{base}/drafts/batch", json={**body, "action": action, "ids": ids, **kwargs})
+    assert (await batch("reorder", ids[:2])).status_code == 409
+    assert (await batch("clear", ids, target_agent_id="elsewhere")).status_code == 409
+    successful(await batch("reorder", list(reversed(ids))))
+    assert [d["id"] for d in (await snapshot(client, project, session))["drafts"]] == list(reversed(ids))
+    post = lambda: client.post(f"{base}/messages", json=dict(body, draft_ids=ids[1::-1]),
+                               headers={"Idempotency-Key": "send-both"})
+    sent = successful(await post())
+    assert successful(await post()) == sent
+    done = await snapshot(client, project, session)
+    assert [m["content"] for m in done["messages"] if m["role"] == "user"] == ["second\n\nfirst"]
+    assert [d["id"] for d in done["drafts"]] == ids[2:]
+    successful(await batch("clear", ids[2:]))
+    assert not (await snapshot(client, project, session))["drafts"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("outcome", ["commit", "timeout"])
+async def test_member_public_body_survives_lookup_and_final_write(roundtable_api, monkeypatch, outcome):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    module = main.roundtable_module
+    second_call, finish_engine = asyncio.Event(), asyncio.Event()
+    writing, finish_write = asyncio.Event(), asyncio.Event()
+    first_body, second_body = "Checking the original requirement.", "Reuse the existing gateway."
+    lookup_ids = []
+
+    async def model_turn(_project, _session, member, instruction, materials, budget, stage):
+        if stage == "host":
+            return {"action": "discuss", "topic": "Android", "content": "Check the architecture",
+                    "assignments": [{"name": "Architecture", "role": "architect", "task": "Check gateway"}]}
+        if stage == "summary":
+            return {"content": "Architecture review complete."}
+        details = member["_message_details"]
+        if not lookup_ids:
+            lookup_ids.append(details["message_id"])
+            details["live_content"] = first_body
+            return {"content": first_body, "lookup": {"query": "Android"}}
+        details["live_content"] = second_body
+        second_call.set()
+        await finish_engine.wait()
+        if outcome == "timeout":
+            raise TimeoutError()
+        return {"content": second_body}
+
+    record = module._record_reply
+    async def slow_record(*args, **kwargs):
+        if args[2]["name"] == "Architecture":
+            writing.set()
+            await finish_write.wait()
+        return await record(*args, **kwargs)
+
+    monkeypatch.setattr(module, "_model_turn", model_turn)
+    monkeypatch.setattr(module, "_record_reply", slow_record)
+    await send(client, project, session, "Review the architecture", "review")
+    try:
+        await asyncio.wait_for(second_call.wait(), 3)
+        current = await snapshot(client, project, session)
+        live = current["active_message"]
+        assert live["content"] == second_body
+        assert any(m["id"] == lookup_ids[0] and m["content"] == first_body for m in current["messages"])
+        finish_engine.set()
+        if outcome == "commit":
+            await asyncio.wait_for(writing.wait(), 3)
+            before_commit = await snapshot(client, project, session)
+            assert before_commit["active_message"]["id"] == live["id"]
+            assert before_commit["active_message"]["content"] == second_body
+    finally:
+        finish_engine.set()
+        finish_write.set()
+    result = await wait_for_round(client, project, session, "partial" if outcome == "timeout" else "succeeded")
+    rows = [m for m in result["messages"] if m.get("author_name") == "Architecture"]
+    assert [(m["id"], m["content"]) for m in rows] == [(lookup_ids[0], first_body), (live["id"], second_body)]
+    assert rows[-1]["status"] == ("failed" if outcome == "timeout" else "succeeded")
+    assert bool(result["resume_from_round_id"]) == (outcome == "timeout")
+
+
+@pytest.mark.anyio
+async def test_roundtable_fans_out_member_requests_and_shares_work(roundtable_api, monkeypatch):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+
+    async def model(_project, _session, member, instruction, materials, _budget, stage):
+        if stage == "host":
+            return {"action": "discuss", "topic": "Release", "content": "Team review.", "assignments": [
+                {"name": name, "role": "Reviewer", "task": f"Review {name}."} for name in ("Build", "Docs", "QA")
+            ]}
+        if stage == "summary":
+            return {"content": "Reviewed."}
+        if instruction == "Request reviews.":
+            recipients = {item["name"]: item["id"] for item in materials["available_members"]}
+            return {"content": "Release evidence.", "follow_ups": [
+                {"target_agent_id": recipients["QA"], "task": "Confirm QA.", "depends_on": [recipients["Docs"]]},
+                {"target_agent_id": recipients["Docs"], "task": "Confirm Docs."},
+            ]}
+        if instruction == "Confirm QA.":
+            assert {reply["content"] for reply in materials["dependencies"]} == {"Release evidence.", "Done: Confirm Docs."}
+        board = materials["round_board"]
+        assert board["participant_count"] == 3
+        assert len(board["assignments"]) == 3
+        return {"content": f"Done: {instruction}"}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    await send(client, project, session, "Review release.", "main")
+    state = await wait_for_round(client, project, session, "succeeded")
+    build = next(item for item in state["members"] if item["name"] == "Build")
+    sent = successful(await client.post(f"{route(session)}/messages", json={
+        "project_id": project.id, "content": "Request reviews.", "target_agent_id": build["id"],
+    }, headers={"Idempotency-Key": "reviews"}))
+    async with asyncio.timeout(3):
+        while True:
+            state = await snapshot(client, project, session)
+            turn = next(item for item in state["rounds"] if item["id"] == sent["round_id"])
+            if turn["status"] not in ("queued", "running"):
+                break
+            await asyncio.sleep(.01)
+    assert turn["status"] == "succeeded"
+    for name in ("Docs", "QA"):
+        request = next(m for m in state["messages"] if m["content"] == f"Confirm {name}.")
+        answer = next(m for m in state["messages"] if m["content"] == f"Done: Confirm {name}.")
+        assert request["agent_id"] == build["id"]
+        assert request["target_agent_id"] == answer["agent_id"]
+        assert answer["dispatch"]["message_id"] == request["id"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("interrupted", ["original", "handoff", "restart", "legacy"])
+async def test_direct_mention_continues_before_queued_messages(roundtable_api, monkeypatch, interrupted):
+    import main
+    from agent_assistants.roundtable_store import recover, update
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    module = main.roundtable_module
+    calls = []
+    started = asyncio.Event()
+    blocked_task = "Inspect release." if interrupted in {"original", "legacy"} else "Review limits."
+
+    async def model(_project, _session, member, instruction, materials, _budget, stage):
+        calls.append(instruction)
+        if instruction == "Form team.":
+            return {"action": "discuss", "topic": "Release", "content": "Forming the team.", "assignments": [
+                {"name": name, "role": "Reviewer", "task": f"Prepare {name}."} for name in ("Build", "QA", "Docs")
+            ]}
+        if instruction == blocked_task and calls.count(instruction) == 1:
+            started.set()
+            await asyncio.Future()
+        if instruction == "Inspect release.":
+            recipients = {item["name"]: item["id"] for item in materials["available_members"]}
+            return {"content": "Build findings.", "follow_ups": [
+                {"target_agent_id": recipients["QA"], "task": "Review limits."},
+                {"target_agent_id": recipients["Docs"], "task": "Record limits.", "depends_on": [recipients["QA"]]},
+            ]}
+        if instruction == "Record limits.":
+            assert {item["content"] for item in materials["dependencies"]} == {"Build findings.", "QA findings."}
+        if instruction == "Review limits.":
+            assert materials["dependencies"][0]["content"] == "Build findings."
+            return {"content": "QA findings."}
+        if instruction == "Next question.":
+            assert stage == "host"
+            return direct_answer(instruction, "Next answer.")
+        return {"content": f"Done: {instruction}"}
+
+    monkeypatch.setattr(module, "_model_turn", model)
+    await send(client, project, session, "Form team.", "team")
+    initial = await wait_for_round(client, project, session, "succeeded")
+    member = next(item for item in initial["members"] if item["name"] == "Build")
+    calls.clear()
+    directed = successful(await client.post(f"{route(session)}/messages", json={
+        "project_id": project.id, "target_agent_id": member["id"], "content": "Inspect release.",
+    }, headers={"Idempotency-Key": "inspect"}))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    queued = await send(client, project, session, "Next question.", "next")
+    if interrupted == "restart":
+        # Recovery reads the committed state as it would after the worker disappears.
+        await main.project_manager.run_db(project.id, recover)
+        module._cancel_round((project.id, session))
+    else:
+        successful(await client.post(f"{route(session)}/stop", json={"project_id": project.id}))
+    if interrupted == "legacy":
+        await main.project_manager.run_db(project.id, lambda _: update(
+            project.id, session, lambda _session, state: state.pop("direct_work"),
+        ))
+    paused = await snapshot(client, project, session)
+    assert paused["resume_from_round_id"] == directed["round_id"]
+    assert paused["paused"]
+    request = {"project_id": project.id, "from_round_id": directed["round_id"]}
+    for response in await asyncio.gather(*[
+        client.post(f"{route(session)}/resume", json=request) for _ in range(2)
+    ]):
+        successful(response)
+    async with asyncio.timeout(3):
+        while True:
+            state = await snapshot(client, project, session)
+            next_round = next(item for item in state["rounds"] if item["id"] == queued["round_id"])
+            if next_round["status"] == "succeeded":
+                break
+            await asyncio.sleep(.01)
+    expected = ["Inspect release.", "Review limits.", "Record limits.", "Next question."]
+    expected.insert(expected.index(blocked_task), blocked_task)
+    assert calls == expected
+    retries = [item for item in state["rounds"] if item["message_id"] == directed["message_id"]]
+    assert len(retries) == 2 and retries[-1]["status"] == "succeeded"
+    assert all(item["target_agent_id"] == member["id"] for item in retries)
+    assert state["last_finished_round_id"] == queued["round_id"]
+    assert next(m for m in state["messages"] if m["id"] == directed["message_id"])["status"] == "succeeded"
+    assert state["resume_from_round_id"] is None
+    assert sum(m["content"] == "Build findings." for m in state["messages"]) == 1
+    [notice] = [m for m in state["messages"] if m["content"] == "Review limits."]
+    [reply] = [m for m in state["messages"] if m["content"] == "QA findings."]
+    assert reply["dispatch"]["message_id"] == notice["id"]
+    assert [m["content"] for m in state["messages"] if m["role"] == "user"] == [
+        "Form team.", "Inspect release.", "Next question.",
+    ]
+
+
+@pytest.mark.anyio
+async def test_codex_roundtable_allocates_reads_by_assignment_and_passes_verified_dependencies(roundtable_api, monkeypatch):
+    import main
+    from pathlib import Path
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "codex",
+    }))["id"]
+    names = ("产品规划", "原生架构", "移动端体验", "验收测试")
+    for index in range(len(names)):
+        (Path(project.path) / f"case-{index}.md").write_text(f"Fixture evidence {index}.", encoding="utf-8")
+
+    async def model(_project, _session, member, instruction, materials, budget, stage):
+        budget.claim_request()
+        if stage == "host":
+            return {"action": "discuss", "topic": "验收", "content": "四位成员核对范围。", "assignments": [
+                {"name": name, "role": "评审", "task": str(index),
+                 "depends_on": [names[0]] if index == 1 else []}
+                for index, name in enumerate(names)
+            ]}
+        if stage == "summary":
+            assert len(materials["dependencies"]) == 5
+            return {"content": "四项均已核实，离线草稿纳入首版。",
+                    "source_ids": [materials["entries"][0]["id"], materials["source_details"][0]["id"]],
+                    "verified_findings": [
+                {"claim": source["text"], "source_id": source["id"], "quote": source["text"],
+                 "explanation": "The test fixture states the finding."}
+                for source in materials["source_details"]
+            ]}
+        if instruction == "确认草稿":
+            upstream, = materials["dependencies"]
+            assert upstream["content"] == "已核实 1"
+            return {"content": "草稿纳入首版。", "source_ids": upstream["source_ids"]}
+        if instruction == "1":
+            assert materials["dependencies"][0]["content"] == "已核实 0"
+        evidence = materials["evidence"]
+        if not evidence:
+            return {"lookup": {"path": f"case-{instruction}.md"}, "content": "正在核对。"}
+        if instruction == "3" and materials["lookup_status"].startswith("Evidence is supplied"):
+            return {"lookup": {"path": "case-3.md"}}
+        result = {"content": f"已核实 {instruction}", "source_ids": [evidence[0]["id"]]}
+        if instruction == "3":
+            result["source_ids"].append("board-entry-id")
+        if instruction == "1":
+            result["follow_ups"] = [{
+                "target_agent_id": next(item["id"] for item in materials["available_members"] if item["name"] == names[0]),
+                "task": "确认草稿",
+            }]
+        return result
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    await send(client, project, session, "核对首版需求。", "read")
+    state = await wait_for_round(client, project, session, "succeeded")
+    assert len(state["members"]) == 5
+    assert len({m["id"] for m in state["messages"] if m["content"] == "正在核对。"}) == 4
+    assert state["topic"]["summary"] == "四项均已核实，离线草稿纳入首版。"
+    assert sum(entry["kind"] == "fact" for entry in state["topic"]["entries"]) == 4
+    assert len(state["topic"]["summary_sources"]) == 1
+    assert state["topic"]["summary_sources"][0]["locator"].startswith("case-")
+    qa = next(entry for entry in state["topic"]["entries"] if entry["content"] == "已核实 3")
+    assert qa["kind"] == "assumption"
+    assert [source["locator"] for source in qa["sources"]] == ["case-3.md"]
+
+
+@pytest.mark.anyio
+async def test_independent_members_start_together_and_dependencies_wait(roundtable_api, monkeypatch):
+    import main
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    gates = {name: asyncio.Event() for name in ("Build", "Docs", "QA")}
+    started = {name: asyncio.Event() for name in gates}
+
+    async def model(_project, _session, member, _instruction, materials, _budget, stage):
+        if stage == "host":
+            return {"action": "discuss", "topic": "Release", "content": "Team review.", "assignments": [
+                {"name": name, "role": "Reviewer", "task": f"Review {name}.",
+                 "depends_on": ["Build"] if name == "QA" else []} for name in gates
+            ]}
+        if stage == "summary":
+            return {"content": "Reviewed."}
+        name = member["name"]
+        if name == "QA":
+            assert materials["dependencies"][0]["content"] == "Build result."
+        started[name].set()
+        await gates[name].wait()
+        return {"content": f"{name} result."}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    await send(client, project, session, "Review release.", "review")
+    async with asyncio.timeout(3):
+        await asyncio.gather(started["Build"].wait(), started["Docs"].wait())
+        state = await snapshot(client, project, session)
+        assert {m["author_name"] for m in state["active_messages"]} == {"Build", "Docs"}
+        assert not started["QA"].is_set()
+        gates["Build"].set()
+        await started["QA"].wait()
+        assert not gates["Docs"].is_set()
+        gates["QA"].set()
+        gates["Docs"].set()
+    await wait_for_round(client, project, session, "succeeded")

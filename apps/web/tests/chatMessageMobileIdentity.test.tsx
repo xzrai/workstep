@@ -58,6 +58,7 @@ test('own task messages retain the saved author name for mobile display', async 
     await act(async () => root.render(<I18nProvider><TaskConversationMessage
       message={{ id: 'message', role: 'user', channel: 'execution', step_key: 'write',
         author_name: '谢测试1', content: '继续编写', created_at: '2026-01-01T00:00:00Z' }}
+      compact
       task={null} steps={[{ key: 'write', label: '编写', color: '#123456', prompt: '', inputs: [], outputs: [] }]}
       stepProgress={[]} reviews={[]} artifacts={[]}
       latestStepMessageIds={new Map()} latestExecutionMessageIds={new Map()}
@@ -65,6 +66,7 @@ test('own task messages retain the saved author name for mobile display', async 
       sessionIdForStep={() => null} stepLastRef={{ current: {} }}
     /></I18nProvider>))
     assert.equal(container.querySelector('.chat-message-sender-mobile')?.textContent, '谢测试1')
+    assert.equal(container.querySelector('.chat-message-avatar')?.textContent, '谢测')
     assert.match(container.textContent || '', /@编写/)
     assert.match(container.textContent || '', /继续编写/)
   } finally {

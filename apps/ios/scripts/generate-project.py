@@ -19,16 +19,18 @@ def reference(path, kind):
 
 
 sources = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / "WorkStep").rglob("*.swift"))
-resources = ["WorkStep/Resources/bridge.js", "WorkStep/Resources/navigation.js", "WorkStep/Resources/Assets.xcassets"]
+resources = ["WorkStep/Resources/bridge.js", "WorkStep/Resources/navigation.js", "WorkStep/Resources/native-direct-test.html", "WorkStep/Resources/Assets.xcassets"]
 refs = {path: reference(path, "sourcecode.swift") for path in sources}
 refs.update({path: reference(path, "folder.assetcatalog" if path.endswith("xcassets") else "sourcecode.javascript") for path in resources})
 refs["WorkStep/Info.plist"] = reference("WorkStep/Info.plist", "text.plist.xml")
 test_path = "WorkStepUITests/WorkStepUITests.swift"
 test_ref = reference(test_path, "sourcecode.swift")
+native_test_path = "WorkStepUITests/NativeDirectTests.swift"
+native_test_ref = reference(native_test_path, "sourcecode.swift")
 product = add("product", isa="PBXFileReference", explicitFileType="wrapper.application", path="WorkStep.app", sourceTree="BUILT_PRODUCTS_DIR")
 test_product = add("test-product", isa="PBXFileReference", explicitFileType="wrapper.cfbundle", path="WorkStepUITests.xctest", sourceTree="BUILT_PRODUCTS_DIR")
 products = add("products", isa="PBXGroup", children=[product, test_product], name="Products", sourceTree="<group>")
-group = add("group", isa="PBXGroup", children=list(refs.values()) + [test_ref, products], sourceTree="<group>")
+group = add("group", isa="PBXGroup", children=list(refs.values()) + [test_ref, native_test_ref, products], sourceTree="<group>")
 
 
 def phase(name, kind, files):
@@ -39,7 +41,9 @@ def phase(name, kind, files):
 source_phase = phase("sources", "PBXSourcesBuildPhase", [(path, refs[path]) for path in sources])
 resource_phase = phase("resources", "PBXResourcesBuildPhase", [(path, refs[path]) for path in resources])
 framework_phase = phase("frameworks", "PBXFrameworksBuildPhase", [])
-test_phase = phase("test-sources", "PBXSourcesBuildPhase", [(test_path, test_ref)])
+test_phase = phase("test-sources", "PBXSourcesBuildPhase", [(test_path, test_ref), (native_test_path, native_test_ref)] + [
+    ("ui:" + path, refs[path]) for path in sources if path.startswith("WorkStep/Core/Direct/")
+])
 
 
 def configurations(name, settings):

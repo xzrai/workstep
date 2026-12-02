@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import {
-  CalendarDays, Heart, CircleAlert, AudioLines, Keyboard, MicOff, Phone, PhoneOff, Camera, CameraOff, SwitchCamera, ScanFace, ThumbsUp, ThumbsDown, Volume2, VolumeOff, Square, ScanLine, Plug, Archive, BarChart3, Bell, Book, Bookmark, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Clock, Copy, Download, Drama, Ellipsis, Eye, EyeOff,
+  CalendarDays, Heart, CircleAlert, AudioLines, Keyboard, MicOff, Phone, PhoneOff, Camera, CameraOff, SwitchCamera, ScanFace, ThumbsUp, ThumbsDown, Volume2, VolumeOff, Square, ScanLine, Plug, Archive, BarChart3, Bell, Book, Bookmark, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDollarSign, Clock, Copy, Download, Drama, Ellipsis, Eraser, Eye, EyeOff,
   ExternalLink, FileText, Folder, FolderOpen, GitFork, GripVertical, Image as ImageIcon, Layers, LayoutGrid, Link, List, Monitor, Smartphone, MousePointer2, PanelTop,
   CircleHelp, Crosshair, Maximize2, Menu, Mic, Lightbulb, LoaderCircle, Minimize2, Minus, Paperclip, Pencil, Play, Plus, RefreshCw, RotateCcw, Settings, Share2, SlidersHorizontal,
   ArrowRight, AtSign, ClipboardList, CodeXml, Compass, ListChecks, House, MessageCircle, MessageCircleHeart, MessagesSquare, PanelsTopLeft, PanelLeftClose, PanelLeftOpen, Radio, Search, Save, ShieldCheck, Sparkles, Table, Terminal, Trash2, Undo2, Upload, User, Users, Webhook, Workflow, X, Zap,
@@ -64,6 +64,7 @@ const glyphs = {
   download: Download,
   drama: Drama,
   ellipsis: Ellipsis,
+  eraser: Eraser,
   eye: Eye,
   'eye-off': EyeOff,
   'external-link': ExternalLink,
@@ -113,6 +114,22 @@ const glyphs = {
 
 /** 自定义字形（viewBox 0 0 24 24），fill 字形用 `fill` prop 开启 */
 const customGlyphs = {
+  'quote-circle': {
+    viewBox: '0 0 24 24',
+    node: <>
+      <circle cx="12" cy="12" r="10.5" />
+      <path fill="currentColor" stroke="none" d="M9.4 7.7c-1.8 1.1-3 3-3 5 0 1.7.9 2.6 2.1 2.6 1.1 0 1.9-.7 1.9-1.8 0-1.1-.8-1.8-1.9-1.8h-.3c.1-1 .7-2 1.8-2.8l-.6-1.2Zm6.1 0c-1.8 1.1-3 3-3 5 0 1.7.9 2.6 2.1 2.6 1.1 0 1.9-.7 1.9-1.8 0-1.1-.8-1.8-1.9-1.8h-.3c.1-1 .7-2 1.8-2.8l-.6-1.2Z" />
+    </>,
+  },
+  roundtable: {
+    viewBox: '0 0 24 24',
+    node: <>
+      <circle cx="12" cy="13" r="5" />
+      <circle cx="12" cy="3.5" r="1.5" />
+      <circle cx="4" cy="18" r="1.5" />
+      <circle cx="20" cy="18" r="1.5" />
+    </>,
+  },
   'bot-settings': {
     viewBox: '0 0 28 28',
     node: <>

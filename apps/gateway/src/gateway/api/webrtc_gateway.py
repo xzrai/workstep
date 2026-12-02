@@ -12,11 +12,7 @@ from gateway.config import GatewaySettings
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "testclient"}
 
 
-def stun_urls_for_gateway(request: Request, settings: GatewaySettings, bound_port: int) -> list[str]:
-    """Return configured public STUN URLs plus Gateway's built-in STUN when bound."""
-    urls = list(settings.stun_urls)
-    if bound_port <= 0:
-        return urls
+def _builtin_stun_host(request: Request, settings: GatewaySettings) -> str:
     req_host = (request.url.hostname or "").strip()
     origin_host = (
         (urlsplit(settings.public_origin).hostname or "").strip()
@@ -24,11 +20,16 @@ def stun_urls_for_gateway(request: Request, settings: GatewaySettings, bound_por
         else ""
     )
     if req_host and req_host not in _LOOPBACK_HOSTS:
-        host = req_host
-    elif origin_host:
-        host = origin_host
-    else:
-        host = req_host or "127.0.0.1"
+        return req_host
+    return origin_host or req_host or "127.0.0.1"
+
+
+def stun_urls_for_gateway(request: Request, settings: GatewaySettings, bound_port: int) -> list[str]:
+    """Return configured public STUN URLs plus Gateway's built-in STUN when bound."""
+    urls = list(settings.stun_urls)
+    if bound_port <= 0:
+        return urls
+    host = _builtin_stun_host(request, settings)
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
     builtin = f"stun:{host}:{bound_port}"
@@ -48,6 +49,7 @@ def install_webrtc_gateway(app: FastAPI, settings: GatewaySettings, hub: Signali
                 settings,
                 getattr(req.app.state, "stun_port", 0),
             ),
+            tcp_stun_provider=lambda req: {"host": _builtin_stun_host(req, settings), "port": app.state.webrtc_stun.tcp_bound_port} if app.state.webrtc_stun.tcp_bound_port else None,
         )
     )
 

@@ -2,6 +2,7 @@ import { zhCN, type Messages } from './zh-CN'
 
 export const enUS: Messages = {
   roundtable: {
+    referenceMessage: "In reply to {name}",
     planningExample: "Plan project permissions",
     planningExamplePrompt: "I want to add project permissions, including roles, APIs, and migrating existing members.",
     reviewExample: "Discuss an acceptance test",
@@ -16,13 +17,13 @@ export const enUS: Messages = {
     actions: "Roundtable actions",
     rateLimit: "Provider rate limit reached. Try again later.",
     providerBalance: "Provider balance is insufficient",
+    budgetReached: "This round reached its time or request limit. Completed replies are saved.",
     partialResult: "Discussion ended before completion. Results so far are saved.",
     providerRequired: "Set up a provider that supports OpenAI Responses",
     title: "Roundtable",
     ordinary: "Chat",
     board: "Board",
-    history: "History",
-    historyShort: "History",
+    history: "Messages",
     welcome: "What would you like to discuss?",
     topic: "Current topic",
     suggestion: "Suggestions",
@@ -35,6 +36,8 @@ export const enUS: Messages = {
     viewPlan: "View plan",
     viewSource: "View source",
     members: "Members",
+    resizeAside: "Resize the roundtable sidebar",
+    modelSettings: "Model settings",
     coordinator: "Coordinator",
     rolePrompt: "Role prompt",
     mention: "Mention a member",
@@ -50,7 +53,12 @@ export const enUS: Messages = {
     resume: "Resume",
     stop: "Stop",
     queued: "{count} queued",
-    running: "Discussing",
+    assignmentIssue: {"dependency": "Waiting for a dependency", "timeout": "Timed out", "failed": "Execution failed", "interrupted": "Interrupted", "lookup_limit": "Read limit reached", "no_reply": "No response"},
+    deliveryUnconfirmed: "Delivery unconfirmed",
+    liveInsertUnavailable: "This engine cannot insert messages immediately. The message will be processed after this call.",
+    executionChanged: "The execution stage changed. Your message is still in the input box.",
+    stage: { host: "Planning", member: "Working on assignment", summary: "Summarizing feedback" },
+    running: "Running",
     loading: "Loading roundtable",
     actionFailed: "Could not complete the action. Try again.",
     issueChanged: "Topic changed. Message not sent.",
@@ -3225,6 +3233,10 @@ export const enUS: Messages = {
     "noEscalationHint": "Use only the current sandbox permissions"
 },
   "webrtcP2p": {
+    connectionTest: {"tcp_connect_failed": "TCP 握手未完成：手机尚未与电脑建立连接。", "tcp_mapping_ipv4_required": "探测服务返回 IPv6；本测试需要 IPv4，请检查手机代理或 VPN。", "tcp_desktop_ipv4_required": "电脑探测返回 IPv6；本测试需要 IPv4，请检查电脑网络出口。", "tcp_native_update_required": "请更新 WorkStep App 后重试 TCP IPv4 测试。", "tcp_desktop_update_required": "请更新并重启电脑后台后重试 TCP IPv4 测试。", "native_complete": "已完成双向收发", "tcpStage": "Operation", "tcpTarget": "Target address", "tcpError": "Native error type", "notReported": "Not provided by App", "native_resolving": "DNS lookup", "native_connecting": "Connecting to discovery service", "native_stun_request": "Sending address discovery request", "native_stun_response": "Waiting for discovery response", "native_binding": "Binding local port", "native_connecting_peer": "Connecting to desktop", "native_peer_verification": "Verifying desktop identity", "native_ping": "Waiting for desktop ping response", "tcp_mapping_failed": "The phone could not complete TCP address discovery. Check the discovery service’s public TCP port.", "tcp_desktop_mapping_failed": "The desktop could not complete TCP address discovery. Check the discovery service’s public TCP port.", "tcp_punch_failed": "TCP direct connection or peer verification failed.", "tcp": "TCP · App 原生", "tcpMapping": "获取 TCP 映射", "tcpPunch": "TCP 打洞与身份校验", "tcp_native_required": "TCP 测试需要支持此功能的 WorkStep App。", "tcp_stun_unavailable": "信令服务未启用 TCP 地址探测，请更新服务并开放 STUN 的 TCP 端口。", "tcp_unavailable": "信令服务未启用 TCP 地址探测。", "tcp_probe_timeout": "TCP 打洞超时，请检查两端网络后重试。", "tcp_probe_failed": "TCP 打洞或身份校验未完成，请检查两端网络后重试。", "tcp_signal_failed": "TCP 测试信令已断开，请重试。", "capacity_exceeded": "测试连接过多，请稍后重试。", "title": "直连测试", "key": "配对密钥", "family": "网络方式", "auto": "自动（IPv4 / IPv6）", "ipv4": "仅 IPv4 · UDP", "ipv6": "仅 IPv6 · UDP", "back": "返回连接", "stop": "停止", "start": "开始测试", "waiting": "等待测试", "stopped": "已停止", "local": "手机候选", "remote": "桌面候选", "unavailable": "暂无记录", "success": "直连成功", "seconds": "秒", "updateDesktop": "桌面端不支持指定网络测试，请更新桌面端。"},
+    copyDiagnostics: "复制诊断信息",
+    diagnosticsCopied: "已复制",
+    diagnosticsCopyFailed: "复制失败，请重试",
     diagnostics: zhCN.webrtcP2p.diagnostics,
     "qrTitle": "Scan to connect",
     "qrSecretHint": "This QR code contains your access key. Keep it private.",
@@ -3241,6 +3253,7 @@ export const enUS: Messages = {
     "title": "WebRTC Direct",
     "enable": "Enable WebRTC direct",
     "signalUrl": "Signaling & STUN URL",
+    "connectionModesHint": "浏览器使用 WebRTC；WorkStep 安卓和 iOS App 还支持 UDP 多端口直连。自动模式优先 WebRTC，建连失败时尝试多端口；多端口连接全程使用原生 UDP。",
     "signalUrlHint": "Supports https:// or local network http:// URLs",
     "invalidSignalUrl": "Invalid signaling URL",
     "pairKey": "Pair key",
@@ -3271,7 +3284,18 @@ export const enUS: Messages = {
     "steps": {"configuration": "Read gateway configuration", "pairing": "Pair device", "signaling": "Connect signaling", "exchange": "Wait for desktop answer", "ice": "Check direct network path", "dtls": "Establish encryption", "channel": "Open data channel", "authentication": "Verify device key"},
     "directConnected": "Direct",
     "disconnected": "Direct connection closed",
-    "relayRejected": "Direct P2P connection failed (relay disallowed)"
+    "relayRejected": "Direct P2P connection failed (relay disallowed)",
+    "directMode": "Connection mode",
+    "modes": {
+      "auto": "Auto",
+      "webrtc": "Standard WebRTC",
+      "udpMulti": "UDP Multi-Port",
+      "udpMultiAppOnly": "UDP Multi-Port (App only)",
+      "ipv6": "IPv6 only",
+      "lan": "LAN only"
+    },
+    "udpDirectNativeRequired": "UDP Multi-Port mode requires a supported WorkStep app.",
+    "udpDirectDesktopUpdateRequired": "Desktop does not support UDP Multi-Port yet. Update and restart desktop."
   },
 
 }

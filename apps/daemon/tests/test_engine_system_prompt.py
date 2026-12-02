@@ -462,3 +462,23 @@ async def test_codex_compact_does_not_set_instructions():
     kwargs = {"prompt": "/compact", "cwd": "/tmp", "session_id": "existing"}
     prepared = await CodexSDKEngine()._prepare_prompt_input(kwargs, "current rules", each_turn=True)
     assert prepared == kwargs
+
+
+@pytest.mark.parametrize("mode", ["body", "developer"])
+async def test_budgeted_coordinator_captures_changed_role_on_resumed_turn(mode):
+    engine = RecordingEngine()
+    engine.SYSTEM_PROMPT_MODE = mode
+    events = [event async for event in engine.spawn_coordinator_once(
+        prompt="question", cwd="/tmp", session_id="existing", system_prompt="updated role",
+    )]
+    assert [event.type for event in events] == ["prompt_input", "done"]
+    data = events[0].data
+    content, options = engine.received
+    assert data["prompt"] == content
+    assert data["system_prompt"] == options.get("system_prompt")
+    if mode == "body":
+        assert content == "updated role\n\nquestion"
+        assert data["system_prompt_in_body"] is True
+    else:
+        assert content == "question"
+        assert data["system_prompt"] == "updated role"

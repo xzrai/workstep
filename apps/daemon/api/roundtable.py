@@ -1,18 +1,17 @@
-"""Local project roundtable API."""
+"""Project roundtable API."""
 
 import asyncio
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import Field, model_validator
 
-from api.workspace_access import require_local_device
 from schemas.base import BaseSchema
 from services.remote_access import UserIdentityRequired, has_project_edit_scope, require_user_actor
 
 router = APIRouter(
     prefix="/api/chat-sessions/{session_id}/roundtable",
     tags=["圆桌会话"],
-    dependencies=[Depends(require_local_device)],
 )
 
 
@@ -24,12 +23,22 @@ class MessageRequest(ProjectRequest):
     content: str | None = Field(default=None, max_length=4096)
     target_agent_id: str | None = None
     draft_id: str | None = None
+    draft_ids: list[str] | None = Field(default=None, min_length=1, max_length=32)
+    pending_for_message_id: str | None = Field(default=None, min_length=1, max_length=128)
 
     @model_validator(mode="after")
     def require_content_or_draft(self):
-        if not self.content and not self.draft_id:
+        if self.draft_ids and (self.content or self.draft_id or self.pending_for_message_id or not self.target_agent_id):
+            raise ValueError("Choose drafts and their recipient")
+        if self.pending_for_message_id and self.draft_id:
+            raise ValueError("Choose a pending insert or an existing draft")
+        if not self.content and not self.draft_id and not self.draft_ids:
             raise ValueError("Roundtable message content or draft is required")
         return self
+
+
+class ResumeRequest(ProjectRequest):
+    from_round_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class DraftRequest(ProjectRequest):
@@ -37,10 +46,21 @@ class DraftRequest(ProjectRequest):
     target_agent_id: str | None = None
 
 
+class DraftBatchRequest(ProjectRequest):
+    action: Literal["clear", "reorder"]
+    target_agent_id: str
+    ids: list[str] = Field(min_length=1, max_length=32)
+
+
 class MemberRequest(ProjectRequest):
     version: int = Field(ge=0)
+    engine: str = Field(default="", min_length=1, max_length=128)
     prompt: str | None = Field(default=None, max_length=1000)
     model: str | None = Field(default=None, max_length=200)
+    fast_model: str | None = Field(default=None, max_length=200)
+    vision_model: str | None = Field(default=None, max_length=200)
+    thinking_effort: str | None = Field(default=None, max_length=64)
+    service_tier: str | None = Field(default=None, max_length=64)
     provider_id: str | None = Field(default=None, max_length=100)
 
 
@@ -84,6 +104,8 @@ async def _do(method, project_id, session_id, *args, edit=False, **kwargs):
         message = str(exc)
         code = 404 if "not found" in message else 409 if (
             "version changed" in message or "archived" in message
+            or message in {"Roundtable active message changed", "Roundtable draft selection changed", "Roundtable insert is being processed",
+                           "Roundtable engine does not support live insertion"}
         ) else 400
         raise HTTPException(code, message) from exc
 
@@ -99,13 +121,23 @@ async def send_message(session_id: str, req: MessageRequest,
     actor = await check_project(req.project_id, edit=True)
     return await _do(
         "submit", req.project_id, session_id, idempotency_key, req.content, req.target_agent_id,
-        req.draft_id, actor.user_name, edit=True,
+        req.draft_id, actor.user_name, req.pending_for_message_id, draft_ids=req.draft_ids, edit=True,
     )
 
 
 @router.post("/drafts")
 async def create_draft(session_id: str, req: DraftRequest):
     return await _do("add_draft", req.project_id, session_id, req.content, req.target_agent_id, edit=True)
+
+
+@router.post("/drafts/batch")
+async def change_drafts(session_id: str, req: DraftBatchRequest):
+    return await _do("change_drafts", req.project_id, session_id, req.action, req.target_agent_id, req.ids, edit=True)
+
+
+@router.patch("/drafts/{draft_id}")
+async def edit_draft(session_id: str, draft_id: str, req: DraftRequest):
+    return await _do("edit_draft", req.project_id, session_id, draft_id, req.content, edit=True)
 
 
 @router.delete("/drafts/{draft_id}")
@@ -119,8 +151,8 @@ async def stop(session_id: str, req: ProjectRequest):
 
 
 @router.post("/resume")
-async def resume(session_id: str, req: ProjectRequest):
-    return await _do("resume", req.project_id, session_id, edit=True)
+async def resume(session_id: str, req: ResumeRequest):
+    return await _do("resume", req.project_id, session_id, req.from_round_id, edit=True)
 
 
 @router.patch("/members/{agent_id}")

@@ -31,3 +31,16 @@ class RoundtableRound(BaseModel):
             (("session", "key"), True),
             (("session", "status", "id"), False),
         )
+
+
+class RoundtableInsertReceipt(BaseModel):
+    """Keep a send idempotent after its pending draft is consumed or deleted."""
+
+    id = pw.TextField(primary_key=True)
+    session = pw.ForeignKeyField(ChatSession, on_delete="CASCADE")
+    key = pw.TextField()
+    target_message_id = pw.TextField()
+
+    class Meta:
+        table_name = "roundtable_insert_receipts"
+        indexes = ((("session", "key"), True),)

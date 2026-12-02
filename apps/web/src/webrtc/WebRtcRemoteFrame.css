@@ -124,6 +124,12 @@
   white-space: nowrap;
 }
 
+.webrtc-mode-select {
+  width: 100%;
+  min-height: 32px;
+  cursor: pointer;
+}
+
 @media (max-width: 1023px) {
   .webrtc-remote-banner {
     display: none;
@@ -144,8 +150,17 @@
     --mobile-control-regular: var(--mobile-control-menu);
   }
   .webrtc-secret-group .webrtc-secret-toggle,
-  .webrtc-pair-footer .btn {
+  .webrtc-pair-footer .btn,
+  .webrtc-mode-select {
     min-height: var(--mobile-control-menu);
+  }
+  .webrtc-secret-group .webrtc-secret-toggle,
+  .webrtc-pair-footer .btn {
     min-width: var(--mobile-control-menu);
   }
 }
+
+.webrtc-error-details { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.webrtc-error-details[hidden] { display: none; }
+.webrtc-error-details .webrtc-pair-error { flex-basis: 100%; }
+.webrtc-error-details .btn { flex-shrink: 0; }

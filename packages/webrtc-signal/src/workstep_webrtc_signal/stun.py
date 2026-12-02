@@ -103,6 +103,38 @@ class StunServer:
         self._transport: asyncio.DatagramTransport | None = None
         self._protocol: _StunProtocol | None = None
         self._rate_buckets: dict[str, deque[float]] = {}
+        self.tcp_bound_port = 0
+        self._tcp_server: asyncio.Server | None = None
+        self._tcp_tasks: set[asyncio.Task] = set()
+        self._closing = False
+
+    async def _tcp_binding(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        task = asyncio.current_task()
+        if self._closing or len(self._tcp_tasks) >= 64:
+            writer.close()
+            return
+        self._tcp_tasks.add(task)
+        try:
+            peer = writer.get_extra_info("peername")
+            if not peer or not self._allow_request(str(peer[0])):
+                return
+            header = await asyncio.wait_for(reader.readexactly(20), 3)
+            length = struct.unpack("!H", header[2:4])[0]
+            if length > MAX_STUN_PACKET_BYTES - 20:
+                return
+            body = await asyncio.wait_for(reader.readexactly(length), 3)
+            tx_id = parse_stun_binding_request(header + body)
+            if tx_id is None:
+                return
+            writer.write(build_stun_binding_response(tx_id, str(peer[0]), int(peer[1])))
+            await writer.drain()
+            # Only preserve the mapping. Never forward application data.
+            await asyncio.wait_for(reader.read(1), 15)
+        except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError):
+            pass
+        finally:
+            writer.close()
+            self._tcp_tasks.discard(task)
 
     def _allow_request(self, peer_ip: str) -> bool:
         now = time.monotonic()
@@ -128,6 +160,7 @@ class StunServer:
     async def start(self) -> int:
         if self._transport is not None:
             return self.bound_port
+        self._closing = False
         loop = asyncio.get_running_loop()
         transport, protocol = await loop.create_datagram_endpoint(
             lambda: _StunProtocol(self),
@@ -137,9 +170,27 @@ class StunServer:
         self._protocol = protocol
         sockname = transport.get_extra_info("sockname")
         self.bound_port = int(sockname[1]) if sockname else self.port
+        try:
+            self._tcp_server = await asyncio.start_server(self._tcp_binding, self.host, self.bound_port, limit=2048)
+            self.tcp_bound_port = self.bound_port
+        except OSError:
+            logger.warning("TCP STUN unavailable; UDP STUN remains enabled")
         return self.bound_port
 
     async def close(self) -> None:
+        self._closing = True
+        server = self._tcp_server
+        self._tcp_server = None
+        if server is not None:
+            server.close()
+        tasks = list(self._tcp_tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        if server is not None:
+            await server.wait_closed()
+        self.tcp_bound_port = 0
         if self._transport is not None:
             self._transport.close()
             self._transport = None

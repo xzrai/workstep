@@ -64,3 +64,34 @@ test('sampling keeps counts and handshake state, never candidate IPs, SDP or ses
   assert.ok(!JSON.stringify(snapshot).includes('private'))
   assert.ok(!JSON.stringify(snapshot).includes('10.1.2.3'))
 })
+
+
+test('directional ICE statistics survive empty reports and distinguish unavailable from zero', async () => {
+  const diagnostics = new ConnectionDiagnostics('wss://signal.example/ws')
+  const {pc,channel} = peer()
+  diagnostics.attach(pc,channel)
+  assert.equal(diagnostics.snapshot().traffic, undefined)
+  pc.getStats = async () => new Map([['p',{type:'candidate-pair',requestsSent:8,responsesReceived:0,requestsReceived:3,responsesSent:3}]]) as unknown as RTCStatsReport
+  await diagnostics.sample()
+  assert.deepEqual(diagnostics.snapshot().traffic,{requestsSent:8,responsesReceived:0,requestsReceived:3,responsesSent:3})
+  pc.getStats = async () => new Map() as unknown as RTCStatsReport
+  await diagnostics.sample()
+  assert.equal(diagnostics.snapshot().probes.sent,8)
+  diagnostics.remoteTraffic({requestsSent:5,responsesReceived:0,requestsReceived:0,responsesSent:0})
+  assert.equal(diagnostics.snapshot().remoteTraffic?.requestsSent,5)
+  diagnostics.remoteTraffic({requestsSent:-1})
+  assert.equal(diagnostics.snapshot().remoteTraffic?.requestsSent,5)
+})
+
+
+test('copy report retains failure evidence and strips pairing credentials', async () => {
+  const { connectionDiagnosticReport } = await import('../src/webrtc/diagnosticPresentation')
+  const snapshot = new ConnectionDiagnostics('wss://gateway.example/ws?token=secret').snapshot()
+  const report = connectionDiagnosticReport({ deviceId: 'dev', mode: 'udp-multi', error: 'failed ' + 'K'.repeat(32), snapshot, timings: [{stage:'ice',durationMs:1234}], pairKey: 'K'.repeat(32) })
+  const parsed = JSON.parse(report)
+  assert.equal(parsed.mode, 'udp-multi')
+  assert.equal(parsed.timings[0].durationMs, 1234)
+  assert.equal(parsed.diagnostics.stage, 'configuration')
+  assert.equal(report.includes('secret'), false)
+  assert.equal(report.includes('K'.repeat(32)), false)
+})

@@ -57,6 +57,32 @@ class _UdpProbe(asyncio.DatagramProtocol):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("complete_binding", [False, True])
+async def test_stun_shutdown_closes_active_tcp_mapping_and_releases_both_ports(complete_binding):
+    server = StunServer(host="127.0.0.1", port=0)
+    await server.start()
+    port = server.bound_port
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        if complete_binding:
+            writer.write(_build_binding_request(b"startupcheck"))
+            await writer.drain()
+            assert len(await asyncio.wait_for(reader.readexactly(32), 1)) == 32
+        await asyncio.wait_for(server.close(), 1)
+        assert await asyncio.wait_for(reader.read(), 1) == b""
+        replacement = StunServer(host="127.0.0.1", port=port)
+        try:
+            await replacement.start()
+            assert replacement.tcp_bound_port == port
+        finally:
+            await replacement.close()
+    finally:
+        writer.close()
+        await writer.wait_closed()
+        await server.close()
+
+
+@pytest.mark.asyncio
 async def test_stun_server_returns_xor_mapped_address_for_udp_client():
     server = StunServer(host="127.0.0.1", port=0)
     await server.start()

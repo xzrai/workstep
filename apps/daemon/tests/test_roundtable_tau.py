@@ -51,6 +51,11 @@ async def test_roundtable_runtime_transmits_role_and_parses_structured_result(tm
             "Review desktop archive behavior.", {"topic": None}, budget, "host",
         )
         assert result["assignments"] == reply["assignments"]
+        captured = result["_message_details"]["prompt"]
+        assert "### 独立指令（system）" in captured
+        assert "<member_prompt>\nDiscuss archive behavior.\n</member_prompt>" in captured
+        assert "### 正文（user）" in captured
+        assert "Review desktop archive behavior." in captured
         assert len(sent) == budget.requests == 1
         assert not sent[0].get("tools")
         assert "Discuss archive behavior." in str(sent[0])

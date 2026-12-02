@@ -1,18 +1,18 @@
-.bot-settings { padding: 24px; overflow: auto; }
+.bot-settings { max-width: 1120px; margin: 0 auto; }
 .bot-settings h1, .bot-settings h2, .bot-settings p { margin: 0; }
 .bot-settings h1 { font-size: calc(20px * var(--font-scale)); }
 .bot-settings h2 { font-size: calc(16px * var(--font-scale)); }
-.bot-settings-heading { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+.bot-settings-heading { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .bot-settings-heading p, .bot-settings-hint { color: var(--muted); line-height: 1.6; }
-.bot-settings-workspace { display: grid; grid-template-columns: 188px minmax(0, 1fr); align-items: start; gap: 20px; max-width: 1120px; }
-.bot-settings-platforms { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
+.bot-settings-workspace { display: grid; grid-template-columns: 188px minmax(0, 1fr); align-items: start; gap: 16px; max-width: 1120px; }
+.bot-settings-platforms { display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .bot-settings-platform { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 10px; border: 0; background: transparent; border-radius: var(--radius-md); text-align: left; color: var(--muted); cursor: pointer; }
 .bot-settings-platform:hover, .bot-settings-platform[aria-pressed="true"] { background: var(--surface); color: var(--fg); }
 .bot-settings-platform[aria-pressed="true"] { font-weight: 600; box-shadow: inset 2px 0 var(--accent); }
 .bot-settings-platform:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bot-settings-platform-count { margin-left: auto; font-size: calc(12px * var(--font-scale)); font-variant-numeric: tabular-nums; }
 .bot-settings-connected-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--success); }
-.bot-settings-content { display: flex; flex-direction: column; min-width: 0; gap: 16px; padding: 20px; border: 1px solid var(--border-soft); border-radius: var(--radius-md); }
+.bot-settings-content { display: flex; flex-direction: column; min-width: 0; gap: 16px; padding: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .bot-settings-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .bot-settings-section-heading > span { font-size: calc(12px * var(--font-scale)); color: var(--muted); }
 .bot-settings-loading, .bot-settings-status { display: flex; align-items: center; gap: 6px; }
@@ -41,7 +41,6 @@
 .weixin-login-code svg { display: block; max-width: 100%; height: auto; }
 .weixin-login-status { display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--muted); }
 @media (max-width: 1023px) {
-  .bot-settings { padding: 16px; }
   .bot-settings-workspace { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .bot-settings-platforms { flex-direction: row; overflow-x: auto; }
   .bot-settings-platform { flex-shrink: 0; min-height: var(--mobile-control-regular); padding: 4px 10px; }

@@ -1,0 +1,41 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { MessageChannel } from 'node:worker_threads'
+import { serveDirectResource } from '../src/webrtc/directResourceBridge'
+
+test('direct resources forward Range and deliver the first bytes before the complete body', async () => {
+  const {port1,port2}=new MessageChannel()
+  let range='',cancelled=false
+  const upstream=new ReadableStream<Uint8Array>({pull(controller){controller.enqueue(new Uint8Array([1,2,3]))},cancel(){cancelled=true}})
+  const messages: Record<string,unknown>[]=[]
+  port1.on('message',value=>messages.push(value))
+  try{
+    await serveDirectResource(port2 as unknown as MessagePort,{path:'/api/fs/raw?path=video.mp4',range:'bytes=100-199',streaming:true},async(_path,init)=>{
+      range=new Headers(init?.headers).get('Range')||''
+      return new Response(upstream,{status:206,headers:{'Content-Type':'video/mp4','Content-Range':'bytes 100-199/1000'}})
+    })
+    const waitFor=async(count:number)=>{for(let i=0;i<50&&messages.length<count;i++)await new Promise(r=>setTimeout(r,2));assert.equal(messages.length,count)}
+    await waitFor(1)
+    assert.equal(range,'bytes=100-199')
+    assert.equal(messages[0].stream,true)
+    assert.equal(messages[0].status,206)
+    assert.equal(new Headers(messages[0].headers as [string,string][]).get('Content-Range'),'bytes 100-199/1000')
+    port1.postMessage({type:'pull'})
+    await waitFor(2)
+    assert.deepEqual([...new Uint8Array(messages[1].chunk as ArrayBuffer)],[1,2,3])
+    port1.postMessage({type:'cancel'})
+    for(let i=0;i<50&&!cancelled;i++)await new Promise(r=>setTimeout(r,2))
+    assert.equal(cancelled,true)
+  }finally{port1.close();port2.close()}
+})
+
+test('an older installed worker still receives its complete static resource response',async()=>{
+  const {port1,port2}=new MessageChannel()
+  try{
+    const received=new Promise<Record<string,unknown>>(resolve=>port1.once('message',resolve))
+    await serveDirectResource(port2 as unknown as MessagePort,{path:'/assets/main.js'},async()=>new Response('module bytes'))
+    const message=await received
+    assert.equal(new TextDecoder().decode(message.body as ArrayBuffer),'module bytes')
+    assert.equal(message.stream,undefined)
+  }finally{port1.close();port2.close()}
+})

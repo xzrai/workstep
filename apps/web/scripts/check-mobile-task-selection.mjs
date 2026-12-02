@@ -24,12 +24,12 @@ const container=document.body.appendChild(document.createElement('div'))
 const root=createRoot(container)
 const tasks=Array.from({length:12},(_,i)=>({id:String(i),title:i===0?'模拟任务：任务看板长标题和安全区验证，保持完整内容可读':'模拟任务 '+i,status:'ready',created_at:'2026-11-27T12:00:00Z',updated_at:'2026-11-27T12:00:00Z',steps:[]}))
 const noop=()=>{}
-const actions={canArchive:true,canDelete:true,canCleanWorkspace:true,onArchiveTask:async()=>{},onDeleteTask:async()=>{},onError:noop}
+const actions={canArchive:true,canDelete:true,canCleanWorkspace:true,onArchiveTask:async()=>{},onDeleteTask:async()=>{},onRestoreTask:async()=>{},onError:noop}
 const css=['index.css','mobile.css','components/MobileTaskSelection.css','components/TaskCopyButton.css','components/ConfirmDialog.css'].map(file=>fs.readFileSync(new URL('../src/'+file,import.meta.url),'utf8')).join('\n')
-for(const state of ['normal','selected','archived','selected-en','empty','confirm','busy','desktop','menu-active','menu-archived','normal-archived','copy-busy','copy-error','multiple','none-selected','page']) {
-  await act(async()=>useLocaleStore.setState({locale:state==='selected-en'?'en-US':'zh-CN'}))
+for(const state of ['normal','selected','archived','archived-busy','archived-en','selected-en','empty','confirm','busy','desktop','menu-active','menu-archived','normal-archived','copy-busy','copy-error','multiple','none-selected','page']) {
+  await act(async()=>useLocaleStore.setState({locale:['selected-en','archived-en'].includes(state)?'en-US':'zh-CN'}))
   useTaskStore.setState({copyTask:state==='copy-error'?async()=>{throw new Error('模拟复制失败')}:()=>new Promise(()=>{})})
-  const archived=['archived','menu-archived','normal-archived'].includes(state)
+  const archived=['archived','archived-busy','archived-en','menu-archived','normal-archived'].includes(state)
   const list=state==='empty'?[]:tasks
   if(state==='page') {
     window.matchMedia=()=>({matches:true,addEventListener(){},removeEventListener(){}})
@@ -41,7 +41,7 @@ for(const state of ['normal','selected','archived','selected-en','empty','confir
   await act(async()=>root.render(React.createElement(I18nProvider,null,
     state==='page'?React.createElement(MemoryRouter,null,React.createElement(TaskList)):
     state==='desktop'?React.createElement(TaskTableView,{...actions,lanes:[{key:'todo',label:'待办',color:'blue'}],tasksByLane:{todo:tasks},showArchived:false,durationNowMs:0,onOpenTask:noop,onAddTask:noop}):
-    React.createElement(MobileTaskSelection,{...actions,key:state,projectId:'demo',tasks:list,showArchived:archived,onArchiveTask:state==='busy'?()=>new Promise(()=>{}):actions.onArchiveTask},
+    React.createElement(MobileTaskSelection,{...actions,key:state,projectId:'demo',tasks:list,showArchived:archived,onRestoreTask:state==='archived-busy'?()=>new Promise(()=>{}):actions.onRestoreTask,onArchiveTask:state==='busy'?()=>new Promise(()=>{}):actions.onArchiveTask},
       selection=>React.createElement('div',{className:'mobile-task-list'},list.map(task=>
         React.createElement(MobileTaskRow,{key:task.id,taskId:task.id,title:task.title,status:task.status,archived,
           canArchive:true,canDelete:true,canStart:true,onStart:noop,projectId:'demo',onOpen:noop,onArchive:noop,onRestore:noop,onDelete:noop,
@@ -58,6 +58,7 @@ for(const state of ['normal','selected','archived','selected-en','empty','confir
     })
     if(state==='confirm'||state==='busy') await act(async()=>container.querySelector('.mobile-task-bulk-actions [data-task-action="archive"]').click())
   }
+  if(state==='archived-busy') await act(async()=>container.querySelector('[data-task-action="restore"]').click())
   if(state==='none-selected') await act(async()=>container.querySelector('.mobile-task-row').click())
   if(state==='multiple') await act(async()=>container.querySelectorAll('.mobile-task-row')[1].click())
   if(state.startsWith('copy-')) await act(async()=>container.querySelector('.mobile-task-bulk-actions [data-task-action="copy"]').click())
@@ -97,7 +98,7 @@ const timeout = setTimeout(() => browser.kill(), 30000)
 try {
   const { result: { targetId } } = await call('Target.createTarget', { url: 'about:blank' })
   const { result: { sessionId } } = await call('Target.attachToTarget', { targetId, flatten: true })
-  for (const [state,width,scale] of [['none-selected',390,1],['page',320,1],['page',390,1],['page',1023,1],['copy-busy',320,1],['copy-error',390,1],['multiple',320,1],['menu-active',320,1],['menu-active',390,1],['menu-active',1023,1],['menu-archived',320,1],['menu-archived',390,1],['normal-archived',390,1],['normal',320,1.3],['normal',1023,1],['normal',320,1],['normal',390,1],['selected',320,1],['selected',390,1],['selected',1023,1],['archived',320,1],['archived',390,1],['selected',320,1.3],['selected-en',320,1.3],['empty',390,1],['confirm',390,1],['busy',390,1],['desktop',1024,1],['desktop',1440,1]]) {
+  for (const [state,width,scale] of [['none-selected',390,1],['page',320,1],['page',390,1],['page',1023,1],['copy-busy',320,1],['copy-error',390,1],['multiple',320,1],['menu-active',320,1],['menu-active',390,1],['menu-active',1023,1],['menu-archived',320,1],['menu-archived',390,1],['normal-archived',390,1],['normal',320,1.3],['normal',1023,1],['normal',320,1],['normal',390,1],['selected',320,1],['selected',390,1],['selected',1023,1],['archived',320,1],['archived',390,1],['archived',1023,1],['archived-busy',320,1],['archived-en',320,1.3],['selected',320,1.3],['selected-en',320,1.3],['empty',390,1],['confirm',390,1],['busy',390,1],['desktop',1024,1],['desktop',1440,1]]) {
     const file=path.join(dir,state+'.html')
     await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true},sessionId)
     await call('Page.navigate',{url:`file://${file}`},sessionId)
@@ -136,6 +137,10 @@ try {
     })()`},sessionId)
     const measured=result.result.value
     assert.equal(measured.overflow,false)
+    if(['archived','archived-busy','archived-en'].includes(state)) {
+      assert.ok(measured.buttons.some(button=>button.text.includes(state==='archived-en'?'Restore to board':'恢复到看板')))
+      assert.equal(measured.buttons.filter(button=>button.compact).length,5)
+    }
     if(measured.header) {
       assert.equal(measured.header.buttons.length,2)
       assert.ok(measured.header.count.right<=measured.header.buttons[0].left)

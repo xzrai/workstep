@@ -6,6 +6,9 @@ import { retryWebRtcTransfer } from './retryTransfer'
 export class DirectHtmlResources {
   private abort = new AbortController()
   private pending = new Map<string, Promise<string>>()
+  private reads = new Map<string, Promise<Response>>()
+  private activeReads = 0
+  private readWaiters: (() => void)[] = []
   private bytes = 0
   private urls: Record<string,string> = {}
   private root: URL
@@ -16,6 +19,30 @@ export class DirectHtmlResources {
     return url.origin === this.root.origin && url.pathname.startsWith(this.root.pathname) ? url : null
   }
   private async read(url: string): Promise<Response> {
+    let pending = this.reads.get(url)
+    if (!pending) {
+      if (this.reads.size >= 128) throw new Error('Preview has too many resources')
+      pending = (async () => {
+        if (this.activeReads >= 6) await new Promise<void>(resolve => this.readWaiters.push(resolve))
+        else this.activeReads++
+        try {
+          this.abort.signal.throwIfAborted()
+          return await this.readResource(url)
+        } finally {
+          const next = this.readWaiters.shift()
+          if (next) next()
+          else this.activeReads--
+        }
+      })()
+      this.reads.set(url, pending)
+    }
+    return (await pending).clone()
+  }
+  private prefetch(url: string) {
+    // Transformation remains ordered; only independent downloads run ahead.
+    void this.read(url).catch(() => undefined)
+  }
+  private async readResource(url: string): Promise<Response> {
     if (this.pending.size >= 128) throw new Error('Preview has too many resources')
     return retryWebRtcTransfer(async () => {
       const response = await gatewayFetch(url, {signal:this.abort.signal, headers:browserActorHeaders()})
@@ -81,6 +108,15 @@ export class DirectHtmlResources {
       const nonce=policy.match(/script-src 'nonce-([^']+)'/)
       if(nonce)doc.querySelectorAll('script').forEach(script=>{if(script.getAttribute('nonce')!==nonce[1])script.remove()})
     })
+    for(const node of doc.querySelectorAll('[src],[href],[poster]')){
+      for(const attribute of ['src','href','poster']){
+        const value=node.getAttribute(attribute)
+        if(!value||value.startsWith('#')||value.startsWith('data:'))continue
+        const target=this.resolve(value,url)
+        if(!target||(attribute==='href'&&node.tagName!=='LINK'&&!/\.html?$/i.test(target.pathname)))continue
+        this.prefetch(target.href)
+      }
+    }
     for(const node of doc.querySelectorAll('[src],[href],[poster],[srcset],style,[style]')){
       if(node.tagName==='STYLE')node.textContent=await this.css(node.textContent||'',url,ancestors)
       if(node.hasAttribute('style'))node.setAttribute('style',await this.css(node.getAttribute('style')||'',url,ancestors))
@@ -105,5 +141,5 @@ export class DirectHtmlResources {
     policy.after(registry)
     return '<!doctype html>'+doc.documentElement.outerHTML
   }
-  dispose(){this.abort.abort();this.pending.clear()}
+  dispose(){this.abort.abort();this.pending.clear();this.reads.clear()}
 }

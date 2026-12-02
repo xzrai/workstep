@@ -5,7 +5,7 @@ import { retryWebRtcTransfer } from './retryTransfer'
 import { isWebRtcRemoteBrowser } from './webrtcLocation'
 
 interface AndroidDownloadBridge {
-  postMessage(message: string): void
+  postMessage(message: string | ArrayBuffer): void
   onmessage: ((event: { data: string }) => void) | null
 }
 
@@ -55,19 +55,55 @@ export async function downloadWebRtcFile(url: string, filename: string): Promise
 
 async function saveToAndroid(native: AndroidDownloadBridge, body: ReadableStream<Uint8Array>, filename: string, mime: string) {
   const reader = body.getReader()
-  const request = (message: Record<string, string>): Promise<string> => new Promise((resolve, reject) => {
-    native.onmessage = ({ data }) => data === 'ok' || data === 'cancelled' ? resolve(data) : reject(new Error(data))
-    native.postMessage(JSON.stringify(message))
+  const request = (message: Record<string, unknown> | ArrayBuffer): Promise<string> => new Promise((resolve, reject) => {
+    native.onmessage = ({ data }) => (data === 'ok' || data === 'ok:binary' || data === 'cancelled') ? resolve(data) : reject(new Error(data))
+    native.postMessage(message instanceof ArrayBuffer ? message : JSON.stringify(message))
   })
   try {
-    if (await request({ type: 'start', filename, mime }) === 'cancelled') return
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      for (let offset = 0; offset < value.length; offset += 16384) {
-        const part = value.subarray(offset, offset + 16384)
-        const data = btoa(String.fromCharCode(...part))
-        if (await request({ type: 'chunk', data }) === 'cancelled') return
+    const startAck = await request({ type: 'start', filename, mime, binary: true })
+    if (startAck === 'cancelled') return
+    const useBinary = startAck === 'ok:binary'
+    if (useBinary) {
+      const BATCH_BYTES = 256 * 1024
+      const pending: Uint8Array[] = []
+      let pendingBytes = 0
+      const flush = async (): Promise<boolean> => {
+        if (pendingBytes === 0) return true
+        const merged = new Uint8Array(pendingBytes)
+        let pos = 0
+        for (const chunk of pending) {
+          merged.set(chunk, pos)
+          pos += chunk.byteLength
+        }
+        pending.length = 0
+        pendingBytes = 0
+        return (await request(merged.buffer)) !== 'cancelled'
+      }
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        let offset = 0
+        while (offset < value.byteLength) {
+          const room = BATCH_BYTES - pendingBytes
+          const take = Math.min(room, value.byteLength - offset)
+          pending.push(value.subarray(offset, offset + take))
+          pendingBytes += take
+          offset += take
+          if (pendingBytes >= BATCH_BYTES) {
+            if (!(await flush())) return
+          }
+        }
+      }
+      if (!(await flush())) return
+    } else {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        for (let offset = 0; offset < value.length; offset += 16384) {
+          const part = value.subarray(offset, offset + 16384)
+          const data = btoa(String.fromCharCode(...part))
+          if (await request({ type: 'chunk', data }) === 'cancelled') return
+        }
       }
     }
     await request({ type: 'finish' })

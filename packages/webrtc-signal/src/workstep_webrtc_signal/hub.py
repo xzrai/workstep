@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import secrets
 import time
 from collections import deque
@@ -24,8 +25,8 @@ from workstep_gateway_protocol.webrtc import (
 
 DEVICE_SIGNAL_PREFIX = "workstep-webrtc-device-v1"
 GATEWAY_BIND_PREFIX = "workstep-webrtc-gateway-bind-v1"
-ALLOWED_CLIENT_SIGNAL_TYPES = frozenset({"offer", "ice_candidate", "ice_restart", "bye", "ping"})
-ALLOWED_DEVICE_SIGNAL_TYPES = frozenset({"answer", "ice_candidate", "ice_restart", "bye", "ping", "update_pair_key"})
+ALLOWED_CLIENT_SIGNAL_TYPES = frozenset({"offer", "ice_candidate", "ice_restart", "bye", "ping", "tcp_offer"})
+ALLOWED_DEVICE_SIGNAL_TYPES = frozenset({"answer", "ice_candidate", "ice_restart", "bye", "ping", "update_pair_key", "tcp_answer", "ice_diagnostics"})
 
 
 class SignalingError(ValueError):
@@ -89,6 +90,7 @@ class ClientSession:
     stun_urls: list[str] = field(default_factory=list)
     ws: WebSocket | None = None
     ticket_delivered: bool = False
+    tcp_stun: dict[str, Any] | None = None
 
 
 class SignalingHub:
@@ -231,6 +233,7 @@ class SignalingHub:
         device: DeviceConnection,
         *,
         stun_urls: list[str] | None = None,
+        tcp_stun: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         self._prune_expired_sessions()
         session_id = secrets.token_hex(16)
@@ -243,6 +246,7 @@ class SignalingHub:
             p2p_ticket=p2p_ticket,
             expires_at=time.time() + self.session_ttl_seconds,
             stun_urls=list(stun_urls or []),
+            tcp_stun=tcp_stun,
         )
         self._sessions[session_id] = session
         return {
@@ -261,6 +265,7 @@ class SignalingHub:
         pair_proof: str,
         client_ip: str = "",
         stun_urls: list[str] | None = None,
+        tcp_stun: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         now = time.monotonic()
         bucket_key = (client_ip or "unknown", device_id)
@@ -280,7 +285,7 @@ class SignalingHub:
             raise SignalingError("invalid_pair_key", "Invalid pairing key")
 
         bucket.clear()
-        return self._issue_client_session(device, stun_urls=stun_urls)
+        return self._issue_client_session(device, stun_urls=stun_urls, tcp_stun=tcp_stun)
 
     def _prune_expired_sessions(self) -> None:
         now = time.time()
@@ -318,6 +323,20 @@ class SignalingHub:
     @staticmethod
     def _validate_signal_payload(msg: dict[str, Any]) -> None:
         msg_type = msg.get("type")
+        if msg_type == "ice_diagnostics":
+            traffic = msg.get("traffic")
+            keys = {"requestsSent", "requestsReceived", "responsesSent", "responsesReceived"}
+            if (not isinstance(traffic, dict) or set(traffic) != keys
+                    or any(type(value) is not int or not 0 <= value <= 1_000_000_000 for value in traffic.values())):
+                raise SignalingError("invalid_diagnostics", "Invalid ICE diagnostic counters")
+        if msg_type == "tcp_offer" or (msg_type == "tcp_answer" and not msg.get("error")):
+            try:
+                address = ipaddress.IPv4Address(msg.get("host", ""))
+                port = msg.get("port")
+                if address.is_multicast or address.is_unspecified or not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+                    raise ValueError()
+            except (ValueError, TypeError) as exc:
+                raise SignalingError("invalid_tcp_endpoint", "Invalid TCP peer endpoint") from exc
         if msg_type in {"offer", "answer"}:
             sdp = msg.get("sdp")
             if not isinstance(sdp, str) or not sdp.strip():
@@ -346,11 +365,15 @@ class SignalingHub:
         if device is None:
             raise SignalingError("device_offline", "Target device is offline")
 
-        forwarded = {k: v for k, v in msg.items() if k not in {"p2p_ticket", "session_id", "stun_urls"}}
+        forwarded = {k: v for k, v in msg.items() if k not in {"p2p_ticket", "session_id", "stun_urls", "tcp_stun"}}
         forwarded["session_id"] = session.session_id
-        if msg_type in {"offer", "ice_restart"} or not session.ticket_delivered:
+        if msg_type in {"offer", "ice_restart", "tcp_offer"} or not session.ticket_delivered:
             forwarded["p2p_ticket"] = session.p2p_ticket
             session.ticket_delivered = True
+        if msg_type == "tcp_offer":
+            if not session.tcp_stun:
+                raise SignalingError("tcp_unavailable", "TCP STUN is unavailable")
+            forwarded = {"type": "tcp_offer", "host": msg["host"], "port": msg["port"], "session_id": session.session_id, "p2p_ticket": session.p2p_ticket, "tcp_stun": dict(session.tcp_stun)}
         if msg_type in {"offer", "ice_restart"} and session.stun_urls:
             forwarded["stun_urls"] = list(session.stun_urls)
         self.relayed_messages += 1

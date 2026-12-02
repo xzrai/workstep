@@ -1000,3 +1000,19 @@ FaceRes 的常规匹配仍优先使用 Human 距离分数。最佳候选低于�
 项目创建的可选 Git 克隆入口为 `api/project.py::init_project`、`schemas/project.py::InitRequest.git_url`；`services/project_clone.py` 拥有地址校验、目录锁、异步 Git 凭据复用、临时克隆／发布及失败清理；`POST /api/project/clone-cancel` 通过 `clone_id` 停止 Git、等待清理及释放目录锁，拒绝中断已发布操作，成功后复用 `ProjectManager.init_project`。行为测试 `tests/test_project_clone.py` 覆盖目录保护、真实 Git 克隆、认证、取消、并发与健康检查。
 
 创建项目 Git 克隆：`ProjectConnectionDialog.tsx` 在本地目录流程中收集选填 `git_url`，通过 `projectStore.initProject` → `api/project.ts` → `POST /api/project/init` 提交；每次克隆以新 UUID `clone_id` 关联请求，处理中锁定目录、地址、模式切换与关闭入口；取消按钮调用 `POST /api/project/clone-cancel`，等待原创建请求终止后恢复表单，取消请求失败可重试，发布成功竞态由原请求完成。失败与取消保留选项供重试。前端行为测试入口为 `tests/projectClone.test.tsx`。
+
+Android 原生 TCP 打洞测试：配对页「直连测试」选择 TCP；原生桥 `TcpProbeBridge` 由 `MainActivity` 限定为保存设备入口的同源主框架，页面切换和 Activity 销毁释放探测。`TcpProbeSocket` 实现同源 TCP STUN 映射、源端口复用、主动打洞和会话密钥派生的双向 HMAC／固定 ping 校验。测试为 `TcpProbeSocketTest` 和 daemon `test_tcp_punch_probe.py` 的 Java／Python 真实互通；端到端职责和部署端口见 [Gateway 代码地图](gateway.md)。
+
+重启执行器的子进程环境由 `scripts/workstep_restart.py::restart_command_environment` 清除继承的 `UV_RUN_RECURSION_DEPTH`，用于执行器交接和所有预检子进程；工作区、配置及原归属环境保留。`independent_service_environment` 在此基础上仅为新服务去除旧归属标记，避免多次重启／嵌套 CLI 将 uv 计数带到新生命周期，导致预检以递归超限退出。回归见 `scripts/tests/test_workstep_restart.py` 的耗尽计数真实 uv 预检、显式／默认环境、执行器及新服务环境用例；网关共用新服务环境边界。
+
+- Android TCP 测试诊断由 `TcpProbeSocket.stage` 记录阶段，`TcpProbeBridge` 仅返回错误类名；Web `tcpProbeClient.ts` / `bootstrap/directTestPage.ts` 展示阶段、目标和错误，失败后保留。验证：`TcpProbeSocketTest`、`tcpProbeClient.test.ts`。
+
+APK 内置 TCP IPv4 测试 v2：`apps/web/src/webrtc/bootstrap/nativeTcpTest.ts` 复用 `tcpProbeClient.ts`，`scripts/build-native-tcp-test.mjs` 生成 Android 运行 HTML；`TcpTestPage.java` / MainActivity 在已保存 P2P 设备的专用主页面本地加载，桥仅放行固定公共 `stun.nextcloud.com:443` 或原同源主机。daemon `tcp_probe.py` 解析标准 STUN 属性、要求 IPv4，macOS 公共探测绑定实际默认网卡并使用公共 A 记录；`client.py` 为公网会话选用相同公共观察者，不依赖网关 3478。现有信令协议及网关均无需更新；`bye.tcp_report` 经白名单过滤后写入后台诊断日志，可复制报告。验证：`nativeTcpTest.test.ts`、`tcpProbeClient.test.ts`、`test_tcp_punch_probe.py`、`TcpProbeSocketTest`、`TcpTestPageTest`。
+
+TCP 直连 v1.0.73：`TcpProbeSocket.checkMappings` / `compareMapping` / `observeUdp` 实现 TCP 同本地端口、UDP 同套接字双观察者对比；`TcpProbeBridge` 仅提供固定观察者的 `mapping_check`，原主框架授权不变。`tcpProbeClient.ts` 在检测后继续真实打洞或按 `mappingOnly` 单独回传结果，`nativeTcpTest.ts` 展示映射、各观察者错误和错误次数。`tcp_probe.py::safe_tcp_report` 白名单过滤新增字段；Python/Java 连接在完整窗口内保留 SYN 等待，明确错误后退避。验证：`TcpProbeSocketTest` 的双观察者同端口、错事务及 UDP 丢首包重传测试；`test_tcp_punch_probe.py::test_tcp_punch_keeps_a_slow_pending_connect_alive`；Web TCP 客户端／独立页面测试。
+
+Android TCP 反向建连由 `TcpProbeSocket.acceptDuringBackoff` 在重试间隔复用原端口监听。从 APK 1.0.77 起，同一电脑 IPv4 的回连可使用 NAT 重新分配的来源端口。`verifyConnection` 验证会话凭据和双向 ping。`TcpProbeBridge` 和 `tcpProbeClient.ts` 向 APK 测试页提供监听及接受计数。回归见 `TcpProbeSocketTest` 的原端口、换端口、换端口错误凭据三个回连用例。
+
+UDP 多端口诊断（APK 1.0.74）：`UdpMultiProbe.java` 拥有最多 256 个原生 IPv4 UDP 通道及单 Selector，`TcpProbeBridge` 暴露受现有同源主框架限制的 `udp_prepare` / `udp_punch`；`tcpProbeClient.ts` 的 `udpMode` 复用配对和信令，`nativeTcpTest.ts` 提供按钮、双向计数和脱敏报告。daemon `client.py::_run_udp_probe` 复用有界任务生命周期，`udp_multi_probe.py` 拥有双观察者稳定映射预检与固定 HMAC 帧协议。STUN 和直连共用同一个 asyncio DatagramTransport，兼容 uvloop。电脑重试手机通告的端口，收到本次会话有效的 HELLO 后向实际来源端口回包；由已有 `offer` / `answer` 携带有版本的 `udp_probe` 元数据，沿用网关可信配对票据，无网关修改。`bye.udp_report` 经过白名单后记日志。双方均确认往返才算通过，不承载业务、不使用数据中继。回归入口：daemon `test_udp_multi_probe.py`（真实 Java↔Python，uvloop 同端口映射和认证、手机映射随目标变化与电脑按来源 IP 过滤模拟、丢包、密钥错误、时限及现有网关转发），Web `udpMultiProbeClient.test.ts` / `nativeTcpTest.test.ts`。
+
+APK 1.0.79 的「IPv4 直连测试」默认选择 UDP。`UdpMultiProbe.prepare` 对两个本地套接字各做两处 STUN 观察，`TcpProbeBridge` / `tcpProbeClient.ts` 将去重后的同 IP 端口列表随 offer 传给 `client.py::_run_udp_probe`。后台校验最多四个候选，兼容旧版单端口，`udp_multi_probe.py` 等速轮询后锁定认证来源。诊断回传候选数和实际对端。回归见 `test_second_observed_port_opens_the_only_bidirectional_path`、`udpMultiProbeClient.test.ts`。

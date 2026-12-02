@@ -2,6 +2,7 @@ import { zhCN, type Messages } from './zh-CN'
 
 export const jaJP: Messages = {
   roundtable: {
+    referenceMessage: "{name}のメッセージへの返信",
     planningExample: "プロジェクト権限管理を計画",
     planningExamplePrompt: "役割、API、既存メンバーの移行を含む権限管理を実装したいです。",
     reviewExample: "受け入れ条件を議論",
@@ -16,13 +17,13 @@ export const jaJP: Messages = {
     actions: "円卓の操作",
     rateLimit: "プロバイダーの制限に達しました。時間を置いて再試行してください。",
     providerBalance: "プロバイダーの残高が不足しています",
+    budgetReached: "このラウンドは実行時間または呼び出し回数の上限に達しました。完了した返信は保存されています。",
     partialResult: "議論が途中で終了しました。結果は保存済みです。",
     providerRequired: "OpenAI Responses 対応のプロバイダーを設定してください",
     title: "円卓会話",
     ordinary: "通常の会話",
     board: "ボード",
-    history: "履歴",
-    historyShort: "履歴",
+    history: "メッセージ",
     welcome: "何について話し合いますか？",
     topic: "現在の議題",
     suggestion: "メンバーの提案",
@@ -35,6 +36,8 @@ export const jaJP: Messages = {
     viewPlan: "計画を見る",
     viewSource: "原文を見る",
     members: "メンバー",
+    resizeAside: "ラウンドテーブルのサイドバー幅を調整",
+    modelSettings: "モデル設定",
     coordinator: "調整役",
     rolePrompt: "ロールプロンプト",
     mention: "メンバーをメンション",
@@ -50,7 +53,12 @@ export const jaJP: Messages = {
     resume: "再開",
     stop: "停止",
     queued: "{count} 件が待機中",
-    running: "議論中",
+    assignmentIssue: {"dependency": "先行担当の回答待ち", "timeout": "タイムアウト", "failed": "実行失敗", "interrupted": "中断", "lookup_limit": "読み取り上限", "no_reply": "回答なし"},
+    deliveryUnconfirmed: "配信結果未確認",
+    liveInsertUnavailable: "このエンジンは即時挿入に対応していません。メッセージは現在の実行後に処理されます。",
+    executionChanged: "実行段階が変わりました。入力内容は保持されています。",
+    stage: { host: "議題整理・分担", member: "担当作業中", summary: "意見の取りまとめ" },
+    running: "実行中",
     loading: "円卓を読み込み中",
     actionFailed: "操作を完了できませんでした。もう一度お試しください。",
     issueChanged: "議題が変わったため未送信です",
@@ -3179,6 +3187,10 @@ export const jaJP: Messages = {
     "noEscalationHint": "仅执行当前沙箱允许的操作"
 },
   "webrtcP2p": {
+    connectionTest: {"tcp_connect_failed": "TCP 握手未完成：手机尚未与电脑建立连接。", "tcp_mapping_ipv4_required": "探测服务返回 IPv6；本测试需要 IPv4，请检查手机代理或 VPN。", "tcp_desktop_ipv4_required": "电脑探测返回 IPv6；本测试需要 IPv4，请检查电脑网络出口。", "tcp_native_update_required": "请更新 WorkStep App 后重试 TCP IPv4 测试。", "tcp_desktop_update_required": "请更新并重启电脑后台后重试 TCP IPv4 测试。", "native_complete": "已完成双向收发", "tcpStage": "当前操作", "tcpTarget": "目标地址", "tcpError": "原生错误类型", "notReported": "App 未提供", "native_resolving": "解析探测服务地址", "native_connecting": "手机连接探测服务", "native_stun_request": "手机发送地址探测请求", "native_stun_response": "手机等待地址探测回复", "native_binding": "绑定手机本地端口", "native_connecting_peer": "手机连接电脑", "native_peer_verification": "手机验证电脑身份", "native_ping": "手机等待电脑探测回复", "tcp_mapping_failed": "手机无法完成 TCP 地址探测，请检查探测服务的公网 TCP 端口。", "tcp_desktop_mapping_failed": "桌面端无法完成 TCP 地址探测，请检查探测服务的公网 TCP 端口。", "tcp_punch_failed": "TCP 直连或身份校验失败。", "tcp": "TCP · App 原生", "tcpMapping": "获取 TCP 映射", "tcpPunch": "TCP 打洞与身份校验", "tcp_native_required": "TCP 测试需要支持此功能的 WorkStep App。", "tcp_stun_unavailable": "信令服务未启用 TCP 地址探测，请更新服务并开放 STUN 的 TCP 端口。", "tcp_unavailable": "信令服务未启用 TCP 地址探测。", "tcp_probe_timeout": "TCP 打洞超时，请检查两端网络后重试。", "tcp_probe_failed": "TCP 打洞或身份校验未完成，请检查两端网络后重试。", "tcp_signal_failed": "TCP 测试信令已断开，请重试。", "capacity_exceeded": "测试连接过多，请稍后重试。", "title": "直连测试", "key": "配对密钥", "family": "网络方式", "auto": "自动（IPv4 / IPv6）", "ipv4": "仅 IPv4 · UDP", "ipv6": "仅 IPv6 · UDP", "back": "返回连接", "stop": "停止", "start": "开始测试", "waiting": "等待测试", "stopped": "已停止", "local": "手机候选", "remote": "桌面候选", "unavailable": "暂无记录", "success": "直连成功", "seconds": "秒", "updateDesktop": "桌面端不支持指定网络测试，请更新桌面端。"},
+    copyDiagnostics: "复制诊断信息",
+    diagnosticsCopied: "已复制",
+    diagnosticsCopyFailed: "复制失败，请重试",
     diagnostics: zhCN.webrtcP2p.diagnostics,
     "qrTitle": "扫码直连",
     "qrSecretHint": "二维码含访问密钥，请勿公开分享。",
@@ -3195,6 +3207,7 @@ export const jaJP: Messages = {
     "title": "WebRTC 直接接続",
     "enable": "WebRTC 直接接続を有効化",
     "signalUrl": "シグナリング・STUN URL",
+    "connectionModesHint": "浏览器使用 WebRTC；WorkStep 安卓和 iOS App 还支持 UDP 多端口直连。自动模式优先 WebRTC，建连失败时尝试多端口；多端口连接全程使用原生 UDP。",
     "signalUrlHint": "https:// またはローカルネットワークの http:// のみ対応",
     "invalidSignalUrl": "無効なシグナリング URL",
     "pairKey": "ペアリングキー",
@@ -3225,7 +3238,18 @@ export const jaJP: Messages = {
     "steps": {"configuration": "读取网关配置", "pairing": "请求设备配对", "signaling": "建立信令连接", "exchange": "等待桌面应答", "ice": "检测网络直连", "dtls": "建立加密连接", "channel": "打开数据通道", "authentication": "验证设备密钥"},
     "directConnected": "直接接続",
     "disconnected": "直接接続が切断されました",
-    "relayRejected": "P2P 直接接続に失敗しました"
+    "relayRejected": "P2P 直接接続に失敗しました",
+    "directMode": "接続モード",
+    "modes": {
+      "auto": "自動",
+      "webrtc": "標準 WebRTC",
+      "udpMulti": "UDP マルチポート",
+      "udpMultiAppOnly": "UDP マルチポート（App のみ）",
+      "ipv6": "IPv6 のみ",
+      "lan": "LAN のみ"
+    },
+    "udpDirectNativeRequired": "UDP マルチポートモードには Android アプリが必要です。",
+    "udpDirectDesktopUpdateRequired": "デスクトップが UDP マルチポートに対応していません。更新して再起動してください。"
   },
 
 }

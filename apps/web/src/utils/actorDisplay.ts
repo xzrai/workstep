@@ -2,6 +2,14 @@ function authorDisplayName(authorName: string): string {
   return authorName.replace(/^(?:企业微信|钉钉)\s*·\s*(?=\S)/, '')
 }
 
+const avatarSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+export function compactAvatarText(sender: string, authorName?: string | null): string {
+  const name = authorDisplayName(authorName?.trim() || sender)
+  const segments = avatarSegmenter.segment(name)[Symbol.iterator]()
+  return (segments.next().value?.segment ?? '') + (segments.next().value?.segment ?? '')
+}
+
 export function isSameActorName(
   authorName?: string | null,
   currentUserName?: string | null,

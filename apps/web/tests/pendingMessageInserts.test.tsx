@@ -49,3 +49,39 @@ test('pending messages render uploaded images, preview them and preserve edit so
     await window.happyDOM.close()
   }
 })
+
+
+test('touching the pending insert grip moves only the released row and ignores cancelled gestures', async () => {
+  const window = new Window({ url: 'http://localhost/' })
+  Object.assign(globalThis, {
+    window, document: window.document, navigator: window.navigator,
+    HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true,
+  })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const moves: number[][] = []
+  try {
+    await act(async () => root.render(<I18nProvider><PendingMessageInserts
+      items={[{ id: 'a', content: 'first' }, { id: 'b', content: 'second' }]} title="待插入" titleTooltip=""
+      onReorder={(from, to) => moves.push([from, to])} /></I18nProvider>))
+    const grip = container.querySelector<HTMLButtonElement>('.pending-insert-grip')!
+    let captured = false
+    grip.setPointerCapture = () => { captured = true }
+    grip.hasPointerCapture = () => captured
+    document.elementFromPoint = () => container.querySelector('[data-insert-index="1"]')
+    const pointer = (type: string) => act(async () => grip.dispatchEvent(new window.PointerEvent(type, {
+      pointerType: 'touch', pointerId: 1, bubbles: true, clientX: 2, clientY: 32,
+    })))
+    await pointer('pointerdown')
+    await pointer('pointermove')
+    assert.equal(container.querySelector('[data-insert-index="1"]')?.getAttribute('data-drop-target'), 'true')
+    await pointer('lostpointercapture')
+    assert.deepEqual(moves, [])
+    await pointer('pointerdown')
+    await pointer('pointerup')
+    assert.deepEqual(moves, [[0, 1]])
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

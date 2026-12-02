@@ -7,10 +7,10 @@ import Spinner from '../Spinner'
 
 const evidenceKinds = ['fact', 'assumption', 'decision'] as const
 
-export default function RoundtableBoard({ topic, members, activeAgentId, question, projectId, onLocate, onPlan, onExample }: {
+export default function RoundtableBoard({ topic, members, activeAgentIds, question, projectId, onLocate, onPlan, onExample }: {
   topic: RoundtableSnapshot['topic']
   members: RoundtableSnapshot['members']
-  activeAgentId?: string | null
+  activeAgentIds?: ReadonlySet<string>
   question?: string
   projectId: string
   onLocate: (id: string) => void
@@ -30,9 +30,14 @@ export default function RoundtableBoard({ topic, members, activeAgentId, questio
   </section>
 
   const assignments = new Map(topic.assignments?.map(item => [item.agent_id, item]))
-  const replies = new Map(topic.entries.filter(entry => entry.agent_id && entry.kind === 'suggestion').map(entry => [entry.agent_id, entry]))
+  const replies = new Map<string, RoundtableEntry>()
+  for (const entry of topic.entries) {
+    if (!entry.agent_id || !(entry.kind === 'suggestion' || (entry.kind === 'assumption' && entry.round_id))) continue
+    const assignedRound = assignments.get(entry.agent_id)?.round_id
+    if (!assignedRound || entry.round_id === assignedRound) replies.set(entry.agent_id, entry)
+  }
   const participants = members.filter(member => member.role !== 'host'
-    && (assignments.has(member.id) || replies.has(member.id) || activeAgentId === member.id))
+    && (assignments.has(member.id) || replies.has(member.id) || activeAgentIds?.has(member.id)))
   const conclusion = topic.entries.filter(entry => entry.kind === 'conclusion')
   const plan = topic.plan ?? topic.entries.find(entry => entry.kind === 'plan')
   const sources = (entry: RoundtableEntry) => entry.source_ids?.length ? <div className="roundtable-source-links">
@@ -50,15 +55,17 @@ export default function RoundtableBoard({ topic, members, activeAgentId, questio
       <div className="roundtable-board-grid">
         {participants.map(member => {
           const assignment = assignments.get(member.id)
-          const lastReply = replies.get(member.id)
-          const reply = assignment?.round_id && assignment.round_id !== lastReply?.round_id ? undefined : lastReply
-          const running = activeAgentId === member.id
+          const reply = replies.get(member.id)
+          const running = activeAgentIds?.has(member.id)
+          const issue = assignment?.issue
+          const showIssue = issue && issue.round_id === assignment?.round_id
           return <article className="roundtable-board-card" key={member.id}>
             <div className="roundtable-card-heading">
               <strong>{member.name}</strong>
               <span className="roundtable-card-state">
                 {running && <Spinner size={12} />}
-                {t(running ? 'roundtable.running' : reply ? 'roundtable.replied' : 'roundtable.awaitingReply')}
+                {t(running ? 'roundtable.running' : showIssue ? `roundtable.assignmentIssue.${issue.reason}`
+                  : reply ? 'roundtable.replied' : 'roundtable.awaitingReply')}
               </span>
             </div>
             {(reply?.content || assignment?.task) && <MarkdownMessage projectId={projectId} content={reply?.content ?? assignment!.task} />}

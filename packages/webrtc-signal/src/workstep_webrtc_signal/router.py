@@ -30,6 +30,7 @@ def create_webrtc_router(
     *,
     stun_urls_provider: StunUrlsProvider,
     authorizer: AuthorizerFn | None = None,
+    tcp_stun_provider: Callable[[Request], dict[str, Any] | None] | None = None,
 ) -> APIRouter:
     """Create a mountable FastAPI router with zero database dependencies."""
     router = APIRouter()
@@ -47,6 +48,8 @@ def create_webrtc_router(
             "direct_only": True,
             "session_authorized": False,
         }
+        if tcp_stun_provider is not None:
+            payload["tcp_stun"] = tcp_stun_provider(request)
         return payload
 
     @router.post("/api/webrtc/pair")
@@ -61,12 +64,14 @@ def create_webrtc_router(
 
         client_ip = request.client.host if request.client else ""
         resolved_stun_urls = list(stun_urls_provider(request))
+        tcp_stun = tcp_stun_provider(request) if tcp_stun_provider else None
         try:
             result = hub.pair_client(
                 device_id=body.device_id,
                 pair_proof=body.pair_proof,
                 client_ip=client_ip,
                 stun_urls=resolved_stun_urls,
+                tcp_stun=tcp_stun,
             )
         except PairRateLimitError as exc:
             raise HTTPException(status_code=429, detail=exc.message) from exc
@@ -78,6 +83,8 @@ def create_webrtc_router(
             **result,
             "stun_urls": resolved_stun_urls,
         }
+        if tcp_stun_provider is not None:
+            payload["tcp_stun"] = tcp_stun
         response = JSONResponse(payload, headers={"Cache-Control": "no-store"})
         response.set_cookie(
             CLIENT_SESSION_COOKIE,

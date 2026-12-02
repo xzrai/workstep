@@ -64,6 +64,32 @@ def custom_environment(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("included,expected", [(False, True), (True, False), (None, False)])
+async def test_worker_validation_enforces_cache_accounting(custom_environment, included, expected):
+    from services.custom_engines import custom_engine_manager as manager
+
+    usage = {"input_tokens": 22_290, "output_tokens": 1_767,
+             "total_tokens": 2_259_365, "cache_read_input_tokens": 2_235_308}
+    if included is not None:
+        usage["cache_input_included"] = included
+    source = ADAPTER.replace('"session_started", "error"', '"session_started", "error", "usage_update"')
+    source = source.replace(
+        '        yield agent_message_chunk("WORKSTEP_ENGINE_OK")',
+        f'        yield InternalEvent("usage_update", {usage!r})\n'
+        '        yield agent_message_chunk("WORKSTEP_ENGINE_OK")',
+    )
+    (custom_environment / "engine.py").write_text(source)
+    report = await manager.run_operation("validate", str(custom_environment))
+    assert report["ok"] is expected, report
+    conversation = next(item for item in report["checks"]
+                        if item["name"] == "real_connection_and_event_translation")
+    assert conversation["status"] == ("passed" if expected else "failed")
+    if not expected:
+        with pytest.raises(ValueError, match="[Aa]cceptance"):
+            await manager.register(str(custom_environment))
+
+
+@pytest.mark.asyncio
 async def test_inspect_install_validate_register_and_export(custom_environment):
     from services.custom_engines import custom_engine_manager as manager
     source = custom_environment

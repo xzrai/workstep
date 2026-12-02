@@ -66,6 +66,8 @@ test('WebRtcP2pSettings loads, toggles pair key visibility, validates URL, saves
     })
     await act(async () => { await Promise.resolve() })
 
+    assert.match(document.querySelector('.webrtc-p2p-mode-hint')?.textContent || '', /浏览器使用 WebRTC.*安卓和 iOS App.*UDP 多端口/)
+
     const keyInput = document.getElementById('webrtc-pair-key') as HTMLInputElement
     assert.equal(keyInput.type, 'password')
     assert.equal(keyInput.value, 'A'.repeat(32))

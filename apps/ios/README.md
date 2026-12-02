@@ -25,6 +25,7 @@ WorkStep 的 iPhone / iPad 客户端，使用 Swift、UIKit 和 WKWebView 加载
 | 文件下载 | 使用 WKDownload 和系统文件导出界面；同源下载及 Blob，拒绝跨源重定向；一次保存一个文件 |
 | 摄像头／麦克风 | 分别申请系统摄像头和录音权限，仅配置服务的同源主页面可请求；HTTPS 或本机回环地址，带声音视频采集依次申请相机及麦克风且全部允许后才授权；授权返回后复核页面、WebView、服务、前后台与导航代次 |
 | 系统文字转语音 | `WorkStepSpeech` 同源主框架桥接调用 `AVSpeechSynthesizer`；中文音色、语速／音量、逐句回执、按请求停止；后台／导航／切换服务停止 |
+| 原生直连与测试 | P2P 连接支持原生 UDP 多端口业务通道；长按悬浮导航 →「直连测试」，包含 UDP 多端口、TCP、端口映射检测及 UDP 映射对照，探测由 iOS 本机套接字执行 |
 | 前后台恢复 | 返回时触发现有 `workstep:resume`；离开至少五分钟后重新加载；上传、下载选择器不触发主动刷新 |
 | 页面错误 | 加载失败、180 秒超时、根节点未渲染时提供恢复入口；网页进程退出后自动恢复一次 |
 | 诊断 | 最近 30 条固定事件与数值错误码，本地时区展示、复制和清除；记录脚本错误类别及 CSP 类别，不保存正文、完整 URL 或认证参数 |
@@ -130,3 +131,40 @@ rtk proxy swift apps/ios/scripts/prepare-icon.swift --check
 ```
 
 `prepare-icon.swift` 默认读取桌面生成的 1024px PNG，仍支持显式输入、输出路径；`--check` 仅验证，不改写资源。Xcode 构建不依赖 Node 或 Electron。回归由 `tests/project.test.mjs` 验证资产尺寸、不透明度及生成结果一致性；安装后的系统遮罩效果需在模拟器或设备主屏检查。
+
+## 原生 UDP 直连与内置测试
+
+`NativeDirectBridge.swift` 将同源主页面的 `WorkStepUdpDirect` / `WorkStepTcpProbe` 请求交给后台串行队列；仅当前选择的 P2P 设备路径可用，外站、子框架和其他设备路径不开放。取消、导航、切换设备及网页进程退出会终止对应会话；后台挂起不保证连接存活，回到前台沿用网页探活与重连规则。
+
+`Core/Direct/` 负责 IPv4 套接字、STUN、TCP 身份校验、WSU1 多端口测试及 WSU2/WSD2 业务通道。UDP 使用最多 256 个套接字打洞，选定路径后释放其他套接字；会话密钥派生、AES-GCM、序号去重、有序分段、选择确认、重传和保活兼容现有安卓与 daemon。原生 UDP 全程承载数据，不在打洞后切换为 WebRTC。iOS 桥接二进制数据使用共享传输支持的 base64 回退。
+
+两端共用 `apps/web/src/webrtc/bootstrap/nativeTcpTest.ts` 页面。执行 `yarn --cwd apps/web node scripts/build-native-tcp-test.mjs`，同时生成安卓 assets 和 iOS `Resources/native-direct-test.html`；`--check` 检查一致性。内部保留旧桥名与安卓查询参数以兼容现有网页，界面统一显示「直连测试」。iOS 通过本机资源加载测试页，网关只参与配对和信令。
+
+协议回归（macOS，固定回环观察者，不访问公共网络）：
+
+```bash
+uv --directory apps/daemon run --no-sync pytest ../ios/tests/test_native_direct.py -q
+```
+
+它编译生产 Swift 代码，与电脑端 WSD2 实现验证丢包、重复和乱序下的双向文本与 64 KiB 二进制，另覆盖 TCP 身份校验、WSU1 探测、STUN 校验和取消。界面测试 `testP2pLinkSavesAndOpensDevicePage` 覆盖原生桥回执、内置页面和四类测试入口。模拟器和未签名设备构建不代表已经通过 iPhone 蜂窝真机直连验收；分发仍需用户自己的签名渠道。
+
+WKWebView 的工作台静态资源由 `DirectResourceHandler.swift` 注册的 `workstep-resource` scheme 加载，经页面现有的认证传输读取电脑资源；不依赖 Service Worker，不开启本地 HTTP 监听，不通过网关转发业务资源。每个原生处理器使用随机 host，限定当前设备页面，限制同时请求数、资源大小及等待时间，导航时取消请求。`bootstrap/main.ts` 仅在检测到原生资源能力时使用此入口，普通浏览器与安卓保持 Service Worker 路线。模拟器界面用例验证真实 WebKit 模块加载及四类测试按钮；实际手机网络仍需真机验收。
+
+### iOS 模拟器原生传输回归
+
+`WorkStepUITests/NativeDirectTests.swift` 把生产 `Core/Direct/` 源码编译进 iOS 测试运行器，在模拟器内使用临时回环套接字验证 TCP 同源端口及对端认证、UDP 多端口认证、加密文本与 64 KiB 二进制往返和探测取消；不访问公共 STUN 或真实用户服务。完整界面回归同时覆盖原生资源模块、内置直连测试页和切后台再回前台的恢复事件。
+
+```bash
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
+  -project apps/ios/WorkStep.xcodeproj -scheme WorkStep \
+  -destination 'platform=iOS Simulator,id=<SIMULATOR-UDID>' \
+  -derivedDataPath tmp/ios-validation/build \
+  -resultBundlePath tmp/ios-validation/result.xcresult \
+  -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
+```
+
+此命令从仓库根目录执行，结果目录每次使用新的名称。模拟器用临时本机签名保留 Keychain 行为；`CODE_SIGNING_ALLOWED=NO` 的无签名包可能无法通过设备保存用例。模拟器回环测试不证明蜂窝 NAT 穿透或 iPhone 后台保活能力。
+
+真实网关验证入口为 `WorkStepUITests.testLiveGatewayP2pConnection`，默认跳过。仅在用户明确授权后，在临时 `.xctestrun` 的测试目标环境设置 `WORKSTEP_IOS_LIVE_TEST=1`；配对链接通过模拟器剪贴板粘贴，不能放入源码、命令行参数或报告。已保存设备可通过不含密钥的 `WORKSTEP_IOS_LIVE_ENTRY` 选择，`WORKSTEP_IOS_LIVE_WORKSPACE_ONLY=1` 只验证工作台。用例单独记录各项网络结果，并要求实际工作台导航出现；测试步骤执行结束不能解释为网络测试成功。原生资源诊断只记录固定阶段与数值状态，不记录资源正文或认证参数。
+
+直连行为以安卓实现为对照：STUN 重传等待窗口为 500／1000／1500 ms；TCP 使用同一本地端口、15 秒打洞窗口及 150 ms 起步退避，准备后的 TCP／UDP 测试租约分别为 55／75 秒。探测返回 IPv6 时使用共享的 `MappingIPv4RequiredException` 分类；失败结果保留已绑定端口、最近错误及错误计数。模拟器用例 `testIPv6MappingErrorAndLocalPortMatchAndroid` 和 `testUDPObserverDelayedReplyMatchesAndroidBudget` 覆盖分类、本地端口与延迟回复预算。

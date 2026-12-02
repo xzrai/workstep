@@ -1,51 +1,128 @@
 import { memo } from 'react'
 import { useI18n } from '../../i18n'
 import type { AssistantChatMessage } from '../../stores/assistantStore'
-import { formatConversationDateTime, formatExecutionClock } from '../../utils/datetime'
+import { compactAvatarText, displayUserDetail } from '../../utils/actorDisplay'
+import { stripA2uiBlocks } from '../../utils/a2ui'
+import type { FileChangesQuery } from '../../utils/messageFileChanges'
 import Button from '../Button'
+import ChatMessageBubble from '../ChatMessageBubble'
+import ConversationUserHeader, { ConversationTargetTag } from '../ConversationUserHeader'
 import Icon from '../Icon'
-import MarkdownMessage from '../MarkdownMessage'
-import MessageIdPopover from '../MessageIdPopover'
-import RoundtableAvatar from './RoundtableAvatar'
+import MessageMetaBar from '../MessageMetaBar'
+import MessageResponseFooter, { usageFromEvents } from '../MessageResponseFooter'
+import { roundtableRole } from './RoundtableAvatar'
+
+const EMPTY_EVENTS: NonNullable<AssistantChatMessage['events']> = []
 
 export default memo(function RoundtableMessageRow({
-  message, sender, recipient, locale, projectId, sessionId, memberRole, stale, onPlan,
+  message, sender, recipient, coordinatorTarget, locale, projectId, sessionId, memberRole, compact, stale, onPlan,
+  loadMessageEvents, onViewPrompt, onSendToInput, onLocate,
 }: {
   message: AssistantChatMessage
   sender: string
   recipient?: string
+  coordinatorTarget: boolean
   locale: string
   projectId: string
   sessionId: string
   memberRole?: string
+  compact: boolean
   stale: boolean
+  onLocate: (id: string) => void
   onPlan?: () => void
+  loadMessageEvents: (messageId: string, query?: FileChangesQuery) => Promise<unknown>
+  onViewPrompt: (prompt: string) => void
+  onSendToInput?: (content: string) => void
 }) {
   const { t } = useI18n()
   const user = message.role === 'user'
-  const dispatch = !user && !!recipient
-  const clock = formatExecutionClock(message.created_at).slice(0, 5)
-  const fullTime = formatConversationDateTime(message.created_at, Date.now(), locale)
-  const mention = recipient && <span className="roundtable-message-mention">@{recipient}</span>
-  const author = <strong className="roundtable-message-author">{sender}</strong>
-  return <article tabIndex={-1} data-message-id={message.id}
-    className={`roundtable-message ${dispatch ? 'roundtable-message-dispatch' : user ? 'roundtable-message-user' : 'roundtable-message-reply'}`}
-    title={dispatch && fullTime ? fullTime : undefined}>
-    {dispatch ? <Icon name="arrow-right" size={14} /> : <RoundtableAvatar role={user ? 'user' : memberRole} initials={sender.slice(0, 2)} />}
-    <div className="roundtable-message-main">
-      {!dispatch && <header>
-        {author}
-        {clock && <time dateTime={message.created_at} title={fullTime}>{clock}</time>}
-        <MessageIdPopover iconOnly messageId={message.id} sessionId={sessionId} projectId={projectId} />
-      </header>}
-      <div className="roundtable-message-body">
-        {dispatch && <>{author}{' '}</>}
-        {mention && <>{mention}{' '}</>}
-        <MarkdownMessage content={message.content} projectId={projectId} plainText={user}
-          className="roundtable-message-markdown" />
-      </div>
-      {stale && <small className="roundtable-muted">{t('roundtable.issueChanged')}</small>}
-      {onPlan && <Button size="sm" onClick={onPlan}><Icon name="file" />{t('roundtable.viewPlan')}</Button>}
-    </div>
-  </article>
+  const events = message.events ?? EMPTY_EVENTS
+  const status = message.status === 'error' ? 'failed' : message.status === 'stopped' ? 'stopped' : undefined
+  const running = message.status === 'running'
+  const initials = compact ? compactAvatarText(sender, user ? message.author_name : null)
+    : memberRole === 'host' && !user ? t('aiFlow.agentInitials') : sender.slice(0, 2)
+  const target = {
+    label: coordinatorTarget ? t('taskDetail.coordinatorTag') : `@${recipient}`,
+    title: coordinatorTarget ? t('taskDetail.sendToCoordinatorTitle') : undefined,
+    tone: coordinatorTarget ? 'coordinator' as const : undefined,
+  }
+  const sourceName = (source: { agent_id: string | null; name: string }) =>
+    source.agent_id === 'host' ? t('roundtable.coordinator') : source.name || t('aiFlow.historicalUser')
+  const replies = new Map<string, { agent_id: string | null; name: string; message_id?: string | null }>()
+  const references = message.references ?? []
+  for (const ref of message.dispatch ? [message.dispatch, ...references] : references) {
+    if (ref.message_id === message.id || (ref.agent_id && ref.agent_id === message.author_id)) continue
+    const source = ref.agent_id ?? ref.message_id ?? ref.name
+    if (!replies.get(source)?.message_id) replies.set(source, ref)
+  }
+  const mention = !user && message.target_agent_id && message.target_agent_id !== message.dispatch?.agent_id && recipient
+  return <ChatMessageBubble
+    rootProps={{ tabIndex: -1, 'data-message-id': message.id, 'data-roundtable-message': true,
+      'data-roundtable-mention': mention ? true : undefined,
+      'data-role': user ? 'user' : roundtableRole(memberRole, sender) }}
+    role={message.role}
+    sender={sender}
+    senderTitle={user ? displayUserDetail(message.author_name, message.author_device_name,
+      t('aiFlow.historicalUser'), message.author_username) : undefined}
+    initials={initials}
+    color={user ? 'var(--accent)' : memberRole && memberRole !== 'host'
+      ? 'var(--roundtable-role-color, var(--ai-assistant))' : 'var(--ai-assistant)'}
+    content={message.content}
+    projectId={projectId}
+    events={events}
+    eventDetail={message.event_detail}
+    streaming={running}
+    showLoading={running}
+    status={status}
+    onLoadEventDetails={message.event_detail?.available ? query => loadMessageEvents(message.id, query) : undefined}
+    onSendToInput={user ? onSendToInput : undefined}
+    header={user ? <ConversationUserHeader sender={sender} authorName={message.author_name}
+      ownMessage={sender === t('aiFlow.me')} locale={locale} timestamp={message.created_at} target={target} />
+      : <><MessageMetaBar
+        createdAt={message.created_at}
+        startedAt={message.started_at}
+        endedAt={message.ended_at}
+        running={running}
+        status={status}
+        events={events}
+        eventSummary={message.event_summary}
+        eventDetail={message.event_detail}
+        onLoadEventDetails={message.event_detail?.available ? () => void loadMessageEvents(message.id) : undefined}
+        prompt={message.prompt}
+        onViewPrompt={onViewPrompt}
+        sessionId={sessionId}
+        messageId={message.id}
+        projectId={projectId}
+        recipient={recipient && !message.target_agent_id ? <ConversationTargetTag label={`@${recipient}`} /> : undefined}
+      />
+        {!!(replies.size || mention) && <div className="roundtable-message-relations">
+          {!!replies.size && <div className="roundtable-reference-links">
+            {[...replies.entries()].map(([key, ref]) => {
+              const name = sourceName(ref)
+              const label = <><Icon name="quote-circle" size={12} strokeWidth={1.6} /><span>{name}</span></>
+              const messageId = ref.message_id
+              return messageId
+                ? <button className="chat-message-action chat-message-action--reference roundtable-reference-link" key={key} type="button"
+                  aria-label={t('roundtable.referenceMessage', { name })} onClick={() => onLocate(messageId)}>{label}</button>
+                : <span className="roundtable-reference-link" key={key}>{label}</span>
+            })}
+          </div>}
+          {mention && <div className="roundtable-message-mention">@{mention}</div>}
+        </div>}
+      </>}
+    footer={!user && <>
+      {!!message.assignments?.length && <dl className="roundtable-message-assignments" aria-label={t('roundtable.assignments')}>
+        {message.assignments.map(item => <div key={item.name}>
+          <dt>@{item.name}</dt><dd>{item.task}</dd>
+        </div>)}
+      </dl>}
+      <MessageResponseFooter projectId={projectId} content={stripA2uiBlocks(message.content)}
+        events={events} usage={usageFromEvents(events)} eventSummary={message.event_summary}
+        engine={message.engine} model={message.model} startedAt={message.started_at || message.created_at}
+        endedAt={message.ended_at} running={running} stopped={status === 'stopped'} />
+    </>}
+  >
+    {stale && <small className="roundtable-muted">{t('roundtable.issueChanged')}</small>}
+    {onPlan && <Button size="sm" onClick={onPlan}><Icon name="file" />{t('roundtable.viewPlan')}</Button>}
+  </ChatMessageBubble>
 })

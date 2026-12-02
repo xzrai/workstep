@@ -45,6 +45,7 @@ from agent_assistants.history import default_history_message
 from agent_assistants.event_journal import TurnEventJournal
 from agent_assistants.chat_row_persistence import (
     ChatRowPersistence,
+    DEFAULT_SESSION_TITLE,
     _from_iso,
     _iso,
     _load_json,
@@ -417,15 +418,28 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         if not project_id:
             raise ValueError("project_id is required")
         if kind == "roundtable":
-            if engine not in (None, "tau"):
-                raise ValueError("Roundtables require the Tau engine")
-            engine_id = "tau"
+            from agent_assistants.roundtable_model import fallback_roundtable_engine, validate_roundtable_engine
+
+            if engine:
+                validate_roundtable_engine(engine)
+                engine_id = engine
+            else:
+                try:
+                    engine_id, default_model, _ = self._resolve_project_engine_models(project_id)
+                    validate_roundtable_engine(engine_id)
+                    model = model or default_model
+                except ValueError:
+                    engine_id = fallback_roundtable_engine()
+            defaults = config_store.get_assistant_defaults(self._execution_settings_name(project_id))
+            if defaults.get("engine") != engine_id:
+                defaults = {}
+            if provider_id is None:
+                provider_id = defaults.get("provider_id")
             permission_mode = None
             normalized_provider = validate_provider_override(provider_id, engine_id)
             model = model or config_store.get_engine_default_model(engine_id) or None
-            fast_model = None
-            vision_model = None
-            defaults = {}
+            fast_model = fast_model or defaults.get("fast_model") or None
+            vision_model = vision_model or defaults.get("vision_model") or None
         else:
             permission_mode = (permission_mode or "").strip()
             if permission_mode and not is_valid_permission_mode(permission_mode):
@@ -472,7 +486,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 model=model,
                 fast_model=fast_model,
                 vision_model=vision_model,
-                thinking_effort=(defaults.get('thinking_effort') or None) if defaults_name else None,
+                thinking_effort=(defaults.get('thinking_effort') or None) if defaults_name or kind == "roundtable" else None,
+                service_tier=defaults.get("service_tier") if kind == "roundtable" else None,
                 provider_id=normalized_provider or None,
                 permission_mode=permission_mode or None,
                 created_at=now,
@@ -498,11 +513,14 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 items = self._config.persistence._load_messages(row, limit=limit, offset=offset)
                 messages = [normalize(item) for item in items]
                 if row.kind == "roundtable":
-                    from .roundtable_store import message_metadata, restore_legacy_recipients
+                    from .roundtable_store import message_metadata, restore_legacy_assignments, restore_legacy_recipients
 
                     for message, item in zip(messages, items):
                         message.update(message_metadata(item["context"]))
                     restore_legacy_recipients(row.id, messages)
+                    restore_legacy_assignments(row.id, messages)
+                    from .roundtable_references import restore_legacy_relations
+                    restore_legacy_relations(row.id, messages)
                 history = {"messages": messages}
         for message in history.get("messages", []):
             event_summary = message.get("event_summary") or {}
@@ -600,6 +618,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             )
             if row is None:
                 raise ValueError("Chat message not found")
+            channel = "roundtable" if row.session.kind == "roundtable" else "session_chat"
             if preview and not file_changes:
                 context = dict(project_id=project_id, session_id=session_id, message_id=message_id, engine=row.engine)
                 if row.event_log_path:
@@ -644,6 +663,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             session_id=session_id,
             message_id=message_id,
             engine=row.engine,
+            channel=channel,
         )
         next_cursor = start + len(raw_events)
         return {
@@ -794,8 +814,11 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             .order_by(ChatMessage.created_at.desc())
             .first()
         )
+        title = row.title
         if row.kind == "roundtable":
+            from agent_assistants.roundtable_store import roundtable_title
             from models.roundtable import RoundtableRound
+            title = roundtable_title(row)
             running = RoundtableRound.select().where(
                 (RoundtableRound.session == row.id) & (RoundtableRound.status == "running")
             ).exists()
@@ -808,7 +831,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             "kind": row.kind,
             "project_id": project_id,
             "workflow_id": row.workflow_id,
-            "title": row.title or "未命名会话",
+            "title": title or DEFAULT_SESSION_TITLE,
             "lifecycle_protected": self._digital_person_session_kind(project_id, row.id) in {'main', 'reflection'},
             **channel_session_source(row.id, row.title),
             "archived": bool(row.archived),

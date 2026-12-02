@@ -1007,7 +1007,7 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
 
 /* 移动端思考中：隐藏右侧操作按钮（复制/分叉等），避免挤占有限宽度 */
 @media (max-width: 640px) {
-  .chat-message-row[data-thinking] .chat-message-action:not(.chat-message-action--id) { display: none; }
+  .chat-message-row[data-thinking] .chat-message-action:not(.chat-message-action--id):not(.chat-message-action--reference) { display: none; }
 }
 
 /* PC 底部统计随消息悬停或键盘聚焦显示，保留占位避免布局跳动。 */
@@ -4260,7 +4260,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .pending-insert-row[data-drop-target="true"] { background: var(--accent-light); outline: 1px dashed var(--accent); outline-offset: -1px; }
 .pending-insert-panel .pending-insert-editor { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--accent); border-radius: 6px; outline: none; background: var(--bg); color: var(--fg); font: 400 calc(11px * var(--font-scale))/1.4 var(--font-body); resize: none; }
 .pending-insert-icon { flex-shrink: 0; color: var(--muted); opacity: 0.7; }
-.pending-insert-icon.is-reorderable { color: var(--meta); opacity: 0.85; cursor: grab; }
+.pending-insert-grip { align-self: stretch; flex-shrink: 0; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--meta); cursor: grab; touch-action: none; }
+@media (pointer: coarse) { .pending-insert-grip { min-width: 24px; } }
 .pending-insert-content { flex: 1; min-width: 0; overflow: hidden; color: var(--fg); font-size: calc(13px * var(--font-scale)); line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
 .pending-insert-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
 .pending-insert-preview .markdown-inline-image,

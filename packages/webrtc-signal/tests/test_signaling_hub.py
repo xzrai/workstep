@@ -30,7 +30,7 @@ def _sign_registration(private_key: Ed25519PrivateKey, nonce: str, device_id: st
     return base64.urlsafe_b64encode(private_key.sign(payload)).rstrip(b"=").decode("ascii")
 
 
-def _make_app(*, authorizer=None):
+def _make_app(*, authorizer=None, tcp_stun_provider=None):
     hub = SignalingHub()
     app = FastAPI()
     app.include_router(
@@ -38,9 +38,43 @@ def _make_app(*, authorizer=None):
             hub,
             stun_urls_provider=lambda _req: ["stun:127.0.0.1:3478"],
             authorizer=authorizer,
+            tcp_stun_provider=tcp_stun_provider,
         )
     )
     return app, hub
+
+
+def test_tcp_probe_requires_pairing_and_overrides_client_mapping_server():
+    trusted = {"host": "signal.example", "port": 3478}
+    app, _ = _make_app(tcp_stun_provider=lambda _request: trusted)
+    key, public_pem, salt, verifier = _device_credentials()
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/webrtc/device") as device:
+            nonce = device.receive_json()["nonce"]
+            device.send_json({"type": "register", "device_id": "tcp-device", "device_name": "TCP device", "public_key_pem": public_pem,
+                "pair_key_salt": salt, "pair_key_verifier": verifier, "signature": _sign_registration(key, nonce, "tcp-device", verifier)})
+            assert device.receive_json()["type"] == "registered"
+            assert client.post("/api/webrtc/pair", json={"device_id": "tcp-device", "pair_proof": "0" * 64}).status_code == 403
+            paired = client.post("/api/webrtc/pair", json={"device_id": "tcp-device", "pair_proof": verifier}).json()
+            assert paired["tcp_stun"] == trusted
+            with client.websocket_connect("/ws/webrtc/client?device_id=tcp-device&token=" + paired["session_token"]) as peer:
+                assert peer.receive_json()["type"] == "client_ready"
+                peer.send_json({"type": "tcp_offer", "host": "127.0.0.1", "port": 0})
+                assert peer.receive_json()["code"] == "invalid_tcp_endpoint"
+                peer.send_json({"type": "tcp_offer", "host": "198.51.100.1", "port": 4567, "tcp_stun": {"host": "evil.example", "port": 22}, "p2p_ticket": "forged"})
+                offer = device.receive_json()
+                assert offer["tcp_stun"] == trusted
+                assert offer["p2p_ticket"] == paired["p2p_ticket"]
+                device.send_json({"type": "tcp_answer", "session_id": paired["session_id"], "host": "198.51.100.2", "port": 5678})
+                assert peer.receive_json()["port"] == 5678
+                counters = {"requestsSent": 4, "requestsReceived": 0, "responsesSent": 0, "responsesReceived": 0}
+                device.send_json({"type": "ice_diagnostics", "session_id": paired["session_id"], "traffic": counters})
+                assert peer.receive_json()["traffic"] == counters
+                device.send_json({"type": "ice_diagnostics", "session_id": paired["session_id"], "traffic": {**counters, "requestsSent": -1}})
+                assert device.receive_json()["code"] == "invalid_diagnostics"
+                peer.send_json({"type": "ice_diagnostics", "traffic": counters})
+                assert peer.receive_json()["code"] == "unsupported_signal"
+
 
 
 def test_device_ed25519_registration_pairing_and_direct_only_signaling():

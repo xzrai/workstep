@@ -13,6 +13,61 @@ const tasks = ['one', 'two', 'running'].map(id => ({
   id, title: id, status: id === 'running' ? 'running' : 'ready', steps: [],
 })) as Task[]
 
+test('archived selection restores selected tasks with permissions, execution lock and failure retry', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.setState({ locale: 'zh-CN' })
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const calls: string[] = [], errors: string[] = []
+  let fail = true, finish!: () => void
+  const render = async (archived = true, canArchive = true, readOnly = false) => act(async () => root.render(<I18nProvider>
+    <MobileTaskSelection tasks={tasks} showArchived={archived} canArchive={canArchive} readOnly={readOnly}
+      canDelete canCleanWorkspace={false} onArchiveTask={async () => {}} onDeleteTask={async () => {}}
+      onRestoreTask={async id => {
+        calls.push(id)
+        if (!fail) return
+        if (id === 'one') throw new Error('restore denied')
+        await new Promise<void>(resolve => { finish = resolve })
+      }} onError={message => errors.push(message)}>
+      {selection => <button data-select disabled={selection.disabled} onClick={() => {
+        selection.select('one'); selection.select('two')
+      }}>select</button>}
+    </MobileTaskSelection>
+  </I18nProvider>))
+  const restore = () => document.querySelector<HTMLButtonElement>('[data-task-action="restore"]')!
+  try {
+    await render()
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-select]')!.click())
+    assert.equal(restore().textContent, '恢复到看板')
+    await render(false)
+    assert.equal(Boolean(restore()), false)
+    await render(true, false)
+    assert.equal(Boolean(restore()), false)
+    await render(true, true, true)
+    assert.equal(restore().disabled, true)
+    await act(async () => restore().click())
+    assert.equal(calls.length, 0)
+    await render()
+    await act(async () => { restore().click(); restore().click() })
+    assert.deepEqual(calls, ['one', 'two'])
+    assert.equal(restore().disabled, true)
+    assert.equal(document.querySelector<HTMLButtonElement>('.mobile-task-delete')!.disabled, true)
+    assert.equal(document.querySelector<HTMLButtonElement>('[data-selection-action="cancel"]')!.disabled, true)
+    assert.equal(errors.length, 0)
+    await act(async () => finish())
+    assert.match(errors[0], /restore denied/)
+    assert.match(document.querySelector('[role="status"]')!.textContent!, /2/)
+    fail = false
+    await act(async () => restore().click())
+    assert.deepEqual(calls, ['one', 'two', 'one', 'two'])
+    assert.match(document.querySelector('[role="status"]')!.textContent!, /0/)
+    assert.equal(restore().disabled, true)
+    assert.equal(Boolean(document.querySelector('[role="dialog"]')), false)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
 test('mobile selection toggles, selects actionable tasks, prunes invisible tasks and resets on scope change', async () => {
   const { window } = installDomEnvironment()
   useLocaleStore.setState({ locale: 'zh-CN' })

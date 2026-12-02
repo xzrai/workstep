@@ -3,7 +3,7 @@
 .role-center-header h1 { font-size: calc(20px * var(--font-scale)); font-weight: 650; }
 .role-center-header p { margin-top: 6px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .role-center-header > .btn { flex-shrink: 0; padding: 6px 12px; }
-.role-center-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border-soft); margin-bottom: 18px; }
+.role-center-tabs { display: flex; gap: 20px; margin-bottom: 16px; }
 .role-center-tabs button { display: flex; gap: 8px; align-items: center; padding: 10px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; border-radius: 0; color: var(--muted); }
 .role-center-tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 .role-center-tabs button span { font-size: calc(11px * var(--font-scale)); color: var(--meta); }

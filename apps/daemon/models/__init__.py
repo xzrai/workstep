@@ -25,7 +25,7 @@ from models.prototype_session import PrototypeSession
 from models.schedule import Schedule, ScheduleRun
 from models.share import TaskShare
 from models.chat_session import ChatSession, ChatMessage, ProjectSetting
-from models.roundtable import RoundtableState, RoundtableRound
+from models.roundtable import RoundtableState, RoundtableRound, RoundtableInsertReceipt
 from models.channel import Channel, ChannelChatMapping
 from models.migrations import LATEST_SCHEMA_VERSION, migrate_database
 
@@ -59,6 +59,7 @@ ALL_MODELS = [
     ChatMessage,
     RoundtableState,
     RoundtableRound,
+    RoundtableInsertReceipt,
     ProjectSetting,
     Channel,
     ChannelChatMapping,

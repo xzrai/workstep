@@ -1,0 +1,20 @@
+.remote-project-settings { width: 100%; max-width: 880px; margin: 0 auto; }
+.remote-project-settings h1 { margin: 0 0 8px; font-size: calc(20px * var(--font-scale)); }
+.remote-project-intro { margin: 0 0 16px; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+.remote-project-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+.remote-project-card h2 { margin: 0; font-size: calc(14px * var(--font-scale)); font-weight: 600; }
+.remote-project-card .field { margin-bottom: 0; }
+.remote-project-card .field-hint:empty { display: none; }
+.remote-project-card .field-label { font-size: calc(13px * var(--font-scale)); }
+.remote-project-note { margin: 0; color: var(--muted); font-size: calc(11px * var(--font-scale)); }
+.remote-project-toggle, .remote-project-actions, .remote-project-card-heading, .remote-project-password-row { display: flex; align-items: center; gap: 8px; }
+.remote-project-toggle { font-size: calc(13px * var(--font-scale)); }
+.remote-project-actions { justify-content: flex-end; }
+.remote-project-card-heading { flex-wrap: wrap; justify-content: space-between; }
+.remote-project-password-row { flex-wrap: wrap; }
+.remote-project-password-row > input { flex: 1 1 240px; min-width: 0; }
+.remote-project-password-actions { display: flex; gap: 8px; margin-left: auto; max-width: 100%; overflow-x: auto; }
+.remote-project-password-actions > .btn { flex-shrink: 0; }
+.remote-project-success, .remote-project-error { font-size: calc(11px * var(--font-scale)); }
+.remote-project-success { color: var(--success); }
+.remote-project-error { color: var(--danger); overflow-wrap: anywhere; }

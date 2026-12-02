@@ -72,12 +72,13 @@ def test_project_session_history_allows_pagination(level):
     assert not allowed('POST', '/api/chat-sessions/session-1', query, 'visible', access_level=level)
 
 
-def test_shared_chat_execution_config_is_project_scoped_and_readers_cannot_write():
+@pytest.mark.parametrize("path", ["/api/chat-sessions/session-1/execution-config",
+                                  "/api/chat-sessions/session-1/roundtable/drafts/draft-1"])
+def test_shared_chat_edits_are_project_scoped_and_readers_cannot_write(path):
     allowed = project_http_route_allowed
-    path = '/api/chat-sessions/session-1/execution-config'
     query = [('project_id', 'visible')]
     for level in ['read', 'edit']:
-        assert allowed('GET', path, query, 'visible', access_level=level)
+        assert allowed('GET', path, query, 'visible', access_level=level) == path.endswith('/execution-config')
         assert not allowed('GET', path, [('project_id', 'private')], 'visible', access_level=level)
         assert not allowed('GET', path, query + query, 'visible', access_level=level)
     assert allowed('PATCH', path, query, 'visible', access_level='edit')
@@ -245,3 +246,12 @@ def test_direct_chat_message_read_scope(level):
     for query in ([], [('project_id', 'private')], [('project_id', 'visible'), ('project_id', 'visible')],
                   [('project_id', 'visible'), ('extra', '1')]):
         assert not allowed('GET', path, query, 'visible', access_level=level)
+
+
+
+def test_roundtable_batch_requires_matching_project_edit_access():
+    path = "/api/chat-sessions/session-1/roundtable/drafts/batch"
+    for level in ("read", "edit"):
+        assert project_http_route_allowed("POST", path, [("project_id", "visible")], "visible",
+                                          access_level=level) == (level == "edit")
+        assert not project_http_route_allowed("POST", path, [("project_id", "other")], "visible", access_level=level)

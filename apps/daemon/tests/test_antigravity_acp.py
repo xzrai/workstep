@@ -6,6 +6,55 @@ import pytest
 from engines.antigravity import AntigravityEngine
 
 
+@pytest.mark.parametrize("input_tokens,cache_read,cache_write", [
+    (22_290, 2_235_308, 0),
+    (300, 120, 150),
+    (300, 0, 0),
+])
+def test_prompt_usage_keeps_antigravity_cached_input_separate(input_tokens, cache_read, cache_write):
+    from acp import schema
+
+    total = input_tokens + cache_read + cache_write + 1_767
+    response = schema.PromptResponse(stopReason="end_turn", usage=schema.Usage(
+        inputTokens=input_tokens, outputTokens=1_767, totalTokens=total,
+        cachedReadTokens=cache_read, cachedWriteTokens=cache_write, thoughtTokens=984,
+    ))
+    event = AntigravityEngine()._map_prompt_response_usage(response)
+
+    assert event.data["cache_input_included"] is False
+    assert event.data["input_tokens"] == input_tokens
+    assert event.data["cache_read_input_tokens"] == cache_read
+    assert event.data["cache_creation_input_tokens"] == cache_write
+    assert event.data["total_tokens"] == total
+    assert event.data["thought_tokens"] == 984
+
+
+def test_prompt_usage_cache_rate_uses_all_input_in_statistics():
+    import json
+    from acp import schema
+    from services.usage_accounting import parse_usage
+
+    event = AntigravityEngine()._map_prompt_response_usage(schema.PromptResponse(
+        stopReason="end_turn",
+        usage=schema.Usage(inputTokens=22_290, outputTokens=1_767,
+                           totalTokens=2_259_365, cachedReadTokens=2_235_308),
+    ))
+    usage = parse_usage(json.dumps(event.data), "antigravity")
+    assert usage["cache_input_included"] is False
+    rate = usage["cache_read_tokens"] / (
+        usage["input_tokens"] + usage["cache_read_tokens"] + usage["cache_write_tokens"]
+    )
+    assert round(rate * 100, 2) == 99.01
+
+
+def test_prompt_usage_without_usage_is_not_fabricated():
+    from acp import schema
+
+    assert AntigravityEngine()._map_prompt_response_usage(
+        schema.PromptResponse(stopReason="end_turn")
+    ) is None
+
+
 def test_only_native_antigravity_engine_is_registered():
     from engines.core.registry import list_all_engines
     engines = list_all_engines()

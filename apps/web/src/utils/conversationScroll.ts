@@ -72,7 +72,7 @@ export function conversationBottomScrollTop(scrollHeight: number, clientHeight: 
 }
 
 /**
- * 观察消息内容包裹层的高度变化。
+ * 观察消息内容和可视区域的高度变化。
  *
  * overflow 容器的 border-box 高度是固定的（填满父级），ResizeObserver 观察
  * 容器本身不会因 scrollHeight 变化触发；必须观察其内容包裹层（高度 = 内容高度）。
@@ -80,7 +80,7 @@ export function conversationBottomScrollTop(scrollHeight: number, clientHeight: 
  * `<details>`）、过程追踪等纯 UI 状态变化不会改变消息数据却会改变内容高度，
  * 这类变化由本 helper 捕获，让调用方在跟随中重新钉底。
  *
- * 内容高度变化超过 1px 时回调一次；返回取消观察的 cleanup。
+ * 任一高度变化至少 1px 时回调一次；返回取消观察的 cleanup。
  */
 export function observeContentResize({
   containerRef,
@@ -89,7 +89,7 @@ export function observeContentResize({
 }: {
   containerRef: { current: HTMLElement | null }
   contentRef: { current: HTMLElement | null }
-  onResize: (info: { height: number; prevHeight: number }) => void
+  onResize: (info: { height: number; prevHeight: number; viewportChanged: boolean }) => void
 }): () => void {
   const container = containerRef.current
   const content = contentRef.current
@@ -97,13 +97,18 @@ export function observeContentResize({
     return () => { /* 无法观察时不挂监听 */ }
   }
   let prevHeight = container.scrollHeight
+  let prevViewportHeight = 0
   const observer = new ResizeObserver(() => {
     const height = container.scrollHeight
-    if (Math.abs(height - prevHeight) < 1) return
+    const viewportHeight = container.clientHeight
+    const viewportChanged = Math.abs(viewportHeight - prevViewportHeight) >= 1
+    if (Math.abs(height - prevHeight) < 1 && !viewportChanged) return
     const previous = prevHeight
     prevHeight = height
-    onResize({ height, prevHeight: previous })
+    prevViewportHeight = viewportHeight
+    onResize({ height, prevHeight: previous, viewportChanged })
   })
   observer.observe(content)
+  observer.observe(container)
   return () => observer.disconnect()
 }

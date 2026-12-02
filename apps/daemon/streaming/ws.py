@@ -89,7 +89,7 @@ class WsSubscription:
     project_id: str = ""
     selected_project_id: str = ""
     prototype_edit: bool = False
-    roundtable_local: bool = False
+    roundtable_access: bool = False
     remote_project_ids: set[str] = field(default_factory=set)
     active: bool = False
 
@@ -150,7 +150,7 @@ def _make_subscription_predicate(sub: WsSubscription):
     def predicate(event: dict[str, Any]) -> bool:
         if event.get("channel") == "roundtable":
             selected = sub.project_id or sub.selected_project_id
-            return bool(sub.roundtable_local and sub.active
+            return bool(sub.roundtable_access and sub.active
                         and event.get("session_id") in sub.session_ids
                         and (not selected or event.get("project_id") == selected))
         if sub.project_id:
@@ -313,10 +313,9 @@ def register_websocket_routes(app: FastAPI) -> None:
         await ws.accept()
         actor = ws.scope.get("managed_actor")
         project_id = actor.project_id if actor is not None else None
-        from api.workspace_access import workspace_access_allowed
         subscription = WsSubscription(
             project_id=project_id or "", prototype_edit=bool(actor and actor.project_access_level == "edit"),
-            roundtable_local=await workspace_access_allowed(ws, "local"),
+            roundtable_access=ws.scope.get("gateway_share_scope") is None,
         )
         queue = main.event_bus.subscribe(_make_subscription_predicate(subscription))
         try:

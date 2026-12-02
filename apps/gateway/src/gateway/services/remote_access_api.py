@@ -16,7 +16,7 @@ from sqlalchemy import select, update
 
 from sqlalchemy.exc import IntegrityError
 
-from workstep_gateway_protocol import project_http_route_allowed
+from workstep_gateway_protocol import project_http_route_allowed, project_task_create_route
 
 from gateway.services.providers_api import compiled_provider_access
 
@@ -156,7 +156,7 @@ async def proxy_remote_request(call: GatewayCall):
         raise GatewayError('forbidden', 'Whole-device access required')
     task_create = False
     if auth_session.project_id:
-        if call.operation == 'POST' and call.target.path in ('/api/task/create', '/api/task/copy'):
+        if project_task_create_route(call.operation, call.target.path):
             task_create = await _project_task_create_allowed(call, device_id, user.id, host_project_id)
         if not project_http_route_allowed(call.operation, call.target.path, list(call.query_values.multi_items()), host_project_id, access_level=auth_session.project_access_level, task_create=task_create):
             raise GatewayError('forbidden', 'Project proxy scope unavailable')

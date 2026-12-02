@@ -5,6 +5,7 @@
 
 import { isWebRtcRemoteBrowser } from './webrtcLocation'
 import { validWebRtcPairKey } from './pairingLink'
+import { candidateMatchesFamily, candidateMatchesPath, filterSdpFamily, type AddressFamily, type DirectTestPath } from './addressFamily'
 import {
   WEBRTC_PROXY_CHANNEL_LABEL,
   WebRtcTransportClient,
@@ -27,11 +28,13 @@ export interface WebRtcConfigSummary {
 }
 
 export interface WebRtcConnectionHandle {
+  addressFamily?: string
+  transportMode?: 'webrtc' | 'udp-multi'
   deviceId: string
   deviceName: string
   candidateInfo: DirectCandidateInfo
   transport: WebRtcTransportClient
-  peerConnection: RTCPeerConnection
+  peerConnection: RTCPeerConnection | null
   close: () => void
   waitClosed: Promise<string>
 }
@@ -54,8 +57,16 @@ export async function connectWebRtcDirect(options: {
   onStage?: (stage: WebRtcConnectionStage) => void
   onDiagnostics?: (snapshot: ConnectionSnapshot) => void
   onDeviceConfig?: (config: WebRtcConfigSummary) => void
+  addressFamily?: AddressFamily
+  testPath?: DirectTestPath
+  iceTimeoutMs?: number
+  multiPortProbe?: boolean
+  onPortProbe?: (value: { sent: number; phase: string }) => void
 }): Promise<WebRtcConnectionHandle> {
   const { deviceId, pairKey, signal, onStage, onDeviceConfig } = options
+  const addressFamily = options.addressFamily || 'auto'
+  const { testPath } = options
+  const remotePath = testPath === 'lan' ? testPath : undefined
   if (!validWebRtcPairKey(pairKey)) throw new Error('Invalid device pairing key length or format')
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const signalingUrl = `${protocol}//${window.location.host}/ws/webrtc/client`
@@ -88,7 +99,7 @@ export async function connectWebRtcDirect(options: {
   }
 
   // Strictly forbid TURN servers; pure STUN + host direct candidates only.
-  const stunUrls = (pairData.stun_urls || []).filter((url) => url.toLowerCase().startsWith('stun:'))
+  const stunUrls = testPath === 'lan' ? [] : (pairData.stun_urls || []).filter((url) => url.toLowerCase().startsWith('stun:'))
   const pc = new RTCPeerConnection({
     iceServers: stunUrls.length ? stunUrls.map((urls) => ({ urls })) : [],
     iceTransportPolicy: 'all',
@@ -124,6 +135,9 @@ export async function connectWebRtcDirect(options: {
     if (closed) return
     closed = true
     stopDiagnostics()
+    if (options.multiPortProbe && sigWs.readyState === WebSocket.OPEN) {
+      try { sigWs.send(JSON.stringify({ type: 'bye' })) } catch { /* ignore */ }
+    }
     try { sigWs.close() } catch { /* ignore */ }
     try { channel.close() } catch { /* ignore */ }
     try { pc.close() } catch { /* ignore */ }
@@ -132,8 +146,21 @@ export async function connectWebRtcDirect(options: {
 
   signal?.addEventListener('abort', () => cleanup('aborted'), { once: true })
 
+  async function abortable<T>(work: Promise<T>): Promise<T> {
+    let abort: (() => void) | undefined
+    try {
+      return await Promise.race([work, new Promise<never>((_resolve, reject) => {
+        abort = () => reject(new DOMException('Connection cancelled', 'AbortError'))
+        if (signal?.aborted) abort()
+        else signal?.addEventListener('abort', abort, { once: true })
+      })])
+    } finally {
+      if (abort) signal?.removeEventListener('abort', abort)
+    }
+  }
+
   try {
-    await new Promise<void>((resolve, reject) => {
+    await abortable(new Promise<void>((resolve, reject) => {
       sigWs.onopen = () => diagnostics.socketOpened()
       const timer = window.setTimeout(() => reject(new Error('Signaling connection timed out')), 10000)
       sigWs.onmessage = (event) => {
@@ -159,7 +186,7 @@ export async function connectWebRtcDirect(options: {
         window.clearTimeout(timer)
         reject(new Error('Signaling WebSocket closed'))
       }
-    })
+    }))
 
     diagnostics.advance('exchange')
     const signalFailurePromise = new Promise<never>((_resolve, reject) => {
@@ -174,9 +201,23 @@ export async function connectWebRtcDirect(options: {
           return
         }
         if (msg.type === 'answer' && typeof msg.sdp === 'string') {
+          if (options.multiPortProbe && msg.ice_port_probe !== 1) {
+            reject(new Error('webrtc_multi_desktop_update_required'))
+            return
+          }
+          if (addressFamily !== 'auto' && msg.address_family !== addressFamily) {
+            reject(new Error('Desktop does not support address-family tests; update desktop'))
+            return
+          }
           diagnostics.remoteSdp(msg.sdp)
-          remoteDescriptionReady = pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp })
+          remoteDescriptionReady = pc.setRemoteDescription({ type: 'answer', sdp: filterSdpFamily(msg.sdp, addressFamily, remotePath) })
             .then(() => { if (!closed) { diagnostics.advance('ice'); diagnostics.observe() } }, reject)
+        } else if (msg.type === 'ice_diagnostics') {
+          diagnostics.remoteTraffic(msg.traffic)
+          const probe = msg.port_probe as { sent?: unknown; phase?: unknown } | undefined
+          if (typeof probe?.sent === 'number' && typeof probe.phase === 'string') {
+            options.onPortProbe?.({ sent: probe.sent, phase: probe.phase })
+          }
         } else if (msg.type === 'ice_candidate') {
           const cand = typeof msg.candidate === 'string' ? msg.candidate : ''
           diagnostics.candidate('remote', cand)
@@ -184,6 +225,7 @@ export async function connectWebRtcDirect(options: {
             reject(new Error('Relay candidate rejected in direct-only mode'))
             return
           }
+          if (cand && (!candidateMatchesFamily(cand, addressFamily) || !candidateMatchesPath(cand, remotePath))) return
           remoteDescriptionReady = remoteDescriptionReady.then(() => pc.addIceCandidate(cand ? {
             candidate: cand,
             sdpMid: typeof msg.sdpMid === 'string' ? msg.sdpMid : undefined,
@@ -196,7 +238,7 @@ export async function connectWebRtcDirect(options: {
     })
 
     const channelOpenPromise = new Promise<void>((resolve, reject) => {
-      const timeout = window.setTimeout(() => reject(new Error('WebRTC direct connection timed out')), 20000)
+      const timeout = window.setTimeout(() => reject(new Error('WebRTC direct connection timed out')), options.iceTimeoutMs ?? 20000)
       channel.onopen = () => {
         diagnostics.observe()
         diagnostics.advance('channel')
@@ -220,6 +262,7 @@ export async function connectWebRtcDirect(options: {
     const pendingCandidates: (RTCIceCandidate | null)[] = []
     const sendCandidate = (candidate: RTCIceCandidate | null) => {
       if (sigWs.readyState !== WebSocket.OPEN) return
+      if (candidate?.candidate && (!candidateMatchesFamily(candidate.candidate, addressFamily) || !candidateMatchesPath(candidate.candidate, testPath))) return
       sigWs.send(JSON.stringify({
         type: 'ice_candidate',
         candidate: candidate?.candidate || null,
@@ -250,17 +293,19 @@ export async function connectWebRtcDirect(options: {
       throw new Error('Relay candidate detected in local SDP')
     }
     sentOffer = true
-    sigWs.send(JSON.stringify({ type: 'offer', sdp: localSdp, trickle_answer: true }))
+    sigWs.send(JSON.stringify({ type: 'offer', sdp: filterSdpFamily(localSdp, addressFamily, testPath), trickle_answer: true, address_family: addressFamily,
+      ...(options.multiPortProbe ? { ice_port_probe: 1 } : {}),
+    }))
     for (const candidate of pendingCandidates) sendCandidate(candidate)
 
-    await Promise.race([channelOpenPromise, signalFailurePromise])
+    await abortable(Promise.race([channelOpenPromise, signalFailurePromise]))
 
     // Enforce direct non-relay candidate pair check via browser getStats().
     let candidateInfo: DirectCandidateInfo | null = null
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const stats = await pc.getStats()
-        candidateInfo = verifyNonRelayCandidatePair(stats)
+        candidateInfo = verifyNonRelayCandidatePair(stats, testPath)
         break
       } catch (err) {
         if (err instanceof Error && /relay/i.test(err.message)) {
@@ -275,11 +320,17 @@ export async function connectWebRtcDirect(options: {
 
     diagnostics.advance('authentication')
     const transport = new WebRtcTransportClient(channel)
-    await transport.authenticate(pairData.p2p_ticket, pairKey)
+    const ready = await transport.authenticate(pairData.p2p_ticket, pairKey)
+    if (addressFamily !== 'auto' && ready.candidate_info?.address_family !== addressFamily) {
+      transport.close()
+      throw new Error('Unable to verify requested address family; update desktop')
+    }
 
     stopDiagnostics()
     // Signaling can be closed once the direct peer connection is authenticated.
-    try { sigWs.close() } catch { /* ignore */ }
+    if (!options.multiPortProbe) {
+      try { sigWs.close() } catch { /* ignore */ }
+    }
 
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState
@@ -314,6 +365,8 @@ export async function connectWebRtcDirect(options: {
     }
 
     return {
+      addressFamily: String(ready.candidate_info?.address_family || ''),
+      transportMode: 'webrtc',
       deviceId,
       deviceName: pairData.device_name || deviceId,
       candidateInfo,
@@ -326,6 +379,7 @@ export async function connectWebRtcDirect(options: {
       waitClosed,
     }
   } catch (err) {
+    await diagnostics.sample()
     diagnostics.observe()
     const snapshot = diagnostics.snapshot()
     cleanup('error')

@@ -1,7 +1,7 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act, useRef } from 'react'
+import { act, useLayoutEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useTaskConversationScroll } from '../src/hooks/useTaskConversationScroll'
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 600)) })
@@ -14,11 +14,13 @@ test('the first history page after live content positions immediately without lo
   const root = createRoot(host)
   let height = 300
   let olderRequests = 0
+  let topBeforePaint = -1
   function Transcript({ history }: { history: unknown[] }) {
     const scroll = useTaskConversationScroll({
       historyMessages: history, liveMessages: {}, events: [], content: '',
       onLoadOlderHistory: () => { olderRequests++ },
     })
+    useLayoutEffect(() => { topBeforePaint = scroll.scrollRef.current?.scrollTop ?? -1 })
     return <div ref={node => {
       scroll.scrollRef.current = node
       if (node) Object.defineProperties(node, {
@@ -34,7 +36,10 @@ test('the first history page after live content positions immediately without lo
     assert.equal(olderRequests, 0, 'initial layout scroll is not a request for old history')
     height = 3000
     await act(async () => root.render(<Transcript history={[{ id: 'restored' }]} />))
-    assert.equal(viewport.scrollTop, 2700, 'restored history must not animate through earlier messages')
+    assert.equal(topBeforePaint, 2700, 'restored history is positioned before paint')
+    height = 3400
+    await act(async () => viewport.dispatchEvent(new window.Event('load')))
+    assert.equal(viewport.scrollTop, 3100, 'late history images keep the viewport at the bottom immediately')
     await act(async () => viewport.dispatchEvent(new window.WheelEvent('wheel', { bubbles: true, deltaY: -10 })))
     viewport.scrollTop = 0
     await act(async () => viewport.dispatchEvent(new window.Event('scroll', { bubbles: true })))

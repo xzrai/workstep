@@ -91,6 +91,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final ForegroundRefresh foregroundRefresh = new ForegroundRefresh();
     private P2pDownload p2pDownload;
+    private TcpProbeBridge tcpProbe;
+    private UdpDirectBridge udpDirect;
     private final GatewayLoginNavigation gatewayLoginNavigation = new GatewayLoginNavigation();
     private FrameLayout root;
     private WebView webView;
@@ -176,6 +178,8 @@ public final class MainActivity extends Activity {
         root = new FrameLayout(this);
         apkInstaller = new ApkInstaller(this, executor, foregroundRefresh::externalPickerStarted);
         p2pDownload = new P2pDownload(this, foregroundRefresh::externalPickerStarted, apkInstaller);
+        tcpProbe = new TcpProbeBridge(this);
+        udpDirect = new UdpDirectBridge(this);
         microphonePermissions = new MicrophonePermissions(this, () -> webView, () -> server);
         CompletionNotifications.createChannels(this);
         setContentView(root);
@@ -221,6 +225,8 @@ public final class MainActivity extends Activity {
 
     private void clearPage() {
         p2pDownload.cancel();
+        tcpProbe.cancel();
+        if (udpDirect != null) udpDirect.cancel();
         runtimeDiagnostics.navigation();
         if (systemSpeech != null) { systemSpeech.close(); systemSpeech = null; }
         if (imageCapture != null) imageCapture.clear();
@@ -735,12 +741,26 @@ public final class MainActivity extends Activity {
                         handleNotificationMessage(message.getData());
                     });
             if (activeP2p != null) {
+                WebViewCompat.addWebMessageListener(view, "WorkStepTcpProbe",
+                        Collections.singleton(server.origin()), (source, message, sourceOrigin, isMainFrame, reply) -> {
+                            if (source != webView || !isMainFrame || activeP2p == null || server == null
+                                    || !server.contains(sourceOrigin.toString()) || source.getUrl() == null
+                                    || !source.getUrl().startsWith(activeP2p.entryUrl())) return;
+                            tcpProbe.handle(message.getData(), server.origin(), reply);
+                        });
+                WebViewCompat.addWebMessageListener(view, "WorkStepUdpDirect",
+                        Collections.singleton(server.origin()), (source, message, sourceOrigin, isMainFrame, reply) -> {
+                            if (source != webView || !isMainFrame || activeP2p == null || server == null
+                                    || !server.contains(sourceOrigin.toString()) || source.getUrl() == null
+                                    || !source.getUrl().startsWith(activeP2p.entryUrl())) return;
+                            udpDirect.handle(message, reply);
+                        });
                 WebViewCompat.addWebMessageListener(view, "WorkStepP2pDownload",
                         Collections.singleton(server.origin()), (source, message, sourceOrigin, isMainFrame, reply) -> {
                             if (source != webView || !isMainFrame || activeP2p == null || server == null
                                     || !server.contains(sourceOrigin.toString()) || source.getUrl() == null
                                     || !source.getUrl().startsWith(activeP2p.entryUrl())) return;
-                            p2pDownload.handle(message.getData(), reply);
+                            p2pDownload.handle(message, reply);
                         });
                 WebViewCompat.addWebMessageListener(view, "WorkStepP2p",
                         Collections.singleton(server.origin()), (source, message, sourceOrigin, isMainFrame, reply) -> {
@@ -756,7 +776,29 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false);
         view.setWebViewClient(new WebViewClient() {
             @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView source, WebResourceRequest request) {
+                P2pConnection device = activeP2p;
+                if (request.isForMainFrame() && "GET".equals(request.getMethod()) && device != null
+                        && TcpTestPage.matches(request.getUrl().toString(), device.entryUrl())) {
+                    try {
+                        android.webkit.WebResourceResponse response = new android.webkit.WebResourceResponse(
+                                "text/html", "UTF-8", getAssets().open("native-tcp-test.html"));
+                        response.setResponseHeaders(java.util.Map.of("Cache-Control", "no-store",
+                                "Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' "
+                                        + device.server().origin().replaceFirst("^http", "ws") + "; base-uri 'none'; frame-ancestors 'none'"));
+                        return response;
+                    } catch (java.io.IOException error) {
+                        return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
+                                new java.io.ByteArrayInputStream("直连测试页面加载失败".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    }
+                }
+                return super.shouldInterceptRequest(source, request);
+            }
+
+            @Override
             public void onPageStarted(WebView source, String url, android.graphics.Bitmap icon) {
+                tcpProbe.cancel();
+                if (udpDirect != null) udpDirect.cancel();
                 if (source != webView) return;
                 p2pDownload.cancel();
                 showConnectionMenuOnTop();
@@ -904,7 +946,6 @@ public final class MainActivity extends Activity {
                     Intent picker = createFileChooserIntent(params);
                     if (FileChooserMode.isImageOnly(params.getAcceptTypes())) {
                         new android.app.AlertDialog.Builder(MainActivity.this)
-                                .setTitle("增加图片")
                                 .setItems(new String[]{"本地图片", "拍照"}, (dialog, which) -> {
                                     if (which == 0) openFilePicker(picker);
                                     else {
@@ -1007,6 +1048,7 @@ public final class MainActivity extends Activity {
 
     private void rememberPage(String url) {
         if (activeP2p != null) {
+            if (TcpTestPage.matches(url, activeP2p.entryUrl())) return;
             String detail = LastPageUrl.p2pDetail(activeP2p, url);
             if (detail != null)
                 getPreferences(MODE_PRIVATE).edit().putString(P2P_PAGE_PREFIX + activeP2p.entryUrl(), detail).apply();
@@ -1190,6 +1232,12 @@ public final class MainActivity extends Activity {
                 runtimeDiagnostics.open();
                 return true;
             });
+            if (activeP2p != null && webView != null) {
+                menu.getMenu().add("直连测试").setOnMenuItemClickListener(item -> {
+                    webView.loadUrl(TcpTestPage.url(activeP2p));
+                    return true;
+                });
+            }
             menu.getMenu().add(R.string.test_notification).setOnMenuItemClickListener(item -> {
                 String result = CompletionNotifications.show(this,
                         "test-" + SystemClock.elapsedRealtime(), "WorkStep 测试通知",
@@ -1593,6 +1641,8 @@ public final class MainActivity extends Activity {
         apkInstaller.dispose();
         runtimeDiagnostics.destroy();
         p2pDownload.dispose();
+        tcpProbe.dispose();
+        if (udpDirect != null) udpDirect.dispose();
         executor.shutdownNow();
         super.onDestroy();
     }

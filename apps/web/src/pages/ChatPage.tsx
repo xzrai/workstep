@@ -589,6 +589,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         hideHeaderStatus={!isEmbedded}
         welcome={!isEmbedded}
         messages={displayMessages}
+        historyReady={sessionId !== sessionParam || historyReady}
         actionRuns={projectActions.runs}
         onStopAction={(runId) => { void projectActions.stop(runId) }}
         afterMessages={<>

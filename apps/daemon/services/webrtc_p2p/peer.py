@@ -7,7 +7,7 @@ import logging
 import os
 import struct
 from collections.abc import Awaitable, Callable
-from ipaddress import ip_address
+from ipaddress import IPv4Network, ip_address
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -31,8 +31,24 @@ from .sdp import (
     choose_dtls_answer_setup,
     parse_datachannel_offer_sdp,
 )
+from .udp_port_map import PortMappingLease, release_udp_port_mapping, try_map_udp_port
 
 logger = logging.getLogger(__name__)
+
+_FAKE_IP_TUN_NET = IPv4Network("198.18.0.0/15")
+
+
+def is_fake_ip_tun_address(host: str) -> bool:
+    try:
+        addr = ip_address(host)
+    except ValueError:
+        return False
+    return addr.version == 4 and addr in _FAKE_IP_TUN_NET
+
+
+def filter_usable_host_addresses(addresses: list[str]) -> list[str]:
+    """Exclude proxy Fake-IP TUN ranges (RFC 2544 198.18.0.0/15) from direct ICE candidates."""
+    return [addr for addr in addresses if not is_fake_ip_tun_address(addr)]
 
 
 class RelayCandidateRejected(ValueError):
@@ -120,7 +136,7 @@ async def select_reachable_stun_server(
             transport.close()
 
 
-def verify_direct_candidate_pair(pair: Any) -> dict[str, Any]:
+def verify_direct_candidate_pair(pair: Any, *, address_family: str = "auto") -> dict[str, Any]:
     """Verify that the nominated ICE candidate pair uses no TURN relay on either side."""
     if pair is None:
         raise RelayCandidateRejected("No ICE candidate pair was nominated")
@@ -132,7 +148,11 @@ def verify_direct_candidate_pair(pair: Any) -> dict[str, Any]:
         raise RelayCandidateRejected(
             f"Direct P2P required, but ICE nominated relay/unsupported pair ({local_type} -> {remote_type})"
         )
+    families = [ip_address(candidate.host).version for candidate in (local, remote)]
+    if address_family != "auto" and any(version != (6 if address_family == "ipv6" else 4) for version in families):
+        raise RelayCandidateRejected("Selected ICE pair does not match requested address family")
     return {
+        "address_family": "ipv6" if families == [6, 6] else "ipv4" if families == [4, 4] else "mixed",
         "local_type": local_type,
         "local_address": f"{getattr(local, 'host', '')}:{getattr(local, 'port', 0)}",
         "remote_type": remote_type,
@@ -149,6 +169,18 @@ def _strip_candidate_prefix(candidate: str) -> str:
     return raw
 
 
+def ice_traffic(connection) -> dict[str, int] | None:
+    """Aggregate observable ICE transactions, without addresses or credentials."""
+    get_statistics = getattr(connection, "get_statistics", None)
+    if get_statistics is None:
+        return None
+    pairs = get_statistics()
+    return {name: sum(getattr(pair, attribute, 0) for pair in pairs) for name, attribute in (
+        ("requestsSent", "requests_sent"), ("requestsReceived", "requests_received"),
+        ("responsesSent", "responses_sent"), ("responsesReceived", "responses_received"),
+    )}
+
+
 class WebRtcPeerSession:
     """Manages one remote WebRTC DataChannel peer connection."""
 
@@ -163,7 +195,16 @@ class WebRtcPeerSession:
         asgi_app: Any,
         send_signal: Callable[[dict[str, Any]], Awaitable[None]],
         on_closed: Callable[[str], None] | None = None,
+        address_family: str = "auto",
+        multi_port_probe: bool = False,
     ) -> None:
+        if address_family not in {"auto", "ipv4", "ipv6"}:
+            raise ValueError("Invalid address family")
+        self.address_family = address_family
+        self.multi_port_probe = multi_port_probe
+        self._port_probe = None
+        self._port_probe_task: asyncio.Task | None = None
+        self._port_probe_done = not multi_port_probe
         self.session_id = session_id
         self.device_id = device_id
         self.expected_ticket = expected_ticket
@@ -183,9 +224,11 @@ class WebRtcPeerSession:
         self._primary_stream_id: int = 0
         self._runner_task: asyncio.Task | None = None
         self._recv_task: asyncio.Task | None = None
+        self._diagnostic_task: asyncio.Task | None = None
         self._local_trickle_task: asyncio.Task | None = None
         self._local_trickle_done = True
         self._remote_end_received = False
+        self._port_map_lease: PortMappingLease | None = None
         self._closed = False
 
     async def accept_offer(self, offer_sdp: str, *, trickle_answer: bool = False) -> str:
@@ -200,16 +243,22 @@ class WebRtcPeerSession:
             components=1,
             stun_server=stun_server,
             turn_server=None,
-            use_ipv4=True,
-            use_ipv6=True,
+            use_ipv4=self.address_family != "ipv6",
+            use_ipv6=self.address_family != "ipv4",
         )
         self.ice.remote_username = offer.ice_ufrag
         self.ice.remote_password = offer.ice_pwd
 
         await self.ice.gather_candidates()
+        if self.multi_port_probe:
+            from .ice_port_probe import IcePortProbe
+            self._port_probe = IcePortProbe(self.ice)
+            self._port_probe_task = asyncio.create_task(self._run_port_probe())
         local_candidates: list[str] = []
         for candidate in self.ice.local_candidates:
             if str(candidate.type).lower() == "relay":
+                continue
+            if is_fake_ip_tun_address(getattr(candidate, "host", "")):
                 continue
             local_candidates.append(f"candidate:{candidate.to_sdp()}")
 
@@ -226,10 +275,40 @@ class WebRtcPeerSession:
             end_of_candidates=not trickle_answer,
         )
         self._runner_task = asyncio.create_task(self._run_transport(offer, dtls_role))
+        self._diagnostic_task = asyncio.create_task(self._report_ice_traffic())
         return answer_sdp
+
+    async def _report_ice_traffic(self) -> None:
+        try:
+            # Only report while establishing the peer path; never stream business data.
+            for _ in range(60):
+                if self._closed or (self.bridge is not None and self.bridge.authenticated.is_set()):
+                    return
+                traffic = ice_traffic(self.ice)
+                if traffic is not None:
+                    probe = self._port_probe
+                    await asyncio.wait_for(self._send_signal({"type": "ice_diagnostics",
+                        "session_id": self.session_id, "traffic": traffic,
+                        **({"port_probe": {"sent": probe.sent, "phase": probe.phase}} if probe else {}),
+                    }), timeout=1)
+                await asyncio.sleep(1)
+        except (OSError, TimeoutError):
+            pass
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.debug("ICE diagnostic reporting unavailable")
 
     def start_trickle_answer(self) -> None:
         self._local_trickle_task = asyncio.create_task(self._trickle_local_candidates())
+
+    async def _run_port_probe(self) -> None:
+        try:
+            await self._port_probe.run()
+        finally:
+            self._port_probe_done = True
+            if not self._closed and self._remote_end_received and self._local_trickle_done:
+                await self.add_remote_candidate(None)
 
     async def _trickle_local_candidates(self) -> None:
         ice = self.ice
@@ -239,10 +318,15 @@ class WebRtcPeerSession:
             server = await select_reachable_stun_server(self.stun_urls, timeout=3.0)
             if server is not None:
                 # Query STUN on the same sockets that are already handling ICE checks.
-                tasks = [
-                    asyncio.create_task(server_reflexive_candidate(protocol, server))
+                ipv4_protocols = [
+                    protocol
                     for protocol in ice._protocols
                     if ip_address(protocol.local_candidate.host).version == 4
+                    and not is_fake_ip_tun_address(protocol.local_candidate.host)
+                ]
+                tasks = [
+                    asyncio.create_task(server_reflexive_candidate(protocol, server))
+                    for protocol in ipv4_protocols
                 ]
                 try:
                     async with asyncio.timeout(5.0):
@@ -252,6 +336,27 @@ class WebRtcPeerSession:
                             except (OSError, ValueError, KeyError, aioice.stun.TransactionError):
                                 continue
                             await self._send_local_candidate(f"candidate:{candidate.to_sdp()}")
+                            if not self.multi_port_probe and self._port_map_lease is None and getattr(candidate, "related_port", None):
+                                lease = await try_map_udp_port(
+                                    int(candidate.related_port),
+                                    expected_external_host=candidate.host,
+                                    timeout=0.8,
+                                )
+                                if lease is not None:
+                                    self._port_map_lease = lease
+                                    if lease.external_port != candidate.port:
+                                        mapped = aioice.Candidate(
+                                            foundation=candidate.foundation,
+                                            component=candidate.component,
+                                            transport=candidate.transport,
+                                            priority=candidate.priority,
+                                            host=lease.external_host,
+                                            port=lease.external_port,
+                                            type="srflx",
+                                            related_address=candidate.related_address,
+                                            related_port=candidate.related_port,
+                                        )
+                                        await self._send_local_candidate(f"candidate:{mapped.to_sdp()}")
                 except asyncio.TimeoutError:
                     pass
             await self._send_local_candidate(None)
@@ -278,13 +383,16 @@ class WebRtcPeerSession:
             return
         if candidate is None or not candidate.strip():
             self._remote_end_received = True
-            if self._local_trickle_done:
+            if self._local_trickle_done and self._port_probe_done:
                 await self.ice.add_remote_candidate(None)
             return
         if is_relay_candidate_line(candidate):
             raise RelayCandidateRejected("Relay candidate rejected in direct-only mode")
         raw = _strip_candidate_prefix(candidate)
-        await self.ice.add_remote_candidate(aioice.Candidate.from_sdp(raw))
+        parsed = aioice.Candidate.from_sdp(raw)
+        if self._port_probe is not None:
+            self._port_probe.add_candidate(parsed)
+        await self.ice.add_remote_candidate(parsed)
 
     async def _run_transport(self, offer, dtls_role: str) -> None:
         assert self.ice is not None
@@ -292,14 +400,19 @@ class WebRtcPeerSession:
         try:
             for cand_str in offer.candidates:
                 parsed = aioice.Candidate.from_sdp(_strip_candidate_prefix(cand_str))
+                if self._port_probe is not None:
+                    self._port_probe.add_candidate(parsed)
                 if parsed.host.endswith(".local"):
                     candidate_tasks.append(asyncio.create_task(self.ice.add_remote_candidate(parsed)))
                 else:
                     await self.ice.add_remote_candidate(parsed)
 
-            await asyncio.wait_for(self.ice.connect(), timeout=20.0)
+            await asyncio.wait_for(self.ice.connect(), timeout=40.0 if self.multi_port_probe else 20.0)
+            if self._port_probe_task is not None:
+                self._port_probe_task.cancel()
+                await asyncio.gather(self._port_probe_task, return_exceptions=True)
             nominated = self.ice._nominated.get(1)
-            self.candidate_info = verify_direct_candidate_pair(nominated)
+            self.candidate_info = verify_direct_candidate_pair(nominated, address_family=self.address_family)
             logger.info(
                 "WebRTC direct ICE connected session=%s local=%s remote=%s",
                 self.session_id,
@@ -403,6 +516,12 @@ class WebRtcPeerSession:
         if self._closed:
             return
         self._closed = True
+        if self._port_probe_task is not None:
+            self._port_probe_task.cancel()
+            await asyncio.gather(self._port_probe_task, return_exceptions=True)
+        if self._diagnostic_task is not None and self._diagnostic_task is not asyncio.current_task():
+            self._diagnostic_task.cancel()
+            await asyncio.gather(self._diagnostic_task, return_exceptions=True)
         if self._local_trickle_task is not None:
             self._local_trickle_task.cancel()
         if self._recv_task is not None and self._recv_task is not asyncio.current_task():
@@ -415,6 +534,10 @@ class WebRtcPeerSession:
             await self.sctp.close()
         if self.dtls is not None:
             await self.dtls.close()
+        lease = self._port_map_lease
+        self._port_map_lease = None
+        if lease is not None:
+            await release_udp_port_mapping(lease)
         if self.ice is not None:
             try:
                 await self.ice.close()

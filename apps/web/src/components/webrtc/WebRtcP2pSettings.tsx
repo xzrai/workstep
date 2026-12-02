@@ -224,6 +224,8 @@ export default function WebRtcP2pSettings() {
           void saveSettings()
         }}
       >
+        <div className="webrtc-p2p-card webrtc-p2p-connection">
+
         <label className="webrtc-p2p-toggle" htmlFor="webrtc-p2p-enabled">
           <input
             id="webrtc-p2p-enabled"
@@ -234,6 +236,8 @@ export default function WebRtcP2pSettings() {
           />
           <span>{t('webrtcP2p.enable')}</span>
         </label>
+
+        <p className="webrtc-p2p-mode-hint">{t('webrtcP2p.connectionModesHint')}</p>
 
         <Field
           label={t('webrtcP2p.signalUrl')}
@@ -255,7 +259,9 @@ export default function WebRtcP2pSettings() {
           />
         </Field>
 
-        <Field label={t('webrtcP2p.pairKey')} htmlFor="webrtc-pair-key">
+        </div>
+
+        <Field className="webrtc-p2p-card" label={t('webrtcP2p.pairKey')} htmlFor="webrtc-pair-key">
           <div className="webrtc-p2p-secret-row">
             <Input
               id="webrtc-pair-key"
@@ -264,6 +270,7 @@ export default function WebRtcP2pSettings() {
               value={data?.pair_key ?? ''}
               aria-label={t('webrtcP2p.pairKey')}
             />
+            <div className="webrtc-p2p-secret-actions">
             <Button
               type="button"
               variant="ghost"
@@ -286,7 +293,6 @@ export default function WebRtcP2pSettings() {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
               data-testid="webrtc-rotate-btn"
               loading={rotating}
               disabled={loading || rotating || saving || checking}
@@ -294,11 +300,12 @@ export default function WebRtcP2pSettings() {
             >
               {t('webrtcP2p.rotateKey')}
             </Button>
+            </div>
           </div>
         </Field>
 
         {data?.p2p_url && (
-          <Field label={t('webrtcP2p.entryUrl')}>
+          <Field className="webrtc-p2p-card" label={t('webrtcP2p.entryUrl')}>
             <div className="webrtc-p2p-link-row">
               <span className="webrtc-p2p-link-value" data-testid="webrtc-p2p-url">{data.p2p_url}</span>
               <Button
@@ -315,7 +322,7 @@ export default function WebRtcP2pSettings() {
         )}
 
         {(checking || connectivity) && (
-          <Field label={t('webrtcP2p.checkTitle')}>
+          <Field className="webrtc-p2p-card" label={t('webrtcP2p.checkTitle')}>
             <div className="webrtc-p2p-check" data-testid="webrtc-connectivity" role="status">
               <StatusBadge
                 status={checking ? 'running' : !connectivity?.signaling ? 'failed' : connectivity.stun ? 'completed' : 'pending'}
@@ -333,7 +340,7 @@ export default function WebRtcP2pSettings() {
         )}
 
         {pairingLink && (
-          <Field label={t('webrtcP2p.qrTitle')}>
+          <Field className="webrtc-p2p-card" label={t('webrtcP2p.qrTitle')}>
             <div className="webrtc-p2p-qr">
               <div className="webrtc-p2p-qr-code" data-testid="webrtc-pair-qr" role="img" aria-label={t('webrtcP2p.qrTitle')}>
                 <QRCode type="svg" value={pairingLink} size={224} marginSize={4} color="#000000" bgColor="#ffffff" bordered={false} />

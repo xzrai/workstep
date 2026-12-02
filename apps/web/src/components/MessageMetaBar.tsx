@@ -83,6 +83,7 @@ export interface MessageMetaBarProps {
   onLoadEventDetails?: (preview?: boolean) => void
   /** 项目 id：把 read/edit 工具目标解析为可预览的项目文件链接。 */
   projectId?: string
+  recipient?: React.ReactNode
 }
 
 export default function MessageMetaBar({
@@ -106,6 +107,7 @@ export default function MessageMetaBar({
   onSetReviewComplete,
   settingReviewComplete = false,
   pendingInserts = false,
+  recipient,
   eventSummary,
   eventDetail,
   onLoadEventDetails,
@@ -308,6 +310,7 @@ export default function MessageMetaBar({
                 {t('meta.compacted')}
               </span>
             )}
+            {recipient}
             {/* 「会话 ID」入口 + 悬停下拉面板（自带触发按钮，无 ID 时不渲染）。
                 开发模式下面板内出现「打开」按钮，reveal 会话 JSONL 日志目录。 */}
             <MessageIdPopover

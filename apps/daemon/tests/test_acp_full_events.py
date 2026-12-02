@@ -170,6 +170,18 @@ def test_maps_usage_update():
     assert usage.data["total_tokens"] == 100
 
 
+def test_default_prompt_usage_keeps_inclusive_input_semantics():
+    response = schema.PromptResponse(stopReason="end_turn", usage=schema.Usage(
+        inputTokens=37_738, outputTokens=28, totalTokens=37_766,
+        cachedReadTokens=36_992,
+    ))
+    event = _ProbeEngine()._map_prompt_response_usage(response)
+    assert event.data["cache_input_included"] is True
+    assert event.data["input_tokens"] == 37_738
+    assert event.data["cache_read_input_tokens"] == 36_992
+    assert event.data["total_tokens"] == 37_766
+
+
 def test_maps_session_and_config_updates():
     info = _map(schema.SessionInfoUpdate(sessionUpdate="session_info_update", title="t"))
     assert info.type == "session_info_update"

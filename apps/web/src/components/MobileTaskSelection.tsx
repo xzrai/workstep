@@ -52,6 +52,11 @@ export default function MobileTaskSelection({ projectId, tasks, showArchived, ch
         onClick={() => { bulk.setArchiveWorkspace(true); bulk.setPendingAction('archive') }}>
         <Icon name="archive" size={16} />{t('taskList.bulkArchive')}
       </Button>}
+      {actions.canArchive && showArchived && actions.onRestoreTask && <Button data-task-action="restore" variant="ghost"
+        disabled={actions.readOnly || busy || bulk.selectedIds.length === 0} loading={bulk.busy}
+        onClick={() => void bulk.restoreSelected()}>
+        <Icon name="rotate-ccw" size={16} />{t('taskList.restoreToBoard')}
+      </Button>}
       {actions.canDelete && <Button data-task-action="delete" variant="ghost" className="mobile-task-delete"
         disabled={busy || bulk.selectedIds.length === 0} loading={bulk.busy}
         onClick={() => bulk.setPendingAction('delete')}>

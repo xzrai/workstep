@@ -193,9 +193,9 @@ export default function TemplateSettings() {
   }
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, marginBottom: 20 }}>
-        <div style={{ flex: 1 }}>
+    <div className="template-settings">
+      <div className="template-settings-header">
+        <div className="template-settings-heading">
           <h1 style={{ fontSize: 'calc(20px * var(--font-scale))', fontWeight: 650, marginBottom: 6 }}>{t('templateSettings.title')}<SettingsHelpButton section="templates" /></h1>
           <p style={{ color: 'var(--muted)', fontSize: 'calc(13px * var(--font-scale))' }}>
             {t('templateSettings.introPart1')} <code style={{ fontFamily: 'var(--font-mono)', fontSize: 'calc(13px * var(--font-scale))' }}>~/.workstep/data/templates/</code>{' '}
@@ -220,7 +220,7 @@ export default function TemplateSettings() {
           {visibleTemplates(templates, locale).map((template) => (
             <div
               key={template.id}
-              style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg)' }}
+              className="template-settings-card"
             >
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -245,6 +245,7 @@ export default function TemplateSettings() {
                 )}
               </div>
               <span style={{ fontSize: 'calc(11px * var(--font-scale))', color: 'var(--meta)', flexShrink: 0 }}>{t('templateSettings.nodeCount', { count: template.nodeCount })}</span>
+              <div className="template-settings-card-actions">
               <Button variant="ghost" style={{ height: 28, padding: '0 10px', fontSize: 'calc(13px * var(--font-scale))' }} onClick={() => void openEditor(template)}>
                 {t('common.edit')}
               </Button>
@@ -253,6 +254,7 @@ export default function TemplateSettings() {
                   {t('common.delete')}
                 </Button>
               )}
+              </div>
             </div>
           ))}
         </div>

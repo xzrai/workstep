@@ -1,7 +1,5 @@
 import { useProjectStore } from '../stores/projectStore'
 import type { AssistantChatMessage } from '../stores/assistantStore'
-import { isGatewayRemoteBrowser } from '../utils/gatewayRemote'
-import { isWebRtcRemoteBrowser } from '../webrtc/webrtcLocation'
 import { request } from './transport'
 
 export interface RoundtableMember {
@@ -12,6 +10,10 @@ export interface RoundtableMember {
   version: number
   engine?: string
   model?: string | null
+  fast_model?: string | null
+  vision_model?: string | null
+  thinking_effort?: string | null
+  service_tier?: string | null
   provider_id?: string | null
 }
 
@@ -30,12 +32,24 @@ export interface RoundtableEntry {
   status?: string
 }
 
+export interface RoundtableAssignment {
+  agent_id: string
+  task: string
+  round_id?: string
+  issue?: { round_id: string; reason: 'dependency' | 'timeout' | 'failed' | 'interrupted' | 'lookup_limit' | 'no_reply' }
+}
+
 export interface RoundtableSnapshot {
   session_id: string
   title?: string
   archived?: boolean
   paused: boolean
+  resume_from_round_id?: string | null
+  last_finished_round_id?: string | null
   active_round_id?: string | null
+  active_message?: RoundtableMessage | null
+  active_messages?: RoundtableMessage[]
+  active_stage?: 'host' | 'member' | 'summary' | null
   active_agent_id?: string | null
   members: RoundtableMember[]
   latest_message_by_member?: Record<string, string>
@@ -45,12 +59,12 @@ export interface RoundtableSnapshot {
     title: string
     summary?: string
     entries: RoundtableEntry[]
-    assignments?: Array<{ agent_id: string; task: string; round_id?: string }>
+    assignments?: RoundtableAssignment[]
     plan?: Pick<RoundtableEntry, 'id' | 'content'> | null
     past_plans?: Array<Pick<RoundtableEntry, 'id' | 'content'>>
   } | null
   rounds: Array<{ id: string; status: string; target_agent_id?: string | null; message_id: string; error?: string | null }>
-  drafts: Array<{ id: string; content: string; target_agent_id?: string | null }>
+  drafts: Array<{ id: string; content: string; target_agent_id?: string | null; pending_round_id?: string; processing?: boolean; delivery_unconfirmed?: boolean }>
 }
 
 export interface RoundtablePlan {
@@ -62,7 +76,7 @@ export interface RoundtablePlan {
 
 export function supportsRoundtable(projectId: string) {
   const project = useProjectStore.getState().projects.find(item => item.id === projectId)
-  return Boolean(project && project.type !== 'remote' && !isGatewayRemoteBrowser() && !isWebRtcRemoteBrowser())
+  return Boolean(project && project.type !== 'remote')
 }
 
 const base = (sessionId: string) => `/chat-sessions/${encodeURIComponent(sessionId)}/roundtable`
@@ -87,19 +101,22 @@ export const roundtableApi = {
     change<{ task_id: string }>(sessionId, projectId, `/plans/${encodeURIComponent(planId)}/handoff`, { workflow_id: workflowId }),
   send: (
     sessionId: string, projectId: string,
-    payload: { content: string; target_agent_id?: string } | { draft_id: string },
+    payload: { content: string; target_agent_id?: string; pending_for_message_id?: string } | { draft_id: string } | { draft_ids: string[]; target_agent_id: string },
     key: string,
-  ) => change<{ round_id: string; message_id: string }>(sessionId, projectId, '/messages', payload, 'POST', key),
+  ) => change<{ round_id: string; message_id: string } | { draft_id: string; pending_for_message_id: string }>(sessionId, projectId, '/messages', payload, 'POST', key),
   stop: (sessionId: string, projectId: string) => change(sessionId, projectId, '/stop'),
-  resume: (sessionId: string, projectId: string) => change(sessionId, projectId, '/resume'),
+  resume: (sessionId: string, projectId: string, fromRoundId?: string | null) =>
+    change(sessionId, projectId, '/resume', { from_round_id: fromRoundId }),
   updateMember: (
     sessionId: string, projectId: string, member: RoundtableMember,
-    patch: Partial<Pick<RoundtableMember, 'prompt' | 'model' | 'provider_id'>>,
+    patch: Partial<Pick<RoundtableMember, 'engine' | 'prompt' | 'model' | 'provider_id' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier'>>,
   ) => change(sessionId, projectId, `/members/${encodeURIComponent(member.id)}`, { ...patch, version: member.version }, 'PATCH'),
   reset: (sessionId: string, projectId: string, member?: RoundtableMember) =>
     change(sessionId, projectId, '/reset', member ? { agent_id: member.id, version: member.version } : {}),
-  addDraft: (sessionId: string, projectId: string, content: string, targetId?: string) =>
-    change(sessionId, projectId, '/drafts', { content, target_agent_id: targetId }),
+  editDraft: (sessionId: string, projectId: string, id: string, content: string) =>
+    change(sessionId, projectId, `/drafts/${encodeURIComponent(id)}`, { content }, 'PATCH'),
+  changeDrafts: (sessionId: string, projectId: string, action: 'clear' | 'reorder', target_agent_id: string, ids: string[]) =>
+    change(sessionId, projectId, '/drafts/batch', { action, target_agent_id, ids }),
   removeDraft: (sessionId: string, projectId: string, id: string) =>
     request(route(sessionId, projectId, `/drafts/${encodeURIComponent(id)}`), { method: 'DELETE' }),
 }

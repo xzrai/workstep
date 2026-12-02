@@ -196,6 +196,14 @@ class AntigravityEngine(AcpEngineBase):
     DROP_REPLAYED_HISTORY_ON_RESUME = True
     QUOTA_TIMEOUT_SECONDS = 12
 
+    @staticmethod
+    def _map_prompt_response_usage(response) -> InternalEvent | None:
+        event = AcpEngineBase._map_prompt_response_usage(response)
+        if event is not None:
+            # agy reports uncached input separately from cache reads and writes.
+            event.data["cache_input_included"] = False
+        return event
+
     def create_login_session(self):
         binary = self.resolve_binary()
         if not binary:

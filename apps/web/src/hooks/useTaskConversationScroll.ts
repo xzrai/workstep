@@ -1,5 +1,5 @@
 import { followConversationBottom, disposeConversationFollow } from '../utils/smoothConversationFollow'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type RefObject, type UIEvent, type WheelEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type RefObject, type UIEvent, type WheelEvent } from 'react'
 import type { LiveMessage } from '../stores/taskStore'
 import { actionConversationScrollKey, type ActionRunLike } from '../utils/actionConversation'
 import {
@@ -60,6 +60,9 @@ export function useTaskConversationScroll({
   const hasPositionedHistoryRef = useRef(false)
   const lastScrollHeightRef = useRef(0)
   const contentRef = useRef<HTMLDivElement>(null)
+  const liveContentRef = useRef(false)
+  liveContentRef.current = Boolean(content) || Object.values(liveMessages).some(message => message.status === 'running')
+    || Boolean(actionRuns?.some(run => ['preparing', 'running', 'stopping'].includes(run.status)))
   const [scrolledToBottom, setScrolledToBottom] = useState(true)
   const actionScrollKey = actionConversationScrollKey(actionRuns)
   const unreadMessages = hasUnreadMessages ?? localUnread
@@ -72,8 +75,8 @@ export function useTaskConversationScroll({
     scrollRef, followRef, programmaticRef, scrollHeightRef: lastScrollHeightRef,
   })
 
-  // Follow content changes and tab returns; elapsed-time ticks do not trigger scrolling.
-  useEffect(() => {
+  // Position restored history before paint; live content still uses smooth following.
+  useLayoutEffect(() => {
     const conversationChanged = conversationKey !== previousConversationKeyRef.current
     previousConversationKeyRef.current = conversationKey
     if (conversationChanged) hasPositionedHistoryRef.current = false
@@ -150,22 +153,25 @@ export function useTaskConversationScroll({
       if (!followRef.current) return
       const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
       lastScrollHeightRef.current = container.scrollHeight
-      followConversationBottom(container, programmaticRef, followRef)
+      followConversationBottom(container, programmaticRef, followRef, true)
+      lastScrollTopRef.current = container.scrollTop
       setScrolledToBottom(isNearConversationBottom(container.scrollHeight, target, container.clientHeight))
     }
     container.addEventListener('load', onMediaLoad, true)
     return () => { container.removeEventListener('load', onMediaLoad, true); disposeConversationFollow(container) }
   }, [active, scrollRef, followRef, programmaticRef])
 
-  useEffect(() => active ? observeContentResize({
+  useLayoutEffect(() => active ? observeContentResize({
     containerRef: scrollRef,
     contentRef,
-    onResize: ({ height }) => {
+    onResize: ({ height, viewportChanged }) => {
       const container = scrollRef.current
       if (!container || !followRef.current) return
       lastScrollHeightRef.current = height
       const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
-      followConversationBottom(container, programmaticRef, followRef)
+      const immediate = viewportChanged || !liveContentRef.current
+      followConversationBottom(container, programmaticRef, followRef, immediate)
+      if (immediate) lastScrollTopRef.current = container.scrollTop
       setScrolledToBottom(isNearConversationBottom(container.scrollHeight, target, container.clientHeight))
     },
   }) : undefined, [active, scrollRef, followRef, programmaticRef])

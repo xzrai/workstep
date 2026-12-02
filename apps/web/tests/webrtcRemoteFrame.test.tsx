@@ -571,3 +571,34 @@ test('WebRtcRemoteFrame shows live millisecond latency matching Gateway and acti
     await window.happyDOM.close()
   }
 })
+
+
+test('pairing errors offer one-click diagnostics even without a connection snapshot', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://gateway.example.com/p2p/dev-copy')
+  const key = 'K'.repeat(32)
+  sessionStorage.setItem('workstep-webrtc-pair-key:dev-copy', key)
+  const originalFetch = globalThis.fetch
+  let copied = ''
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { async writeText(text: string) { copied = text } } })
+  globalThis.fetch = (async (input: RequestInfo | URL) => String(input).includes('/config?')
+    ? new Response(JSON.stringify({ online: true, device_name: 'Mac', pair_key_salt: 'salt', stun_urls: [] }))
+    : new Response(JSON.stringify({detail:'Pairing failed (403)'}), {status:403})) as typeof fetch
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => { root.render(<I18nProvider><WebRtcRemoteFrame><div /></WebRtcRemoteFrame></I18nProvider>); await new Promise(r => setTimeout(r, 40)) })
+    const copy = [...container.querySelectorAll('button')].find(button => button.textContent === '复制诊断信息')
+    assert.equal(Boolean(copy), true)
+    await act(async () => { copy!.click(); await Promise.resolve() })
+    assert.match(copied, /Pairing failed/)
+    assert.equal(JSON.parse(copied).deviceId, 'dev-copy')
+    assert.equal(copied.includes(key), false)
+    assert.equal(container.querySelector('.webrtc-error-details [role=status]')?.textContent, '已复制')
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    globalThis.fetch = originalFetch
+    await window.happyDOM.close()
+  }
+})

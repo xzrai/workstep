@@ -180,6 +180,14 @@ class OpencodeEngine(AcpEngineBase):
 
     RUNTIME_PACKAGE: ClassVar[RuntimePackage] = RuntimePackage("opencode-ai", "npm")
 
+    @staticmethod
+    def _map_prompt_response_usage(response) -> InternalEvent | None:
+        event = AcpEngineBase._map_prompt_response_usage(response)
+        if event is not None:
+            # OpenCode reports uncached input separately from cache reads and writes.
+            event.data["cache_input_included"] = False
+        return event
+
     @classmethod
     def supported_provider_protocols(cls) -> set[str]:
         # 尽力注入 OPENAI_BASE_URL / OPENAI_API_KEY；OpenCode 配置优先于

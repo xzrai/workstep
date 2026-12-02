@@ -217,6 +217,41 @@ def test_preflight_records_only_failure_tail(restart, caplog):
     assert len(caplog.text) < 66000
 
 
+@pytest.mark.parametrize('explicit_environment', [False, True])
+def test_preflight_resets_uv_depth_without_losing_ownership(restart, monkeypatch, explicit_environment):
+    monkeypatch.setenv('UV_RUN_RECURSION_DEPTH', '101')
+    monkeypatch.setenv('WORKSTEP_PROCESS_OWNER', 'preflight-owner')
+    monkeypatch.setenv('WORKSTEP_CONFIG_DIR', str(restart.ROOT / 'config'))
+    environment = {'env': dict(os.environ)} if explicit_environment else {}
+    restart.run_preflight_command([sys.executable, '-c',
+        'import os; assert "UV_RUN_RECURSION_DEPTH" not in os.environ; '
+        'assert os.environ["WORKSTEP_PROCESS_OWNER"] == "preflight-owner"; '
+        'assert os.environ["WORKSTEP_CONFIG_DIR"].endswith("config")'], timeout=5, **environment)
+    assert os.environ['UV_RUN_RECURSION_DEPTH'] == '101'
+
+
+def test_real_uv_preflight_works_with_exhausted_inherited_depth(restart, monkeypatch):
+    import shutil
+    uv = shutil.which('uv')
+    if not uv:
+        pytest.skip('uv unavailable')
+    monkeypatch.setenv('UV_RUN_RECURSION_DEPTH', '101')
+    restart.run_preflight_command([uv, 'run', '--no-sync', '--directory', str(SCRIPT.parents[1] / 'apps/daemon'),
+        'python', '-c', 'import os; assert int(os.environ["UV_RUN_RECURSION_DEPTH"]) < 100'], timeout=15)
+
+
+def test_restart_worker_does_not_inherit_uv_depth(restart, monkeypatch):
+    monkeypatch.setenv('UV_RUN_RECURSION_DEPTH', '101')
+    monkeypatch.setenv('WORKSTEP_PROCESS_OWNER', 'old-owner')
+    monkeypatch.setattr(restart.sys, 'argv', [str(SCRIPT)])
+    launch = Mock(return_value=Mock(pid=500))
+    monkeypatch.setattr(restart.subprocess, 'Popen', launch)
+    restart.main()
+    environment = launch.call_args.kwargs['env']
+    assert 'UV_RUN_RECURSION_DEPTH' not in environment
+    assert environment['WORKSTEP_PROCESS_OWNER'] == 'old-owner'
+
+
 def test_ownership_registration_failure_preserves_old_service(restart, monkeypatch):
     monkeypatch.setattr(restart.time, "sleep", lambda _: None)
     monkeypatch.setattr(restart, "restart_ownership", Mock(side_effect=PermissionError("owner record")))
@@ -252,6 +287,7 @@ def test_failed_start_cleans_attempt_and_does_not_retry(restart, monkeypatch):
 
 
 def test_new_workstep_launcher_does_not_inherit_restart_ownership(restart, monkeypatch):
+    monkeypatch.setenv('UV_RUN_RECURSION_DEPTH', '101')
     monkeypatch.setenv('WORKSTEP_PROCESS_OWNER', 'restart-worker')
     monkeypatch.setenv('WORKSTEP_PROCESS_SCOPE', '/old-daemon')
     monkeypatch.setenv('WORKSTEP_CONFIG_DIR', '/custom-config')
@@ -267,6 +303,7 @@ def test_new_workstep_launcher_does_not_inherit_restart_ownership(restart, monke
     env = launch.call_args.kwargs['env']
     assert 'WORKSTEP_PROCESS_OWNER' not in env
     assert 'WORKSTEP_PROCESS_SCOPE' not in env
+    assert 'UV_RUN_RECURSION_DEPTH' not in env
     assert env['WORKSTEP_CONFIG_DIR'] == '/custom-config'
 
 

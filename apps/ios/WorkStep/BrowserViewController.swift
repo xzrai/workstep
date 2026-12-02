@@ -8,6 +8,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     lazy var notifications = CompletionNotifications(diagnostics: diagnostics)
     private let downloads = DownloadCoordinator()
     private let systemSpeech = SystemSpeech()
+    private let nativeDirect = NativeDirectBridge()
+    private let directResources = DirectResourceHandler()
     private var mediaGeneration = 0
     private var requestingMedia = false
     private var server: ServerAddress?
@@ -22,6 +24,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var pendingNotification: URL?
     private var recoveredCrash = false
     private var checkingPage = false
+    private var loadingBundledTest = false
     private let floating = UIButton(type: .system)
     private var floatX: NSLayoutConstraint!
     private var floatY: NSLayoutConstraint!
@@ -34,6 +37,18 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         configureStatus(); configureFloatingButton()
+        directResources.record = { [weak self] category, code in self?.diagnostics.record(category, code: code) }
+        directResources.allows = { [weak self] web in
+            guard let self, web === self.webView, let url = web.url else { return false }
+            return self.activeP2p?.containsNativePage(url) == true
+        }
+        nativeDirect.reply = { [weak self] name, raw in
+            guard let self, let web = self.webView, let current = web.url, let device = self.activeP2p,
+                  device.containsNativePage(current),
+                  let data = try? JSONSerialization.data(withJSONObject: [raw]),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            web.evaluateJavaScript("window.\(name)?.onmessage?.({data: \(json)[0]})")
+        }
         downloads.presenter = self
         downloads.onError = { [weak self] in self?.showMessage("Could not save the file. Try again and save one file at a time.") }
         notifications.currentPage = { [weak self] in self?.webView?.url }
@@ -114,6 +129,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                                ("查看日志", { self.showDiagnostics() }), ("发送测试通知", { self.notifications.sendTest() })] {
             menu.addAction(UIAlertAction(title: name, style: .default) { _ in action() })
         }
+        if activeP2p != nil {
+            menu.addAction(UIAlertAction(title: "直连测试", style: .default) { [weak self] _ in self?.openDirectTest() })
+        }
         menu.addAction(UIAlertAction(title: "取消", style: .cancel))
         menu.popoverPresentationController?.sourceView = floating; menu.popoverPresentationController?.sourceRect = floating.bounds
         present(menu, animated: true)
@@ -127,6 +145,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         present(UINavigationController(rootViewController: setup), animated: true)
     }
     private func disconnect() {
+        nativeDirect.cancel()
+        directResources.cancel()
         invalidateMedia()
         navigationDeadline?.cancel(); renderCheck?.cancel(); downloads.cancel()
         checkingPage = false
@@ -141,6 +161,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         setStatus("连接你的 WorkStep 服务", loading: false)
     }
     private func connect(_ server: ServerAddress, p2p: P2pConnection? = nil) {
+        nativeDirect.cancel()
+        directResources.cancel()
         invalidateMedia()
         navigationDeadline?.cancel(); renderCheck?.cancel(); downloads.cancel()
         checkingPage = false
@@ -164,11 +186,15 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default(); configuration.allowsInlineMediaPlayback = true
         configuration.applicationNameForUserAgent = "WorkStep/iOS"
+        if p2p != nil { configuration.setURLSchemeHandler(directResources, forURLScheme: "workstep-resource") }
         let controller = configuration.userContentController
         controller.add(WeakScriptHandler(self), name: "workstep")
         if let path = Bundle.main.url(forResource: "bridge", withExtension: "js"), let source = try? String(contentsOf: path),
            let encoded = try? JSONSerialization.data(withJSONObject: [server.origin]), let array = String(data: encoded, encoding: .utf8) {
-            controller.addUserScript(WKUserScript(source: "const __workstepOrigin = \(array)[0];\n" + source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            let p2pPath = p2p.map { $0.entryURL.path + "/" } ?? ""
+            let pathData = try! JSONSerialization.data(withJSONObject: [p2pPath])
+            let pathJSON = String(data: pathData, encoding: .utf8)!
+            controller.addUserScript(WKUserScript(source: "const __workstepOrigin = \(array)[0]; const __workstepP2pEntry = \(pathJSON)[0]; const __workstepResourceBase = 'workstep-resource://\(directResources.host)/';\n" + source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = self; web.uiDelegate = self; web.allowsBackForwardNavigationGestures = true
@@ -187,6 +213,12 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let remembered = defaults.string(forKey: "page:" + server.origin).flatMap(URL.init(string:))
         web.load(URLRequest(url: p2p?.pairingURL ?? remembered.flatMap { server.shouldRemember($0) ? $0 : nil } ?? server.root))
         notifications.requestPermission()
+    }
+    private func openDirectTest() {
+        guard let device = activeP2p else { return }
+        var parts = URLComponents(url: device.pairingURL, resolvingAgainstBaseURL: false)!
+        parts.query = "native_direct_test=1"
+        if let url = parts.url { webView?.load(URLRequest(url: url)) }
     }
     @objc private func reload() {
         guard let server else { showSetup(); return }
@@ -251,6 +283,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === self.webView else { return }
         invalidateMedia()
+        nativeDirect.cancel()
+        directResources.cancel()
         checkingPage = true
         if let url = webView.url { policy?.didStart(url) }
         navigationDeadline?.cancel(); renderCheck?.cancel()
@@ -291,6 +325,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        nativeDirect.cancel()
+        directResources.cancel()
         invalidateMedia()
         diagnostics.record("网页进程退出")
         if !recoveredCrash {
@@ -303,6 +339,23 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url, let server else { decisionHandler(.cancel); return }
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
+        if loadingBundledTest, action.navigationType == .other,
+           (url.absoluteString == "about:blank" || (activeP2p?.server.contains(url) == true && url.path == activeP2p?.entryURL.path)) {
+            loadingBundledTest = false
+            decisionHandler(.allow)
+            return
+        }
+        if let device = activeP2p, device.server.contains(url), url.path == device.entryURL.path,
+           ["native_direct_test=1", "native_tcp_test=1"].contains(url.query ?? ""),
+           let resource = Bundle.main.url(forResource: "native-direct-test", withExtension: "html"),
+           let html = try? String(contentsOf: resource) {
+            decisionHandler(.cancel)
+            nativeDirect.cancel()
+            directResources.cancel()
+            loadingBundledTest = true
+            webView.loadHTMLString(html, baseURL: url)
+            return
+        }
         if action.shouldPerformDownload {
             let trusted = server.contains(url) || (url.scheme == "blob" && url.absoluteString.hasPrefix("blob:" + server.origin + "/"))
             decisionHandler(trusted ? .download : .cancel); return
@@ -369,7 +422,19 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         guard message.frameInfo.isMainFrame, let source = message.frameInfo.request.url, server?.contains(source) == true,
               let current = webView?.url, server?.contains(current) == true,
               let object = message.body as? [String: Any] else { return }
-        if object["type"] as? String == "systemSpeech", let request = object["request"] as? [String: Any],
+        if let kind = object["type"] as? String, ["udpDirect", "directTest"].contains(kind),
+           message.webView === webView, let device = activeP2p,
+           device.containsNativePage(source), device.containsNativePage(current),
+           let raw = object["raw"] as? String {
+            nativeDirect.handle(kind, raw: raw)
+        }
+        else if object["type"] as? String == "directResource", message.webView === webView,
+                let device = activeP2p, device.containsNativePage(source), device.containsNativePage(current) {
+            directResources.receive(object, origin: device.server.origin)
+        }
+        else if object["type"] as? String == "p2p", message.webView === webView, activeP2p != nil,
+                let request = object["request"] as? [String: Any], request["type"] as? String == "settings" { showSetup() }
+        else if object["type"] as? String == "systemSpeech", let request = object["request"] as? [String: Any],
            UIApplication.shared.applicationState != .background, message.webView === webView {
             let generation = mediaGeneration
             let target = webView

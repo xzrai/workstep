@@ -86,6 +86,7 @@ export interface AssistantChatMessage {
   prompt?: string
   error?: string
   created_at?: string
+  started_at?: string
   ended_at?: string
   /** HTTP seeded this reply before its first live START supplied server time. */
   awaiting_start?: boolean
@@ -95,6 +96,9 @@ export interface AssistantChatMessage {
   target_agent_id?: string | null
   target_user_name?: string | null
   round_id?: string | null
+  assignments?: Array<{ name: string; task: string }>
+  dispatch?: { agent_id: string | null; name: string; message_id?: string | null; task: string }
+  references?: Array<{ agent_id: string | null; name: string; message_id: string }>
   author_username?: string
   author_name?: string
   author_type?: 'user' | 'assistant' | 'system' | 'scheduler' | 'coordinator'

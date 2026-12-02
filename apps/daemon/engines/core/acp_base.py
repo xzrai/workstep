@@ -340,6 +340,18 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
         ):
             yield event
 
+    async def spawn_coordinator_once(self, *, prompt: str, system_prompt: str, **kwargs) -> AsyncIterator[InternalEvent]:
+        """Run one externally budgeted coordinator call with its current role and stage."""
+        prepared = await self._prepare_prompt_input(
+            dict(kwargs, prompt=prompt, _coordinator_prepared=True), system_prompt, each_turn=True,
+        )
+        yield self._prompt_input_event(
+            prepared, instruction_in_body=self.SYSTEM_PROMPT_MODE == "body" and prepared["prompt"] != prompt,
+        )
+        async with aclosing(self.spawn_coordinator(**prepared)) as stream:
+            async for event in stream:
+                yield event
+
     async def spawn_coordinator_with_retry(
         self,
         system_prompt: str | None = None,
@@ -1180,6 +1192,7 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
         config_overrides: dict | None = None,
         system_prompt: str | None = None,
         _coordinator_prepared: bool = False,
+        live_message_queue: asyncio.Queue | None = None,
     ) -> AsyncIterator[InternalEvent]:
         """Run a no-tools coordinator turn through this adapter seam."""
         guarded_prompt = (
@@ -1202,6 +1215,8 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             spawn_kwargs["thinking_effort"] = thinking_effort
         if config_overrides:
             spawn_kwargs["config_overrides"] = config_overrides
+        if live_message_queue is not None:
+            spawn_kwargs["live_message_queue"] = live_message_queue
         async with aclosing(self.spawn(
             prompt=guarded_prompt,
             cwd=cwd,

@@ -4,8 +4,13 @@ import json
 import shutil
 import os
 
+from datetime import datetime
+
 from peewee import fn
 
+from agent_assistants.chat_row_persistence import DEFAULT_SESSION_TITLE, default_chat_title
+from agent_assistants.roundtable_continuation import resume_source
+from engines.core.events import is_commentary
 from models import ChatMessage, ChatSession, RoundtableRound, RoundtableState, db_proxy
 from services.business_ids import new_id
 from models.fields import utc_now
@@ -13,6 +18,7 @@ from models.fields import utc_now
 HOST = "host"
 OPENING_MESSAGE = "你想讨论什么问题？"
 MAX_MESSAGES = 300
+MODEL_OPTIONS = ("model", "fast_model", "vision_model", "thinking_effort", "service_tier")
 
 
 def load(project_id, session_id, *, write=False):
@@ -34,17 +40,36 @@ def put(row, state):
     row.save(only=[RoundtableState.version, RoundtableState.state_json])
 
 
-def member(agent_id, name, role, *, model=None, provider_id=None):
+def member(agent_id, name, role, *, engine="tau", provider_id=None, **options):
     return {
-        "id": agent_id, "name": name, "role": role, "engine": "tau",
-        "prompt": "", "model": model, "provider_id": provider_id,
+        "id": agent_id, "name": name, "role": role, "engine": engine,
+        "prompt": "", "provider_id": provider_id, **{key: options.get(key) for key in MODEL_OPTIONS},
         "version": 0, "generation": 0,
     }
 
 
+def relations(details):
+    return {key: details[key] for key in ("dispatch", "references") if key in details}
+
+
 def message_metadata(context):
-    keys = ("round_id", "agent_id", "target_agent_id", "target_user_name")
+    keys = ("round_id", "agent_id", "target_agent_id", "target_user_name", "started_at", "assignments", "dispatch", "references")
     return {key: context[key] for key in keys if key in context}
+
+
+def process_metadata(message):
+    return {
+        "event_detail": {"available": bool(message.event_count)},
+        "event_summary": json.loads(message.event_summary_json or "{}"),
+    }
+
+
+def has_call_message(session_id, round_id, agent_id, started_at):
+    return ChatMessage.select().where(
+        (ChatMessage.session == session_id) & (ChatMessage.author_id == agent_id)
+        & (fn.json_extract(ChatMessage.context_json, "$.round_id") == round_id)
+        & (fn.json_extract(ChatMessage.context_json, "$.call_started_at") == started_at)
+    ).exists()
 
 
 def restore_legacy_recipients(session_id, messages):
@@ -61,34 +86,113 @@ def restore_legacy_recipients(session_id, messages):
         legacy[turn.message_id]["target_agent_id"] = turn.target_agent_id
 
 
+def _assignments_by_round(topics, members):
+    assignments = {}
+    for topic in topics:
+        for item in topic.get("assignments", []):
+            member = members.get(item.get("agent_id"))
+            if member and item.get("round_id") and item.get("task"):
+                assignments.setdefault(item["round_id"], []).append({"name": member["name"], "task": item["task"]})
+    return assignments
+
+
+def restore_legacy_assignments(session_id, messages, state=None):
+    empty = [message for message in messages if message["role"] == "assistant"
+             and message.get("agent_id") == HOST and message.get("status") == "succeeded"
+             and message.get("round_id") and not message["content"] and "assignments" not in message]
+    if not empty:
+        return
+    if state is None:
+        state = json.loads(RoundtableState.get_by_id(session_id).state_json)
+    assignments = _assignments_by_round(state["topics"].values(), state["members"])
+    for message in empty:
+        if items := assignments.get(message["round_id"]):
+            message["assignments"] = items
+
+
+def preserve_legacy_assignments(session_id, topic, members):
+    """Keep old dispatches readable when a transaction is about to replace their board rows."""
+    assignments = _assignments_by_round([topic], members) if topic else {}
+    if not assignments:
+        return
+    messages = ChatMessage.select(ChatMessage.id, ChatMessage.context_json).where(
+        ChatMessage.session == session_id, ChatMessage.role == "assistant", ChatMessage.author_id == HOST,
+        ChatMessage.status == "succeeded", ChatMessage.content == "",
+        fn.json_extract(ChatMessage.context_json, "$.round_id").in_(list(assignments)),
+        fn.json_extract(ChatMessage.context_json, "$.assignments").is_null(),
+    )
+    for message in messages:
+        context = json.loads(message.context_json)
+        context["assignments"] = assignments[context["round_id"]]
+        message.context_json = json.dumps(context, ensure_ascii=False)
+        message.save(only=[ChatMessage.context_json])
+
+
+def roundtable_title(session):
+    if session.title:
+        return session.title
+    messages = (ChatMessage.select(ChatMessage.content)
+                .where(ChatMessage.session == session.id, ChatMessage.role == "user")
+                .order_by(ChatMessage.created_at, ChatMessage.id).tuples().iterator())
+    return default_chat_title(content for (content,) in messages)
+
+
 def add_message(session, role, content, *, round_id=None, actor=None, author_name=None,
-                target_agent_id=None, target_user_name=None):
+                target_agent_id=None, target_user_name=None, details=None, status=None, assignments=None, created_at=None):
     now = utc_now()
-    metadata = {"round_id": round_id, "agent_id": actor["id"] if actor else None}
+    details = details or {}
+    events = details.get("events") or []
+    summary = {"thought_characters": 0, "commentary_characters": 0, "event_count": len(events)}
+    tool_ids = set()
+    for event in events:
+        data = event.get("data") or {}
+        if event["type"] == "agent_thought_chunk" or is_commentary(event):
+            key = "thought_characters" if event["type"] == "agent_thought_chunk" else "commentary_characters"
+            summary[key] += len(str((data.get("content") or {}).get("text", "")))
+        if event["type"] in {"tool_call", "tool_call_update"}:
+            tool_id = data.get("tool_call_id") or data.get("id")
+            if tool_id:
+                tool_ids.add(str(tool_id))
+    summary["tool_count"] = len(tool_ids)
+    metadata = {"round_id": round_id, "agent_id": actor["id"] if actor else None, **relations(details)}
+    if assignments:
+        metadata["assignments"] = assignments
+    if details.get("started_at"):
+        metadata["started_at"] = details["started_at"]
+        metadata["call_started_at"] = details.get("call_started_at") or details["started_at"]
     if role == "user" or target_agent_id is not None:
         metadata["target_agent_id"] = target_agent_id
     if target_user_name is not None:
         metadata["target_user_name"] = target_user_name
     message = ChatMessage.create(
-        id=new_id(session.project_id), session=session.id, role=role, content=content,
-        context_json=json.dumps(metadata), created_at=now, ended_at=now,
-        status="succeeded" if role == "assistant" else None,
-        model=actor.get("model") if actor else None, engine="tau" if actor else None,
+        id=details.get("message_id") or new_id(session.project_id), session=session.id, role=role, content=content,
+        context_json=json.dumps(metadata), created_at=datetime.fromisoformat(created_at) if created_at else now, ended_at=now,
+        prompt=details.get("prompt"), events_json=json.dumps(events, ensure_ascii=False) if events else None,
+        event_summary_json=json.dumps(summary) if events else None,
+        event_count=len(events),
+        status=status or ("succeeded" if role == "assistant" else None),
+        model=details.get("model") or (actor.get("model") if actor else None),
+        engine=actor.get("engine", "tau") if actor else None,
         author_id=actor["id"] if actor else None,
         author_name=actor["name"] if actor else author_name,
         author_type=role,
     )
     session.updated_at = now
-    session.save(only=[ChatSession.updated_at])
+    fields = [ChatSession.updated_at]
+    if role == "user" and not session.title and (title := roundtable_title(session)):
+        session.title = title
+        fields.append(ChatSession.title)
+    session.save(only=fields)
     return message
 
 
 def initialize(session_id):
     session = ChatSession.get_by_id(session_id)
-    host = member(HOST, "主持人", "host", model=session.model, provider_id=session.provider_id)
+    host = member(HOST, "主持人", "host", engine=session.engine, provider_id=session.provider_id,
+                  **{key: getattr(session, key) for key in MODEL_OPTIONS})
     state = {
         "members": {HOST: host}, "topic_id": None, "topics": {},
-        "clarification": None, "paused": False, "active_round_id": None, "drafts": [],
+        "clarification": None, "paused": False, "active_round_id": None, "direct_work": None, "drafts": [],
     }
     RoundtableState.create(session=session.id, state_json=json.dumps(state, ensure_ascii=False))
     add_message(session, "assistant", OPENING_MESSAGE, actor=host)
@@ -101,6 +205,29 @@ def round_data(turn):
     }
 
 
+def draft_processing(state, draft):
+    return bool(draft.get("processing") and
+                draft.get("live_round_id", draft.get("pending_round_id")) == state["active_round_id"])
+
+
+def resume_round_id(session_id, state):
+    if state["paused"] and not state["active_round_id"] and "direct_work" not in state:
+        # Older states did not checkpoint direct work. Retry only a stopped
+        # direct request whose original member has no committed reply.
+        latest = (RoundtableRound.select().where(
+            RoundtableRound.session == session_id, RoundtableRound.status != "queued",
+        ).order_by(RoundtableRound.id.desc()).first())
+        if latest and latest.target_agent_id and latest.topic_id == state["topic_id"] and latest.status in {"stopped", "interrupted"}:
+            answered = ChatMessage.select().where(
+                ChatMessage.session == session_id, ChatMessage.author_id == latest.target_agent_id,
+                ChatMessage.status == "succeeded",
+                fn.json_extract(ChatMessage.context_json, "$.round_id") == latest.id,
+            ).exists()
+            if not answered:
+                return latest.id
+    return resume_source(state)
+
+
 def snapshot(project_id, session_id):
     session, row, state = load(project_id, session_id)
     turns = [
@@ -108,19 +235,28 @@ def snapshot(project_id, session_id):
         .where(RoundtableRound.session == session_id)
         .order_by(RoundtableRound.id.desc()).limit(MAX_MESSAGES)
     ][::-1]
-    turns_by_id = {turn["id"]: turn for turn in turns}
+    latest_by_message = {turn["message_id"]: turn for turn in turns}
     messages = [
         {
             "id": message.id, "role": message.role, "content": message.content,
             "author_name": message.author_name, "created_at": message.created_at.isoformat(),
-            "status": message.status, **message_metadata(json.loads(message.context_json or "{}")),
+            "ended_at": message.ended_at.isoformat() if message.ended_at else None,
+            "engine": message.engine, "model": message.model, "prompt": message.prompt,
+            "status": message.status, **process_metadata(message), **message_metadata(json.loads(message.context_json or "{}")),
         }
-        for message in ChatMessage.select().where(ChatMessage.session == session_id)
+        for message in ChatMessage.select(
+            ChatMessage.id, ChatMessage.role, ChatMessage.content, ChatMessage.author_name,
+            ChatMessage.created_at, ChatMessage.ended_at, ChatMessage.engine, ChatMessage.model, ChatMessage.prompt,
+            ChatMessage.status, ChatMessage.context_json, ChatMessage.event_count, ChatMessage.event_summary_json,
+        ).where(ChatMessage.session == session_id)
         .order_by(ChatMessage.id.desc()).limit(MAX_MESSAGES)
     ][::-1]
+    restore_legacy_assignments(session_id, messages, state)
+    from .roundtable_references import restore_legacy_relations
+    restore_legacy_relations(session_id, messages, state)
     for message in messages:
         if message["role"] == "user":
-            turn = turns_by_id.get(message.get("round_id"), {})
+            turn = latest_by_message.get(message["id"], {})
             message["status"] = turn.get("status")
             message.setdefault("target_agent_id", turn.get("target_agent_id"))
     latest_message_by_member = {
@@ -139,15 +275,19 @@ def snapshot(project_id, session_id):
         latest_message_by_member.update(older)
     topic = state["topics"].get(state["topic_id"])
     return {
-        "session_id": session_id, "title": session.title or "圆桌会话",
-        "archived": session.archived, "version": row.version,
+        "session_id": session_id, "title": roundtable_title(session) or DEFAULT_SESSION_TITLE,
+        "archived": session.archived, "version": row.version, "resume_from_round_id": resume_round_id(session_id, state),
+        "last_finished_round_id": state.get("last_finished_round_id"),
         "paused": state["paused"], "active_round_id": state["active_round_id"],
         "members": [
-            {key: item.get(key) for key in ("id", "name", "role", "engine", "prompt", "model", "provider_id", "version")}
+            {key: item.get(key) for key in ("id", "name", "role", "engine", "prompt", *MODEL_OPTIONS, "provider_id", "version")}
             for item in state["members"].values()
         ],
         "latest_message_by_member": latest_message_by_member,
-        "topic": topic, "rounds": turns, "messages": messages, "drafts": state["drafts"],
+        "topic": topic, "rounds": turns, "messages": messages,
+        "drafts": [{**{key: value for key, value in item.items()
+                       if key not in {"batch_content", "batch_key", "live_group_id", "live_round_id"}},
+                    "processing": draft_processing(state, item)} for item in state["drafts"]],
     }
 
 
@@ -175,12 +315,22 @@ def recover(_project):
     with db_proxy.atomic():
         for row in RoundtableState.select():
             state = json.loads(row.state_json)
-            if state["active_round_id"] or RoundtableRound.select().where(
+            unconfirmed = [draft for draft in state["drafts"] if draft.get("live_requested")]
+            for draft in unconfirmed:
+                draft.pop("live_requested")
+                draft.pop("processing", None)
+                draft.pop("live_group_id", None)
+                draft.pop("live_round_id", None)
+                draft.pop("batch_content", None)
+                draft["delivery_unconfirmed"] = True
+            if unconfirmed or state["active_round_id"] or RoundtableRound.select().where(
                 (RoundtableRound.session == row.session_id) & (RoundtableRound.status == "queued")
             ).exists():
                 RoundtableRound.update(status="interrupted").where(
                     (RoundtableRound.session == row.session_id) & (RoundtableRound.status == "running")
                 ).execute()
+                if active_round_id := state["active_round_id"]:
+                    state["last_finished_round_id"] = active_round_id
                 state["active_round_id"] = None
                 state["paused"] = True
                 put(row, state)

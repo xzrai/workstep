@@ -12,6 +12,29 @@ const sessions: ChatSessionSummary[] = [
   { id: 'channel', title: 'Echo', source: 'channel', project_id: 'p', workflow_id: '', engine: 'codex', message_count: 1 },
 ]
 
+test('roundtables share the ordinary conversation list', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.setState({ locale: 'zh-CN' })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const rows: ChatSessionSummary[] = [...sessions, { ...sessions[0], id: 'table', kind: 'roundtable', title: '发布讨论' }]
+  const render = () => act(async () => root.render(
+    <I18nProvider><SidebarConversationTabs sessions={rows} activeSessionId="table" onSwitch={() => undefined}>
+      {visible => visible.map(row => <span key={row.id}>{row.title}</span>)}
+    </SidebarConversationTabs></I18nProvider>,
+  ))
+  try {
+    await render()
+    const tabs = [...container.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)
+    assert.deepEqual(tabs, ['普通2', '渠道1'])
+    const titles = [...container.querySelectorAll('[role="tabpanel"] > span')].map(row => row.textContent)
+    assert.deepEqual(titles, ['普通内容', '发布讨论'])
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
 test('conversation tabs isolate channel sessions, follow navigation and clear selection on switch', async () => {
   const { window } = installDomEnvironment()
   useLocaleStore.setState({ locale: 'zh-CN' })

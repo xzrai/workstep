@@ -166,7 +166,10 @@ def test_project_grants_require_publication_and_follow_current_group_membership(
                     return HTMLResponse('<main>Full WorkStep workspace</main>', media_type='text/html')
                 if request.operation not in ("GET", "HEAD"):
                     assert access_level == "edit"
-                    assert task_create is (request.target.path in ("/api/task/create", "/api/task/copy"))
+                    assert task_create is (request.target.path in (
+                        "/api/task/create", "/api/task/copy",
+                        "/api/chat-sessions/session-1/roundtable/plans/plan-1/handoff",
+                    ))
                 else:
                     assert access_level == "read"
                     assert task_create is False
@@ -214,6 +217,13 @@ def test_project_grants_require_publication_and_follow_current_group_membership(
         }
         assert client.get(f"{host}/api/project/host-2/summary").status_code == 403
         assert client.get(f"{host}/api/task/list?project_id=host-2").status_code == 403
+        roundtable_url = f"{host}/api/chat-sessions/session-1/roundtable"
+        assert client.get(f"{host}/api/chat-sessions?project_id=host-1&include_roundtable=true").status_code == 200
+        assert client.get(f"{roundtable_url}?project_id=host-1").status_code == 200
+        assert client.get(f"{roundtable_url}?project_id=host-2").status_code == 403
+        assert client.post(f"{roundtable_url}/messages?project_id=host-1",
+                           headers={"Origin": host, "Idempotency-Key": "roundtable-msg-1"},
+                           json={"content": "Hello"}).status_code == 403
         assert client.get(f"{host}/api/fs/browse?project_id=host-1").status_code == 200
         assert client.get(f"{host}/api/fs/preview?project_id=host-1&path=README.md&absolute=true").status_code == 200
         assert client.post(f"{host}/api/fs/upload/image?project_id=host-1",
@@ -261,6 +271,12 @@ def test_project_grants_require_publication_and_follow_current_group_membership(
         assert client.post(create_url, headers=edit_headers, json={"title": "New task"}).status_code == 403
         copy_url = f"{host}/api/task/copy?project_id=host-1"
         assert client.post(copy_url, headers=edit_headers, json={"task_id": "task-1"}).status_code == 403
+        roundtable_handoff_url = f"{roundtable_url}/plans/plan-1/handoff?project_id=host-1"
+        assert client.post(roundtable_handoff_url, headers=edit_headers,
+                           json={"workflow_id": "workflow-1"}).status_code == 403
+        assert client.post(f"{roundtable_url}/messages?project_id=host-1",
+                           headers={**edit_headers, "Idempotency-Key": "roundtable-msg-1"},
+                           json={"content": "Hello"}).status_code == 200
         assert client.post(f"{host}/api/task/run?project_id=host-1", headers=edit_headers,
                            json={"task_id": "task-1", "prompt": ""}).status_code == 200
         assert client.post(f"{host}/api/fs/upload/image?project_id=host-1",
@@ -292,6 +308,8 @@ def test_project_grants_require_publication_and_follow_current_group_membership(
         assert client.post(create_url, headers=edit_headers,
                            json={"title": "New task"}).status_code == 200
         assert client.post(copy_url, headers=edit_headers, json={"task_id": "task-1"}).status_code == 200
+        assert client.post(roundtable_handoff_url, headers=edit_headers,
+                           json={"workflow_id": "workflow-1"}).status_code == 200
         assert client.get(f"{host}/api/remote/session", headers={
             "Cookie": f"workstep_gateway_session={edit_cookie}",
         }).json()["task_create"] is True

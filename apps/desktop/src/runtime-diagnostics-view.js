@@ -13,24 +13,18 @@
   window.mountWorkstepDiagnostics = function mount(root, adapter) {
     const { filterLogs, buildReport, describeContext, levels } = window.workstepRuntimeDiagnostics
     root.innerHTML = `
-      <div class="rd-toolbar" role="tablist" aria-label="诊断视图">
+      <div class="rd-tabs" role="tablist" aria-label="诊断视图">
         <button type="button" role="tab" id="rd-logs-tab" aria-controls="rd-logs" aria-selected="true">日志</button>
         <button type="button" role="tab" id="rd-performance-tab" aria-controls="rd-performance" aria-selected="false" tabindex="-1">性能</button>
       </div>
       <div role="tabpanel" id="rd-logs" aria-labelledby="rd-logs-tab" class="rd-pane">
         <div class="rd-filters">
-          <input type="search" placeholder="搜索日志" aria-label="搜索日志">
           <select aria-label="日志来源"><option value="">全部来源</option></select>
           <select aria-label="日志级别"><option value="">全部级别</option></select>
           <select aria-label="日志时间"><option value="1">最近 1 分钟</option><option value="5" selected>最近 5 分钟</option><option value="30">最近 30 分钟</option><option value="">所有时间</option></select>
+          <input type="search" placeholder="搜索日志" aria-label="搜索日志">
           <button type="button" data-action="refresh">刷新</button>
           <button type="button" data-action="copy-logs" disabled>复制筛选日志</button>
-          <button type="button" data-action="clear" hidden>清除日志</button>
-        </div>
-        <div class="rd-clear-confirm" hidden role="group" aria-label="确认清除日志">
-          <p class="rd-clear-description"></p>
-          <div class="rd-toolbar"><button type="button" data-action="cancel-clear">取消</button>
-            <button type="button" data-action="confirm-clear">确认清除</button></div>
         </div>
         <div class="rd-rows" aria-label="日志记录"><p>正在读取日志…</p></div>
       </div>
@@ -47,14 +41,22 @@
         <div class="rd-events"></div>
       </div>
       <div class="rd-footer">
+        <div class="rd-footer-actions">
         <button type="button" data-action="copy">复制完整报告</button>
         <button type="button" data-action="export">导出报告</button>
         <button type="button" data-action="manage" hidden>日志管理</button>
+        <button type="button" data-action="clear" hidden>清除日志</button>
+        </div>
+        <div class="rd-clear-confirm" hidden role="group" aria-label="确认清除日志">
+          <p class="rd-clear-description"></p>
+          <div class="rd-toolbar"><button type="button" data-action="cancel-clear">取消</button>
+            <button type="button" data-action="confirm-clear">确认清除</button></div>
+        </div>
         <span class="rd-status" role="status"></span>
       </div>`
     const query = selector => root.querySelector(selector)
     const tabs = [...root.querySelectorAll('[role=tab]')]
-    const [search, source, level, time] = root.querySelectorAll('.rd-filters input, .rd-filters select')
+    const [source, level, time, search] = root.querySelectorAll('.rd-filters input, .rd-filters select')
     const copyLogs = query('[data-action=copy-logs]')
     const rows = query('.rd-rows')
     const events = query('.rd-events')

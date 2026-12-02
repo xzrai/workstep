@@ -62,6 +62,7 @@ def create_app(settings: SignalSettings | None = None) -> FastAPI:
         create_webrtc_router(
             hub,
             stun_urls_provider=lambda req: _stun_urls_for_request(req, settings, app.state.stun_port),
+            tcp_stun_provider=lambda req: {"host": settings.public_host or req.url.hostname, "port": stun.tcp_bound_port} if stun.tcp_bound_port else None,
         )
     )
 

@@ -4,6 +4,7 @@ import { gatewayFetch } from '../utils/gatewayWorkspacePath'
 import { useEffect, useState, useRef } from 'react'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import Icon from '../components/Icon'
+import Button from '../components/Button'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useManagedModeStore } from '../stores/managedModeStore'
 import { gatewayConnectionState, useGatewayConnection, useGatewayConnectionStore, type GatewayConnection } from '../stores/gatewayConnectionStore'
@@ -113,7 +114,7 @@ export default function GatewayPlatformSettings() {
      {t('gatewayPlatform.enable')}
     </label>
     <p className="gateway-platform-hint">{t('gatewayPlatform.modeHint')}</p>
-    <button type="submit" disabled={remoteReadOnly || busy || state.package_locked || !validSettings}>{busy && <Icon name="loader-circle" size={16} className="gateway-platform-spinner" />}{busy ? t('gatewayPlatform.saving') : t('gatewayPlatform.save')}</button>
+    <Button type="submit" variant="primary" loading={busy} disabled={remoteReadOnly || busy || state.package_locked || !validSettings}>{busy ? t('gatewayPlatform.saving') : t('gatewayPlatform.save')}</Button>
    </form>
   <ConfirmDialog open={confirm} title={t('gatewayPlatform.changeTitle')} message={t('gatewayPlatform.changeMessage')}
    onCancel={() => setConfirm(false)} onConfirm={() => { setConfirm(false); void connect() }} />

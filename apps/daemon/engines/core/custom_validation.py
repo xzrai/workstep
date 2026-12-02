@@ -3,6 +3,7 @@ import asyncio
 from contextlib import suppress
 import io
 import json
+import math
 import tempfile
 import unittest
 
@@ -30,10 +31,29 @@ def check_event(event, declared):
     if event.type == "tool_call_update" and event.data.get("status") not in {"pending", "in_progress", "completed", "failed"}:
         raise AssertionError("Invalid tool event status")
     if event.type == "usage_update":
-        for name in ("input_tokens", "output_tokens", "total_tokens"):
-            value = event.data.get(name)
-            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0):
+        usage = event.data
+        for name in ("input_tokens", "output_tokens", "total_tokens",
+                     "cache_read_input_tokens", "cache_creation_input_tokens"):
+            if name not in usage:
+                continue
+            value = usage[name]
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or value < 0 or (isinstance(value, float) and not math.isfinite(value))):
                 raise AssertionError("Invalid usage field")
+        included = usage.get("cache_input_included")
+        if "cache_input_included" in usage and not isinstance(included, bool):
+            raise AssertionError("Invalid usage cache_input_included")
+        cache = usage.get("cache_read_input_tokens", 0) + usage.get("cache_creation_input_tokens", 0)
+        if cache > 0:
+            if not isinstance(included, bool) or "input_tokens" not in usage:
+                raise AssertionError("Cached usage requires explicit input semantics")
+            input_tokens = usage["input_tokens"]
+            if included and cache > input_tokens:
+                raise AssertionError("Cached usage exceeds inclusive input")
+            all_input = input_tokens if included else input_tokens + cache
+            if ("total_tokens" in usage
+                    and usage["total_tokens"] < all_input + usage.get("output_tokens", 0)):
+                raise AssertionError("Invalid usage total for cached input")
     payload = {**event.to_dict(), "engine": "custom_validation", "task_id": "validation",
                "session_id": "validation", "message_id": "validation", "channel": "validation"}
     list(to_agui_events(payload, AGUIContext.from_event(payload)))
@@ -247,6 +267,7 @@ async def validate_adapter(engine, root, manifest):
                 pid = entry.client.process.pid
                 second = cls()
                 async for event in second.spawn('Reply WORKSTEP_ENGINE_OK only. Do not use tools.', cwd, session_id=sid):
+                    check_event(event, declared_events(second))
                     assert event.type != 'error'
                     if event.type == 'session_started':
                         assert event.data['session_id'] == sid
@@ -254,6 +275,7 @@ async def validate_adapter(engine, root, manifest):
                 assert entry.client.process.pid == pid and entry.client.process.returncode is None
                 independent = cls()
                 async for event in independent.spawn('Reply WORKSTEP_ENGINE_OK only. Do not use tools.', cwd):
+                    check_event(event, declared_events(independent))
                     assert event.type != 'error'
                     if event.type == 'session_started':
                         other_sid = event.data['session_id']

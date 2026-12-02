@@ -217,7 +217,9 @@ export interface ProjectSettingsResult {
 }
 
 export const assistantApi = {
-  list: async () => request<{ assistants: AssistantConfigInfo[] }>(await workspaceCatalogPath('/assistant/list')),
+  list: async (projectId?: string) => request<{ assistants: AssistantConfigInfo[] }>(
+    await workspaceCatalogPath('/assistant/list', projectId),
+  ),
   enhanceConfig: () => request<EnhanceConfigResult>('/assistant/enhance-config'),
   setEnhanceConfig: (config: { providerId: string; model: string; protocol: string }) =>
     request<{ saved: boolean; provider_id: string; model: string; protocol: string }>(

@@ -566,10 +566,15 @@ async def test_trickle_answer_sends_host_candidates_before_stun_is_ready(monkeyp
         await session.add_remote_candidate(None)
         assert not session.ice._remote_candidates_end
         allow_stun.set()
-        candidate = await asyncio.wait_for(outgoing.get(), timeout=2)
+        async def next_candidate():
+            while True:
+                message = await outgoing.get()
+                if message["type"] == "ice_candidate":
+                    return message
+        candidate = await asyncio.wait_for(next_candidate(), timeout=2)
         assert candidate["type"] == "ice_candidate"
         assert "typ srflx" in candidate["candidate"]
-        end = await asyncio.wait_for(outgoing.get(), timeout=2)
+        end = await asyncio.wait_for(next_candidate(), timeout=2)
         assert end["candidate"] is None
     finally:
         await session.close()

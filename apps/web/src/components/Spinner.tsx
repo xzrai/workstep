@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 
 export interface SpinnerProps {
-  size?: number
+  size?: number | string
   className?: string
   style?: CSSProperties
 }

@@ -152,7 +152,7 @@
 .layout-session-checkbox { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; }
 .layout-session-checkbox[data-selected="true"] { border: 1.5px solid var(--accent); background: var(--accent); }
 .layout-session-check { color: var(--bg); }
-.layout-session-bot { flex-shrink: 0; }
+.layout-session-icon { display: inline-flex; flex-shrink: 0; }
 .layout-sidebar-empty { padding: 12px 14px; font-size: calc(13px * var(--font-scale)); color: var(--meta); font-style: italic; }
 .layout-session-delete-error { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2200; padding: 8px 8px 8px 14px; border-radius: 8px; font-size: calc(13px * var(--font-scale)); color: var(--danger); background: var(--bg); border: 1px solid var(--danger); box-shadow: var(--elev-raised); display: flex; align-items: center; gap: 8px; }
 .layout-session-delete-error-close.btn { padding: 0; color: var(--danger); }

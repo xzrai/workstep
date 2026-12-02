@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .project_scope import project_http_route_allowed
+from .project_scope import project_http_route_allowed, project_task_create_route
 
 PROTOCOL_VERSION = 1
 WEBSOCKET_CHUNK_BYTES = 16384
@@ -139,5 +139,5 @@ __all__ = [
     "ManagedGatewayPayload", "SignedManagedGatewayConfig",
     "WEBSOCKET_CHUNK_BYTES", "MAX_WEBSOCKET_MESSAGE_BYTES",
     "websocket_payloads", "WebSocketMessageAssembler",
-    "project_http_route_allowed",
+    "project_http_route_allowed", "project_task_create_route",
 ]

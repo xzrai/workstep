@@ -9,15 +9,14 @@ import ScheduledMessageStatus from './ScheduledMessageStatus'
 import ChatMessageBubble from './ChatMessageBubble'
 import StreamingStatusText from './StreamingStatusText'
 import MessageMetaBar from './MessageMetaBar'
+import ConversationUserHeader from './ConversationUserHeader'
 import MessageResponseFooter, { usageFromEvents } from './MessageResponseFooter'
 import { stripA2uiBlocks } from '../utils/a2ui'
 import ReviewDecisionActions from './ReviewDecisionActions'
-import MarqueeText from './MarqueeText'
 import TaskMessageArtifacts from './TaskMessageArtifacts'
 import TaskReviewCommentInput from './TaskReviewCommentInput'
 import Button from './Button'
-import { displayUserDetail, displayUserSender } from '../utils/actorDisplay'
-import { formatConversationDateTime } from '../utils/datetime'
+import { compactAvatarText, displayUserDetail, displayUserSender } from '../utils/actorDisplay'
 import { artifactsForMessage } from '../pages/taskArtifactRules'
 import {
   canRetryFailedExecutionMessage,
@@ -76,6 +75,7 @@ interface TaskConversationMessageProps extends Pick<TaskDetailViewProps,
   | 'proposalOverrides'
 > {
   message: any
+  compact?: boolean
   canChat: boolean
   latestStepMessageIds: Map<string, string>
   latestExecutionMessageIds: Map<string, string>
@@ -84,6 +84,7 @@ interface TaskConversationMessageProps extends Pick<TaskDetailViewProps,
 
 export default function TaskConversationMessage({
   message,
+  compact,
   canChat,
   scheduledStopEnabled,
   latestStepMessageIds,
@@ -351,7 +352,7 @@ export default function TaskConversationMessage({
                     )
                   : undefined
               }
-              initials={initials}
+              initials={compact ? compactAvatarText(sender, isUser && !isCoordinatorDispatch ? msg.author_name : null) : initials}
               color={senderColor}
               content={messageContent}
               eventDetail={msg.event_detail}
@@ -445,42 +446,19 @@ export default function TaskConversationMessage({
               }}
               header={
                 isUser ? (
-                  <>
-                    <span
-                      title={
-                        isCoordinator
-                          ? t(
-                              'taskDetail.sendToCoordinatorTitle',
-                            )
-                          : isLiveInsert
-                            ? t(
-                                'taskDetail.liveInsertTitle',
-                              )
-                            : t(
-                                'taskDetail.stepInitialInputTitle',
-                              )
-                      }
-                      className={`task-message-target-tag${isCoordinator ? ' task-message-target-tag--coordinator' : isLiveInsert ? ' task-message-target-tag--insert' : ''}`}
-                    >
-                      {isCoordinator
-                        ? t(
-                            'taskDetail.coordinatorTag',
-                          )
-                        : `@${stepLabel}`}
-                    </span>
-                    {sender !== t('aiFlow.me') && (
-                      <MarqueeText text={sender} className="user-sender-marquee" />
-                    )}
-                    {sender === t('aiFlow.me') && (
-                      <MarqueeText text={msg.author_name?.trim() || sender} className="user-sender-marquee chat-message-sender-mobile" />
-                    )}
-                    {formatConversationDateTime(
-                      msg.started_at ||
-                        msg.created_at,
-                      Date.now(),
-                      locale,
-                    )}
-                  </>
+                  <ConversationUserHeader
+                    sender={sender}
+                    authorName={msg.author_name}
+                    ownMessage={sender === t('aiFlow.me')}
+                    timestamp={msg.started_at || msg.created_at}
+                    locale={locale}
+                    target={{
+                      label: isCoordinator ? t('taskDetail.coordinatorTag') : `@${stepLabel}`,
+                      title: t(isCoordinator ? 'taskDetail.sendToCoordinatorTitle' : isLiveInsert
+                        ? 'taskDetail.liveInsertTitle' : 'taskDetail.stepInitialInputTitle'),
+                      tone: isCoordinator ? 'coordinator' : isLiveInsert ? 'insert' : undefined,
+                    }}
+                  />
                 ) : (
                   <MessageMetaBar
                     createdAt={

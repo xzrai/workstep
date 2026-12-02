@@ -4,22 +4,22 @@
 .connector-editor fieldset.connector-projects{border:0;padding:0;min-width:0}.connector-projects>legend{padding:0;margin-bottom:6px}.connector-projects .skin-select-trigger{width:100%;min-width:0}.connector-projects .skin-select-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.connector-project-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.connector-project-tag{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px;border:.5px solid var(--border-soft);border-radius:8px;background:var(--surface);color:var(--fg);font-size:calc(12px * var(--font-scale));cursor:pointer}.connector-project-tag>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.connector-project-tag>svg{flex-shrink:0}.connector-project-tag:hover{background:var(--accent-light)}.connector-project-hint{margin:6px 0 0}@media(max-width:1023px){.connector-project-tag{min-height:var(--mobile-control-regular)}}
 
 /* Connector overview follows the reviewed prototype; forms/pickers stay shared. */
-.connector-settings { max-width: 1120px; margin: 0 auto; padding: 8px 4px 28px; }
-.connector-settings-header { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 30px; }
+.connector-settings { max-width: 1120px; margin: 0 auto; padding: 0; }
+.connector-settings-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
 .connector-heading h2 { margin: 0; font-size: calc(20px * var(--font-scale)); font-weight: 620; }
-.connector-heading p { margin: 10px 0 0; color: var(--muted); font-size: calc(15px * var(--font-scale)); line-height: 1.6; }
+.connector-heading p { margin: 8px 0 0; color: var(--muted); font-size: calc(13px * var(--font-scale)); line-height: 1.6; }
 .connector-header-actions { display: flex; gap: 9px; flex-shrink: 0; }
-.connector-tabs { display: flex; gap: 8px; padding-bottom: 8px; border-bottom: .5px solid var(--border-soft); }
-.connector-tabs > button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); }
+.connector-tabs { display: flex; gap: 8px; padding-bottom: 8px; overflow-x: auto; }
+.connector-tabs > button { flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); }
 .connector-tabs > button[aria-selected=true] { color: var(--accent); background: var(--accent-light); font-weight: 600; }
 .connector-tabs > button > span { font-size: calc(12px * var(--font-scale)); background: var(--surface); color: var(--muted); padding: 1px 5px; border-radius: 12px; }
-.connector-overview-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 24px 0; }
+.connector-overview-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 16px 0; }
 .connector-overview-toolbar .connector-search { width: 285px; min-width: 0; margin: 0; padding: 8px 11px; }
 .connector-overview-toolbar > span { font-size: calc(12px * var(--font-scale)); color: var(--muted); }
 .connector-search { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: .5px solid var(--border-soft); border-radius: 12px; color: var(--muted); margin-bottom: 14px; }
 .connector-search input { width: 100%; min-width: 0; border: 0 !important; background: transparent !important; outline: none; font: inherit; color: var(--fg); }
-.connector-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
-.connector-card { display: flex; flex-direction: column; min-width: 0; min-height: 210px; padding: 21px; border: .5px solid var(--border-soft); border-radius: 14px; background: var(--bg); }
+.connector-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.connector-card { display: flex; flex-direction: column; min-width: 0; min-height: 180px; padding: 16px; border: .5px solid var(--border-soft); border-radius: 14px; background: var(--bg); }
 .connector-card:hover { border-color: var(--border); }
 .connector-card > header { display: flex; align-items: center; gap: 12px; }
 .connector-mark { width: 37px; height: 37px; display: grid; place-items: center; border-radius: 14px; background: var(--surface); color: var(--fg-2); font-size: calc(20px * var(--font-scale)); font-weight: 700; flex-shrink: 0; }
@@ -30,7 +30,7 @@
 .connector-card-state { display: flex; align-items: center; gap: 5px; margin-left: auto; font-size: calc(12px * var(--font-scale)); color: var(--muted); white-space: nowrap; }
 .connector-card-state > i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .connector-card-state[data-enabled=false] { opacity: .55; }
-.connector-card-description { color: var(--muted); font-size: calc(15px * var(--font-scale)); line-height: 1.7; margin: 17px 0 20px; min-height: 44px; overflow-wrap: anywhere; }
+.connector-card-description { color: var(--muted); font-size: calc(13px * var(--font-scale)); line-height: 1.6; margin: 12px 0; min-height: 44px; overflow-wrap: anywhere; }
 .connector-card > footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
 .connector-card > footer > small { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .connector-card-actions { display: flex; align-items: center; gap: 5px; }
@@ -44,7 +44,7 @@
 .connector-overview-empty > strong { font-size: calc(15px * var(--font-scale)); font-weight: 550; }
 .connector-overview-empty > p { color: var(--muted); font-size: calc(12px * var(--font-scale)); line-height: 1.7; margin: 0 0 4px; }
 .connector-overview-empty > .btn { gap: 6px; }
-.connector-scan-intro { display: flex; align-items: center; gap: 16px; padding: 22px; margin-top: 25px; border: .5px solid var(--border-soft); border-radius: 14px; }
+.connector-scan-intro { display: flex; align-items: center; gap: 16px; padding: 16px; margin-top: 16px; background: var(--bg); border: .5px solid var(--border-soft); border-radius: 14px; }
 .connector-scan-intro > .connector-mark { width: 46px; height: 46px; }
 .connector-scan-intro > div { flex: 1; min-width: 0; }
 .connector-scan-intro h3 { margin: 0 0 7px; font-size: calc(15px * var(--font-scale)); font-weight: 550; }
@@ -56,15 +56,15 @@
 .connector-discovery-card { min-height: 180px; }
 @media (max-width: 1200px) { .connector-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1023px) {
-  .connector-settings { padding: 4px 0 20px; }
-  .connector-settings-header { flex-direction: column; align-items: flex-start; gap: 18px; margin-bottom: 20px; }
+  .connector-settings { padding: 0; }
+  .connector-settings-header { flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
   .connector-header-actions { flex-wrap: wrap; }
   .connector-header-actions .btn { min-height: var(--mobile-control-regular); }
   .connector-tabs > button { min-height: var(--mobile-control-menu); }
   .connector-overview-toolbar { margin: 20px 0; }
   .connector-overview-toolbar .connector-search { width: 100%; }
   .connector-overview-toolbar > span { display: none; }
-  .connector-card { padding: 18px; }
+  .connector-card { padding: 16px; }
   .connector-card > footer .btn { min-height: var(--mobile-control-regular); }
   .connector-scan-intro { flex-wrap: wrap; padding: 18px; gap: 12px; }
   .connector-scan-intro > div { min-width: 140px; }

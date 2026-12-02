@@ -1,11 +1,67 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act, useState } from 'react'
+import { act, useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import AssistantChatPanel from '../src/components/AssistantChatPanel'
 import { I18nProvider } from '../src/i18n'
 import type { ActionRun } from '../src/api/client'
+
+test('restored history is already at the bottom in the commit that displays it', async () => {
+  const { window } = installDomEnvironment()
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  let height = 400
+  let topBeforePaint = -1
+  Object.defineProperties(window.HTMLElement.prototype, {
+    scrollHeight: { configurable: true, get: () => height },
+    clientHeight: { configurable: true, value: 400 },
+  })
+  function Harness({ id, message, ready }: { id: string; message?: string; ready: boolean }) {
+    useLayoutEffect(() => {
+      topBeforePaint = host.querySelector<HTMLElement>('.chat-history-scroll')!.scrollTop
+    })
+    return <AssistantChatPanel projectId="" sessionId={id} title="Chat" scrollKey={id} historyReady={ready}
+      messages={message ? [{ id: message, role: 'user', content: message, status: 'succeeded' }] : []}
+      running={false} stopping={false} input="" locale="zh-CN" config={{ engines: [] } as never}
+      copy={{ emptyIntro: '', thinking: '', me: '用户', meInitials: 'U', agent: '助手', agentInitials: 'AI', placeholder: '', fullPrompt: '', closePrompt: '' }}
+      attachmentPrefix="test" onInputChange={() => {}} onSend={() => {}}
+      onSendContent={async () => true} onStop={() => {}} />
+  }
+  const render = (id: string, message?: string, ready = true) => act(async () => root.render(
+    <I18nProvider><Harness id={id} message={message} ready={ready} /></I18nProvider>,
+  ))
+  try {
+    await render('first')
+    height = 2400
+    await render('first', 'restored message')
+    assert.equal(topBeforePaint, 2000, 'the first history page is positioned before paint')
+
+    const list = host.querySelector<HTMLElement>('.chat-history-scroll')!
+    await act(async () => list.dispatchEvent(new window.WheelEvent('wheel', { bubbles: true, deltaY: -100 })))
+    list.scrollTop = 500
+    await render('first', 'updated message')
+    assert.equal(topBeforePaint, 500, 'updates preserve the reading position')
+
+    height = 3400
+    await render('second', 'cached history', false)
+    assert.equal(topBeforePaint, 3000, 'switching to cached history positions it before paint')
+    height = 4400
+    await render('second', 'loaded history')
+    assert.equal(topBeforePaint, 4000, 'reconciling cached history positions the completed page before paint')
+    height = 4800
+    await act(async () => list.dispatchEvent(new window.Event('load')))
+    assert.equal(list.scrollTop, 4400, 'late history images keep the viewport at the bottom immediately')
+    await act(async () => list.dispatchEvent(new window.WheelEvent('wheel', { bubbles: true, deltaY: -100 })))
+    list.scrollTop = 500
+    height = 5200
+    await act(async () => list.dispatchEvent(new window.Event('load')))
+    assert.equal(list.scrollTop, 500, 'late images preserve manual history browsing')
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
 
 test('shortcut messages and output follow the conversation and respect upward scrolling', async () => {
   const { window } = installDomEnvironment()

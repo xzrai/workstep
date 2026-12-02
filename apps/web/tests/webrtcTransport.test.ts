@@ -164,6 +164,16 @@ test('verifyNonRelayCandidatePair rejects relay candidates and accepts host/srfl
   const direct = verifyNonRelayCandidatePair(makeStats('host', 'srflx') as unknown as RTCStatsReport)
   assert.deepEqual(direct, { localType: 'host', remoteType: 'srflx', rttMs: 14 })
 
+  const inspected = makeStats('host', 'prflx')
+  inspected.get('loc-1')!.address = 'private.local'
+  inspected.get('rem-1')!.address = '192.168.1.4'
+  assert.equal(verifyNonRelayCandidatePair(inspected as unknown as RTCStatsReport, 'lan').testedPath, 'lan')
+  delete inspected.get('loc-1')!.address
+  assert.equal(verifyNonRelayCandidatePair(inspected as unknown as RTCStatsReport, 'lan').testedPath, 'lan')
+  assert.equal(verifyNonRelayCandidatePair(inspected as unknown as RTCStatsReport, 'ipv4-punch').testedPath, 'unknown')
+  inspected.get('rem-1')!.address = '203.0.113.10'
+  assert.equal(verifyNonRelayCandidatePair(inspected as unknown as RTCStatsReport, 'ipv4-punch').testedPath, 'ipv4-punch')
+
   assert.throws(
     () => verifyNonRelayCandidatePair(makeStats('host', 'relay') as unknown as RTCStatsReport),
     /relay/i,

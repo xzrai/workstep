@@ -4,12 +4,12 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 
 const source = readFileSync(new URL('../WorkStep/Resources/bridge.js', import.meta.url), 'utf8')
-function page(origin, topFrame = true) {
+function page(origin, topFrame = true, pathname = '/p2p/device/', entry = '/p2p/device/') {
   const messages = [], listeners = {}
-  const window = { location: { origin }, webkit: { messageHandlers: { workstep: { postMessage: value => messages.push(value) } } },
+  const window = { location: { origin, pathname }, webkit: { messageHandlers: { workstep: { postMessage: value => messages.push(value) } } },
     addEventListener: (type, callback) => { listeners[type] = callback } }
   window.top = topFrame ? window : {}
-  const context = { window, location: window.location, URL, __workstepOrigin: 'https://host' }
+  const context = { window, location: window.location, URL, __workstepOrigin: 'https://host', __workstepP2pEntry: entry, __workstepResourceBase: 'workstep-resource://test/', btoa, Uint8Array }
   vm.runInNewContext(source, context)
   return { window, messages, listeners }
 }
@@ -54,4 +54,47 @@ test('system speech bridge forwards bounded requests and receives per-utterance 
   assert.equal(result.status, 'done')
   assert.equal(page('https://identity').window.WorkStepSpeech, undefined)
   assert.equal(page('https://host',false).window.WorkStepSpeech, undefined)
+})
+
+test('P2P native bridges forward control and payloads without Android identity', () => {
+  const { window, messages } = page('https://host')
+  window.WorkStepUdpDirect.postMessage('{"cmd":"prepare","secret":"test"}')
+  window.WorkStepUdpDirect.postMessage('Bbinary')
+  window.WorkStepTcpProbe.postMessage('{"id":1,"type":"udp_compare"}')
+  assert.equal(messages[0].type, 'udpDirect')
+  assert.equal(messages[1].raw, 'Bbinary')
+  assert.equal(messages[2].type, 'directTest')
+  assert.equal(page('https://identity').window.WorkStepUdpDirect, undefined)
+  assert.equal(page('https://host', false).window.WorkStepTcpProbe, undefined)
+  assert.equal(window.WorkStepAndroid, undefined)
+})
+
+test('native networking is unavailable on other devices and normal gateway pages', () => {
+  assert.equal(page('https://host', true, '/p2p/device-evil/').window.WorkStepUdpDirect, undefined)
+  assert.equal(page('https://host', true, '/p2p/other/').window.WorkStepTcpProbe, undefined)
+  assert.equal(page('https://host', true, '/p2p/device/', '').window.WorkStepUdpDirect, undefined)
+  assert.equal(page('https://host', true, '/p2p/device/chat').window.WorkStepUdpDirect !== undefined, true)
+  const { window, messages } = page('https://host')
+  window.WorkStepP2p.postMessage('settings')
+  assert.equal(messages[0].request.type, 'settings')
+  window.WorkStepTcpProbe.postMessage('x'.repeat(2049))
+  assert.equal(messages.length, 1)
+  assert.throws(() => window.WorkStepUdpDirect.postMessage(new ArrayBuffer(1)))
+})
+
+test('native resource bridge uses the authenticated transport and bounds paths', async () => {
+  const { window, messages, listeners } = page('https://host')
+  const paths = []
+  window.__workstepDirect = {handle: {transport: {isOpen: true, fetch: async path => {
+    paths.push(path)
+    return new Response('export const value=1', {headers:{'content-type':'text/javascript'}})
+  }}}}
+  assert.equal(window.WorkStepDirectResources.baseURL, 'workstep-resource://test/')
+  listeners['workstep:direct-native-resource']({detail:{id:'test',path:'/assets/main.js'}})
+  listeners['workstep:direct-native-resource']({detail:{id:'bad',path:'//other.example/file'}})
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(paths, ['/assets/main.js'])
+  assert.equal(messages[0].type, 'directResource')
+  assert.equal(messages[0].status, 200)
+  assert.equal(atob(messages[0].body), 'export const value=1')
 })

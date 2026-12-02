@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -18,6 +19,7 @@ from models.fields import utc_now
 from services.messages import extract_usage_json
 
 logger = logging.getLogger(__name__)
+DEFAULT_SESSION_TITLE = "未命名会话"
 DEFAULT_TITLE_LENGTH = 40
 
 
@@ -48,6 +50,18 @@ def _load_json(raw: str | None, default):
 def _preview(text: str, limit: int) -> str:
     collapsed = re.sub(r"\s+", " ", text or "").strip()
     return collapsed if len(collapsed) <= limit else f"{collapsed[:limit]}…"
+
+
+def default_chat_title(user_messages: Iterable[str | None]) -> str:
+    """Auto-title from the first user sentence with visible text."""
+    for content in user_messages:
+        # Image filenames and upload URLs are attachments, not title text.
+        content = re.sub(r"!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)", " ", content or "")
+        text = re.sub(r"\s+", " ", content).strip()
+        if text:
+            sentence = re.split(r"[。！？!?；;…]", text, maxsplit=1)[0].strip()
+            return _preview(sentence or text, DEFAULT_TITLE_LENGTH)
+    return ""
 
 
 class ChatRowPersistence(PersistenceAdapter):
@@ -128,6 +142,12 @@ class ChatRowPersistence(PersistenceAdapter):
                 message["prompt"] = item.prompt
             if item.ended_at:
                 message["ended_at"] = _iso(item.ended_at)
+            if row.kind == "roundtable" and item.event_count:
+                from agent_assistants.roundtable_store import process_metadata
+
+                message.update(process_metadata(item))
+                messages.append(message)
+                continue
             events = _load_json(item.events_json, [])
             if events:
                 # 历史出口同样截断超大工具载荷：events_json 按全量保真落库，
@@ -161,12 +181,15 @@ class ChatRowPersistence(PersistenceAdapter):
     def save(self, session) -> None:
         now = utc_now()
         row = ChatSession.get_or_none(ChatSession.id == session.session_id)
+        title = (row.title if row else "") or default_chat_title(
+            item.get("content") for item in session.messages if item.get("role") == "user"
+        )
         if row is None:
             row = ChatSession.create(
                 id=session.session_id,
                 project_id=session.project_id,
                 workflow_id=session.scope_key or "",
-                title=self._default_title(session.messages),
+                title=title,
                 engine=session.engine,
                 model=session.model,
                 fast_model=session.fast_model,
@@ -178,7 +201,6 @@ class ChatRowPersistence(PersistenceAdapter):
                 updated_at=now,
             )
         else:
-            title = row.title or self._default_title(session.messages)
             row.title = title
             row.engine_session_id = session.resolved_session_id
             row.session_provider = session.session_provider
@@ -266,27 +288,6 @@ class ChatRowPersistence(PersistenceAdapter):
                 scope=scope_for_session(session.session_id)
                 for message_id in completed_replies:
                     capture_message(ChatMessage.get_by_id(message_id),scope)
-
-    @staticmethod
-    def _default_title(messages: list[dict]) -> str:
-        """Auto-title from the first user message, using its first sentence."""
-        for item in messages:
-            if item.get("role") != "user":
-                continue
-            # Image filenames and upload URLs are attachments, not title text.
-            content = re.sub(
-                r"!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)",
-                " ",
-                item.get("content") or "",
-            )
-            text = re.sub(r"\s+", " ", content).strip()
-            if not text:
-                continue
-            sentence = re.split(r"[。！？!?；;…]", text, maxsplit=1)[0].strip()
-            if not sentence:
-                sentence = text
-            return _preview(sentence, DEFAULT_TITLE_LENGTH)
-        return ""
 
     @staticmethod
     def _dump_state(state: Any) -> str | None:

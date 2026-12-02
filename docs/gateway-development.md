@@ -265,3 +265,18 @@ Web 的 `build` 和 `build:gateway-share` 自动生成独立的 `rtc-bootstrap/`
 `require_same_origin` 统一维护变更请求的 Origin 约束。已认证桥接不依赖浏览器环境 Cookie，因此没有 Origin 时使用桥接授权；明确提供错误 Origin 仍拒绝。配置和密码的同步读取进入 I/O 执行器。
 
 `tests/test_workspace_access.py` 用一组新注册的示例功能证明新增接口可直接复用公共策略，并覆盖身份矩阵、伪造桥、同源限制、慢密码读取 canary 和 HTTP／WebSocket 一致性。其 AST 检查禁止功能 API 再次读取底层传输授权标记或直接比较远程／本机来源，防止后续开发重新散落权限特例。真实端到端验证由 `test_webrtc_functional_e2e.py` 与 `test_webrtc_browser_e2e.py` 覆盖。
+
+### 原生 TCP 直连诊断
+
+配对页的「直连测试」提供自动、IPv4、IPv6 和 TCP 四种独立测试。TCP 需要包含 `WorkStepTcpProbe` 桥的新版 Android APK、更新后的 daemon 及信令服务。浏览器和旧 APK 明确报告不支持，不把普通 HTTPS 可达判为打洞成功。普通工作台仍使用原有 WebRTC 通道，不自动切换为 TCP。
+
+内置 STUN 在同一端口提供 UDP 与 TCP Binding（默认 `3478/udp` 和 `3478/tcp`），TCP 端口须直接可达；只反代 HTTPS／WSS 或只发布 UDP 端口不足以执行 TCP 探测。TCP 绑定失败不影响原 UDP 服务，配置返回空 `tcp_stun`。信令只交换地址和会话票据，不转发探测业务数据。两端使用本机密钥及随机会话票据派生的 HMAC 确认对端后，交换固定探测帧；这不构成加密业务隧道。每次测试结束关闭套接字。移动网络上的 NAT 映射、同时打开及防火墙行为仍需双端公网测试验证。
+
+
+APK 1.0.72 的独立 TCP IPv4 测试页随安装包内置，通过长按悬浮球进入。它复用已有 TCP 会话信令，但两端地址探测固定使用公共 `stun.nextcloud.com:443`，不使用网关域名的 3478，不要求修改 Cloudflare Tunnel 或更新已有 TCP 信令网关。仅需更新 APK 与 daemon；旧网页里的测试入口仍按其部署时的脚本运行，独立测试应使用安卓菜单入口。Mac 探测使用实际默认网卡和公共 A 记录，避免代理/TUN 映射被当作本机物理出口。标准响应按补齐属性解析，IPv6 映射在本项 IPv4 测试中明确拒绝。手机结果通过已有 `bye.tcp_report` 返回后台日志，后台只接受有界诊断字段，不接受报告中的凭据或控制指令。
+
+TCP 独立测试 v1.0.73 增加同本地端口的 TCP 双观察者及同套接字的 UDP 双观察者比较，再继续 TCP 握手。比较仅描述本次两个目标的观测，不把两个相同结果解释为任意目的地址均保持映射，也不把超时解释为封锁。TCP 连接在完整打洞窗口保持等待，明确错误后退避，避免 700ms 周期关闭 SYN_SENT 连接。此行为参考 RustDesk 同端口 NAT 探测及持有等待连接的策略，源码对比定位于 `src/common.rs::test_nat_type_` 与 `src/rendezvous_mediator.rs::punch_tcp_until_connected`。
+
+### UDP 多端口诊断的信令兼容
+
+原生 UDP 实验通过现有已配对 offer/answer 携带 `udp_probe` 元数据（版本 1），SDP 为 inactive application 声明，由 daemon 在创建 WebRTC 会话前识别诊断。网关继续覆盖配对票据并检查会话归属，无需新增端口或信令类型；不会把探测帧或业务数据放进信令。设备端验证公网目标、任务容量、固定时限；同源主框架桥接边界保持不变。实现、参数和行为测试入口见 Code Map 的 UDP 多端口诊断条目。

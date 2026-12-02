@@ -164,6 +164,7 @@ class WebRtcClientService:
         self._task: asyncio.Task | None = None
         self._active_ws = None
         self._sessions: dict[str, WebRtcPeerSession] = {}
+        self._tcp_probes: dict[str, asyncio.Task] = {}
         self.online = False
         self.last_error = ""
         self._stun_urls: list[str] = []
@@ -306,6 +307,7 @@ class WebRtcClientService:
                 return section, self._settings_sync()
 
         section, result = await asyncio.to_thread(_rotate)
+        await self._close_tcp_probes()
         sessions = list(self._sessions.values())
         self._sessions.clear()
         if sessions:
@@ -336,6 +338,7 @@ class WebRtcClientService:
         await self.start()
 
     async def close(self) -> None:
+        await self._close_tcp_probes()
         self._stop.set()
         self._signal_checked.clear()
         self._stun_urls = []
@@ -444,6 +447,7 @@ class WebRtcClientService:
             finally:
                 self.online = False
                 self._active_ws = None
+                await self._close_tcp_probes()
 
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=delay)
@@ -488,6 +492,24 @@ class WebRtcClientService:
         if not session_id:
             return
 
+        if mtype == "offer" and isinstance(msg.get("udp_direct"), dict):
+            await self._handle_udp_direct_offer(ws, msg, device_id)
+            return
+
+        if mtype == "offer" and isinstance(msg.get("udp_probe"), dict):
+            if session_id in self._tcp_probes or len(self._tcp_probes) >= 4:
+                await ws.send(json.dumps({"type": "error", "session_id": session_id, "code": "capacity_exceeded"}))
+                return
+            self._tcp_probes[session_id] = asyncio.create_task(self._run_udp_probe(ws, msg))
+            return
+
+        if mtype == "tcp_offer":
+            if session_id in self._tcp_probes or len(self._tcp_probes) >= 4:
+                await ws.send(json.dumps({"type": "tcp_answer", "session_id": session_id, "error": "capacity_exceeded"}))
+                return
+            self._tcp_probes[session_id] = asyncio.create_task(self._run_tcp_probe(ws, msg))
+            return
+
         if mtype in {"offer", "ice_restart"}:
             sdp = str(msg.get("sdp") or "")
             ticket = str(msg.get("p2p_ticket") or "")
@@ -521,6 +543,8 @@ class WebRtcClientService:
                 asgi_app=self.asgi_app,
                 send_signal=lambda payload: ws.send(json.dumps(payload)),
                 on_closed=lambda sid: self._sessions.pop(sid, None),
+                address_family=msg.get("address_family") if isinstance(msg.get("address_family"), str) and msg["address_family"] in {"ipv4", "ipv6"} else "auto",
+                multi_port_probe=msg.get("ice_port_probe") == 1 and msg.get("address_family") == "ipv4",
             )
             self._sessions[session_id] = peer
             try:
@@ -530,6 +554,8 @@ class WebRtcClientService:
                     "type": "answer",
                     "session_id": session_id,
                     "sdp": answer_sdp,
+                    "address_family": peer.address_family,
+                    **({"ice_port_probe": 1} if peer.multi_port_probe else {}),
                 }))
                 if trickle_answer:
                     peer.start_trickle_answer()
@@ -555,6 +581,220 @@ class WebRtcClientService:
                         "message": str(exc),
                     }))
         elif mtype == "bye":
+            from .udp_multi_probe import safe_udp_report
+            udp_report = safe_udp_report(msg.get("udp_report"))
+            if udp_report is not None:
+                logger.info("UDP Android report: %s", json.dumps(udp_report, ensure_ascii=True))
+            from .tcp_probe import safe_tcp_report
+            report = safe_tcp_report(msg.get("tcp_report"))
+            if report is not None:
+                logger.info("TCP Android report: %s", json.dumps(report, ensure_ascii=True))
+            task = self._tcp_probes.get(session_id)
+            if task is not None:
+                task.cancel()
             peer = self._sessions.pop(session_id, None)
             if peer is not None:
                 await peer.close()
+
+    async def _close_tcp_probes(self) -> None:
+        tasks = list(self._tcp_probes.values())
+        self._tcp_probes.clear()
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _handle_udp_direct_offer(self, ws, msg: dict[str, Any], device_id: str) -> None:
+        from ipaddress import IPv4Address, ip_address
+        from .udp_direct import UdpDirectSession
+        from .udp_multi_probe import PROBE_SDP
+
+        sid = str(msg.get("session_id") or "")
+        ticket = str(msg.get("p2p_ticket") or "")
+        session: UdpDirectSession | None = None
+        try:
+            settings = await self.get_settings()
+            signal_host = urlsplit(settings["signal_url"]).hostname
+            try:
+                local_signal = ip_address(signal_host).is_private
+            except ValueError:
+                local_signal = signal_host == "localhost"
+            req = msg["udp_direct"]
+            host = IPv4Address(req["host"])
+            port = req["port"]
+            if (
+                req.get("version") != 1
+                or not ticket
+                or type(port) is not int
+                or not 1 <= port <= 65535
+                or host.is_unspecified
+                or host.is_multicast
+                or (not local_signal and not host.is_global)
+            ):
+                raise ValueError("invalid_udp_endpoint")
+            ports = req.get("candidatePorts", [port])
+            if (
+                not isinstance(ports, list)
+                or not 1 <= len(ports) <= 4
+                or ports[0] != port
+                or any(type(p) is not int or not 1 <= p <= 65535 for p in ports)
+                or len(set(ports)) != len(ports)
+            ):
+                raise ValueError("invalid_udp_candidates")
+            old = self._sessions.pop(sid, None)
+            if old is not None:
+                await old.close()
+            if len(self._sessions) >= MAX_CONCURRENT_P2P_SESSIONS:
+                await ws.send(json.dumps({
+                    "type": "error",
+                    "session_id": sid,
+                    "code": "capacity_exceeded",
+                    "message": "Maximum concurrent P2P sessions reached",
+                }))
+                return
+            section = await asyncio.to_thread(self._ensure_section_sync)
+            session = UdpDirectSession(
+                session_id=sid,
+                device_id=device_id,
+                pair_key=str(section["pair_key"]),
+                expected_ticket=ticket,
+                verify_pair_key=self.verify_remote_pair_key,
+                asgi_app=self.asgi_app,
+                send_signal=lambda payload: ws.send(json.dumps(payload)),
+                on_closed=lambda closed_sid: self._sessions.pop(closed_sid, None),
+            )
+            async with asyncio.timeout(18):
+                endpoint = await session.prepare()
+            self._sessions[sid] = session  # type: ignore[assignment]
+            await ws.send(json.dumps({
+                "type": "answer",
+                "session_id": sid,
+                "sdp": PROBE_SDP,
+                "udp_direct_version": 1,
+                "udp_direct": endpoint,
+            }))
+            session.start_punch(str(host), ports)
+        except asyncio.CancelledError:
+            if session is not None:
+                await session.close()
+            raise
+        except Exception as exc:
+            if session is not None:
+                self._sessions.pop(sid, None)
+                await session.close()
+            code = "udp_desktop_mapping_changed" if str(exc) == "udp_desktop_mapping_changed" else "udp_direct_failed"
+            logger.info("UDP direct offer failed: sid=%s code=%s error=%s", sid, code, type(exc).__name__)
+            try:
+                await ws.send(json.dumps({
+                    "type": "error",
+                    "session_id": sid,
+                    "code": code,
+                    "message": str(exc),
+                }))
+            except Exception:
+                pass
+
+    async def _run_udp_probe(self, ws, msg: dict[str, Any]) -> None:
+        from ipaddress import IPv4Address, ip_address
+        from .tcp_probe import probe_secret
+        from .udp_multi_probe import UdpMultiProbe, PROBE_SDP
+        sid = msg["session_id"]
+        probe = None
+        try:
+            settings = await self.get_settings()
+            signal_host = urlsplit(settings["signal_url"]).hostname
+            try:
+                local_signal = ip_address(signal_host).is_private
+            except ValueError:
+                local_signal = signal_host == "localhost"
+            request = msg["udp_probe"]
+            host = IPv4Address(request["host"])
+            port = request["port"]
+            if (request.get("version") != 1 or not msg.get("p2p_ticket")
+                    or type(port) is not int or not 1 <= port <= 65535
+                    or host.is_unspecified or host.is_multicast or (not local_signal and not host.is_global)):
+                raise ValueError("invalid_udp_endpoint")
+            ports = request.get("candidatePorts", [port])
+            if (not isinstance(ports, list) or not 1 <= len(ports) <= 4 or ports[0] != port
+                    or any(type(p) is not int or not 1 <= p <= 65535 for p in ports)
+                    or len(set(ports)) != len(ports)):
+                raise ValueError("invalid_udp_candidates")
+            section = await asyncio.to_thread(self._ensure_section_sync)
+            probe = UdpMultiProbe(probe_secret(section["pair_key"], msg["p2p_ticket"]))
+            async with asyncio.timeout(18):
+                endpoint = await probe.prepare()
+            await ws.send(json.dumps({"type": "answer", "session_id": sid, "sdp": PROBE_SDP,
+                "udp_probe_version": 1, "udp_probe": endpoint, "udp_diagnostics": {**probe.diagnostics(), "candidateCount": len(ports)}}))
+            await probe.punch(str(host), ports)
+            await ws.send(json.dumps({"type": "answer", "session_id": sid, "sdp": PROBE_SDP,
+                "udp_probe_version": 1, "udp_outcome": "success", "udp_diagnostics": probe.diagnostics()}))
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            code = "udp_desktop_mapping_changed" if str(error) == "udp_desktop_mapping_changed" else (
+                "udp_desktop_mapping_failed" if probe is None or probe.stage == "mapping" else "udp_punch_failed")
+            logger.info("UDP desktop failure: phase=%s step=%s error=%s", code,
+                        probe.mapping_step if probe and probe.stage == "mapping" else code,
+                        type(error).__name__)
+            try:
+                await ws.send(json.dumps({"type": "answer", "session_id": sid, "sdp": PROBE_SDP,
+                    "udp_probe_version": 1, "error": code, "udp_diagnostics": probe.diagnostics() if probe else {}}))
+            except Exception:
+                pass
+        finally:
+            if probe is not None:
+                logger.info("UDP desktop probe: %s", json.dumps(probe.diagnostics()))
+                await probe.close()
+            if self._tcp_probes.get(sid) is asyncio.current_task():
+                self._tcp_probes.pop(sid, None)
+
+    async def _run_tcp_probe(self, ws, msg: dict[str, Any]) -> None:
+        from ipaddress import IPv4Address, ip_address
+        from .tcp_probe import TcpPunchProbe, probe_secret, PUBLIC_TCP_STUN, MappingIPv4RequiredError
+        probe = None
+        failure = "tcp_desktop_mapping_failed"
+        sid = msg["session_id"]
+        try:
+            endpoint = msg.get("tcp_stun") or {}
+            settings = await self.get_settings()
+            signal_host = urlsplit(settings["signal_url"]).hostname
+            if endpoint.get("host") != signal_host or not isinstance(endpoint.get("port"), int) or not 1 <= endpoint["port"] <= 65535:
+                raise ValueError("tcp_stun_unavailable")
+            peer_host = IPv4Address(msg["host"])
+            # A public coordination service must not turn this diagnostic into a LAN scanner.
+            try:
+                local_signal = ip_address(signal_host).is_private
+            except ValueError:
+                local_signal = signal_host == "localhost"
+            if not local_signal and not peer_host.is_global:
+                raise ValueError("invalid_tcp_endpoint")
+            # The existing gateway only coordinates. Public sessions use an independent
+            # TCP IPv4 observer; its HTTPS tunnel does not expose a STUN socket.
+            if not local_signal:
+                endpoint = dict(PUBLIC_TCP_STUN)
+            section = await asyncio.to_thread(self._ensure_section_sync)
+            probe = TcpPunchProbe(probe_secret(section["pair_key"], msg["p2p_ticket"]))
+            mapped = await probe.prepare(endpoint["host"], endpoint["port"])
+            await ws.send(json.dumps({"type": "tcp_answer", "session_id": sid, **mapped, "tcp_probe_version": 2}))
+            failure = "tcp_punch_failed"
+            await probe.punch(str(peer_host), int(msg["port"]))
+            logger.info("TCP desktop probe completed: authenticated=%s", probe.authenticated)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            if isinstance(error, MappingIPv4RequiredError):
+                failure = "tcp_desktop_ipv4_required"
+            logger.info("TCP diagnostic failed: phase=%s error=%s", failure, type(error).__name__)
+            try:
+                await ws.send(json.dumps({"type": "tcp_answer", "session_id": sid, "error": failure,
+                    "diagnostics": {"stage": getattr(probe, "stage", "mapping") if probe else "mapping",
+                        "errorType": type(error).__name__,
+                        "attempts": getattr(probe, "attempts", 0) if probe else 0,
+                        "accepted": getattr(probe, "accepted", 0) if probe else 0}}))
+            except Exception:
+                pass
+        finally:
+            if probe is not None:
+                await probe.close()
+            if self._tcp_probes.get(sid) is asyncio.current_task():
+                self._tcp_probes.pop(sid, None)

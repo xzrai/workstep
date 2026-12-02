@@ -1,4 +1,4 @@
-import { useContext, useState, type DragEvent } from 'react'
+import { useContext, useState, type DragEvent, type PointerEvent } from 'react'
 import { ComposerOverlayHostContext } from '../hooks/useComposerOverlayClearance'
 import { useI18n } from '../i18n'
 import Icon from './Icon'
@@ -8,6 +8,7 @@ import MarkdownMessage from './MarkdownMessage'
 export interface PendingMessageInsert {
   id: string
   content: string
+  statusLabel?: string
 }
 
 interface PendingMessageInsertsProps {
@@ -98,6 +99,12 @@ export default function PendingMessageInserts({
     onReorder?.(from, to)
   }
 
+  const touchTarget = (event: PointerEvent<HTMLButtonElement>) => {
+    const panel = event.currentTarget.closest('.pending-insert-panel')
+    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-insert-index]')
+    return row && panel?.contains(row) ? Number(row.dataset.insertIndex) : null
+  }
+
   const handleDragEnd = () => {
     setDragIndex(null)
     setDropIndex(null)
@@ -127,8 +134,8 @@ export default function PendingMessageInserts({
       </div>
 
       {items.map((item, index) => {
-        const isEditing = editingId === item.id
         const isSending = sending.has(item.id)
+        const isEditing = editingId === item.id && !isSending
         const isDragging = dragIndex === index
         const isDropTarget = dropIndex === index && dragIndex !== null && dragIndex !== index
         return (
@@ -142,6 +149,7 @@ export default function PendingMessageInserts({
             onDrop={reorderable ? (event) => handleDrop(event, index) : undefined}
             onDragEnd={reorderable ? handleDragEnd : undefined}
             className="pending-insert-row"
+            data-insert-index={index}
             data-sending={isSending || undefined}
             data-dragging={isDragging || undefined}
             data-drop-target={isDropTarget || undefined}
@@ -169,18 +177,41 @@ export default function PendingMessageInserts({
               <>
                 {isSending ? (
                   <span className="task-status-spinner" aria-hidden="true" />
+                ) : reorderable ? (
+                  <button type="button" className="pending-insert-grip" title={reorderHint}
+                    aria-label={reorderHint || t('taskDetail.insertReorderHint')}
+                    onKeyDown={event => {
+                      const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : index
+                      if (to !== index && to >= 0 && to < items.length) {
+                        event.preventDefault()
+                        onReorder?.(index, to)
+                      }
+                    }}
+                    onPointerDown={event => {
+                      if (event.pointerType === 'mouse') return
+                      event.currentTarget.setPointerCapture(event.pointerId)
+                      setDragIndex(index)
+                    }}
+                    onPointerMove={event => {
+                      if (event.currentTarget.hasPointerCapture(event.pointerId)) setDropIndex(touchTarget(event))
+                    }}
+                    onPointerUp={event => {
+                      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+                      const to = touchTarget(event)
+                      if (to !== null && to !== index) onReorder?.(index, to)
+                      handleDragEnd()
+                    }}
+                    onLostPointerCapture={handleDragEnd}>
+                    <Icon name="grip-vertical" size={12} strokeWidth={1.6} />
+                  </button>
                 ) : (
-                  <Icon
-                    name={reorderable ? 'grip-vertical' : 'list'}
-                    size={12}
-                    strokeWidth={1.6}
-                    className={`pending-insert-icon${reorderable ? ' is-reorderable' : ''}`}
-                  />
+                  <Icon name="list" size={12} strokeWidth={1.6} className="pending-insert-icon" />
                 )}
                 <div
                   title={item.content}
                   className="pending-insert-content"
                 >
+                  {item.statusLabel && <div className="pending-insert-heading-detail">{item.statusLabel}</div>}
                   <MarkdownMessage content={item.content} projectId={projectId} plainText className="pending-insert-preview" />
                 </div>
               </>

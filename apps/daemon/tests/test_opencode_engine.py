@@ -22,6 +22,35 @@ def _clean_config(monkeypatch, tmp_path):
     monkeypatch.setattr("engines.opencode._GLOBAL_CONFIG_PATH", str(tmp_path / "missing.json"))
 
 
+@pytest.mark.parametrize("input_tokens,cache_read,cache_write", [
+    (322, 59_505, 0), (300, 120, 150), (300, 0, 0),
+])
+def test_prompt_usage_keeps_cached_input_separate(input_tokens, cache_read, cache_write):
+    from acp import schema
+    from services.usage_accounting import parse_usage
+
+    total = input_tokens + cache_read + cache_write + 375
+    response = schema.PromptResponse(stopReason="end_turn", usage=schema.Usage(
+        inputTokens=input_tokens, outputTokens=375, totalTokens=total,
+        cachedReadTokens=cache_read, cachedWriteTokens=cache_write,
+    ))
+    event = OpencodeEngine()._map_prompt_response_usage(response)
+    usage = parse_usage(json.dumps(event.data), "opencode")
+    assert usage["cache_input_included"] is False
+    assert usage["input_tokens"] == input_tokens
+    assert usage["cache_read_tokens"] == cache_read
+    assert usage["cache_write_tokens"] == cache_write
+    assert usage["total_tokens"] == total
+
+
+def test_prompt_response_without_usage():
+    from acp import schema
+
+    assert OpencodeEngine()._map_prompt_response_usage(
+        schema.PromptResponse(stopReason="end_turn")
+    ) is None
+
+
 def test_registry_discovery():
     from engines.core.registry import list_all_engines
 

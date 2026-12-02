@@ -51,6 +51,14 @@ _CHAT_SESSION_DETAIL = re.compile(r"/api/chat-sessions/[A-Za-z0-9_-]{1,128}\Z")
 _CHAT_MESSAGE_DETAIL = re.compile(
     r"/api/chat-sessions/[A-Za-z0-9_-]{1,128}/messages/[A-Za-z0-9_-]{1,128}\Z")
 _CHAT_SESSION_CONFIG = re.compile(r"/api/chat-sessions/[A-Za-z0-9_-]{1,128}/execution-config\Z")
+_ROUNDTABLE = r"/api/chat-sessions/[A-Za-z0-9_-]{1,128}/roundtable"
+_ROUNDTABLE_READ = re.compile(_ROUNDTABLE + r"(?:/plans/[A-Za-z0-9_-]{1,128})?\Z")
+_ROUNDTABLE_WRITE = {
+    "POST": re.compile(_ROUNDTABLE + r"/(?:messages|drafts(?:/batch)?|stop|resume|reset)\Z"),
+    "PATCH": re.compile(_ROUNDTABLE + r"/(?:members|drafts)/[A-Za-z0-9_-]{1,128}\Z"),
+    "DELETE": re.compile(_ROUNDTABLE + r"/drafts/[A-Za-z0-9_-]{1,128}\Z"),
+}
+_ROUNDTABLE_HANDOFF = re.compile(_ROUNDTABLE + r"/plans/[A-Za-z0-9_-]{1,128}/handoff\Z")
 _CHAT_MESSAGE_EVENTS = re.compile(
     r"/api/chat-sessions/[A-Za-z0-9_-]{1,128}/messages/"
     r"[A-Za-z0-9_-]{1,128}/events\Z")
@@ -163,6 +171,13 @@ def _project_service_allowed(method, path, pairs, project_id, access_level):
     return False
 
 
+def project_task_create_route(method: str, path: str) -> bool:
+    return method == "POST" and (
+        path in ("/api/task/create", "/api/task/copy")
+        or _ROUNDTABLE_HANDOFF.fullmatch(path) is not None
+    )
+
+
 def project_http_route_allowed(method: str, path: str,
                                query_pairs: list[tuple[str, str]],
                                project_id: str, *, access_level: str = "read",
@@ -193,6 +208,11 @@ def project_http_route_allowed(method: str, path: str,
                     and _SAFE_MESSAGE_ID.fullmatch(params.get("message_id", "")) is not None)
         if query_pairs != [("project_id", project_id)]:
             return False
+        if project_task_create_route(method, path):
+            return task_create
+        roundtable_route = _ROUNDTABLE_WRITE.get(method)
+        if roundtable_route and roundtable_route.fullmatch(path):
+            return True
         if method == "PUT":
             if _TASK_WORKFLOW.fullmatch(path):
                 return True
@@ -225,10 +245,6 @@ def project_http_route_allowed(method: str, path: str,
             return path == "/api/fs/entry"
         if _NOTIFICATION_ACTION.fullmatch(path):
             return True
-        if path == "/api/task/create":
-            return task_create
-        if path == "/api/task/copy":
-            return task_create
         if path in ("/api/task/archive", "/api/task/unarchive"):
             return True
         if archive_action and archive_action.group(1) == "confirm":
@@ -359,8 +375,10 @@ def project_http_route_allowed(method: str, path: str,
     if path == "/api/workflow/list" or _WORKFLOW_DETAIL.fullmatch(path):
         return len(query_pairs) == 1
     if path == "/api/chat-sessions":
-        return all(key in ("project_id", "workflow_id", "archived")
+        return all(key in ("project_id", "workflow_id", "archived", "include_roundtable")
                    for key, _ in query_pairs)
+    if _ROUNDTABLE_READ.fullmatch(path):
+        return len(query_pairs) == 1
     if path in ("/api/chat-sessions/quick-buttons", "/api/chat-sessions/system-prompt"):
         return len(query_pairs) == 1
     if _CHAT_SESSION_DETAIL.fullmatch(path):

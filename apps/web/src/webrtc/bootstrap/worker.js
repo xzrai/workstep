@@ -30,13 +30,42 @@ self.addEventListener('fetch',event=>{
     if(cached)return cached;
     const response=await new Promise(resolve=>{
       const channel=new MessageChannel();
-      const timer=setTimeout(()=>{channel.port1.close();resolve(new Response('Direct resource timed out',{status:504}));},60000);
-      channel.port1.onmessage=message=>{
-        clearTimeout(timer);channel.port1.close();
-        const value=message.data;
-        resolve(new Response(value.body,{status:value.status,headers:value.headers}));
+      let timer,controller,pendingPull,finished=false;
+      const cleanup=()=>{clearTimeout(timer);finished=true;event.request.signal.removeEventListener('abort',abort);channel.port1.close();};
+      const fail=()=>{
+        if(finished)return;
+        channel.port1.postMessage({type:'cancel'});
+        if(controller)controller.error(new Error('Direct resource interrupted'));
+        else resolve(new Response('Direct resource unavailable',{status:503}));
+        pendingPull?.();cleanup();
       };
-      client.postMessage({type:'workstep:direct-resource',path:route.path},[channel.port2]);
+      const abort=()=>fail();
+      const arm=()=>{clearTimeout(timer);timer=setTimeout(fail,60000);};
+      event.request.signal.addEventListener('abort',abort,{once:true});
+      arm();
+      channel.port1.onmessage=message=>{
+        const value=message.data;
+        clearTimeout(timer);
+        if(value.error){fail();return;}
+        if(value.stream){
+          const body=new ReadableStream({
+            start(value){controller=value;},
+            pull(){
+              return new Promise(resolve=>{pendingPull=resolve;arm();channel.port1.postMessage({type:'pull'});});
+            },
+            cancel(){channel.port1.postMessage({type:'cancel'});pendingPull?.();cleanup();}
+          });
+          resolve(new Response(body,{status:value.status,headers:value.headers}));
+        }else if(value.chunk){
+          controller.enqueue(new Uint8Array(value.chunk));pendingPull?.();pendingPull=null;
+        }else if(value.done){
+          controller.close();pendingPull?.();cleanup();
+        }else{
+          resolve(new Response(value.body,{status:value.status,headers:value.headers}));cleanup();
+        }
+      };
+      channel.port1.onmessageerror=fail;
+      client.postMessage({type:'workstep:direct-resource',streaming:true,path:route.path,range:event.request.headers.get('Range')||undefined},[channel.port2]);
     });
     if(cache&&response.ok){
       try{

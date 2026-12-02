@@ -89,3 +89,32 @@ test('nested prototype entries preserve their directory when loading linked reso
     await window.happyDOM.close()
   }
 })
+
+
+test('independent HTML resources download concurrently within a bounded pool', async () => {
+  const {window}=installDomEnvironment()
+  const previous=globalThis.fetch
+  const root='http://localhost/api/fs/html-resource/project/ticket/'
+  let active=0,maxActive=0, release!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve})
+  const calls:string[]=[]
+  globalThis.fetch=async input=>{
+    const url=String(input);calls.push(url)
+    if(url.includes('index.html'))return new Response(Array.from({length:12},(_,i)=>`<img src="${i}.png">`).join(''))
+    active++;maxActive=Math.max(maxActive,active)
+    await gate;active--
+    return new Response('image',{headers:{'content-type':'image/png'}})
+  }
+  const resources=new DirectHtmlResources(root)
+  try{
+    const loading=resources.document(root+'index.html')
+    await new Promise(resolve=>setTimeout(resolve,20))
+    const beforeRelease=active
+    release()
+    const html=await loading
+    assert.equal(beforeRelease,6)
+    assert.equal(maxActive,6)
+    assert.equal(calls.length,13)
+    assert.equal((html.match(/src="data:image/g)||[]).length,12)
+  }finally{release();resources.dispose();globalThis.fetch=previous;await window.happyDOM.close()}
+})

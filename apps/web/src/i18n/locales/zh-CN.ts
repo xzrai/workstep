@@ -1,5 +1,6 @@
 export const zhCN = {
   roundtable: {
+    referenceMessage: "回复{name}的消息",
     planningExample: "规划项目权限管理",
     planningExamplePrompt: "我想实现项目权限管理，涉及角色、接口和旧成员迁移。",
     reviewExample: "讨论一个验收问题",
@@ -14,13 +15,13 @@ export const zhCN = {
     actions: "会话操作",
     rateLimit: "供应商限流，请稍后重试",
     providerBalance: "供应商余额不足",
+    budgetReached: "本轮达到执行时限或调用次数上限，已保留完成的回复",
     partialResult: "本轮未完成，已保留现有结果",
     providerRequired: "请配置支持 OpenAI Responses 的供应商",
     title: "圆桌会话",
     ordinary: "普通对话",
     board: "看板",
-    history: "消息历史",
-    historyShort: "历史",
+    history: "消息",
     welcome: "你想讨论什么问题？",
     topic: "当前议题",
     suggestion: "成员建议",
@@ -33,6 +34,8 @@ export const zhCN = {
     viewPlan: "查看方案",
     viewSource: "查看原文",
     members: "成员",
+    resizeAside: "调整圆桌侧栏宽度",
+    modelSettings: "模型设置",
     coordinator: "协调",
     rolePrompt: "角色提示词",
     mention: "点名成员",
@@ -48,7 +51,12 @@ export const zhCN = {
     resume: "继续",
     stop: "停止",
     queued: "{count} 条消息排队中",
-    running: "讨论中",
+    assignmentIssue: {"dependency": "等待前序反馈", "timeout": "执行超时", "failed": "执行失败", "interrupted": "执行中断", "lookup_limit": "达到资料读取上限", "no_reply": "未返回反馈"},
+    deliveryUnconfirmed: "投递结果待确认",
+    liveInsertUnavailable: "当前引擎不支持立即插入，消息将等待本次执行结束后处理。",
+    executionChanged: "执行阶段已切换，输入已保留。",
+    stage: { host: "梳理与分工", member: "执行分工", summary: "汇总反馈" },
+    running: "执行中",
     loading: "正在读取圆桌",
     actionFailed: "操作未完成，请重试",
     issueChanged: "议题已变更，未发送",
@@ -3381,7 +3389,11 @@ export const zhCN = {
     "noEscalationHint": "仅执行当前沙箱允许的操作"
 },
   "webrtcP2p": {
-    diagnostics: {"title": "连接详情", "signal": "信令地址", "local": "当前设备候选地址", "remote": "桌面候选地址", "probes": "网络探测", "ice": "网络路径", "dtls": "加密连接", "channel": "数据通道", "stunErrors": "STUN 错误", "candidateCount": "本地 {local} · 映射 {mapped}", "probeCount": "发送 {sent} · 收到响应 {received}", "unavailable": "尚无探测记录", "states": {"new": "未开始", "connecting": "连接中", "checking": "检测中", "connected": "已连通", "completed": "已连通", "failed": "失败", "closed": "已关闭", "disconnected": "已断开", "open": "已打开", "closing": "关闭中"}, "failures": {"configuration": "读取网关配置失败，请检查网关地址和网络。", "pairing": "网关配对请求未完成，请重试。", "signal_connect": "无法建立到网关的信令连接，请检查网络或代理。", "signal_ready": "已连接网关，但未收到信令确认，请重试。", "signal_lost": "交换连接信息时，网关信令连接已断开，请检查网络后重试。", "answer": "桌面端未及时返回连接信息，请检查桌面端的联网状态。", "local_candidates": "当前设备未收集到可用网络地址，请检查网络或切换网络重试。", "remote_candidates": "未收到桌面端的可用网络地址，请检查桌面端网络。", "ice_path": "两端地址已交换，但网络路径未打通。可能涉及 UDP、NAT 或防火墙限制，可切换网络重试。", "dtls": "网络路径已连通，但加密握手未完成，请重试。", "datachannel": "加密连接已建立，但数据通道未就绪，请重试。", "authentication": "设备密钥验证未完成，请检查密钥后重试。"}},
+    connectionTest: {"tcp_connect_failed": "TCP 握手未完成：手机尚未与电脑建立连接。", "tcp_mapping_ipv4_required": "探测服务返回 IPv6；本测试需要 IPv4，请检查手机代理或 VPN。", "tcp_desktop_ipv4_required": "电脑探测返回 IPv6；本测试需要 IPv4，请检查电脑网络出口。", "tcp_native_update_required": "请更新 WorkStep App 后重试 TCP IPv4 测试。", "tcp_desktop_update_required": "请更新并重启电脑后台后重试 TCP IPv4 测试。", "native_complete": "已完成双向收发", "tcpStage": "当前操作", "tcpTarget": "目标地址", "tcpError": "原生错误类型", "notReported": "App 未提供", "native_resolving": "解析探测服务地址", "native_connecting": "手机连接探测服务", "native_stun_request": "手机发送地址探测请求", "native_stun_response": "手机等待地址探测回复", "native_binding": "绑定手机本地端口", "native_connecting_peer": "手机连接电脑", "native_peer_verification": "手机验证电脑身份", "native_ping": "手机等待电脑探测回复", "tcp_mapping_failed": "手机无法完成 TCP 地址探测，请检查探测服务的公网 TCP 端口。", "tcp_desktop_mapping_failed": "桌面端无法完成 TCP 地址探测，请检查探测服务的公网 TCP 端口。", "tcp_punch_failed": "TCP 直连或身份校验失败。", "tcp": "TCP · App 原生", "tcpMapping": "获取 TCP 映射", "tcpPunch": "TCP 打洞与身份校验", "tcp_native_required": "TCP 测试需要支持此功能的 WorkStep App。", "tcp_stun_unavailable": "信令服务未启用 TCP 地址探测，请更新服务并开放 STUN 的 TCP 端口。", "tcp_unavailable": "信令服务未启用 TCP 地址探测。", "tcp_probe_timeout": "TCP 打洞超时，请检查两端网络后重试。", "tcp_probe_failed": "TCP 打洞或身份校验未完成，请检查两端网络后重试。", "tcp_signal_failed": "TCP 测试信令已断开，请重试。", "capacity_exceeded": "测试连接过多，请稍后重试。", "title": "直连测试", "key": "配对密钥", "family": "网络方式", "auto": "自动（IPv4 / IPv6）", "ipv4": "仅 IPv4 · UDP", "ipv6": "仅 IPv6 · UDP", "back": "返回连接", "stop": "停止", "start": "开始测试", "waiting": "等待测试", "stopped": "已停止", "local": "手机候选", "remote": "桌面候选", "unavailable": "暂无记录", "success": "直连成功", "seconds": "秒", "updateDesktop": "桌面端不支持指定网络测试，请更新桌面端。"},
+    copyDiagnostics: "复制诊断信息",
+    diagnosticsCopied: "已复制",
+    diagnosticsCopyFailed: "复制失败，请重试",
+    diagnostics: {"localTraffic": "手机收发", "remoteTraffic": "电脑上报收发", "trafficCount": "发出请求 {requestsSent} · 收到请求 {requestsReceived} · 发出回复 {responsesSent} · 收到回复 {responsesReceived}", "notReported": "未提供", "title": "连接详情", "signal": "信令地址", "local": "当前设备候选地址", "remote": "桌面候选地址", "probes": "网络探测", "ice": "网络路径", "dtls": "加密连接", "channel": "数据通道", "stunErrors": "STUN 错误", "candidateCount": "本地 {local} · 映射 {mapped}", "probeCount": "发送 {sent} · 收到响应 {received}", "unavailable": "未提供探测统计", "states": {"new": "未开始", "connecting": "连接中", "checking": "检测中", "connected": "已连通", "completed": "已连通", "failed": "失败", "closed": "已关闭", "disconnected": "已断开", "open": "已打开", "closing": "关闭中"}, "failures": {"configuration": "读取网关配置失败，请检查网关地址和网络。", "pairing": "网关配对请求未完成，请重试。", "signal_connect": "无法建立到网关的信令连接，请检查网络或代理。", "signal_ready": "已连接网关，但未收到信令确认，请重试。", "signal_lost": "交换连接信息时，网关信令连接已断开，请检查网络后重试。", "answer": "桌面端未及时返回连接信息，请检查桌面端的联网状态。", "local_candidates": "当前设备未收集到可用网络地址，请检查网络或切换网络重试。", "remote_candidates": "未收到桌面端的可用网络地址，请检查桌面端网络。", "ice_path": "两端地址已交换，但网络路径未打通。可能涉及 UDP、NAT 或防火墙限制，可切换网络重试。", "dtls": "网络路径已连通，但加密握手未完成，请重试。", "datachannel": "加密连接已建立，但数据通道未就绪，请重试。", "authentication": "设备密钥验证未完成，请检查密钥后重试。"}},
     "qrTitle": "扫码直连",
     "qrSecretHint": "二维码含访问密钥，请勿公开分享。",
     "copyPairLink": "复制扫码链接",
@@ -3397,6 +3409,7 @@ export const zhCN = {
     "title": "WebRTC 直连",
     "enable": "启用 WebRTC 直连",
     "signalUrl": "信令与 STUN 地址",
+    "connectionModesHint": "浏览器使用 WebRTC；WorkStep 安卓和 iOS App 还支持 UDP 多端口直连。自动模式优先 WebRTC，建连失败时尝试多端口；多端口连接全程使用原生 UDP。",
     "signalUrlHint": "仅支持 https:// 或局域网 http:// 地址",
     "invalidSignalUrl": "信令地址无效",
     "pairKey": "配对密钥",
@@ -3427,7 +3440,18 @@ export const zhCN = {
     "steps": {"configuration": "读取网关配置", "pairing": "请求设备配对", "signaling": "建立信令连接", "exchange": "等待桌面应答", "ice": "检测网络直连", "dtls": "建立加密连接", "channel": "打开数据通道", "authentication": "验证设备密钥"},
     "directConnected": "直连",
     "disconnected": "直连已断开",
-    "relayRejected": "无法建立 P2P 直连"
+    "relayRejected": "无法建立 P2P 直连",
+    "directMode": "连接模式",
+    "modes": {
+      "auto": "自动",
+      "webrtc": "标准 WebRTC",
+      "udpMulti": "UDP 多端口",
+      "udpMultiAppOnly": "UDP 多端口（仅 App）",
+      "ipv6": "仅 IPv6",
+      "lan": "仅局域网"
+    },
+    "udpDirectNativeRequired": "UDP 多端口模式需要支持此功能的 WorkStep App。",
+    "udpDirectDesktopUpdateRequired": "桌面端暂不支持 UDP 多端口，请更新并重启桌面端。"
   },
 
 } as const

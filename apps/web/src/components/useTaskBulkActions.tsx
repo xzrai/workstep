@@ -10,6 +10,7 @@ export interface TaskBulkActionsProps {
   canDelete: boolean
   canCleanWorkspace: boolean
   onArchiveTask: (taskId: string, deleteWorkspace?: boolean) => Promise<void>
+  onRestoreTask?: (taskId: string) => Promise<void>
   onDeleteTask: (taskId: string, deleteWorkspace: boolean) => Promise<void>
   onError: (message: string) => void
 }
@@ -17,7 +18,7 @@ export interface TaskBulkActionsProps {
 /** Shared PC/mobile selection, confirmation and execution rules. */
 export function useTaskBulkActions(actionableIds: string[], {
   readOnly = false, canArchive, canDelete, canCleanWorkspace,
-  onArchiveTask, onDeleteTask, onError,
+  onArchiveTask, onRestoreTask, onDeleteTask, onError,
 }: TaskBulkActionsProps) {
   const { t } = useI18n()
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -40,23 +41,23 @@ export function useTaskBulkActions(actionableIds: string[], {
       : [...current, taskId])
   }
 
-  const runBulkAction = async (deleteWorkspace = false) => {
-    if (!pendingAction || (pendingAction === 'archive' ? (readOnly || !canArchive) : !canDelete) || selectedIds.length === 0 || busy) return
+  const runBulkAction = async (deleteWorkspace = false, action: 'archive' | 'restore' | 'delete' | null = pendingAction) => {
+    if (!action || (action === 'delete' ? !canDelete : (readOnly || !canArchive)) || (action === 'restore' && !onRestoreTask) || selectedIds.length === 0 || busy) return
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
     try {
       // Wait for every submitted request even if one fails, keeping retry locked.
-      const results = await Promise.allSettled(selectedIds.map(id => pendingAction === 'archive'
+      const results = await Promise.allSettled(selectedIds.map(id => action === 'archive'
         ? onArchiveTask(id, canCleanWorkspace && archiveWorkspace)
-        : onDeleteTask(id, deleteWorkspace)))
+        : action === 'restore' ? onRestoreTask!(id) : onDeleteTask(id, deleteWorkspace)))
       const failure = results.find(result => result.status === 'rejected')
       if (failure?.status === 'rejected') throw failure.reason
       setSelectedIds([])
       setPendingAction(null)
     } catch (error) {
       onError(t(
-        pendingAction === 'archive' ? 'taskList.bulkArchiveFailed' : 'taskList.bulkDeleteFailed',
+        action === 'archive' ? 'taskList.bulkArchiveFailed' : action === 'restore' ? 'taskList.restoreFailed' : 'taskList.bulkDeleteFailed',
         { error: error instanceof Error ? error.message : t('common.unknownError') },
       ))
     } finally {
@@ -65,7 +66,7 @@ export function useTaskBulkActions(actionableIds: string[], {
     }
   }
 
-  return { selectedIds, setSelectedIds, allSelected, toggleAll, toggleTask, busy, setPendingAction, setArchiveWorkspace, dialogs: <>
+  return { selectedIds, setSelectedIds, allSelected, toggleAll, toggleTask, busy, restoreSelected: () => runBulkAction(false, 'restore'), setPendingAction, setArchiveWorkspace, dialogs: <>
       <ConfirmDialog
         open={pendingAction === 'archive'}
         title={t('taskList.bulkArchiveTitle')}

@@ -1,6 +1,7 @@
 """Optional Tau harness: adapter ships with WorkStep, SDK installs on demand."""
 import asyncio
 from contextlib import suppress
+from contextvars import ContextVar
 from importlib.metadata import Distribution, PackageNotFoundError
 import json
 import os
@@ -26,23 +27,38 @@ _CANCELLED = object()
 
 
 class TauRoundtableBudget:
-    """Count actual provider requests across all members of one round."""
+    """Bound a round; count Tau HTTP requests and other coordinator invocations."""
 
     MAX_REQUESTS = 10
+    MAX_COORDINATOR_REQUESTS = 28
     MAX_REQUEST_BYTES = 12 * 1024
     MAX_OUTPUT_TOKENS = 512
     WALL_SECONDS = 120
     PROTOCOL = 'openai_responses'
 
     def __init__(self):
-        self.deadline = monotonic() + self.WALL_SECONDS
         self.requests = 0
+        self.tau_requests = 0
+        self._deadline = ContextVar("roundtable_call_deadline")
+        self.begin_call()
+
+    def begin_call(self):
+        self._deadline.set(monotonic() + self.WALL_SECONDS)
 
     def remaining(self):
-        return max(0.0, self.deadline - monotonic())
+        return max(0.0, self._deadline.get() - monotonic())
+
+    def claim_request(self, *, tau=False):
+        if (not self.remaining() or self.requests >= self.MAX_COORDINATOR_REQUESTS
+                or (tau and self.tau_requests >= self.MAX_REQUESTS)):
+            raise RuntimeError('Roundtable model request budget exhausted')
+        self.requests += 1
+        if tau:
+            self.tau_requests += 1
 
     async def check_request(self, request):
-        if not self.remaining() or self.requests >= self.MAX_REQUESTS:
+        if (not self.remaining() or self.requests >= self.MAX_COORDINATOR_REQUESTS
+                or self.tau_requests >= self.MAX_REQUESTS):
             raise RuntimeError('Roundtable model request budget exhausted')
         body = request.content
         if len(body) > self.MAX_REQUEST_BYTES:
@@ -55,7 +71,7 @@ class TauRoundtableBudget:
         limit = payload.get('max_output_tokens')
         if type(limit) is not int or not 0 < limit <= self.MAX_OUTPUT_TOKENS:
             raise RuntimeError('Roundtable model request exceeds the output limit')
-        self.requests += 1
+        self.claim_request(tau=True)
 
 
 def dependency_path():
@@ -519,12 +535,21 @@ class TauEngine(AcpEngineBase):
             async def forward_live():
                 while True:
                     item = await live_queue.get()
-                    content = item if isinstance(item,str) else item.get('content',item.get('message',''))
+                    message_id = None
+                    if isinstance(item, (tuple, list)):
+                        message_id, content = item
+                    elif isinstance(item, dict):
+                        message_id = item.get('message_id')
+                        content = item.get('content', item.get('message', ''))
+                    else:
+                        content = item
                     # Wait for harness creation, without losing the queued message.
                     while (self._harness is None or not self._harness.is_running) and not self._task.done():
                         await asyncio.sleep(.01)
-                    if await self.send_live_step_message(content):
-                        await queue.put(InternalEvent(type='live_message',data={'content':content,'status':'delivered'}))
+                    delivered = await self.send_live_step_message(content)
+                    await queue.put(InternalEvent(type='live_message', data={
+                        'message_id': message_id, 'content': content, 'status': 'delivered' if delivered else 'failed',
+                    }))
             live_task = asyncio.create_task(forward_live())
         try:
             while True:

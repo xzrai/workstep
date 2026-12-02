@@ -943,6 +943,8 @@ export default function Layout({ onSelectProject, children }: Props) {
                         </div>
                       )}
                       <SidebarSessionGroups key={`${p.id}:${source}`} projectId={p.id} source={source} sessions={visibleSessions} canManage={can('session.manage')} onCreateSession={can('session.create') && can('session.manage') ? groupId => createSession(p, groupId) : undefined} creatingSession={creatingSession} runningSessions={runningChatSessions} renderSession={(session, createGroup) => {
+                        const isRoundtable = session.kind === 'roundtable'
+                        const typeLabel = isRoundtable ? t('roundtable.title') : undefined
                         const isDragSource = dragSessionId === session.id
                         const isDropTarget = dropSessionId === session.id
                         const sessionRunning = Boolean(runningChatSessions[session.id])
@@ -1033,10 +1035,9 @@ export default function Layout({ onSelectProject, children }: Props) {
                               {isSelected && <Icon name="check" size={9} strokeWidth={3} className="layout-session-check" />}
                             </span>
                           )}
-                          <Icon name="bot" size={11.6} strokeWidth={2} className="layout-session-bot" />
-                          {session.kind === 'roundtable' && <span className="sidebar-roundtable-icon" title={t('roundtable.title')}>
-                            <Icon name="messages-square" size={14} />
-                          </span>}
+                          <span className="layout-session-icon" role={isRoundtable ? 'img' : undefined} aria-label={typeLabel} title={typeLabel}>
+                            <Icon name={isRoundtable ? 'roundtable' : 'bot'} size={12} />
+                          </span>
                           <MarqueeText text={session.title} />
                           <ChatSessionSourceBadge source={session.source} platform={session.channel_platform} botName={session.channel_name} conversationType={session.channel_conversation_type} peerName={session.channel_peer_name} />
                           <SidebarStatusIndicator

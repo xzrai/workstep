@@ -160,7 +160,7 @@ export default function ArtifactPreview({
   const [previewError, setPreviewError] = useState<string | null>(null)
   const mediaPath = preview?.content_type === 'application/pdf' || preview?.type === 'audio' || preview?.type === 'video'
     ? (taskFilePreview ? taskFilePreview.rawUrl(view.path) : fsApi.previewFileUrl(view.path, projectId)) : ''
-  const directMedia = useDirectResource(mediaPath)
+  const directMedia = useDirectResource(mediaPath, {stream: preview?.type === 'audio' || preview?.type === 'video'})
 
   // Reset the view when the artifact changes.
   useEffect(() => {

@@ -20,14 +20,55 @@ function maximum(property:string,unit:string){
   return property==='font-size'?96:128
 }
 
-export default function PrototypeStyleField({property,value,disabled,onPreview,onCommit,onResetPreview}:Props){
+export default function PrototypeStyleField(props:Props){
+  return props.property==='padding'||props.property==='margin'
+    ? <SpacingStyleField {...props}/>
+    : <ScalarStyleField {...props}/>
+}
+
+function spacingValues(value:string){
+  // Whitespace inside CSS functions belongs to the same side value.
+  const tokens:string[]=[]
+  let depth=0,start=0
+  const text=value.trim()
+  for(let index=0;index<=text.length;index++){
+    if(text[index]==='(')depth++
+    if(text[index]===')')depth--
+    if(index===text.length||(!depth&&/\s/.test(text[index]))){
+      if(index>start)tokens.push(text.slice(start,index))
+      start=index+1
+    }
+  }
+  const [top='0px',right=top,bottom=top,left=right]=tokens
+  return [top,right,bottom,left]
+}
+
+function SpacingStyleField({property,value,disabled,onPreview,onCommit,onResetPreview}:Props){
+  const initial=spacingValues(value)
+  const draft=useRef(initial)
+  const saved=useRef(initial)
+  const update=(index:number,next:string)=>{
+    draft.current=draft.current.map((side,position)=>position===index?next:side)
+    return draft.current.join(' ')
+  }
+  return <div className="prototype-spacing-field" role="group" aria-label={property}>
+    <span>{property}</span>
+    {['top','right','bottom','left'].map((side,index)=><ScalarStyleField key={side}
+      property={`${property}-${side}`} value={initial[index]} disabled={disabled}
+      onPreview={next=>onPreview(update(index,next))}
+      onCommit={next=>{const combined=update(index,next);saved.current=[...draft.current];onCommit(combined)}}
+      onResetPreview={()=>{draft.current=[...saved.current];onResetPreview()}}/>)}
+  </div>
+}
+
+function ScalarStyleField({property,value,disabled,onPreview,onCommit,onResetPreview}:Props){
   const {t}=useI18n(),id=useId()
   const [text,setText]=useState(value||'')
   const [bounds,setBounds]=useState<Record<string,number>>({})
   const committed=useRef(value||'')
   const parsed=numeric(text,property),initial=numeric(value||'',property)
   const number=parsed||initial
-  const min=property==='font-weight'?1:property==='margin'?Math.min(-128,initial?.number||0,bounds[`${number?.unit}:min`]||0):0
+  const min=property==='font-weight'?1:property.startsWith('margin')?Math.min(-128,initial?.number||0,bounds[`${number?.unit}:min`]||0):0
   const max=number?Math.max(maximum(property,number.unit),initial?.unit===number.unit?initial.number:0,bounds[number.unit]||0):0
   const valid=(next:string)=>Boolean(next.trim())&&next.length<=100&&!/[;{}<>\\]|url\s*\(|expression\s*\(|!important/i.test(next)&&window.CSS.supports(property,next)
   const change=(next:string)=>{

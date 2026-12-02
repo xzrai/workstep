@@ -11,6 +11,7 @@ import {
 } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { engineLabel } from '../engineMeta'
+import './ModelPricingSettings.css'
 
 interface CatalogModel {
   sourceType: 'provider' | 'engine' | 'custom'
@@ -227,9 +228,9 @@ export default function ModelSettingsPage() {
   }
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, marginBottom: 18 }}>
-        <div style={{ flex: 1 }}>
+    <div className="model-pricing-settings">
+      <div className="model-pricing-header">
+        <div className="model-pricing-heading">
           <h1 style={{ fontSize: 'calc(20px * var(--font-scale))', fontWeight: 650, marginBottom: 6 }}>{t('settings.pricingTitle')}<SettingsHelpButton section="pricing" /></h1>
           <p style={{ color: 'var(--muted)', fontSize: 'calc(13px * var(--font-scale))' }}>{t('settings.pricingIntro')}</p>
         </div>
@@ -238,22 +239,22 @@ export default function ModelSettingsPage() {
         </Button>
       </div>
 
-      <div style={{ display: 'flex', gap: 14, alignItems: 'end', padding: 14, marginBottom: 14, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg)' }}>
-        <label style={{ fontSize: 'calc(12px * var(--font-scale))', color: 'var(--muted)' }}>
+      <div className="model-pricing-currency">
+        <label className="model-pricing-currency-field">
           {t('settings.pricingCurrency')}
-          <Select disabled={!validRate} value={settings.currency} onChange={(event) => changeCurrency(event.target.value as 'USD' | 'CNY')} style={{ display: 'block', width: 130, marginTop: 6 }}>
+          <Select disabled={!validRate} value={settings.currency} onChange={(event) => changeCurrency(event.target.value as 'USD' | 'CNY')} >
             <option value="USD">USD ($)</option>
             <option value="CNY">CNY (¥)</option>
           </Select>
         </label>
-        <label style={{ fontSize: 'calc(12px * var(--font-scale))', color: 'var(--muted)' }}>
+        <label className="model-pricing-currency-field">
           {t('settings.pricingRate')}
           <Input type="number" min="0.000001" step="0.01" value={Number.isNaN(settings.usd_to_cny_rate) ? '' : settings.usd_to_cny_rate} onChange={(event) => {
             setSettings((current) => ({ ...current, usd_to_cny_rate: event.target.valueAsNumber }))
             setSaved(false)
-          }} style={{ display: 'block', width: 150, marginTop: 6 }} />
+          }}  />
         </label>
-        <span style={{ color: 'var(--meta)', fontSize: 'calc(11px * var(--font-scale))', paddingBottom: 9 }}>{t('settings.pricingUnit', { currency: settings.currency })}</span>
+        <span className="model-pricing-unit">{t('settings.pricingUnit', { currency: settings.currency })}</span>
       </div>
 
       {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 'calc(12px * var(--font-scale))', marginBottom: 10 }}>{localizeErrorDisplay(error)}</div>}
@@ -264,26 +265,22 @@ export default function ModelSettingsPage() {
         <div style={{ padding: 28, textAlign: 'center', color: 'var(--meta)', border: '1px solid var(--border)', borderRadius: 10 }}>{t('settings.pricingEmpty')}</div>
       ) : (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <div className="model-pricing-filter">
             <Input
               type="search"
               value={filterQuery}
               onChange={(event) => setFilterQuery(event.target.value)}
               placeholder={t('settings.pricingFilterPlaceholder')}
               aria-label={t('settings.pricingFilterPlaceholder')}
-              style={{ width: 'min(360px, 100%)' }}
+
             />
             <span style={{ color: 'var(--meta)', fontSize: 'calc(11px * var(--font-scale))' }}>
               {t('settings.pricingFilterCount', { count: filteredRows.length })}
             </span>
           </div>
-          <div style={{
-            display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap',
-            padding: 12, marginBottom: 10, border: '1px solid var(--border)',
-            borderRadius: 10, background: 'var(--surface)',
-          }}>
+          <div className="model-pricing-bulk">
             {(['input_price', 'output_price', 'cache_price'] as const).map((field) => (
-              <label key={field} style={{ fontSize: 'calc(11px * var(--font-scale))', color: 'var(--muted)' }}>
+              <label key={field}>
                 {t(field === 'input_price' ? 'settings.pricingInput' : field === 'output_price' ? 'settings.pricingOutput' : 'settings.pricingCache')}
                 <Input
                   type="number"
@@ -291,7 +288,7 @@ export default function ModelSettingsPage() {
                   step="0.000001"
                   value={bulkPrices[field]}
                   onChange={(event) => setBulkPrices((current) => ({ ...current, [field]: event.target.value }))}
-                  style={{ display: 'block', width: 120, marginTop: 5, textAlign: 'right' }}
+
                 />
               </label>
             ))}
@@ -299,12 +296,11 @@ export default function ModelSettingsPage() {
               variant="ghost"
               disabled={selectedKeys.size === 0}
               onClick={applyBulkPrices}
-              style={{ height: 34 }}
             >
               {t('settings.pricingBatchApply', { count: selectedKeys.size })}
             </Button>
           </div>
-          <div className="statistics-table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg)' }}>
+          <div className="statistics-table-wrap model-pricing-table">
           <table className="statistics-table">
             <thead><tr>
               <th style={{ width: 40 }}>

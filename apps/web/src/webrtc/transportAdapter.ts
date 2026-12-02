@@ -2,12 +2,13 @@
  * Multiplexed HTTP/WebSocket transport adapter over RTCDataChannel.
  * Mirrors WorkStep Gateway ProxyFrame semantics plus compact binary chunk frames.
  */
+import { isLocalIpv4CandidateAddress, type DirectTestPath } from './addressFamily'
 
 export const WEBRTC_PROXY_CHANNEL_LABEL = 'workstep-proxy-v1'
 const BINARY_MAGIC = 0x57 // 'W'
 const BINARY_VERSION = 1
 const CHUNK_BYTES = 16384
-const HTTP_UPLOAD_BUFFER_BYTES = 128 * 1024
+const HTTP_UPLOAD_BUFFER_BYTES = 384 * 1024
 const DIRECT_CANDIDATE_TYPES = new Set(['host', 'srflx', 'prflx'])
 
 export const WebRtcBinaryKind = {
@@ -35,6 +36,7 @@ export interface DirectCandidateInfo {
   localType: string
   remoteType: string
   rttMs: number | null
+  testedPath?: 'lan' | 'ipv4-punch' | 'unknown'
 }
 
 interface ProxyFramePayload {
@@ -85,7 +87,7 @@ export function decodeBinaryFrame(raw: ArrayBuffer | Uint8Array): {
   return { kind, streamId, final, payload }
 }
 
-export function verifyNonRelayCandidatePair(stats: RTCStatsReport): DirectCandidateInfo {
+export function verifyNonRelayCandidatePair(stats: RTCStatsReport, testPath?: DirectTestPath): DirectCandidateInfo {
   const entries = new Map<string, Record<string, unknown>>()
   stats.forEach((value, key) => {
     entries.set(key, value as unknown as Record<string, unknown>)
@@ -121,7 +123,19 @@ export function verifyNonRelayCandidatePair(stats: RTCStatsReport): DirectCandid
   const rtt = typeof pair.currentRoundTripTime === 'number'
     ? Math.max(0, Math.round(pair.currentRoundTripTime * 1000))
     : null
-  return { localType, remoteType, rttMs: rtt }
+  const info: DirectCandidateInfo = { localType, remoteType, rttMs: rtt }
+  if (testPath) {
+    const localAddress = String(localCand?.address || localCand?.ip || '')
+    const remoteAddress = String(remoteCand?.address || remoteCand?.ip || '')
+    const localIsPrivate = isLocalIpv4CandidateAddress(localAddress)
+    const remoteIsPrivate = isLocalIpv4CandidateAddress(remoteAddress)
+    const publicMapping = (type: string, address: string) =>
+      type !== 'host' && /^\d+\.\d+\.\d+\.\d+$/.test(address) && !isLocalIpv4CandidateAddress(address)
+    const hiddenLocalLanAddress = testPath === 'lan' && !localAddress && (localType === 'host' || localType === 'prflx')
+    info.testedPath = (localIsPrivate || hiddenLocalLanAddress) && remoteIsPrivate ? 'lan'
+      : publicMapping(localType, localAddress) || publicMapping(remoteType, remoteAddress) ? 'ipv4-punch' : 'unknown'
+  }
+  return info
 }
 
 const NON_PROXIED_STATIC_PATHS = new Set(['/favicon.ico', '/favicon.svg', '/manifest.webmanifest'])
@@ -157,6 +171,7 @@ interface PendingHttpStream {
   detachAbort?: () => void
   closed: boolean
   uploadCredits?: number
+  wakeUpload?: () => void
   responseCredits?: number
 }
 
@@ -410,6 +425,8 @@ export class WebRtcTransportClient {
     const stream = this._httpStreams.get(streamId)
     if (!stream) return false
     stream.closed = true
+    stream.wakeUpload?.()
+    stream.wakeUpload = undefined
     stream.detachAbort?.()
     return this._httpStreams.delete(streamId)
   }
@@ -418,7 +435,18 @@ export class WebRtcTransportClient {
     for (let offset = 0; offset < bytes.byteLength;) {
       if (this._httpStreams.get(streamId) !== pending || !this.isOpen) return
       if (pending.uploadCredits === 0 || (this.channel.bufferedAmount ?? 0) >= HTTP_UPLOAD_BUFFER_BYTES) {
-        await new Promise(resolve => setTimeout(resolve, 10))
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(() => {
+            if (pending.wakeUpload === wake) pending.wakeUpload = undefined
+            resolve()
+          }, 10)
+          const wake = () => {
+            clearTimeout(timer)
+            if (pending.wakeUpload === wake) pending.wakeUpload = undefined
+            resolve()
+          }
+          pending.wakeUpload = wake
+        })
         continue
       }
       const end = Math.min(offset + CHUNK_BYTES, bytes.byteLength)
@@ -509,7 +537,8 @@ export class WebRtcTransportClient {
       const credits = frame.payload?.credits
       if (stream && stream.uploadCredits !== undefined && typeof credits === 'number'
         && Number.isSafeInteger(credits) && credits > 0) {
-        stream.uploadCredits = Math.min(32, stream.uploadCredits + credits)
+        stream.uploadCredits = Math.min(64, stream.uploadCredits + credits)
+        stream.wakeUpload?.()
       }
       return
     }

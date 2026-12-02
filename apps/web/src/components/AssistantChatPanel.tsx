@@ -14,7 +14,7 @@ import {
   ComposerOverlayHostContext,
   useComposerOverlayClearance,
 } from '../hooks/useComposerOverlayClearance'
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes, type RefObject } from 'react'
 import MobileSheet from './MobileSheet'
 import type { A2uiClientAction } from '@a2ui/web_core/v0_9'
 
@@ -131,8 +131,13 @@ export interface AssistantChatPanelProps {
   alternateHistory?: ReactNode
   historyPanel?: { id: string; labelledBy: string }
   historyAside?: ReactNode
-  renderHistoryMessage?: (message: AssistantChatMessage) => ReactNode
+  historyLayout?: 'task'
+  renderHistoryMessage?: (message: AssistantChatMessage, actions: {
+    onViewPrompt: (prompt: string) => void
+    onSendToInput: (content: string) => void
+  }) => ReactNode
   inputMentions?: ChatInputMentions
+  composerInputRef?: RefObject<HTMLTextAreaElement | null>
   memberDrafts?: boolean
   textOnly?: boolean
   readOnly?: boolean
@@ -142,12 +147,16 @@ export interface AssistantChatPanelProps {
   /** Floating content anchored immediately above the composer. */
   composerOverlay?: ReactNode
   composerStatus?: ReactNode
+  /** Recipient or step selection below the shortcut row. */
+  composerTargets?: ReactNode
   roleBinding?: ChatInputRoleBinding
   workflowSkill?: ChatInputWorkflowSkill
   afterMessages?: ReactNode
   actionRuns?: ActionRun[]
   onStopAction?: (runId: string) => void
   scrollKey?: string | number
+  /** Whether the first history request for this conversation has completed. */
+  historyReady?: boolean
   quickPrompts?: AssistantQuickPrompt[]
   quickPromptsLabel?: string
   onQuickPromptSelect?: (prompt: string) => void
@@ -323,11 +332,13 @@ const MessageItem = memo(function MessageItem({
 export default function AssistantChatPanel({
   connectorsEnabled = false, projectId, visibilityPermission = 'session.chat', sessionId, title, onTitleDoubleClick, hideHeader = false, hideHeaderStatus = false, welcome = false, messages, running, stopping, input, sendError, copy,
   locale, config, permission, enhance, context, quota, quotaActive, onRefreshQuota, quotaRefreshing, plan, goal, availableCommands, attachmentPrefix, onInputChange, onSend, onSendContent, onStop, onAttachmentError, onClose,
-  onA2uiAction, headerDrag, headerTitle, headerContext, headerActions, composerActions, composerStatus, composerOverlay, roleBinding, workflowSkill, afterMessages, actionRuns, onStopAction, scrollKey, quickPrompts, quickPromptsLabel,
-  onQuickPromptSelect, onQuickPromptItemSelect, a2uiMessages, showUserTag = false,
+  onA2uiAction, headerDrag, headerTitle, headerContext, headerActions, composerActions, composerStatus, composerTargets, composerOverlay, roleBinding, workflowSkill, afterMessages, actionRuns, onStopAction, scrollKey, quickPrompts, quickPromptsLabel,
+  onQuickPromptSelect, onQuickPromptItemSelect, a2uiMessages, showUserTag = false, historyReady = true,
   onLoadMessageEvents, onLoadOlderHistory, renderMessageActions, renderMessageContent, onForkMessage, allowSendWhileRunning = false, composerDisabled = false,
-  alternateHistory, historyPanel, historyAside, renderHistoryMessage, inputMentions, memberDrafts = false, textOnly = false, readOnly = false,
+  alternateHistory, historyPanel, historyAside, historyLayout, renderHistoryMessage, inputMentions, composerInputRef, memberDrafts = false, textOnly = false, readOnly = false,
 }: AssistantChatPanelProps) {
+  const taskHistory = historyLayout === 'task'
+  const historyBottomInset = taskHistory ? 1 : 5
   const deviceId = useUserSettingsStore((state) => state.deviceId)
   const userName = useUserSettingsStore((state) => state.userName)
   const { t } = useI18n()
@@ -336,7 +347,8 @@ export default function AssistantChatPanel({
   quickPrompts = quickPrompts?.filter(item => item.kind !== 'action' || can('action.run'))
   const engineMessages = messages.filter((message) => message.engine !== 'action')
   const { panel: pendingPanel, error: pendingError, queueEnabled, queueCurrentInput } = useAssistantPendingInserts({
-    projectId, sessionId: memberDrafts ? undefined : sessionId, messages, input, onInputChange, onSendContent,
+    projectId, sessionId: memberDrafts ? undefined : sessionId,
+    messages: memberDrafts ? [] : messages, input, onInputChange, onSendContent,
   })
 
   const effectiveAllowSendWhileRunning = Boolean(allowSendWhileRunning || queueEnabled)
@@ -348,13 +360,20 @@ export default function AssistantChatPanel({
   const [scrolledToBottom, setScrolledToBottom] = useState(true)
   const listRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const localInputRef = useRef<HTMLTextAreaElement>(null)
+  const inputRef = composerInputRef ?? localInputRef
   const followRef = useRef(true)
   const lastProgrammaticScrollTopRef = useRef(0)
   const lastScrollTopRef = useRef(0)
   const lastScrollHeightRef = useRef(0)
   const prependHeightRef = useRef<number | null>(null)
   const prependedRef = useRef(false)
+  const previousScopeRef = useRef({ projectId, sessionId })
+  const hasPositionedMessagesRef = useRef(false)
+  const wasHistoryVisibleRef = useRef(false)
+  const historyVisible = !alternateHistory
+  const liveContentRef = useRef(false)
+  liveContentRef.current = running || Boolean(actionRuns?.some(run => ['preparing', 'running', 'stopping'].includes(run.status)))
   const {
     rootRef, composerRef, composerInnerRef, height: composerHeight, position: composerPosition, horizontal: composerHorizontal, composerStyle,
     startResize: startComposerResize, resetHeight: resetComposerHeight,
@@ -385,7 +404,7 @@ export default function AssistantChatPanel({
   const handleSendToInput = useCallback((content: string) => {
     onInputChange(content)
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
-  }, [onInputChange])
+  }, [onInputChange, inputRef])
   const handleAsyncQuestionSubmit = useCallback((content: string) => (
     onSendContent(content, [])
   ), [onSendContent])
@@ -413,49 +432,43 @@ export default function AssistantChatPanel({
     prependedRef.current = true
   }, [messages])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    followRef.current = true
+    setHasUnreadMessages(false)
+  }, [scrollKey])
+
+  useLayoutEffect(() => {
+    const previousScope = previousScopeRef.current
+    const scopeChanged = previousScope.projectId !== projectId || previousScope.sessionId !== sessionId
+    if (scopeChanged) {
+      previousScopeRef.current = { projectId, sessionId }
+      hasPositionedMessagesRef.current = false
+      followRef.current = true
+    }
+    const historyOpened = historyVisible && !wasHistoryVisibleRef.current
+    wasHistoryVisibleRef.current = historyVisible
     if (prependedRef.current) {
       prependedRef.current = false
       return
     }
+    if (!historyVisible) return
     const list = listRef.current
+    const firstMessages = messages.length > 0 && !hasPositionedMessagesRef.current
+    if (firstMessages && historyReady) hasPositionedMessagesRef.current = true
     if (!followRef.current) {
       if (list) lastScrollHeightRef.current = list.scrollHeight
       setHasUnreadMessages(true)
       return
     }
     if (!list) return
-    const target = conversationBottomScrollTop(list.scrollHeight, list.clientHeight)
-    lastProgrammaticScrollTopRef.current = target
     lastScrollHeightRef.current = list.scrollHeight
-    followConversationBottom(list, lastProgrammaticScrollTopRef, followRef)
-    setScrolledToBottom(isNearConversationBottom(list.scrollHeight, target, list.clientHeight))
+    const initialPosition = scopeChanged || historyOpened || firstMessages
+    followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, initialPosition)
+    if (initialPosition) lastScrollTopRef.current = list.scrollTop
+    setScrolledToBottom(true)
     setHasUnreadMessages(false)
-  }, [messages.length, lastContent, lastEventsCount, scrollKey, a2uiMessages, actionScrollKey])
+  }, [historyVisible, historyReady, projectId, sessionId, messages.length, lastContent, lastEventsCount, scrollKey, a2uiMessages, actionScrollKey])
 
-  // 移动端浏览器可能在首次渲染后调整 viewport（地址栏收缩等），
-  // 多次延迟钉底确保消息列表在最新位置。
-  useEffect(() => {
-    if (!followRef.current) return
-    const scrollToEnd = () => {
-      const list = listRef.current
-      if (!list || !followRef.current) return
-      const target = conversationBottomScrollTop(list.scrollHeight, list.clientHeight)
-      lastProgrammaticScrollTopRef.current = target
-      lastScrollHeightRef.current = list.scrollHeight
-      followConversationBottom(list, lastProgrammaticScrollTopRef, followRef)
-      setScrolledToBottom(isNearConversationBottom(list.scrollHeight, target, list.clientHeight))
-    }
-    const t1 = setTimeout(scrollToEnd, 50)
-    const t2 = setTimeout(scrollToEnd, 200)
-    const t3 = setTimeout(scrollToEnd, 500)
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3) }
-  }, [messages.length, scrollKey])
-
-  useEffect(() => {
-    followRef.current = true
-    setHasUnreadMessages(false)
-  }, [scrollKey])
   useEffect(() => {
     if (memberDrafts || engineMessages.at(-1)?.role === 'assistant' || sendError) {
       setAwaitingReply(false)
@@ -468,11 +481,10 @@ export default function AssistantChatPanel({
     const list = listRef.current
     if (!list) return
     const onMediaLoad = () => {
-      if (!followRef.current) return
-      const target = conversationBottomScrollTop(list.scrollHeight, list.clientHeight)
-      lastProgrammaticScrollTopRef.current = target
+      if (list.hidden || !followRef.current) return
       lastScrollHeightRef.current = list.scrollHeight
-      followConversationBottom(list, lastProgrammaticScrollTopRef, followRef)
+      followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, true)
+      lastScrollTopRef.current = list.scrollTop
     }
     list.addEventListener('load', onMediaLoad, true)
     return () => { list.removeEventListener('load', onMediaLoad, true); disposeConversationFollow(list) }
@@ -481,18 +493,18 @@ export default function AssistantChatPanel({
   // 展开、折叠思考块 / 过程追踪等只改变内容高度，不会触发上面的消息数据
   // effect；用 ResizeObserver 监测内容高度变化，跟随中时重新钉底，
   // 避免运行中展开块后用户被顶出底部且无法滚回。
-  useEffect(() => {
+  useLayoutEffect(() => {
     return observeContentResize({
       containerRef: listRef,
       contentRef,
-      onResize: ({ height }) => {
+      onResize: ({ height, viewportChanged }) => {
         const list = listRef.current
-        if (!list || !followRef.current) return
+        if (!list || list.hidden || !followRef.current) return
         lastScrollHeightRef.current = height
-        const target = conversationBottomScrollTop(list.scrollHeight, list.clientHeight)
-        lastProgrammaticScrollTopRef.current = target
-        followConversationBottom(list, lastProgrammaticScrollTopRef, followRef)
-        setScrolledToBottom(isNearConversationBottom(list.scrollHeight, target, list.clientHeight))
+        const immediate = viewportChanged || !liveContentRef.current
+        followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, immediate)
+        if (immediate) lastScrollTopRef.current = list.scrollTop
+        setScrolledToBottom(true)
       },
     })
   }, [])
@@ -551,14 +563,14 @@ export default function AssistantChatPanel({
 
       {/* 输入区上方的悬浮面板（如「待插入消息」）会遮住会话底部：
           由包裹层留出「面板高度 + 10px」，滚动容器随之整体变矮。 */}
-      <div className={`chat-history-wrapper${scrolledToBottom ? ' is-at-bottom' : ''}`} data-ui="messages" style={{ paddingBottom: composerPosition === 'bottom' ? overlayPaddingBottom(5) : 5 }}>
+      <div className={taskHistory ? 'task-chat-history-wrapper' : `chat-history-wrapper${scrolledToBottom ? ' is-at-bottom' : ''}`} data-ui="messages" style={{ paddingBottom: composerPosition === 'bottom' ? overlayPaddingBottom(historyBottomInset) : historyBottomInset }}>
         {alternateHistory}
         <ConversationHistory
           id={historyPanel?.id}
           role={historyPanel ? 'tabpanel' : undefined}
           aria-labelledby={historyPanel?.labelledBy} hidden={Boolean(alternateHistory)}
-          className={`chat-history-scroll--assistant${onLoadOlderHistory ? ' chat-history-scroll--paged' : ''}`}
-          scrollRef={listRef} contentRef={contentRef} contentClassName="chat-history-content--assistant"
+          className={`${taskHistory ? 'task-chat-history-scroll' : 'chat-history-scroll--assistant'}${onLoadOlderHistory ? ' chat-history-scroll--paged' : ''}`}
+          scrollRef={listRef} contentRef={contentRef} contentClassName={taskHistory ? 'task-conversation-content' : 'chat-history-content--assistant'}
           onWheelCapture={(event) => {
             if (shouldPauseConversationFollow({ type: 'wheel', deltaY: event.deltaY })) {
               followRef.current = false
@@ -647,7 +659,7 @@ export default function AssistantChatPanel({
               onStop={can('action.run') ? onStopAction : undefined}
             />
           ) : renderHistoryMessage ? (
-            <Fragment key={message.id}>{renderHistoryMessage(message)}</Fragment>
+            <Fragment key={message.id}>{renderHistoryMessage(message, { onViewPrompt: setViewingPrompt, onSendToInput: handleSendToInput })}</Fragment>
           ) : (
             <MessageItem
               visibilityPermission={visibilityPermission}
@@ -752,6 +764,7 @@ export default function AssistantChatPanel({
                 ))}
               />
             )}
+          {composerTargets}
           <SkinExtensionSlot name="composer-before" />
           <ChatInput
             connectorsEnabled={connectorsEnabled && can('session.config')}

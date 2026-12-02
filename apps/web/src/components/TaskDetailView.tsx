@@ -727,6 +727,7 @@ export default function TaskDetailView({
                 }
                 return <TaskConversationMessage
                   key={message.id}
+                  compact={compact}
                   message={message}
                   canChat={canChat}
                       scheduledStopEnabled={scheduledStopEnabled}

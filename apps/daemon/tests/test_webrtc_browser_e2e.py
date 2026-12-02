@@ -322,6 +322,10 @@ function waitForGoLine() {
     process.stdout.write(JSON.stringify({ phase: 'connected', candidatePath, latencyText, sidebarStatus }) + '\n');
     await waitForGoLine();
 
+    // Once paired, HTTP networking (including the gateway) is unavailable.
+    // Business HTTP, WebSocket and file traffic must keep using the live peer.
+    await context.setOffline(true);
+
     const transferResult = await page.evaluate(async ({ projectId, wsUrl }) => {
       const projRes = await fetch('/api/project/list');
       if (!projRes.ok) throw new Error('project list status ' + projRes.status);
@@ -409,6 +413,8 @@ function waitForGoLine() {
     const close = waitForGoLine();
     process.stdout.write(JSON.stringify({ phase: 'transferred' }) + '\n');
     await close;
+    // A fresh top-level navigation intentionally starts gateway-assisted pairing again.
+    await context.setOffline(false);
 
     const previewUrl = new URL('file-preview', cfg.p2pUrl);
     previewUrl.search = new URLSearchParams({ path: 'prototype/设计 方案/p2p-preview.html', project_id: cfg.projectId, preview_return: '1' });

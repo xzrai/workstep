@@ -21,7 +21,7 @@ export default function NewConversationTypeDialog({ onSelect, onClose }: {
         <Icon name="chevron-right" />
       </Button>
       <Button type="button" aria-label={t('roundtable.title')} aria-describedby={`${description}-table`} onClick={() => onSelect('roundtable')}>
-        <span className="roundtable-choice-icon roundtable-choice-icon--table"><Icon name="messages-square" size={20} /></span>
+        <span className="roundtable-choice-icon roundtable-choice-icon--table"><Icon name="roundtable" size={20} /></span>
         <span className="roundtable-choice-copy"><strong>{t('roundtable.title')}</strong><small id={`${description}-table`}>{t('roundtable.roundtableDescription')}</small></span>
         <Icon name="chevron-right" />
       </Button>

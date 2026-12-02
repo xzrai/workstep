@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 STREAM_CHUNK_BYTES = 16384
 CREDIT_WINDOW = 32
-UPLOAD_WINDOW = 8
+UPLOAD_WINDOW = 24
 MAX_STREAMS = 128
 
 
