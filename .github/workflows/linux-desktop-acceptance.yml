@@ -21,6 +21,9 @@ concurrency:
 
 jobs:
   acceptance:
+    # GitHub draft assets require release write access even for downloads.
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
