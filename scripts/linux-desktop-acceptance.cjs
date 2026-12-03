@@ -46,6 +46,11 @@ async function pageApi(page, endpoint, method = 'GET', body) {
   assert(result.status >= 200 && result.status < 300, `${endpoint}: HTTP ${result.status}`)
   return JSON.parse(result.text)
 }
+async function followDeepLink(page, origin, invoke) {
+  // AppImage waits for its wrapper cleanup; the SPA can redirect before it exits.
+  const navigation = page.waitForURL(`${origin}/`, { waitUntil: 'commit' })
+  await Promise.all([navigation, Promise.resolve().then(invoke)])
+}
 async function runAcceptance(input) {
   const options = validateOptions(input)
   const root = await fs.mkdtemp(path.join(process.env.RUNNER_TEMP, 'workstep-linux-'))
@@ -131,8 +136,8 @@ async function runAcceptance(input) {
       await page.screenshot({ path: path.join(reportDir, `${label}-settings.png`) })
       assert.deepEqual(pageErrors, [], 'Renderer errors')
       record(`${label}: UTF-8 settings, project/task/memory persistence and actual task/settings UI`)
-      await execute(current.executable, [`--user-data-dir=${current.profile}`, 'workstep://open'], { env: runtimeEnv, timeout: 30000 })
-      await page.waitForURL(`${origin}/`)
+      await followDeepLink(page, origin, () => execute(current.executable, [`--user-data-dir=${current.profile}`, 'workstep://open'],
+        { env: runtimeEnv, timeout: 30000 }))
       record(`${label}: deep link reaches the existing desktop instance`)
       await closeDesktop(browser)
       await waitFor(() => child.exitCode !== null, 'AppImage did not quit', 15000)
@@ -140,7 +145,10 @@ async function runAcceptance(input) {
         'Bundled daemon survived desktop quit', 15000)
       record(`${label}: desktop quit stops bundled daemon`)
     } catch (error) {
-      if (page) await page.screenshot({ path: path.join(reportDir, `${label}-failure.png`) }).catch(() => {})
+      if (page) {
+        report.failedPath = new URL(page.url()).pathname
+        await page.screenshot({ path: path.join(reportDir, `${label}-failure.png`) }).catch(() => {})
+      }
       throw error
     } finally {
       await cleanupBrowser(browser)
@@ -185,4 +193,4 @@ if (require.main === module) {
   const completed = installCompletionGuard()
   runAcceptance(values).then(completed, error => { completed(); console.error(error); process.exitCode = 1 })
 }
-module.exports = { validateOptions, verifyChecksum }
+module.exports = { validateOptions, verifyChecksum, followDeepLink }
