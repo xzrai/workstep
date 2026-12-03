@@ -76,7 +76,7 @@ The application checkout remains the requested tag. This allows corrections to
 release verification without moving an application tag or including later dev
 changes. Image acceptance separately checks the host workbench assets and the
 signaling-only P2P bootstrap JS, CSS and worker, then retains the existing STUN,
-health, shared-import and persistence checks.
+health, shared-import and persistence checks. Cache-versioned bootstrap URLs are matched by pathname while the full declared URL, including its query, is fetched during acceptance.
 
 macOS builds use a native runner matrix (`macos-15` arm64 and `macos-15-intel`
 x64), with an explicit matching CPython request and architecture checks. Each DMG

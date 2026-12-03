@@ -30,6 +30,15 @@ class SharedImageTests(unittest.TestCase):
         self.assertEqual(set(call.args[0] for call in fetch.call_args_list), {
             '/p2p-bootstrap/style.css', '/p2p-bootstrap/bootstrap.js', '/p2p/rtc-worker.js'})
 
+    def test_p2p_bootstrap_fetches_cache_versioned_asset_urls(self):
+        fetch = Mock(return_value='/* connection asset */')
+        page = ('<link href="/p2p-bootstrap/style.css?v=abc123">'
+                '<script src="/p2p-bootstrap/bootstrap.js?v=def456"></script>')
+        self.image_checker().verify_p2p_bootstrap(page, fetch)
+        self.assertEqual(set(call.args[0] for call in fetch.call_args_list), {
+            '/p2p-bootstrap/style.css?v=abc123', '/p2p-bootstrap/bootstrap.js?v=def456',
+            '/p2p/rtc-worker.js'})
+
     def test_p2p_bootstrap_rejects_missing_assets_and_workbench_fallback(self):
         check = self.image_checker().verify_p2p_bootstrap
         page = '<link href="/p2p-bootstrap/style.css"><script src="/p2p-bootstrap/bootstrap.js"></script>'

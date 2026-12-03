@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import time
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 
@@ -16,11 +17,12 @@ def docker(*args, check=True):
 
 def verify_p2p_bootstrap(page, fetch):
     required = {'/p2p-bootstrap/bootstrap.js', '/p2p-bootstrap/style.css'}
-    assets = set(re.findall(r'(?:src|href)="(/p2p-bootstrap/[^\"]+)"', page))
-    assert required <= assets, 'P2P connection bootstrap assets missing'
+    assets = {urlsplit(url).path: url
+              for url in re.findall(r'(?:src|href)="(/p2p-bootstrap/[^\"]+)"', page)}
+    assert required <= assets.keys(), 'P2P connection bootstrap assets missing'
     assert '/workspace-assets/' not in page, 'Signaling must not embed the host workbench'
     for asset in sorted(required | {'/p2p/rtc-worker.js'}):
-        body = fetch(asset)
+        body = fetch(assets.get(asset, asset))
         assert body.strip() and not body.lstrip().startswith('<'), f'Invalid P2P asset: {asset}'
 
 
