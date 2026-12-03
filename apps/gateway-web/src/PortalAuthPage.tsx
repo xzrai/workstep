@@ -1,9 +1,10 @@
+import { useAuthText } from './authLanguage'
 import { localizeGatewayError } from './gatewayErrorText'
 import { loadPlatformStatus } from './platformBranding'
 import { CompanySubtitle } from './CompanySubtitle'
 import type { EnterpriseProvider } from './enterpriseProviders'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { GatewayLoginForm } from './GatewayLoginForm'
 import { EnterpriseLoginChoices } from './EnterpriseLoginChoices'
 import { scanFailureMessage } from './scanFailure'
@@ -15,6 +16,7 @@ export { safeNextPath, validPortalAccount } from './portalAccount'
 type IdentitySource = { id: string; provider: EnterpriseProvider }
 
 export function PortalAuthPage() {
+  const t = useAuthText()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const next = safeNextPath(params.get('next'))
@@ -27,7 +29,7 @@ export function PortalAuthPage() {
   const [scanError, setScanError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [scanNotice, setScanNotice] = useState(scanFailureMessage(params.get('scan_error')))
+  const [scanNotice, setScanNotice] = useState(scanFailureMessage(params.get('scan_error'), t))
   const [retry, setRetry] = useState(0)
 
   useEffect(() => {
@@ -101,32 +103,30 @@ export function PortalAuthPage() {
     finally { setBusy(false) }
   }
 
-  return <section className="gateway-auth-card">
-    <span className="gateway-auth-eyebrow">WORKSTEP 平台</span>
-    <h2>{stage === 'setup' ? '设置超级管理员' : stage === 'register' ? '注册账号' : '登录工作台'}</h2>
+  return <section className="gateway-auth-card gateway-portal-auth" lang={t('zh-CN', 'en')}>
+    <h2>{stage === 'setup' ? t('设置超级管理员','Set up administrator') : stage === 'register' ? t('注册账号','Create account') : t('登录工作台','Sign in to WorkStep')}</h2>
     <CompanySubtitle name={companyName} />
-    {stage === 'checking' && <p role="status">正在检查平台状态…</p>}
-    {stage === 'checking' && error && <button type="button" onClick={() => { setError(''); setRetry(value => value + 1) }}>重试</button>}
+    {stage === 'checking' && <p role="status">{t('正在检查平台状态…','Checking platform status…')}</p>}
+    {stage === 'checking' && error && <button type="button" onClick={() => { setError(''); setRetry(value => value + 1) }}>{t('重试','Retry')}</button>}
     {stage === 'login' && <>
-      <p className="gateway-auth-description">登录后查看你的电脑和项目。</p>
       {scanNotice && <p className="gateway-auth-error" role="alert">{scanNotice}</p>}
       {passwordEnabled && <GatewayLoginForm busy={busy} onSubmit={signIn} />}
       {passwordEnabled && mode !== 'closed' && <p><button className="gateway-auth-text-button" type="button" disabled={busy}
-        onClick={() => { setError(''); setStage('register') }}>注册账号</button></p>}
-      {!passwordEnabled && scanLoading && <p role="status"><span className="gateway-spinner"/> 正在加载扫码登录…</p>}
-      {!passwordEnabled && !scanLoading && (scanError || !sources.length) && <p role="alert">{scanError ? '扫码登录入口加载失败，请重试。' : '暂无可用的扫码登录入口，请联系管理员。'}<button type="button" onClick={()=>setRetry(value=>value+1)}>重试</button></p>}
+        onClick={() => { setError(''); setStage('register') }}>{t('注册账号','Create account')}</button></p>}
+      {!passwordEnabled && scanLoading && <p role="status"><span className="gateway-spinner"/>{t('正在加载登录方式…','Loading sign-in options…')}</p>}
+      {!passwordEnabled && !scanLoading && (scanError || !sources.length) && <p role="alert">{scanError ? t('登录方式加载失败，请重试。','Unable to load sign-in options.') : t('暂无可用的登录方式，请联系管理员。','No sign-in options available. Contact your administrator.')}<button type="button" onClick={()=>setRetry(value=>value+1)}>{t('重试','Retry')}</button></p>}
       <EnterpriseLoginChoices sources={sources} passwordEnabled={passwordEnabled} busy={busy} onSelect={id=>void scan(id)}/>
     </>}
     {stage === 'register' && <GatewayRegistrationForm mode={mode} onClosed={() => setMode('closed')}
       onRegistered={pending => navigate(pending ? `/auth/pending?next=${encodeURIComponent(next)}` : next, { replace: true })}
       onBack={() => { setError(''); setStage('login') }} />}
     {stage === 'setup' && <>
-      <p className="gateway-auth-description">首位注册用户将成为超级管理员。</p>
+      <p className="gateway-auth-description">{t('首位注册用户将成为超级管理员。','The first account becomes the administrator.')}</p>
       <GatewayRegistrationForm mode="open" onClosed={() => setMode('closed')}
         onRegistered={() => { window.dispatchEvent(new Event('gateway-auth-changed')); navigate('/admin', { replace: true }) }}
         onBack={() => { setError(''); setRetry(value => value + 1) }} />
     </>}
     {error && <p className="gateway-auth-error" role="alert">{localizeGatewayError(error)}</p>}
-    {stage !== 'checking' && <p className="gateway-auth-return"><Link className="gateway-action-link" to="/">返回工作台</Link></p>}
+
   </section>
 }

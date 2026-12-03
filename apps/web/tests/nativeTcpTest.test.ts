@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { installDomEnvironment } from './helpers/domEnv'
 import { mountNativeTcpTest } from '../src/webrtc/bootstrap/nativeTcpTest'
 import { zhCN } from '../src/i18n/locales/zh-CN'
+import { enUS } from '../src/i18n/locales/en-US'
 import type { runTcpProbe } from '../src/webrtc/tcpProbeClient'
 
 test('bundled test page preserves directional evidence and copies a credential-free report', async () => {
@@ -103,3 +104,31 @@ for (const [repeat, status] of [
     } finally { await window.happyDOM.close() }
   })
 }
+
+test('renders fully localized English native direct test page without hardcoded Chinese', async () => {
+  const { window, document } = installDomEnvironment()
+  const root = document.createElement('div'); document.body.append(root)
+  const run: typeof runTcpProbe = async options => {
+    options.onStage('udpPunch')
+    options.onDiagnostics?.({
+      mode: 'udp', stage: 'udpPunch', candidateCount: 128, desktopCandidateCount: 128,
+      localEndpoint: '1.2.3.4:1000', remoteEndpoint: '5.6.7.8:2000',
+      opened: 128, sent: 200, received: 3, validReceived: 3,
+      desktopSent: 250, desktopReceived: 3, desktopValidReceived: 3,
+      peer: '5.6.7.8:2000', desktopPeer: '1.2.3.4:1000',
+      authenticated: true, desktopAuthenticated: true, desktopStage: 'complete',
+    })
+    return 19
+  }
+  try {
+    mountNativeTcpTest(root, 'device', enUS.webrtcP2p, run)
+    const input = root.querySelector<HTMLInputElement>('input')!
+    input.value = 'f'.repeat(32); input.dispatchEvent(new Event('input'))
+    root.querySelector<HTMLButtonElement>('.udp')!.click()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const text = root.textContent || ''
+    assert.match(text, /Direct connection test/)
+    assert.match(text, /19 ms/)
+    assert.doesNotMatch(text, /\p{Script=Han}/u, `Unexpected Chinese characters in English UI: ${text}`)
+  } finally { await window.happyDOM.close() }
+})

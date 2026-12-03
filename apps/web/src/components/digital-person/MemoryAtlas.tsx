@@ -13,6 +13,7 @@ import Button from '../Button'
 import Icon from '../Icon'
 import Spinner from '../Spinner'
 import {atlasToolEvent,trackAtlasCalls} from './atlasToolEvents'
+import {SKIN_EVENT} from '../../skins/runtime'
 import './MemoryAtlas.css'
 
 export function AtlasBackdrop() {
@@ -20,7 +21,7 @@ export function AtlasBackdrop() {
   useEffect(()=>{
     const surface=canvas.current
     if(!surface)return
-    const observer=new ResizeObserver(()=>{
+    const draw=()=>{
       const ctx=surface.getContext('2d')
       if(!ctx)return
       const w=surface.clientWidth,h=surface.clientHeight
@@ -28,19 +29,24 @@ export function AtlasBackdrop() {
       surface.width=Math.round(w*scale)
       surface.height=Math.round(h*scale)
       ctx.scale(scale,scale)
+      const style=getComputedStyle(surface)
+      const star=style.getPropertyValue('--atlas-backdrop-star').trim()||'#c7c5ea'
+      const warm=style.getPropertyValue('--atlas-backdrop-warm').trim()||'#edced4'
       let seed=107
       const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
       for(let i=0;i<w*h/560;i++){
         const x=random()*w,y=random()*h,shine=random()**4
-        ctx.fillStyle=i%7===0?'#edced4':'#c7c5ea'
+        ctx.fillStyle=i%7===0?warm:star
         ctx.globalAlpha=.14+.65*shine
         ctx.beginPath()
         ctx.arc(x,y,.35+.8*shine,0,Math.PI*2)
         ctx.fill()
       }
-    })
+    }
+    const observer=new ResizeObserver(draw)
     observer.observe(surface)
-    return ()=>observer.disconnect()
+    window.addEventListener(SKIN_EVENT,draw)
+    return ()=>{observer.disconnect();window.removeEventListener(SKIN_EVENT,draw)}
   },[])
   return <canvas className="atlas-backdrop" ref={canvas} aria-hidden="true"/>
 }

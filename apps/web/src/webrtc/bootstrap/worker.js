@@ -77,11 +77,15 @@ self.addEventListener('fetch',event=>{
     event.respondWith(fetchWithCachedFallback(event.request,shellKey,res=>(res.headers.get('content-type')||'').includes('text/html')));
     return;
   }
-  if(!event.clientId)return;
+  const hostMatch=sameOrigin?url.pathname.match(/^\/p2p\/([A-Za-z0-9._-]{1,128})\/__host\//):null;
+  if(!event.clientId&&!hostMatch)return;
   if(event.request.mode==='navigate'&&!url.pathname.includes('/__host/'))return;
   event.respondWith((async()=>{
-    let client=await self.clients.get(event.clientId);
-    if(client&&client.type!=='window'){
+    let client=event.clientId?await self.clients.get(event.clientId):undefined;
+    if(!client&&hostMatch&&self.clients.matchAll){
+      const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+      client=windows.find(item=>{try{const parsed=new URL(item.url);return parsed.origin===url.origin&&parsed.pathname.startsWith('/p2p/'+hostMatch[1]+'/');}catch{return false;}});
+    }else if(client&&client.type!=='window'){
       const device=new URL(client.url).pathname.match(/^\/p2p\/([^/]+)\//)?.[1];
       const windows=await self.clients.matchAll({type:'window'});
       client=windows.find(item=>new URL(item.url).pathname.startsWith('/p2p/'+device+'/'));
@@ -92,10 +96,12 @@ self.addEventListener('fetch',event=>{
     const cache=cacheable?await caches.open('workstep-direct-assets-v1-'+route.device).catch(()=>null):null;
     const cached=!route.bypassCache&&cache&&await cache.match(route.key).catch(()=>null);
     if(cached&&cached.ok)return cached;
+    let finishStream;
+    const streamDone=new Promise(resolve=>{finishStream=resolve;});
     const response=await new Promise(resolve=>{
       const channel=new MessageChannel();
       let timer,controller,pendingPull,finished=false;
-      const cleanup=()=>{clearTimeout(timer);finished=true;event.request.signal.removeEventListener('abort',abort);channel.port1.close();};
+      const cleanup=()=>{clearTimeout(timer);finished=true;event.request.signal.removeEventListener('abort',abort);channel.port1.close();finishStream();};
       const fail=()=>{
         if(finished)return;
         channel.port1.postMessage({type:'cancel'});
@@ -112,6 +118,7 @@ self.addEventListener('fetch',event=>{
         clearTimeout(timer);
         if(value.error){fail();return;}
         if(value.stream){
+          if(typeof event.waitUntil==='function')event.waitUntil(streamDone);
           const body=new ReadableStream({
             start(value){controller=value;},
             pull(){

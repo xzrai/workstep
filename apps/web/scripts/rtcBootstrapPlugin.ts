@@ -1,8 +1,8 @@
-import ts from 'typescript'
 import { build, type Plugin, type ResolvedConfig } from 'vite'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { loadBootstrapRtcLocales } from './loadRtcLocales.mjs'
 
 function shortHash(content: string | Uint8Array): string {
   return createHash('sha256').update(content).digest('hex').slice(0, 12)
@@ -15,11 +15,9 @@ export function rtcBootstrapPlugin(): Plugin {
     name:'workstep-rtc-bootstrap',
     configResolved(value){config=value},
     async generateBundle(){
-      // Embed only connection labels; the entry page must not import React/i18n.
-      const source=await readFile(new URL('../src/i18n/locales/zh-CN.ts',import.meta.url),'utf8')
-      const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
-      const {zhCN}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
-      const result=await build({configFile:false,root:config.root,publicDir:false,logLevel:'warn',define:{__WORKSTEP_RTC_MESSAGES__:JSON.stringify(zhCN.webrtcP2p)},
+      // Embed only connection labels for all builtin locales; the entry page must not import React/Zustand.
+      const locales=await loadBootstrapRtcLocales()
+      const result=await build({configFile:false,root:config.root,publicDir:false,logLevel:'warn',define:{__WORKSTEP_RTC_LOCALES__:JSON.stringify(locales)},
         build:{write:false,minify:true,cssTarget:['chrome80','safari13'],lib:{entry:fileURLToPath(new URL('../src/webrtc/bootstrap/main.ts',import.meta.url)),formats:['es'],fileName:()=> 'bootstrap.js',cssFileName:'style'},
           rolldownOptions:{output:{inlineDynamicImports:true,assetFileNames:'[name][extname]'}}}})
       const bundles=Array.isArray(result)?result:[result]

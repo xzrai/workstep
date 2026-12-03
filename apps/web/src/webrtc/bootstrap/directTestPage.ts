@@ -4,19 +4,20 @@ import { connectionFailureMessage, diagnosticItems, type DiagnosticLabels } from
 import { loadSessionPairKey, saveSessionPairKey, validWebRtcPairKey } from '../pairingLink'
 import { runTcpProbe, type TcpProbeDiagnostics } from '../tcpProbeClient'
 import { runWebRtcMultiPortProbe, type MultiPortProgress } from '../webrtcMultiPortProbe'
+import { formatTemplate } from './i18n'
 
-const methods = [
-  { id: 'lan', name: '局域网直连' },
-  { id: 'ipv6', name: 'IPv6 直连' },
-  { id: 'relay', name: '加密中继', unavailable: '当前连接仅允许直连' },
-  { id: 'upnp', name: 'UPnP 端口映射', unavailable: '未创建路由器映射' },
-  { id: 'udp', name: 'IPv4 UDP 打洞' },
-  { id: 'webrtc-multi', name: 'WebRTC 多端口探测' },
-  { id: 'udp-multi', name: 'UDP 多端口（原生）' },
-  { id: 'tcp', name: 'IPv4 TCP 打洞' },
+const methodDefs = [
+  { id: 'lan', nameKey: 'methodLan' },
+  { id: 'ipv6', nameKey: 'methodIpv6' },
+  { id: 'relay', nameKey: 'methodRelay', unavailableKey: 'methodRelayUnavailable' },
+  { id: 'upnp', nameKey: 'methodUpnp', unavailableKey: 'methodUpnpUnavailable' },
+  { id: 'udp', nameKey: 'methodUdp' },
+  { id: 'webrtc-multi', nameKey: 'methodWebrtcMulti' },
+  { id: 'udp-multi', nameKey: 'methodUdpMulti' },
+  { id: 'tcp', nameKey: 'methodTcp' },
 ] as const
 
-type Method = typeof methods[number]['id']
+type Method = typeof methodDefs[number]['id']
 type Result = 'waiting' | 'running' | 'success' | 'failed' | 'unverified' | 'stopped' | 'skipped'
 interface TestReport {
   method: Method
@@ -46,7 +47,7 @@ export function mountDirectTestPage(
 ): () => void {
   const t = text.connectionTest
   document.documentElement?.classList?.add('direct-test-active')
-  root.innerHTML = `<main class="direct-test-page"><h1>${t.title}</h1><form class="webrtc-pair-form"><label for="test-key">${t.key}</label><input class="ws-input" id="test-key" type="password" autocomplete="off" minlength="24" maxlength="128" required><div class="webrtc-pair-footer"><a class="btn" href="?">${t.back}</a><button class="btn cancel" type="button" disabled>${t.stop}</button><button class="btn btn-primary" type="submit" disabled>全部测试</button></div></form><p class="direct-test-status" role="status" aria-live="polite">${t.waiting}</p><div class="direct-test-methods"></div></main>`
+  root.innerHTML = `<main class="direct-test-page"><h1>${t.title}</h1><form class="webrtc-pair-form"><label for="test-key">${t.key}</label><input class="ws-input" id="test-key" type="password" autocomplete="off" minlength="24" maxlength="128" required><div class="webrtc-pair-footer"><a class="btn" href="?">${t.back}</a><button class="btn cancel" type="button" disabled>${t.stop}</button><button class="btn btn-primary" type="submit" disabled>${t.testAll}</button></div></form><p class="direct-test-status" role="status" aria-live="polite">${t.waiting}</p><div class="direct-test-methods"></div></main>`
   const form = root.querySelector('form')!
   const key = root.querySelector<HTMLInputElement>('#test-key')!
   const submit = root.querySelector<HTMLButtonElement>('button[type=submit]')!
@@ -62,15 +63,15 @@ export function mountDirectTestPage(
   key.value = loadSessionPairKey(deviceId)
 
   const resultText: Record<Result, string> = {
-    waiting: '待测', running: '测试中', success: '成功', failed: '失败',
-    unverified: '未验证', stopped: '已停止', skipped: '未运行',
+    waiting: t.resultWaiting, running: t.resultRunning, success: t.resultSuccess, failed: t.resultFailed,
+    unverified: t.resultUnverified, stopped: t.stopped, skipped: t.resultSkipped,
   }
   const render = (report: TestReport) => {
     const view = views.get(report.method)!
     view.panel.dataset.result = report.result
     const totalSec = report.durationMs !== undefined ? `${(report.durationMs / 1000).toFixed(1)}s` : ''
     view.state.textContent = report.result === 'success' && report.rttMs !== undefined
-      ? (totalSec ? `成功 · ${report.rttMs} ms / ${totalSec}` : `成功 · ${report.rttMs} ms`)
+      ? (totalSec ? `${resultText.success} · ${report.rttMs} ms / ${totalSec}` : `${resultText.success} · ${report.rttMs} ms`)
       : (totalSec && report.result !== 'waiting' && report.result !== 'running' && report.result !== 'skipped'
         ? `${resultText[report.result]} · ${totalSec}`
         : resultText[report.result])
@@ -83,22 +84,22 @@ export function mountDirectTestPage(
         items.push({ label: side === 'local' ? t.local : t.remote, value: `IPv4 ${ipv4} · IPv6 ${ipv6} · mDNS ${mdns}` })
       }
     }
-    if (report.connection) items.push({ label: '候选对', value: `${report.connection.localType} / ${report.connection.remoteType}` })
+    if (report.connection) items.push({ label: t.candidatePair, value: `${report.connection.localType} / ${report.connection.remoteType}` })
     if (report.multiPort) items.push(
-      { label: '并发连接', value: `${report.multiPort.started} · 失败 ${report.multiPort.failed}` },
-      { label: '扩展探测发包', value: String(report.multiPort.sweepSent) },
-      ...(report.multiPort.winner ? [{ label: '命中连接', value: String(report.multiPort.winner) }] : []),
+      { label: t.concurrentConns, value: `${report.multiPort.started} · ${formatTemplate(t.failedCount, { count: report.multiPort.failed })}` },
+      { label: t.sweepSent, value: String(report.multiPort.sweepSent) },
+      ...(report.multiPort.winner ? [{ label: t.winnerConn, value: String(report.multiPort.winner) }] : []),
     )
     if (report.udpMulti) {
       const d = report.udpMulti
       items.push(
-        { label: '手机探测地址', value: d.localEndpoint || t.unavailable },
-        { label: '桌面探测地址', value: d.remoteEndpoint || t.unavailable },
-        { label: '手机 UDP 端口数', value: d.opened !== undefined ? String(d.opened) : t.unavailable },
-        { label: '手机发包 / 收包', value: `${d.sent ?? '—'} / ${d.received ?? '—'}${d.validReceived !== undefined ? `（认证 ${d.validReceived}）` : ''}` },
-        { label: '桌面发包 / 收包', value: `${d.desktopSent ?? '—'} / ${d.desktopReceived ?? '—'}${d.desktopValidReceived !== undefined ? `（认证 ${d.desktopValidReceived}）` : ''}` },
-        ...(d.peer || d.desktopPeer ? [{ label: '命中路径', value: `${d.desktopPeer || '—'} ↔ ${d.peer || '—'}` }] : []),
-        { label: '双向认证', value: `手机 ${d.authenticated ? '已通过' : '未完成'} · 桌面 ${d.desktopAuthenticated ? '已通过' : '未完成'}` },
+        { label: t.phoneProbeAddr, value: d.localEndpoint || t.unavailable },
+        { label: t.desktopProbeAddr, value: d.remoteEndpoint || t.unavailable },
+        { label: t.phoneUdpPorts, value: d.opened !== undefined ? String(d.opened) : t.unavailable },
+        { label: t.phonePackets, value: `${d.sent ?? '—'} / ${d.received ?? '—'}${d.validReceived !== undefined ? formatTemplate(t.verifiedCount, { count: d.validReceived }) : ''}` },
+        { label: t.desktopPackets, value: `${d.desktopSent ?? '—'} / ${d.desktopReceived ?? '—'}${d.desktopValidReceived !== undefined ? formatTemplate(t.verifiedCount, { count: d.desktopValidReceived }) : ''}` },
+        ...(d.peer || d.desktopPeer ? [{ label: t.matchedPath, value: `${d.desktopPeer || '—'} ↔ ${d.peer || '—'}` }] : []),
+        { label: t.bidirectionalAuth, value: `${t.phoneLabel} ${d.authenticated ? t.authPassed : t.authPending} · ${t.desktopLabel} ${d.desktopAuthenticated ? t.authPassed : t.authPending}` },
         ...(d.errorType || d.desktopErrorType ? [{ label: t.tcpError, value: d.errorType || d.desktopErrorType || t.notReported }] : []),
       )
     }
@@ -106,8 +107,8 @@ export function mountDirectTestPage(
       { label: t.tcpTarget, value: report.tcp.endpoint || t.unavailable },
       { label: t.tcpError, value: report.tcp.errorType || report.tcp.lastErrorType || t.notReported },
     )
-    if (report.rttMs !== undefined && report.result === 'success') items.push({ label: '直连延迟', value: `${report.rttMs} ms` })
-    if (report.durationMs !== undefined) items.push({ label: '总耗时', value: `${(report.durationMs / 1000).toFixed(1)} ${t.seconds}` })
+    if (report.rttMs !== undefined && report.result === 'success') items.push({ label: t.directLatency, value: `${report.rttMs} ms` })
+    if (report.durationMs !== undefined) items.push({ label: t.totalDuration, value: `${(report.durationMs / 1000).toFixed(1)} ${t.seconds}` })
     view.evidence.replaceChildren(...items.map(({ label, value }) => {
       const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd')
       dt.textContent = label; dd.textContent = value; row.append(dt, dd); return row
@@ -126,7 +127,7 @@ export function mountDirectTestPage(
     const report: TestReport = { method, result: 'running', message: text.steps.configuration, time: new Date().toISOString() }
     reports.set(method, report)
     const view = views.get(method)!
-    view.copy.textContent = '复制详情'
+    view.copy.textContent = t.copyDetails
     render(report)
     let handle: WebRtcConnectionHandle | undefined
     try {
@@ -158,23 +159,23 @@ export function mountDirectTestPage(
         report.connection = { localType, remoteType, addressFamily: handle.addressFamily, testedPath }
         if ((method === 'lan' && testedPath !== 'lan') || (method === 'udp' && testedPath !== 'ipv4-punch')) {
           report.result = 'unverified'
-          report.message = '实际选中的候选对未验证这条路径'
+          report.message = t.pathUnverified
           return
         }
         rtt = await handle.transport.ping(3000)
       }
       report.rttMs = Math.round(rtt)
       report.result = 'success'
-      report.message = '双向收发成功'
+      report.message = t.bidirectionalSuccess
     } catch (cause) {
       if (cause instanceof WebRtcConnectionError) report.ice = cause.diagnostics
-      const original = cause instanceof Error ? cause.message : '测试失败'
-      const safeMessage = original.replaceAll(pairKey, '[已隐藏]').replace(/(?:https?|wss?):\/\/[^\s]+/gi, '[地址已隐藏]')
+      const original = cause instanceof Error ? cause.message : t.testFailed
+      const safeMessage = original.replaceAll(pairKey, t.hidden).replace(/(?:https?|wss?):\/\/[^\s]+/gi, t.urlHidden)
       const message = /address.family/i.test(original) || original === 'webrtc_multi_desktop_update_required' ? t.updateDesktop : t[original] || safeMessage
       const unverified = original === 'webrtc_multi_path_unverified'
       report.result = unverified ? 'unverified' : 'failed'
       report.failure = !unverified && report.ice ? classifyConnectionFailure(report.ice) : undefined
-      report.message = unverified ? '实际选中的候选对未验证这条路径'
+      report.message = unverified ? t.pathUnverified
         : report.ice ? connectionFailureMessage(report.ice, message, text.diagnostics) : message
     } finally {
       handle?.close()
@@ -190,7 +191,7 @@ export function mountDirectTestPage(
     controller = round
     const pairKey = key.value.trim()
     update()
-    status.textContent = '测试中'
+    status.textContent = t.testing
     try {
       const isNativeProbe = (method: Method) => method === 'udp-multi' || method === 'tcp'
       const nativeSelected = selected.filter(isNativeProbe)
@@ -207,19 +208,19 @@ export function mountDirectTestPage(
     } finally {
       controller = undefined
       update()
-      status.textContent = round.signal.aborted ? t.stopped : '测试完成'
+      status.textContent = round.signal.aborted ? t.stopped : t.completed
     }
   }
 
-  for (const method of methods) {
+  for (const method of methodDefs) {
     const panel = document.createElement('details')
     panel.className = 'direct-test-method'
     panel.dataset.method = method.id
-    panel.innerHTML = '<summary><span></span><span class="direct-test-method-state"></span></summary><div class="direct-test-method-body"><p></p><dl class="direct-test-details"></dl><div class="direct-test-actions"><button class="btn" type="button" data-run>单独测试</button><button class="btn" type="button" data-copy>复制详情</button></div></div>'
-    panel.querySelector('summary span')!.textContent = method.name
+    panel.innerHTML = `<summary><span></span><span class="direct-test-method-state"></span></summary><div class="direct-test-method-body"><p></p><dl class="direct-test-details"></dl><div class="direct-test-actions"><button class="btn" type="button" data-run>${t.testSingle}</button><button class="btn" type="button" data-copy>${t.copyDetails}</button></div></div>`
+    panel.querySelector('summary span')!.textContent = t[method.nameKey]
     const testButton = panel.querySelector<HTMLButtonElement>('[data-run]')!
     const copy = panel.querySelector<HTMLButtonElement>('[data-copy]')!
-    const unavailable = 'unavailable' in method ? method.unavailable
+    const unavailable = 'unavailableKey' in method ? t[method.unavailableKey]
       : method.id === 'udp-multi' && !window.WorkStepTcpProbe ? t.udp_native_required
       : method.id === 'tcp' && !window.WorkStepTcpProbe ? t.tcp_native_required : undefined
     const report: TestReport = { method: method.id, result: unavailable ? 'skipped' : 'waiting', message: unavailable || '' }
@@ -231,8 +232,8 @@ export function mountDirectTestPage(
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(JSON.stringify({ test: 'direct-method-v1', ...reports.get(method.id) }, null, 2))
-        copy.textContent = '已复制'
-      } catch { copy.textContent = '复制失败，请重试' }
+        copy.textContent = t.copied
+      } catch { copy.textContent = t.copyFailed }
     }
     list.append(panel)
     render(report)
@@ -254,7 +255,7 @@ export function mountDirectTestPage(
   }
   form.onsubmit = event => {
     event.preventDefault()
-    void run(methods.map(method => method.id).filter(method => reports.get(method)?.result !== 'skipped'))
+    void run(methodDefs.map(method => method.id).filter(method => reports.get(method)?.result !== 'skipped'))
   }
   update()
   return () => {

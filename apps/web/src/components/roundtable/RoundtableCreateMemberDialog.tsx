@@ -1,3 +1,5 @@
+import RoundtableAppearancePicker from './RoundtableAppearancePicker'
+import { randomAppearance } from './roundtableAvatars'
 import { useId, useRef, useState } from 'react'
 import type { CoordinatorEngineSummary, ProviderInfo } from '../../api/client'
 import { roundtableApi, type RoundtableMember } from '../../api/roundtable'
@@ -24,6 +26,8 @@ export default function RoundtableCreateMemberDialog({ projectId, sessionId, def
   const { t } = useI18n()
   const nameId = useId()
   const promptId = useId()
+  const [appearance, setAppearance] = useState(randomAppearance)
+  const [initialAppearance] = useState(appearance)
   const [name, setName] = useState('')
   const [prompt, setPrompt] = useState('')
   const [initial] = useState(() => ({ engine: defaults.engine || 'tau', model: defaults.model || null,
@@ -36,7 +40,7 @@ export default function RoundtableCreateMemberDialog({ projectId, sessionId, def
   const [discard, setDiscard] = useState(false)
   const pending = useRef(false)
   const duplicate = memberNames.some(item => item.toLocaleLowerCase() === name.trim().toLocaleLowerCase())
-  const dirty = Boolean(name || prompt || JSON.stringify(settings) !== JSON.stringify(initial))
+  const dirty = Boolean(appearance !== initialAppearance || name || prompt || JSON.stringify(settings) !== JSON.stringify(initial))
   const change = (patch: Partial<typeof settings>) => { setSettings(current => ({ ...current, ...patch })); setError('') }
   const close = () => { if (!pending.current) { if (dirty) setDiscard(true); else onClose() } }
   const save = async () => {
@@ -45,7 +49,7 @@ export default function RoundtableCreateMemberDialog({ projectId, sessionId, def
     setSaving(true)
     setError('')
     try {
-      const snapshot = await roundtableApi.createMember(sessionId, projectId, { name: name.trim(), prompt, ...settings })
+      const snapshot = await roundtableApi.createMember(sessionId, projectId, { name: name.trim(), prompt, ...settings, ...appearance })
       const added = snapshot.members.find(member => member.name === name.trim())
       if (added) await onCreated(added.id)
     } catch (reason) {
@@ -61,6 +65,7 @@ export default function RoundtableCreateMemberDialog({ projectId, sessionId, def
       confirmText={t('common.add')} confirmDisabled={!name.trim() || duplicate || !settings.engine}
       loading={saving} onConfirm={() => void save()} onCancel={close}>
       <div className="roundtable-member-form">
+        <RoundtableAppearancePicker value={appearance} onChange={setAppearance} disabled={saving} />
         <Field label={t('roundtable.memberName')} htmlFor={nameId} required error={duplicate ? t('roundtable.duplicateMemberName') : undefined}>
           <Input id={nameId} maxLength={40} value={name} disabled={saving} autoFocus onChange={event => { setName(event.target.value); setError('') }} />
         </Field>

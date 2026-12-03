@@ -168,7 +168,7 @@ def test_project_grants_require_publication_and_follow_current_group_membership(
                     assert access_level == "edit"
                     assert task_create is (request.target.path in (
                         "/api/task/create", "/api/task/copy",
-                        "/api/chat-sessions/session-1/roundtable/plans/plan-1/handoff",
+                        "/api/chat-sessions/session-1/roundtable/board/topic-1/handoff",
                     ))
                 else:
                     assert access_level == "read"
@@ -271,7 +271,7 @@ def test_project_grants_require_publication_and_follow_current_group_membership(
         assert client.post(create_url, headers=edit_headers, json={"title": "New task"}).status_code == 403
         copy_url = f"{host}/api/task/copy?project_id=host-1"
         assert client.post(copy_url, headers=edit_headers, json={"task_id": "task-1"}).status_code == 403
-        roundtable_handoff_url = f"{roundtable_url}/plans/plan-1/handoff?project_id=host-1"
+        roundtable_handoff_url = f"{roundtable_url}/board/topic-1/handoff?project_id=host-1"
         assert client.post(roundtable_handoff_url, headers=edit_headers,
                            json={"workflow_id": "workflow-1"}).status_code == 403
         assert client.post(f"{roundtable_url}/messages?project_id=host-1",

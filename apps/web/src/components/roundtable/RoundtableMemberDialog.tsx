@@ -1,3 +1,5 @@
+import type { MemberAppearance } from './roundtableAvatars'
+import RoundtableAppearancePicker from './RoundtableAppearancePicker'
 import { useId, useState } from 'react'
 import type { RoundtableMember } from '../../api/roundtable'
 import { useI18n } from '../../i18n'
@@ -19,7 +21,7 @@ export default function RoundtableMemberDialog({
   projectId?: string
   canConfigure: boolean
   saving: boolean
-  onSave: (member: RoundtableMember, changes: Pick<RoundtableMember, 'prompt' | 'enabled'> & Partial<Pick<RoundtableMember, 'name'>>) => Promise<boolean>
+  onSave: (member: RoundtableMember, changes: Pick<RoundtableMember, 'prompt' | 'enabled'> & Partial<Pick<RoundtableMember, 'name' | 'avatar_shape' | 'avatar_color'>>) => Promise<boolean>
   onReset: (member: RoundtableMember) => void
   onClose: () => void
   onMention?: () => void
@@ -33,12 +35,13 @@ export default function RoundtableMemberDialog({
   const nameId = useId()
   // Keep the revision seen at edit start so a concurrent edit is rejected by the server.
   const [original, setOriginal] = useState(member)
+  const [appearance, setAppearance] = useState<MemberAppearance>(() => ({ avatar_shape: member.avatar_shape, avatar_color: member.avatar_color }))
   const [prompt, setPrompt] = useState(member.prompt)
   const [name, setName] = useState(member.name)
   const [enabled, setEnabled] = useState(member.enabled !== false)
   const [afterDiscard, setAfterDiscard] = useState<(() => void) | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const dirty = name.trim() !== original.name || prompt !== original.prompt || enabled !== (original.enabled !== false)
+  const dirty = appearance.avatar_shape !== original.avatar_shape || appearance.avatar_color !== original.avatar_color || name.trim() !== original.name || prompt !== original.prompt || enabled !== (original.enabled !== false)
   const duplicateName = otherNames.some(item => item.toLocaleLowerCase() === name.trim().toLocaleLowerCase())
   const leave = (action: () => void) => {
     if (!saving) {
@@ -46,7 +49,7 @@ export default function RoundtableMemberDialog({
       else action()
     }
   }
-  const save = () => { void onSave(original, { prompt, enabled, ...(member.role !== 'host' ? { name: name.trim() } : {}) })
+  const save = () => { void onSave(original, { prompt, enabled, ...appearance, ...(member.role !== 'host' ? { name: name.trim() } : {}) })
     .then(saved => { if (saved) onClose() }) }
 
   return <>
@@ -65,6 +68,7 @@ export default function RoundtableMemberDialog({
       onCancel={() => leave(onClose)}>
       <div className="roundtable-member-form">
         {canConfigure ? <>
+          <RoundtableAppearancePicker value={appearance} onChange={setAppearance} disabled={saving} />
           {member.role !== 'host' && <Field label={t('roundtable.memberName')} htmlFor={nameId} required error={duplicateName ? t('roundtable.duplicateMemberName') : undefined}>
             <Input id={nameId} maxLength={40} value={name} disabled={saving} onChange={event => setName(event.target.value)} />
           </Field>}
@@ -87,7 +91,7 @@ export default function RoundtableMemberDialog({
             </button>
             <span>{t('roundtable.enabled')}</span>
           </div>}
-          {canConfigure && member.version !== original.version && <Button size="sm" onClick={() => { setOriginal(member); setName(member.name); setPrompt(member.prompt); setEnabled(member.enabled !== false) }}>
+          {canConfigure && member.version !== original.version && <Button size="sm" onClick={() => { setAppearance({ avatar_shape: member.avatar_shape, avatar_color: member.avatar_color }); setOriginal(member); setName(member.name); setPrompt(member.prompt); setEnabled(member.enabled !== false) }}>
             {t('roundtable.reloadSettings')}
           </Button>}
           {canConfigure && <Button size="sm" disabled={dirty || saving} onClick={() => onReset(member)}>{t('roundtable.resetMember')}</Button>}

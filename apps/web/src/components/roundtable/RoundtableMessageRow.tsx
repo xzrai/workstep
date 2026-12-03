@@ -1,10 +1,12 @@
+import RoundtableShapeAvatar from './RoundtableShapeAvatar'
+import type { MemberAppearance } from './roundtableAvatars'
+import { resolveRobotAvatarState } from '../../utils/robotAvatarState'
 import { memo } from 'react'
 import { useI18n } from '../../i18n'
 import type { AssistantChatMessage } from '../../stores/assistantStore'
 import { compactAvatarText, displayUserDetail } from '../../utils/actorDisplay'
 import { stripA2uiBlocks } from '../../utils/a2ui'
 import type { FileChangesQuery } from '../../utils/messageFileChanges'
-import Button from '../Button'
 import ChatMessageBubble from '../ChatMessageBubble'
 import ConversationUserHeader, { ConversationTargetTag } from '../ConversationUserHeader'
 import Icon from '../Icon'
@@ -15,7 +17,7 @@ import { roundtableRole } from './RoundtableAvatar'
 const EMPTY_EVENTS: NonNullable<AssistantChatMessage['events']> = []
 
 export default memo(function RoundtableMessageRow({
-  message, sender, recipient, coordinatorTarget, locale, projectId, sessionId, memberRole, compact, stale, onPlan,
+  message, sender, recipient, coordinatorTarget, locale, projectId, sessionId, memberRole, appearance, compact, stale,
   loadMessageEvents, onViewPrompt, onSendToInput, onLocate,
   onInteractionRespond,
 }: {
@@ -26,11 +28,11 @@ export default memo(function RoundtableMessageRow({
   locale: string
   projectId: string
   sessionId: string
+  appearance?: MemberAppearance
   memberRole?: string
   compact: boolean
   stale: boolean
   onLocate: (id: string) => void
-  onPlan?: () => void
   loadMessageEvents: (messageId: string, query?: FileChangesQuery) => Promise<unknown>
   onViewPrompt: (prompt: string) => void
   onSendToInput?: (content: string) => void
@@ -67,8 +69,8 @@ export default memo(function RoundtableMessageRow({
     sender={sender}
     senderTitle={user ? displayUserDetail(message.author_name, message.author_device_name,
       t('aiFlow.historicalUser'), message.author_username) : undefined}
-    initials={initials}
-    color={user ? 'var(--accent)' : memberRole && memberRole !== 'host'
+    initials={!user && appearance ? <RoundtableShapeAvatar appearance={appearance} state={resolveRobotAvatarState({ streaming: running, status, content: message.content, events })} /> : initials}
+    color={!user && appearance ? 'transparent' : user ? 'var(--accent)' : memberRole && memberRole !== 'host'
       ? 'var(--roundtable-role-color, var(--ai-assistant))' : 'var(--ai-assistant)'}
     content={message.content}
     projectId={projectId}
@@ -127,6 +129,5 @@ export default memo(function RoundtableMessageRow({
     </>}
   >
     {stale && <small className="roundtable-muted">{t('roundtable.issueChanged')}</small>}
-    {onPlan && <Button size="sm" onClick={onPlan}><Icon name="file" />{t('roundtable.viewPlan')}</Button>}
   </ChatMessageBubble>
 })

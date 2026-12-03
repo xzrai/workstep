@@ -78,7 +78,7 @@ export function AdminPlatformSettingsPage() {
      ) },
      { id: 'identity', label: '注册与身份', content: (
       <section className="gateway-project-grants"><h3>注册与身份</h3>
-        <p>账号密码登录：{settings.password_login_enabled === false ? '已关闭，仅企业扫码登录' : '已启用'}</p>
+        <p>账号密码登录：{settings.password_login_enabled === false ? '已关闭，仅第三方登录' : '已启用'}</p>
         <button type="button" onClick={()=>setLoginEditing(true)}>修改登录方式</button>
         <p>当前策略：{registrationLabels[settings.registration_mode]}</p>
         {settings.password_login_enabled === false && <p>账号密码登录已关闭，当前不开放自主注册。</p>}
@@ -89,11 +89,11 @@ export function AdminPlatformSettingsPage() {
      { id: 'approval', label: '设备审批', content: (
       <section className="gateway-project-grants"><h3>设备审批</h3>
         <p>当前策略：{settings.device_approval_mode === 'automatic' ? '自动审批' : '人工审批'}</p>
-        <p>自动审批允许已登录用户的新设备直接启用；人工审批需要管理员批准。</p>
+        <p>适用于新注册的受管设备和 WebRTC 直连设备。</p>
         <button type="button" onClick={() => setDeviceEditing(true)}>修改设备审批策略</button>
       </section>
      ) },
-     { id: 'organization', label: '组织同步与扫码登录', content: <OrganizationSyncSettings csrf={csrf} platformAddress={settings.public_origin} allowedOrigins={settings.allowed_origins} /> },
+     { id: 'organization', label: '组织同步与第三方登录', content: <OrganizationSyncSettings csrf={csrf} platformAddress={settings.public_origin} allowedOrigins={settings.allowed_origins} /> },
      { id: 'third-party', label: '第三方登录授权', content: <ThirdPartyAuthSettings csrf={csrf} /> },
      { id: 'data', label: '客户端与数据', content: (
       <section className="gateway-project-grants"><h3>客户端与数据</h3>

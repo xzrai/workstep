@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type Keyboard
 import { assistantApi } from '../../api/client'
 import { taskApi } from '../../api/task'
 import { ApiError } from '../../api/transport'
-import { roundtableApi, type RoundtableEntry, type RoundtableMember } from '../../api/roundtable'
+import { roundtableApi, type RoundtableMember } from '../../api/roundtable'
 import { useGatewayProjectPermissions } from '../../hooks/useGatewayProjectPermissions'
 import { useChatMessageEvents } from '../../hooks/useChatMessageEvents'
 import { useCompactLayout } from '../../hooks/useCompactLayout'
@@ -32,7 +32,7 @@ import RoundtableHistoryAside from './RoundtableHistoryAside'
 import RoundtableMemberDialog from './RoundtableMemberDialog'
 import RoundtableCreateMemberDialog from './RoundtableCreateMemberDialog'
 import RoundtableMessageRow from './RoundtableMessageRow'
-import RoundtablePlanDialog from './RoundtablePlanDialog'
+import RoundtableBoardTaskDialog from './RoundtableBoardTaskDialog'
 import RoundtableWelcome from './RoundtableWelcome'
 import { orderRoundtableMessages } from './roundtableMessageOrder'
 import { useRoundtable, useRoundtableMessages } from './useRoundtable'
@@ -82,7 +82,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const [addingMember, setAddingMember] = useState(false)
   const [reset, setReset] = useState<RoundtableMember | 'all' | null>(null)
   const [resetRecipient, setResetRecipient] = useState<string | null>(null)
-  const [plan, setPlan] = useState<RoundtableEntry | null>(null)
+  const [taskTopicId, setTaskTopicId] = useState<string | null>(null)
   const [rename, setRename] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -339,11 +339,6 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     ? [result.error ? errorLabels[result.error] ?? result.error : t('roundtable.partialResult'), ...failedAssignments].join(' · ')
     : ''
   const targetByMessage = new Map(snapshot?.rounds.map(round => [round.message_id, round]))
-  const historicalPlans = [
-    ...(snapshot?.topic?.plan ? [snapshot.topic.plan] : []),
-    ...(snapshot?.topic?.past_plans ?? []),
-    ...(snapshot?.topic?.entries.filter(entry => entry.kind === 'plan') ?? []),
-  ]
   const quickPrompts = snapshot?.archived || readOnly ? [] : quickButtons
     .filter(button => button.enabled !== false && (button.kind === 'display' || (button.kind === 'action' ? canRunActions : canChat)))
     .map(button => ({
@@ -352,8 +347,12 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         ? actions.busy || actions.activeActionIds.includes(button.action_id || button.id)
         : button.kind !== 'display' && !!busy),
     }))
-  const boardProps = { projectId, topic: snapshot?.topic ?? null, members, activeAgentIds, onLocate: locate, onPlan: setPlan }
-  const currentPlan = snapshot?.topic?.plan ?? snapshot?.topic?.entries.find(entry => entry.kind === 'plan')
+  const topic = snapshot?.topic
+  const boardContent = topic?.board || topic?.summary || ''
+  const canCreateTask = !readOnly && !snapshot?.archived && can('task.create') && !!boardContent.trim()
+  const boardProps = { projectId, topic: topic ?? null, members, onLocate: locate,
+    onCreateTask: canCreateTask && topic ? () => setTaskTopicId(topic.id) : undefined }
+
 
   return <div ref={rootRef} className="roundtable-chat">
     <AssistantChatPanel
@@ -388,9 +387,6 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
             <Icon name="play" /><span className="roundtable-toolbar-text">{t('roundtable.resume')}</span></Button>}
           {stopSelected && <Button size="sm" aria-label={t('roundtable.stop')} loading={stopping} onClick={stopSelected}>
             <Icon name="square" /><span className="roundtable-toolbar-text">{t('roundtable.stop')}</span></Button>}
-          {currentPlan && <Button size="sm" variant="ghost" className="roundtable-toolbar-subtle" aria-label={t('roundtable.plan')} onClick={() => setPlan({ ...currentPlan, kind: 'plan' })}>
-            <Icon name="file" /><span>{t('roundtable.plan')}</span>
-          </Button>}
           {canConfigure && snapshot && !snapshot.archived && <Button size="sm" variant="ghost"
             aria-label={t('roundtable.resetAll')} title={t('roundtable.resetAll')}
             aria-haspopup="dialog" disabled={running} onClick={() => setReset('all')}>
@@ -421,7 +417,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         latestMessageByMember={latestMessageByMember} onLocate={locate}
         onAdd={canConfigure && host && !snapshot?.archived && members.length < 12 && !busy ? () => setAddingMember(true) : undefined}
         onSettings={setMemberId} />}
-      afterMessages={showWelcome ? <RoundtableWelcome disabled={busy === 'send'} onPick={prompt => {
+      afterMessages={showWelcome ? <RoundtableWelcome key={sessionId} disabled={busy === 'send'} onPick={prompt => {
         onInputChange(applyAssistantQuickPrompt(input, prompt))
         composerInputRef.current?.focus()
       }} /> : view === 'history' && !snapshot && !readError ? <div className="roundtable-history-end">
@@ -437,19 +433,17 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         const sender = message.role === 'user'
           ? displayUserSender(message.author_name, userName, copy.me, t('aiFlow.historicalUser'))
           : message.author_id === host?.id ? copy.agent : message.author_name || copy.agent
-        const published = historicalPlans.find(item => item.id === message.id)
         return <RoundtableMessageRow message={message} sender={sender} recipient={targetName} locale={locale}
           compact={compact}
           coordinatorTarget={message.role === 'user' && (!target || target.role === 'host')}
-          projectId={projectId} sessionId={sessionId} memberRole={members.find(person => person.id === message.author_id)?.role}
+          projectId={projectId} sessionId={sessionId} appearance={members.find(person => person.id === message.author_id)} memberRole={members.find(person => person.id === message.author_id)?.role}
           onLocate={id => { setSidebarOpen(false); locate(id) }}
           stale={round?.status === 'stale'}
           loadMessageEvents={loadMessageEvents}
           onViewPrompt={onViewPrompt}
           onSendToInput={canChat && !snapshot?.archived ? onSendToInput : undefined}
           onInteractionRespond={canChat && !snapshot?.archived && message.status === 'running'
-            ? async (interactionId, response) => { await taskApi.respondInteraction(interactionId, response, projectId) } : undefined}
-          onPlan={published ? () => setPlan({ ...published, kind: 'plan' }) : undefined} />
+            ? async (interactionId, response) => { await taskApi.respondInteraction(interactionId, response, projectId) } : undefined} />
       }}
       textOnly
       readOnly={readOnly || !!snapshot?.archived}
@@ -475,7 +469,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       inputMentions={{
         options: members.filter(person => person.enabled !== false).map(person => ({
           id: person.id, label: person.role === 'host' ? copy.agent : person.name,
-          icon: <RoundtableAvatar role={person.role} name={person.name} compact />,
+          icon: <RoundtableAvatar appearance={person} role={person.role} name={person.name} compact />,
         })),
         menuLabel: t('roundtable.recipients'), onSelect: setRecipientId,
       }}
@@ -571,8 +565,9 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     {reset && <ConfirmDialog open zIndex={2001} title={t(reset === 'all' ? 'roundtable.resetAll' : 'roundtable.resetMember')}
       confirmText={t('common.confirm')} loading={busy === 'reset'} onCancel={() => { if (busy !== 'reset') setReset(null) }}
       onConfirm={() => void mutate('reset', () => roundtableApi.reset(sessionId, projectId, reset === 'all' ? undefined : reset)).then(ok => { if (ok) setReset(null) })} />}
-    {plan && <RoundtablePlanDialog projectId={projectId} sessionId={sessionId} entry={plan} readOnly={readOnly || !!snapshot?.archived}
-      onClose={() => setPlan(null)} />}
+    {canCreateTask && topic && taskTopicId === topic.id && <RoundtableBoardTaskDialog
+      projectId={projectId} sessionId={sessionId} topicId={topic.id} title={topic.title}
+      content={boardContent} onClose={() => setTaskTopicId(null)} />}
     {rename && <ChatSessionRenameDialog projectId={projectId} sessionId={sessionId} title={screenTitle}
       onRenamed={() => { setRename(false); void refresh() }} onClose={() => setRename(false)} />}
   </div>

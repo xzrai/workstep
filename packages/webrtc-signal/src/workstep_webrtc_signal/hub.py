@@ -9,6 +9,7 @@ import ipaddress
 import secrets
 import time
 from collections import deque
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -99,10 +100,12 @@ class SignalingHub:
     def __init__(
         self,
         *,
+        registration_check: Callable[[str, str, str, str | None], Awaitable[None]] | None = None,
         pair_max_failures: int = 10,
         pair_window_seconds: float = 60.0,
         session_ttl_seconds: int = 300,
     ) -> None:
+        self.registration_check = registration_check
         self.pair_max_failures = pair_max_failures
         self.pair_window_seconds = pair_window_seconds
         self.session_ttl_seconds = session_ttl_seconds
@@ -189,6 +192,9 @@ class SignalingHub:
             except (ValueError, InvalidSignature, UnicodeDecodeError) as exc:
                 raise SignalingError("invalid_signature", "Gateway device binding verification failed") from exc
             gateway_fp = ed25519_fingerprint(gw_key)
+
+        if self.registration_check is not None:
+            await self.registration_check(device_id, device_name, ed25519_fingerprint(webrtc_key), gateway_fp)
 
         existing = self._devices.get(device_id)
         if existing is not None and existing.ws is not ws:

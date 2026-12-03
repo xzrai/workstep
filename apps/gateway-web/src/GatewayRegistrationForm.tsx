@@ -1,3 +1,4 @@
+import { useAuthText } from './authLanguage'
 import { localizeGatewayError } from './gatewayErrorText'
 import { passwordRequirements } from './portalAccount'
 import { useRef, useState } from 'react'
@@ -13,6 +14,7 @@ type Props = {
 }
 
 export function GatewayRegistrationForm({ mode, onRegistered, onClosed, onBack }: Props) {
+  const t = useAuthText()
   const [account, setAccount] = useState({ username: '', display_name: '', password: '' })
   const [confirmation, setConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,32 +59,32 @@ export function GatewayRegistrationForm({ mode, onRegistered, onClosed, onBack }
   }
 
   return <form className="gateway-auth-form" onSubmit={event => void submit(event)} aria-busy={busy}>
-    <label htmlFor="portal-username">用户名</label>
+    <label htmlFor="portal-username">{t('用户名', 'Username')}</label>
     <input id="portal-username" autoComplete="username" required maxLength={64} disabled={busy}
       aria-describedby="portal-username-hint" value={account.username}
       onChange={event => setAccount({ ...account, username: event.target.value })} />
-    <p className="gateway-auth-hint" id="portal-username-hint">3–64 位，以小写字母开头，可含数字、下划线和连字符。</p>
-    <label htmlFor="portal-display-name">显示名称</label>
+    <p className="gateway-auth-hint" id="portal-username-hint">{t('3–64 位，以小写字母开头，可含数字、下划线和连字符。', 'Use 3–64 characters. Start with a lowercase letter. Digits, underscores and hyphens are allowed.')}</p>
+    <label htmlFor="portal-display-name">{t('显示名称', 'Display name')}</label>
     <input id="portal-display-name" required maxLength={256} disabled={busy} value={account.display_name}
       onChange={event => setAccount({ ...account, display_name: event.target.value })} />
-    <label htmlFor="portal-password">密码（至少 8 位）</label>
+    <label htmlFor="portal-password">{t('密码（至少 8 位）', 'Password (at least 8 characters)')}</label>
     <input id="portal-password" type="password" autoComplete="new-password" required minLength={8}
       maxLength={128} disabled={busy} value={account.password}
       onChange={event => setAccount({ ...account, password: event.target.value })} />
-    <p>{passwordRequirements}</p>
-    <label htmlFor="portal-password-confirmation">确认密码</label>
+    <p>{t(passwordRequirements, 'Use 8–128 characters with at least three of uppercase letters, lowercase letters, numbers and symbols. Avoid common passwords and your username.')}</p>
+    <label htmlFor="portal-password-confirmation">{t('确认密码', 'Confirm password')}</label>
     <input id="portal-password-confirmation" type="password" autoComplete="new-password" required
       maxLength={128} disabled={busy} value={confirmation}
       aria-invalid={!!confirmation && confirmation !== account.password}
       aria-describedby={confirmation && confirmation !== account.password ? 'portal-confirmation-hint' : undefined}
       onChange={event => setConfirmation(event.target.value)} />
     {confirmation && confirmation !== account.password && <p className="gateway-auth-hint gateway-auth-error"
-      id="portal-confirmation-hint">两次输入的密码不一致。</p>}
-    {mode === 'open_with_approval' && <p>提交后需等待管理员审核。</p>}
+      id="portal-confirmation-hint">{t('两次输入的密码不一致。', 'Passwords do not match.')}</p>}
+    {mode === 'open_with_approval' && <p>{t('提交后需等待管理员审核。', 'Your account requires administrator approval.')}</p>}
     {error && <p className="gateway-auth-error" role="alert">{localizeGatewayError(error)}</p>}
     <button type="submit" disabled={busy || !valid || closed || mode === 'closed'}>
-      {busy && <span className="gateway-spinner" aria-hidden="true" />}{busy ? '正在提交…' : '注册'}
+      {busy && <span className="gateway-spinner" aria-hidden="true" />}{busy ? t('正在提交…','Submitting…') : t('注册','Register')}
     </button>
-    <button className="gateway-auth-text-button" type="button" disabled={busy} onClick={onBack}>返回登录</button>
+    <button className="gateway-auth-text-button" type="button" disabled={busy} onClick={onBack}>{t('返回登录', 'Back to sign in')}</button>
   </form>
 }

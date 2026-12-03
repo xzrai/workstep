@@ -50,7 +50,7 @@ test('automatic entry keeps portal navigation and device tabs out of the first s
   if(url==='/api/devices/e/access')return Response.json({url:'https://gateway.test/workspace/e/',ticket:'other-ticket'})
   throw Error(url)
  }
- render(<MemoryRouter><ProjectsPage autoEnter portalHeader={<PortalHeader hasAdminAccess/>}/></MemoryRouter>)
+ render(<MemoryRouter><ProjectsPage autoEnter portalHeader={<PortalHeader hasAdminAccess signedIn/>}/></MemoryRouter>)
  assert.ok(screen.queryByRole('navigation', { name: '工作台导航' }) === null)
  assert.ok(screen.queryByRole('tab') === null)
  acceptSession(Response.json({user:{id:'u'}}))
@@ -82,7 +82,7 @@ test('automatic entry reveals the portal for offline devices and failed access',
    if(url==='/api/devices/d/access')return new Response(null,{status:403})
    throw Error(url)
   }
-  render(<MemoryRouter><ProjectsPage autoEnter portalHeader={<PortalHeader hasAdminAccess/>}/></MemoryRouter>)
+  render(<MemoryRouter><ProjectsPage autoEnter portalHeader={<PortalHeader hasAdminAccess signedIn/>}/></MemoryRouter>)
   await screen.findByRole('navigation',{name:'工作台导航'})
   assert.ok(screen.getByRole('tab',{name:/研发电脑/}))
   if(online)assert.ok(screen.getByRole('button',{name:'重新连接'}))
@@ -102,14 +102,14 @@ test('successful automatic entry submits the ticket without displaying the porta
   if(url==='/api/devices/d/access')return Response.json({url:'https://gateway.test/workspace/d/',ticket:'ticket'})
   throw Error(url)
  }
- render(<MemoryRouter><ProjectsPage autoEnter portalHeader={<PortalHeader hasAdminAccess/>}/></MemoryRouter>)
+ render(<MemoryRouter><ProjectsPage autoEnter portalHeader={<PortalHeader hasAdminAccess signedIn/>}/></MemoryRouter>)
  await waitFor(()=>assert.equal(submitted,1))
  assert.ok(screen.queryByRole('navigation', { name: '工作台导航' }) === null)
  assert.ok(screen.queryByRole('tab') === null)
 })
 
 test('portal navigation consolidates devices and projects into My WorkStep',()=>{
- render(<MemoryRouter><PortalHeader hasAdminAccess/></MemoryRouter>)
+ render(<MemoryRouter><PortalHeader hasAdminAccess signedIn/></MemoryRouter>)
  assert.equal(screen.getByRole('link',{name:'我的 WorkStep'}).getAttribute('href'),'/')
  assert.ok(screen.queryByRole('link', { name: '我的电脑' }) === null)
  assert.ok(screen.queryByRole('link', { name: '我的项目' }) === null)
@@ -318,7 +318,7 @@ test('workspace recovery stays in the portal until the user retries, even after 
   if(url==='/api/devices/d/access'){access++;return Response.json({url:'https://gateway.test/workspace/d/',ticket:'ticket'})}
   throw Error(url)
  }
- render(<MemoryRouter initialEntries={['/?workspace_recovery=1']}><ProjectsPage autoEnter portalHeader={<PortalHeader hasAdminAccess/>}/></MemoryRouter>)
+ render(<MemoryRouter initialEntries={['/?workspace_recovery=1']}><ProjectsPage autoEnter portalHeader={<PortalHeader hasAdminAccess signedIn/>}/></MemoryRouter>)
  await screen.findByRole('tab',{name:/研发电脑/})
  assert.ok(screen.getByRole('navigation',{name:'工作台导航'}))
  assert.match(screen.getByRole('alert').textContent ?? '',/连接失败/)

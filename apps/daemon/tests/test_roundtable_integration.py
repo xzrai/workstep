@@ -1548,7 +1548,7 @@ async def test_gateway_project_roundtable_respects_read_and_edit_grants(roundtab
     assert await remote_request("POST", path, body=batch) == 403
     assert await remote_request("POST", path, access="edit", body={**batch, "project_id": other.id}) == 403
     assert await remote_request("POST", path, access="edit", body=batch) == 200
-    assert await remote_request("POST", f"{route(session)}/plans/plan1/handoff", access="edit",
+    assert await remote_request("POST", f"{route(session)}/board/topic1/handoff", access="edit",
                                 body={"project_id": project.id, "workflow_id": "workflow1"}) == 403
 
 
@@ -1892,7 +1892,7 @@ async def test_roundtable_applies_saved_permissions_and_keeps_coordinator_rules_
 
 
 @pytest.mark.anyio
-async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundtable_api, monkeypatch):
+async def test_model_results_drive_dependencies_evidence_and_board_handoff(roundtable_api, monkeypatch):
     import main
     from agent_assistants import roundtable_model
     from models import Task
@@ -1906,7 +1906,6 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
     evidence.write_text("已归档的对话保留消息，并可由用户恢复。", encoding="utf-8")
     examined = []
     calls = []
-    plan_content = "增加归档恢复入口，再验证对话历史完整性。"
 
     from engines.tau import TauRoundtableBudget
     from engines.core.events import InternalEvent
@@ -2009,7 +2008,7 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
             result = {
                 "content": "归档后可恢复，恢复后核对历史。",
                 "board": "目标：归档恢复。已核对恢复规则与历史用例。",
-                "plan": plan_content, "source_ids": examined[:],
+                "source_ids": examined[:],
                 "verified_findings": [
                     {"claim": "归档会话仍可恢复", "source_id": examined[0],
                      "quote": "并可由用户恢复。", "explanation": "规则明确允许用户恢复归档会话。"},
@@ -2103,25 +2102,23 @@ async def test_model_results_drive_dependencies_evidence_and_plan_handoff(roundt
     original = successful(await client.get(f"{CHAT}/{session}/messages/{sent['id']}", params={"project_id": project.id}))
     assert original["target_agent_id"] == dev_id
 
-    plan_id = state["topic"]["plan"]["id"]
-    plan_route = f"{route(session)}/plans/{plan_id}"
+    assert not state["topic"].get("plan")
+    board = state["topic"]["board"]
+    board_route = f"{route(session)}/board/{state['topic']['id']}/handoff"
     query = {"project_id": project.id}
-    shown = successful(await client.get(plan_route, params=query))
-    assert shown["status"] == "current" and shown["content"] == plan_content
     workflow = await main.project_manager.run_db(project.id, lambda current: main.project_manager.create_workflow(
         current, "RoundtableWorkflow", {"steps": [{"key": "build", "review": {"mode": "skip"}}]},
     ))
-    handoff = {**query, "workflow_id": workflow["id"]}
-    receipt = successful(await client.post(f"{plan_route}/handoff", json=handoff))
+    handoff = {**query, "workflow_id": workflow["id"], "board": board}
+    assert (await client.post(board_route, json={**handoff, "board": "obsolete"})).status_code == 409
+    receipt = successful(await client.post(board_route, json=handoff))
     task = await main.project_manager.run_db(
         project.id, lambda _project: Task.get_by_id(receipt["task_id"]).description,
     )
-    assert task == plan_content
+    assert task == board
 
     evidence.write_text("归档后仅可查看。", encoding="utf-8")
-    shown = successful(await client.get(plan_route, params=query))
-    assert shown["status"] == "stale" and shown["content"] == plan_content
-    refused = await client.post(f"{plan_route}/handoff", json=handoff)
+    refused = await client.post(board_route, json=handoff)
     assert refused.status_code == 409, refused.text
     assert await main.project_manager.run_db(project.id, lambda _project: Task.select().count()) == 1
 

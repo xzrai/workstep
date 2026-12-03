@@ -39,6 +39,22 @@ class Device(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class WebRtcRegistration(Base):
+    __tablename__ = "webrtc_registrations"
+    __table_args__ = (
+        UniqueConstraint("device_id", "fingerprint"),
+        Index("uq_webrtc_claimed_device", "device_id", unique=True,
+              sqlite_where=text("status != 'pending'"), postgresql_where=text("status != 'pending'")),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(128))
+    name: Mapped[str] = mapped_column(String(128))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    managed_id: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), index=True)
+
+
 class DeviceGroup(Base):
     __tablename__ = "device_groups"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

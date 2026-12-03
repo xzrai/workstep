@@ -1,4 +1,4 @@
-"""View a plan version and hand the current plan to a manual workflow task."""
+"""Create manual workflow tasks from a shared board or a legacy plan."""
 
 import asyncio
 
@@ -42,28 +42,41 @@ def _source_current(project, session_id, source):
     return content is not None and evidence.version(content) == source["version"]
 
 
-async def handoff(project_manager, task_service, event_bus, project_id, session_id, plan_id, workflow_id):
+async def handoff(project_manager, task_service, event_bus, project_id, session_id, source_id, workflow_id, *, board=None):
     def check(project):
-        plan = plan_view(project, project_id, session_id, plan_id)
-        if plan["status"] != "current":
-            raise PlanUnavailable("Roundtable plan needs review")
+        if board is None:
+            document = plan_view(project, project_id, session_id, source_id)
+            if document["status"] != "current":
+                raise PlanUnavailable("Roundtable plan needs review")
+        else:
+            session, _, state = store.load(project_id, session_id)
+            topic = state["topics"].get(source_id)
+            if session.archived or not topic or source_id != state["topic_id"]:
+                raise PlanUnavailable("Roundtable board is no longer active")
+            content = topic.get("board") or topic.get("summary") or ""
+            sources = topic.get("board_sources", topic.get("summary_sources", []))
+            if content != board or not content.strip() or not all(
+                _source_current(project, session_id, source) for source in sources
+            ):
+                raise PlanUnavailable("Roundtable board needs review")
+            document = {"title": topic["title"], "content": content}
         workflow = project.workflow_by_id(workflow_id)
         if not workflow or workflow.get("archived") or workflow.get("debug_source_id"):
             raise ValueError("Workflow not found")
-        return plan
+        return document
 
-    plan = await project_manager.run_db(project_id, check)
+    document = await project_manager.run_db(project_id, check)
     engine = await asyncio.to_thread(config_store.get_execution_default_engine)
 
     def verify_at_commit(_task):
         # The shared task service runs this callback inside the creation transaction.
         project = project_manager.get_project_by_id(project_id)
-        if check(project) != plan:
-            raise PlanUnavailable("Roundtable plan needs review")
+        if check(project) != document:
+            raise PlanUnavailable("Roundtable content changed")
 
     result = await create_project_task(
         project_manager=project_manager, task_service=task_service, workflow_runtime=None,
-        project_id=project_id, title=plan["title"], description=plan["content"],
+        project_id=project_id, title=document["title"], description=document["content"],
         workflow_id=workflow_id, engine=engine or DEFAULT_EXECUTION_ENGINE,
         execution_mode="manual", creator_fields=current_actor_task_fields(),
         on_persisted=verify_at_commit,

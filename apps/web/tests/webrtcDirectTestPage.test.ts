@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { installDomEnvironment } from './helpers/domEnv'
 import { mountDirectTestPage } from '../src/webrtc/bootstrap/directTestPage'
 import { zhCN } from '../src/i18n/locales/zh-CN'
+import { enUS } from '../src/i18n/locales/en-US'
 import type { connectWebRtcDirect, WebRtcConnectionHandle } from '../src/webrtc/peerClient'
 import type { runTcpProbe } from '../src/webrtc/tcpProbeClient'
 
@@ -218,5 +219,44 @@ test('toggles direct-test-active scroll class on mount and cleanup so expanded r
     assert.equal(document.documentElement.classList.contains('direct-test-active'), true)
     cleanup()
     assert.equal(document.documentElement.classList.contains('direct-test-active'), false)
+  } finally { await window.happyDOM.close() }
+})
+
+test('renders fully localized English direct test page without hardcoded Chinese', async () => {
+  const { document, window } = installDomEnvironment()
+  try {
+    window.WorkStepTcpProbe = { postMessage() {}, onmessage: null }
+    const root = document.createElement('div'); document.body.append(root)
+    const probe = (async options => {
+      options.onStage('udpMapping')
+      options.onDiagnostics?.({
+        stage: 'udpPunch',
+        mode: 'udp',
+        localEndpoint: '112.96.45.28:54642',
+        remoteEndpoint: '183.34.161.16:63999',
+        opened: 256,
+        sent: 120,
+        received: 4,
+        validReceived: 4,
+        desktopSent: 300,
+        desktopReceived: 4,
+        desktopValidReceived: 4,
+        peer: '183.34.161.16:63999',
+        desktopPeer: '112.96.45.28:37368',
+        authenticated: true,
+        desktopAuthenticated: true,
+      })
+      return 18
+    }) as typeof runTcpProbe
+    mountDirectTestPage(root, 'device', enUS.webrtcP2p, undefined, probe)
+    const key = root.querySelector<HTMLInputElement>('input')!
+    key.value = 'e'.repeat(32); key.dispatchEvent(new Event('input'))
+    root.querySelector<HTMLButtonElement>('[data-method=udp-multi] button[data-run]')!.click()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const text = root.textContent || ''
+    assert.match(text, /Direct connection test/)
+    assert.match(text, /Test all/)
+    assert.match(text, /18 ms/)
+    assert.doesNotMatch(text, /\p{Script=Han}/u, `Unexpected Chinese characters in English UI: ${text}`)
   } finally { await window.happyDOM.close() }
 })

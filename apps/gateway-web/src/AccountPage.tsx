@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AdminTabs } from './AdminTabs'
 import { loginUsername } from './AdminSelection'
 import { AccountSecurityPanel } from './AccountSecurityPanel'
+import { AccountSocialLogins } from './AccountSocialLogins'
 import { AccountUsagePanel } from './AccountUsagePanel'
 export { validPasswordChange } from './AccountSecurityPanel'
 
@@ -50,7 +51,7 @@ export function AccountPage() {
    {error && <p className="gateway-auth-error" role="alert">{localizeGatewayError(error)}</p>}
    <AdminTabs label="用户中心" value={tab} onChange={value=>setParams(value==='security'?{view:'security'}:{})} items={[
     {id:'overview',label:'用量概览',content:<AccountUsagePanel onExpired={expire}/>},
-    {id:'security',label:'安全设置',content:<AccountSecurityPanel user={session.user} csrf={session.csrf_token} passwordRequired={session.password_confirmation_required!==false} onExpired={expire}/>},
+    {id:'security',label:'安全设置',content:<><AccountSecurityPanel user={session.user} csrf={session.csrf_token} passwordRequired={session.password_confirmation_required!==false} onExpired={expire}/><AccountSocialLogins csrf={session.csrf_token}/></>},
    ]}/>
   </>}
  </section>

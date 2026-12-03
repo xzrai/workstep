@@ -19,3 +19,6 @@
   font-weight: 600;
   position: relative;
 }
+
+.robot-avatar-shape-eyes { color: #17232d; stroke: currentColor; stroke-width: 2.6; }
+.robot-avatar--shape { overflow: visible; }

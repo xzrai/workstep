@@ -73,7 +73,7 @@ export function AdminIdentitySourcesPanel({ onSourceChange, onReconciled }: {
 
   useEffect(() => {
     const controller = new AbortController()
-    const params = new URLSearchParams({ sort: filters.sort, direction: filters.direction,
+    const params = new URLSearchParams({ directory_only: 'true', sort: filters.sort, direction: filters.direction,
       page: String(filters.page), page_size: '25' })
     if (filters.q) params.set('q', filters.q)
     if (filters.provider) params.set('provider', filters.provider)

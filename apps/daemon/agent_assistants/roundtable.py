@@ -35,6 +35,62 @@ def _is_inline_summary_request(turn, request):
             and not turn.get("side") and not turn["target_agent_id"])
 
 
+def _normalize_follow_up_target(item, members=None):
+    raw = (item.target_agent_id or "").strip()
+    if raw == store.HOST:
+        return store.HOST
+    if members is not None and raw in members:
+        return raw
+    if raw.casefold() in {"coordinator_id", "coordinator"}:
+        return store.HOST
+    if members is not None:
+        host_name = ((members.get(store.HOST) or {}).get("name") or "").strip()
+        if host_name and raw == host_name:
+            return store.HOST
+    return raw
+
+
+def _scheduled_downstream_agents(assignments, work_key, claimed, replies):
+    """Return member IDs already scheduled (directly or transitively) after work_key."""
+    upstream_keys = {work_key}
+    downstream = set()
+    changed = True
+    while changed:
+        changed = False
+        for job_name, job_owner, _, job_deps in assignments:
+            if job_name in claimed or job_name in replies or job_name in upstream_keys:
+                continue
+            if any(dep in upstream_keys for dep in job_deps):
+                upstream_keys.add(job_name)
+                downstream.add(job_owner)
+                changed = True
+    return downstream
+
+
+_PROVIDER_BALANCE_MARKERS = (
+    " 402", "status 402", "http 402", "payment required",
+    "insufficient_quota", "quota exceeded", "exceeded your current quota",
+    "insufficient balance", "insufficient credits", "credit balance",
+    "billing details", "余额不足", "额度耗尽", "额度不足",
+)
+_RATE_LIMIT_MARKERS = (
+    " 429", "status 429", "http 429", "rate limit", "rate_limit", "too many requests",
+)
+
+
+def _classify_roundtable_error(exc):
+    detail = str(exc).lower()
+    if "request budget exhausted" in detail:
+        return "partial", "roundtable_budget"
+    if any(marker in detail for marker in _PROVIDER_BALANCE_MARKERS):
+        return "failed", "roundtable_provider_balance"
+    if any(marker in detail for marker in _RATE_LIMIT_MARKERS):
+        return "failed", "roundtable_rate_limit"
+    if "provider" in detail or "engine not available" in detail or "not configured" in detail:
+        return "failed", "roundtable_provider"
+    return "failed", "roundtable_engine"
+
+
 class RoundChanged(Exception):
     """The persisted round or member no longer owns the result."""
 
@@ -545,7 +601,10 @@ class RoundtableModule:
         from agent_assistants.roundtable_model import validate_roundtable_engine
         from services.chat_permissions import is_valid_permission_mode, validate_permission_selection
 
+        from agent_assistants.roundtable_avatars import validate_appearance
+
         updated = dict(changes)
+        validate_appearance(updated)
         engine = updated.get("engine", member.get("engine", "tau"))
         engine_changed = engine != member.get("engine", "tau")
         if engine_changed:
@@ -909,7 +968,10 @@ class RoundtableModule:
         try:
             async with asyncio.timeout(budget.WALL_SECONDS * budget.MAX_COORDINATOR_REQUESTS):
                 partial = await self._run_round(key, claimed, budget)
-            await self._finish(key, claimed["id"], "partial" if partial else "succeeded")
+            await self._finish(
+                key, claimed["id"], "partial" if partial else "succeeded",
+                claimed.get("round_error") if partial else None,
+            )
         except asyncio.CancelledError:
             await self._finish(key, claimed["id"], "interrupted")
             raise
@@ -921,17 +983,8 @@ class RoundtableModule:
             await self._finish(key, claimed["id"], "partial", "roundtable_result")
         except Exception as exc:
             logger.exception("Roundtable turn failed")
-            detail = str(exc).lower()
-            if "request budget exhausted" in detail:
-                await self._finish(key, claimed["id"], "partial", "roundtable_budget")
-            elif " 429" in detail or "rate limit" in detail:
-                await self._finish(key, claimed["id"], "failed", "roundtable_rate_limit")
-            elif " 402" in detail:
-                await self._finish(key, claimed["id"], "failed", "roundtable_provider_balance")
-            elif "provider" in detail or "engine not available" in detail or "not configured" in detail:
-                await self._finish(key, claimed["id"], "failed", "roundtable_provider")
-            else:
-                await self._finish(key, claimed["id"], "failed", "roundtable_engine")
+            status, error_code = _classify_roundtable_error(exc)
+            await self._finish(key, claimed["id"], status, error_code)
 
     @staticmethod
     def _has_pending(key):
@@ -992,6 +1045,20 @@ class RoundtableModule:
         else:
             state["direct_work"] = None
             previous_work = unfinished_work(state) if turn.topic_id == state["topic_id"] else []
+            if previous_work:
+                missing_report_ids = [
+                    item["reply"]["reference"]["message_id"]
+                    for item in previous_work
+                    if item["reply"] and not item["reply"].get("report")
+                    and (item["reply"].get("reference") or {}).get("message_id")
+                ]
+                if missing_report_ids:
+                    bodies = dict(
+                        ChatMessage.select(ChatMessage.id, ChatMessage.content).where(
+                            (ChatMessage.session == session.id) & (ChatMessage.id.in_(missing_report_ids))
+                        ).tuples()
+                    )
+                    previous_work = unfinished_work(state, message_bodies=bodies)
             if not previous_work:
                 state["pending_host_round_id"] = turn.id
         return {
@@ -1081,7 +1148,7 @@ class RoundtableModule:
                     freshness[source_id] = _source_current(project, key[1], source)
                 return freshness[source_id]
             for entry in topic["entries"][-5:] if topic else []:
-                projected = {k: v for k, v in entry.items() if k != "sources"}
+                projected = {k: v for k, v in entry.items() if k not in {"sources", "report"}}
                 if not all(source_current(src) for src in entry.get("sources", [])):
                     projected.update(kind="unverified", needs_review=True)
                 entries.append(projected)
@@ -1435,7 +1502,7 @@ class RoundtableModule:
             ):
                 topic_id = new_id(key[0])
                 state["topics"][topic_id] = {
-                    "id": topic_id, "title": result.topic, "summary": "", "board": "", "entries": [], "plan": None,
+                    "id": topic_id, "title": result.topic, "summary": "", "board": "", "entries": [],
                 }
                 state["topic_id"] = topic_id
                 RoundtableRound.update(topic_id=topic_id).where(RoundtableRound.id == turn["id"]).execute()
@@ -1448,6 +1515,7 @@ class RoundtableModule:
                 topic.pop("adjusted_assignments", None)
                 topic["round_goal"] = goal
                 topic["board"] = (result.board or goal)[:1200]
+                topic["board_sources"] = []
                 assignments = []
                 for item in ordered:
                     target_id = targets[item.name]
@@ -1510,12 +1578,20 @@ class RoundtableModule:
             user_name = None
             if turn["target_agent_id"] == member["id"]:
                 user_name = ChatMessage.get_by_id(turn["message_id"]).author_name or ""
-            candidates = {
-                item.target_agent_id: item for item in (result.follow_ups or ([legacy] if legacy else []))
-                if item.target_agent_id in eligible and item.target_agent_id in state["members"]
-                and state["members"][item.target_agent_id].get("enabled", True)
-                and store.HOST not in item.depends_on and (item.target_agent_id != store.HOST or not item.depends_on)
-            }
+            candidates = {}
+            for item in (result.follow_ups or ([legacy] if legacy else [])):
+                raw_target = item.target_agent_id
+                target_id = _normalize_follow_up_target(item, state["members"])
+                normalized = item if target_id == raw_target else item.model_copy(update={"target_agent_id": target_id})
+                is_eligible = target_id in eligible or (
+                    target_id == store.HOST and raw_target in eligible
+                    and (len(lineage) < MAX_FOLLOW_UPS or _is_inline_summary_request(turn, normalized))
+                )
+                if (is_eligible and target_id in state["members"]
+                        and state["members"][target_id].get("enabled", True)
+                        and store.HOST not in normalized.depends_on
+                        and (target_id != store.HOST or not normalized.depends_on)):
+                    candidates[target_id] = normalized
             accepted = {}
             dispatch_count = 0
             while candidates:
@@ -1547,15 +1623,14 @@ class RoundtableModule:
                     topic["summary"] = (result.summary or result.content)[:600]
                     topic["board"] = (result.board or result.summary or result.content)[:1200]
                     topic["summary_sources"] = sources
+                    topic["board_sources"] = sources
                     self._record_findings(topic, result, message.id, member["id"], evidence_by_id, key)
-                    if result.plan:
-                        if topic["plan"]:
-                            topic.setdefault("past_plans", []).append(topic["plan"])
-                        topic["plan"] = {"id": message.id, "content": result.plan, "sources": sources}
                 else:
                     topic["entries"].append({
                         "id": message.id, "work_key": work_key, "kind": "assumption" if result.finding_kind == "unverified" else "suggestion",
-                        "content": result.summary or result.content[:480], "round_id": turn["id"],
+                        "content": result.summary or result.content[:480],
+                        **({"report": result.content[:500]} if result.summary and result.summary != result.content else {}),
+                        "round_id": turn["id"],
                         "agent_id": member["id"], "source_ids": [message.id], "sources": sources,
                     })
             direct = state.get("side_rounds", {}).get(turn["id"]) if turn.get("side") else (
@@ -1660,7 +1735,9 @@ class RoundtableModule:
                 topic["entries"].append({
                     "id": new_id(key[0]), "result_message_id": reply["reference"]["message_id"],
                     "work_key": name, "kind": "suggestion",
-                    "content": reply["content"], "round_id": turn["id"],
+                    "content": reply["content"],
+                    **({"report": reply["report"]} if reply.get("report") else {}),
+                    "round_id": turn["id"],
                     "agent_id": reply["reference"]["agent_id"], "source_ids": [reply["reference"]["message_id"]],
                 })
         await self._update(key, save)
@@ -1756,6 +1833,7 @@ class RoundtableModule:
                         } for job in jobs)
                     if result.board:
                         topic["board"] = result.board
+                        topic["board_sources"] = []
                 self._save_member(state, turn, member, result, native)
                 return jobs, stopped
 
@@ -1988,10 +2066,15 @@ class RoundtableModule:
                     member["_included_insert_ids"] = included_inserts
                     lineage = lineages[name]
                     follow_up_requests = result.follow_ups or ([result.follow_up] if result.follow_up else [])
+                    for item in follow_up_requests:
+                        resolved_target = _normalize_follow_up_target(item)
+                        if resolved_target != item.target_agent_id:
+                            item.target_agent_id = resolved_target
                     eligible = {item.target_agent_id for item in follow_up_requests}
                     inline_summaries = {item.target_agent_id for item in follow_up_requests
                                         if _is_inline_summary_request(turn, item)}
                     eligible -= set(lineage) - {store.HOST}
+                    eligible -= _scheduled_downstream_agents(assignments, name, claimed, replies) - {store.HOST}
                     if len(lineage) >= MAX_FOLLOW_UPS:
                         eligible -= {store.HOST} - inline_summaries
                     slots = min(len(eligible - inline_summaries), MAX_FOLLOW_UPS - follow_ups)
@@ -2037,6 +2120,9 @@ class RoundtableModule:
                         except RoundChanged:
                             pass
                 issues[name] = "timeout" if isinstance(exc, TimeoutError) else "failed"
+                _, member_error = _classify_roundtable_error(exc)
+                if member_error in {"roundtable_provider_balance", "roundtable_rate_limit", "roundtable_provider"}:
+                    turn.setdefault("round_error", member_error)
                 partial = True
         running = {}
         deliveries = set()
@@ -2115,7 +2201,7 @@ class RoundtableModule:
                         ],
                     },
                 )
-                if result.plan and not result.source_ids:
+                if not result.source_ids:
                     result.source_ids = list(dict.fromkeys(
                         source_id for reply in replies.values() for source_id in reply["source_ids"]
                         if source_id in summary_evidence

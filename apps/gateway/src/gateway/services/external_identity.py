@@ -45,6 +45,7 @@ async def _display_name_user(session, source_id: str, subject: str, display_name
         return None
     matches = (await session.scalars(select(User).where(
         User.display_name == display_name,
+        User.registration_source.not_in(("github", "google")),
     ).limit(2))).all()
     if len(matches) > 1:
         raise DisplayNameConflict()
@@ -76,7 +77,7 @@ class ExternalIdentityService:
                             callback_token_env: str | None = None,
                             callback_aes_key_env: str | None = None, options: dict | None = None) -> IdentitySource:
         source = IdentitySource(
-            id=str(uuid4()), provider=provider, tenant_id=tenant_id,
+            id=provider if provider in {"github", "google"} else str(uuid4()), provider=provider, tenant_id=tenant_id,
             client_id=client_id, secret_env=secret_env, agent_id=agent_id,
             callback_token_env=callback_token_env,
             callback_aes_key_env=callback_aes_key_env,
@@ -211,14 +212,23 @@ class ExternalIdentityService:
                         if directory_person is not None and not directory_person.active:
                             raise GatewayError('forbidden', 'Directory member inactive')
                     else:
-                        # Enabled enterprise sources admit verified members independently
-                        # of the policy governing public password registration.
-                        user = await _display_name_user(session, source_id, profile.subject, profile.display_name)
+                        status = "active"
+                        if source.provider in {"github", "google"}:
+                            from gateway.services.login_policy import password_login_enabled
+                            mode = await session.scalar(update(PlatformSetting).where(
+                                PlatformSetting.key == "registration_mode"
+                            ).values(value_json=PlatformSetting.value_json).returning(PlatformSetting.value_json))
+                            if mode not in ('"open"', '"open_with_approval"') or not await password_login_enabled(session):
+                                raise GatewayError("forbidden", "Registration is closed")
+                            status = "active" if mode == '"open"' else "pending"
+                            user = None
+                        else:
+                            user = await _display_name_user(session, source_id, profile.subject, profile.display_name)
                         if user is None:
                             user = User(
                                 id=str(uuid4()), username=_external_username(source_id, profile.subject),
                                 display_name=profile.display_name, password_hash=None,
-                                status="active",
+                                status=status,
                                 registration_source=source.provider,
                             )
                             session.add(user)
@@ -237,7 +247,7 @@ class ExternalIdentityService:
                     if not binding_user_id and user.status == "active":
                         user.last_login_at = _now()
                         auth_session, token = IdentityService._create_session(user.id)
-                        auth_session.authentication_method = "scan"
+                        auth_session.authentication_method = "oauth" if source.provider in {"github", "google"} else "scan"
                         auth_session.authentication_provider = source.provider
                         session.add(auth_session)
                     from gateway.services.login_audit import add_login_audit

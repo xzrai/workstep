@@ -58,7 +58,7 @@ _ROUNDTABLE_WRITE = {
     "PATCH": re.compile(_ROUNDTABLE + r"/(?:members|drafts)/[A-Za-z0-9_-]{1,128}\Z"),
     "DELETE": re.compile(_ROUNDTABLE + r"/(?:drafts|members)/[A-Za-z0-9_-]{1,128}\Z"),
 }
-_ROUNDTABLE_HANDOFF = re.compile(_ROUNDTABLE + r"/plans/[A-Za-z0-9_-]{1,128}/handoff\Z")
+_ROUNDTABLE_HANDOFF = re.compile(_ROUNDTABLE + r"/(?:plans|board)/[A-Za-z0-9_-]{1,128}/handoff\Z")
 _CHAT_MESSAGE_EVENTS = re.compile(
     r"/api/chat-sessions/[A-Za-z0-9_-]{1,128}/messages/"
     r"[A-Za-z0-9_-]{1,128}/events\Z")

@@ -43,6 +43,7 @@ export function DeviceAdminPage() {
   const [sessionRevision, setSessionRevision] = useState(0)
   const [csrf, setCsrf] = useState('')
   const [devices, setDevices] = useState<AdminDevice[]>([])
+  const [pendingRegistrations, setPendingRegistrations] = useState<{ id: string; device_id: string; name: string }[]>([])
   const [webRtcDevices, setWebRtcDevices] = useState<WebRtcAdminDevice[]>([])
   const [filters, setFilters] = useState<DeviceFilters>({ health: linkedHealth, status: linkedStatus, q: '', sort: 'created_at',
     direction: 'desc', page: 1, pageSize: 25 })
@@ -50,7 +51,7 @@ export function DeviceAdminPage() {
   const [total, setTotal] = useState(0)
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [selected, setSelected] = useState<{ device: AdminDevice; action: DeviceAction } | null>(null)
+  const [selected, setSelected] = useState<{ device: Pick<AdminDevice, "id" | "name">; registrationId?: string; action: DeviceAction } | null>(null)
   const [grantDevice, setGrantDevice] = useState<AdminDevice | null>(null)
   const [ownerDevice, setOwnerDevice] = useState<AdminDevice | null>(null)
   const [renameDevice, setRenameDevice] = useState<AdminDevice | null>(null)
@@ -82,7 +83,7 @@ export function DeviceAdminPage() {
   useEffect(() => {
     if (status !== 'ready') return
     const controller = new AbortController()
-    setLoading(true); setError(''); setDevices([]); setWebRtcDevices([]); setTotal(0)
+    setLoading(true); setError(''); setDevices([]); setWebRtcDevices([]); setPendingRegistrations([]); setTotal(0)
     void fetch(`/api/admin/devices?${buildDeviceListQuery(filters)}`, {
       credentials: 'same-origin', signal: controller.signal,
     }).then(async response => {
@@ -92,6 +93,7 @@ export function DeviceAdminPage() {
       const result = await response.json()
       if (!controller.signal.aborted) {
         setDevices(result.devices ?? [])
+        setPendingRegistrations(result.webrtc_pending ?? [])
         setWebRtcDevices(result.webrtc_devices ?? [])
         setTotal(result.total ?? 0)
       }
@@ -196,10 +198,18 @@ export function DeviceAdminPage() {
           <h3 id="webrtc-devices-heading">WebRTC 直连设备</h3>
           <span>共 {webRtcDevices.length} 台在线</span>
         </div>
-        {webRtcDevices.length === 0 ? (
+        {webRtcDevices.length === 0 && pendingRegistrations.length === 0 ? (
           !loading && !error && <p className="gateway-webrtc-empty">当前没有在线的 WebRTC 注册设备。</p>
         ) : (
           <AdminRecordTable busy={loading} columns={['设备名称', '信令状态', '绑定方式', '连接 IP', '接入地址', '操作']}>
+            {pendingRegistrations.map(item => (
+              <tr key={item.id}>
+                <td><strong>{item.name}</strong><small className="gateway-admin-cell-meta">{item.device_id}</small></td>
+                <td>待审批</td><td>仅信令注册</td><td>—</td><td>—</td>
+                <td><button type="button" onClick={() => setSelected({ device: { id: item.device_id, name: item.name },
+                  action: 'approve', registrationId: item.id })}>批准</button></td>
+              </tr>
+            ))}
             {webRtcDevices.map((item) => (
               <tr key={item.device_id}>
                 <td>
@@ -244,7 +254,7 @@ export function DeviceAdminPage() {
       <AdminAccessGrants id={grantDevice.id} name={grantDevice.name} kind="devices" csrf={csrf}
         onChanged={() => setRevision(value => value + 1)} />
     </AdminManagementDialog>}
-    {selected && <AdminDeviceActionDialog device={selected.device} action={selected.action} csrf={csrf}
+    {selected && <AdminDeviceActionDialog device={selected.device} action={selected.action} registrationId={selected.registrationId} csrf={csrf}
       onClose={() => setSelected(null)} onComplete={() => {
         setSelected(null)
         setRevision(value => value + 1)

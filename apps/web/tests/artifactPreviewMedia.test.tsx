@@ -25,3 +25,40 @@ for(const type of ['audio','video'] as const){
     }finally{await act(async()=>root.unmount());container.remove();fsApi.preview=original;globalThis.fetch=previousFetch;await window.happyDOM.close()}
   })
 }
+
+test('direct video preview falls back to Blob playback if streaming URL fails on a <= 20 MiB video',async()=>{
+  const {window}=installDomEnvironment()
+  window.happyDOM.setURL('http://localhost/p2p/device/chat')
+  Object.defineProperty(window.navigator,'serviceWorker',{configurable:true,value:{controller:{}}})
+  const original=fsApi.preview,previousFetch=globalThis.fetch
+  const origCreateObjUrl=URL.createObjectURL,origRevokeObjUrl=URL.revokeObjectURL
+  let mediaFetches=0
+  fsApi.preview=async()=>({type:'video',content:'',content_type:'video/mp4',file_size:1_005_339,extension:'.mp4'})
+  globalThis.fetch=async input=>{
+    if(String(input).includes('/fs/file')){
+      mediaFetches++
+      return new Response(new Uint8Array([0,0,0,32]),{status:200,headers:{'Content-Type':'video/mp4'}})
+    }
+    return Response.json({})
+  }
+  URL.createObjectURL=()=>'blob:fallback-video'
+  URL.revokeObjectURL=()=>{}
+  const container=document.body.appendChild(document.createElement('div')),root=createRoot(container)
+  try{
+    await act(async()=>{root.render(<I18nProvider><ArtifactPreview path="clip.mp4" projectId="p"/></I18nProvider>);await new Promise(r=>setTimeout(r,20))})
+    const video=container.querySelector('video')!
+    assert.match(video.getAttribute('src')||'',/^\/p2p\/device\/__host\/api\/fs\//)
+    assert.equal(mediaFetches,0)
+    await act(async()=>{
+      video.dispatchEvent(new window.Event('error'))
+      await new Promise(r=>setTimeout(r,30))
+    })
+    assert.equal(mediaFetches,1)
+    assert.equal(container.querySelector('video')?.getAttribute('src'),'blob:fallback-video')
+  }finally{
+    await act(async()=>root.unmount());container.remove()
+    fsApi.preview=original;globalThis.fetch=previousFetch
+    URL.createObjectURL=origCreateObjUrl;URL.revokeObjectURL=origRevokeObjUrl
+    await window.happyDOM.close()
+  }
+})

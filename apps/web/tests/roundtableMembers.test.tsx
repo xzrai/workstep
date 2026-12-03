@@ -35,6 +35,22 @@ test('manual member creation keeps a draft, configures models, retries and saves
         { id: 'antigravity', name: 'Antigravity', installed: true, configured: true, verified: true, supports_coordinator: true, permission_modes: ['ask', 'danger-full-access'] },
       ]}
       providers={[]} onCreated={id => { created = id }} onClose={() => {}} /></I18nProvider>))
+    assert.equal(document.querySelectorAll('.roundtable-shape-options button').length, 0)
+    await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-appearance-trigger')!.click())
+    assert.equal(document.querySelectorAll('.roundtable-shape-options button').length, 20)
+    assert.equal(document.querySelectorAll('.roundtable-color-options button').length, 10)
+    const random = Math.random
+    try {
+      Math.random = () => 0
+      await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-appearance-random')!.click())
+      assert.equal(document.querySelector('.roundtable-shape-options button[aria-pressed="true"]')?.getAttribute('aria-label'), '圆角方')
+      assert.equal(document.querySelector('.roundtable-color-options button[aria-pressed="true"]')?.getAttribute('aria-label'), '蓝色')
+    } finally { Math.random = random }
+
+    await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-shape-options button[aria-label="小云朵"]')!.click())
+    await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-color-options button[aria-label="紫色"]')!.click())
+    await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-appearance-dialog .confirm-dialog-header > button')!.click())
+    assert.equal(document.querySelector('.roundtable-appearance-dialog') === null, true)
     assert.equal(button('添加').disabled, true)
     assert.equal(document.querySelector('.roundtable-member-model-summary')?.textContent, 'Codex CLI · 默认')
     const name = document.querySelector<HTMLInputElement>('input[maxlength="40"]')!
@@ -66,6 +82,8 @@ test('manual member creation keeps a draft, configures models, retries and saves
     assert.equal(created, '')
     await act(async () => button('添加').click())
     assert.equal(created, 'new-member')
+    assert.equal(requests[0].avatar_shape, 'cloud')
+    assert.equal(requests[1].avatar_color, 'purple')
     assert.equal(requests[1].name, '界面验收')
     assert.equal(requests[1].prompt, '检查移动端界面并执行验收。')
     assert.equal(requests[1].model, 'review-model')
@@ -118,9 +136,17 @@ test('member editing saves a new name while retaining the member identity', asyn
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(name, '客户端开发')
       name.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
+    await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-appearance-trigger')!.click())
+    await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-shape-options button[aria-label="小水滴"]')!.click())
+    await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-color-options button[aria-label="绿色"]')!.click())
+    await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-appearance-dialog .confirm-dialog-header > button')!.click())
+    assert.equal(document.querySelector('.roundtable-appearance-dialog') === null, true)
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '保存')!.click())
     assert.equal(saved[0].id, 'dev')
     assert.equal(saved[0].name, '客户端开发')
+    assert.equal(saved[0].avatar_shape, 'drop')
+    assert.equal(saved[0].avatar_color, 'green')
+    assert.equal(Object.hasOwn(saved[0], 'engine'), false)
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()

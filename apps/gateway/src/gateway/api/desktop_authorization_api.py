@@ -1,4 +1,5 @@
 from gateway.api.adapters import invoke
+from gateway.services.webrtc_registration import approve_registration
 from gateway.services.desktop_authorization_api import gateway_key as _handle_gateway_key, authorize_desktop as _handle_authorize_desktop, redeem_desktop_code as _handle_redeem_desktop_code, approve_device as _handle_approve_device, list_devices as _handle_list_devices, disable_device as _handle_disable_device, revoke_device as _handle_revoke_device
 
 from typing import Literal
@@ -32,6 +33,11 @@ async def redeem_desktop_code(request: Request, body: DesktopTokenInput):
 @router.post("/admin/devices/{device_id}/approve", status_code=204)
 async def approve_device(request: Request, device_id: str):
     return await invoke(_handle_approve_device, request=request, device_id=device_id)
+
+
+@router.post("/admin/webrtc-registrations/{registration_id}/approve", status_code=204)
+async def approve_webrtc_registration(request: Request, registration_id: str):
+    return await invoke(approve_registration, request=request, registration_id=registration_id)
 
 
 @router.put('/admin/devices/{device_id}/name', status_code=204)

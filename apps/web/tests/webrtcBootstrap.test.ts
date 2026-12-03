@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { MessageChannel } from 'node:worker_threads'
 import { serveDirectResource } from '../src/webrtc/directResourceBridge'
 import { describeDirectPath } from '../src/webrtc/directMode'
+import { formatTemplate, resolveBootstrapLocale, selectBootstrapMessages } from '../src/webrtc/bootstrap/i18n'
 import { zhCN } from '../src/i18n/locales/zh-CN'
 
 test('resource worker isolates devices and keeps signaling/bootstrap outside the direct route',()=>{
@@ -176,4 +177,83 @@ test('resource worker normalizes retry namespace /__host/__rN/ to canonical daem
   assert.equal((await reader.read()).done,true)
   await Promise.all(waitUntilPromises)
   assert.equal(cachePutResolved,true)
+})
+
+test('resource worker routes /__host/ media Range requests even with empty clientId and keeps SW alive until stream ends',async()=>{
+  let listener!: (event: unknown)=>void
+  let releaseChunk!: ()=>void
+  let streamFinished=false
+  const waitUntilPromises: Promise<unknown>[]=[]
+  const windowClient={type:'window',url:'https://gateway.test/p2p/dev-video/chat',postMessage(data: {path:string;range?:string},ports: MessagePort[]){
+    void serveDirectResource(ports[0],data,async()=>{
+      let step=0
+      return new Response(new ReadableStream<Uint8Array>({
+        async pull(controller){
+          if(step===0){ step=1; controller.enqueue(new Uint8Array([1,2,3,4])); return }
+          await new Promise<void>(resolve=>{ releaseChunk=resolve })
+          controller.close()
+        },
+      }),{status:206,headers:{'Content-Type':'video/mp4','Content-Range':'bytes 262144-262147/1005339','Content-Length':'4'}})
+    })
+  }}
+  const context=vm.createContext({URL,Response,ReadableStream,Uint8Array,MessageChannel,setTimeout,clearTimeout,
+    self:{
+      location:{origin:'https://gateway.test'},
+      addEventListener(type:string,callback:typeof listener){if(type==='fetch')listener=callback},
+      clients:{
+        get:async()=>undefined,
+        matchAll:async()=>[windowClient],
+      },
+    },
+  })
+  vm.runInContext(readFileSync(new URL('../src/webrtc/bootstrap/worker.js',import.meta.url),'utf8'),context)
+
+  let responsePromise!: Promise<Response>
+  listener({
+    request:new Request('https://gateway.test/p2p/dev-video/__host/api/fs/file?path=demo.mp4',{headers:{Range:'bytes=262144-'}}),
+    clientId:'',
+    respondWith(p:Promise<Response>){ responsePromise=p },
+    waitUntil(p:Promise<unknown>){ waitUntilPromises.push(p.then(()=>{ streamFinished=true })) },
+  })
+  const res=await responsePromise
+  assert.equal(res.status,206)
+  assert.equal(res.headers.get('Content-Length'),'4')
+  assert.ok(waitUntilPromises.length>=1,'must call event.waitUntil to keep SW alive while streaming media')
+  assert.equal(streamFinished,false)
+  const reader=res.body!.getReader()
+  assert.deepEqual([...(await reader.read()).value!],[1,2,3,4])
+  releaseChunk()
+  assert.equal((await reader.read()).done,true)
+  await Promise.all(waitUntilPromises)
+  assert.equal(streamFinished,true)
+})
+
+test('resolveBootstrapLocale matches main workbench priority and handles storage, navigator, and RTL',()=>{
+  const memory=(value:string|null)=>({getItem(key:string){return key==='workstep.locale'?value:null}})
+  assert.equal(resolveBootstrapLocale({storage:memory(JSON.stringify({state:{locale:'ja-JP'}})),navigatorLanguage:'en-US'}),'ja-JP')
+  assert.equal(resolveBootstrapLocale({storage:memory(JSON.stringify({state:{locale:'custom',language:{manifest:{fallback_locale:'fr-FR'}}}})),navigatorLanguage:'zh-CN'}),'fr-FR')
+  assert.equal(resolveBootstrapLocale({storage:memory('{broken-json'),navigatorLanguage:'zh-HK'}),'zh-TW')
+  assert.equal(resolveBootstrapLocale({storage:memory(null),navigatorLanguage:'zh-CN'}),'zh-CN')
+  assert.equal(resolveBootstrapLocale({storage:memory(null),navigatorLanguage:'ja'}),'ja-JP')
+  assert.equal(resolveBootstrapLocale({storage:memory(null),navigatorLanguage:'fr-CA'}),'fr-FR')
+  assert.equal(resolveBootstrapLocale({storage:memory(null),navigatorLanguage:'de-AT'}),'de-DE')
+  assert.equal(resolveBootstrapLocale({storage:memory(null),navigatorLanguage:'ar-SA'}),'ar')
+  assert.equal(resolveBootstrapLocale({storage:memory(null),navigatorLanguage:'es-ES'}),'en-US')
+  assert.equal(resolveBootstrapLocale({storage:memory(null),navigatorLanguage:null}),'zh-CN')
+
+  const doc={documentElement:{lang:'',dir:''}} as unknown as Document
+  const catalog={'zh-CN':'zh','en-US':'en','zh-TW':'tw','ja-JP':'ja','fr-FR':'fr','de-DE':'de','ar':'ar'}
+  const arSelected=selectBootstrapMessages(catalog,{storage:memory(null),navigatorLanguage:'ar-EG',doc})
+  assert.equal(arSelected.locale,'ar')
+  assert.equal(arSelected.messages,'ar')
+  assert.equal(doc.documentElement.lang,'ar')
+  assert.equal(doc.documentElement.dir,'rtl')
+
+  const enSelected=selectBootstrapMessages(catalog,{storage:memory(JSON.stringify({state:{locale:'en-US'}})),navigatorLanguage:'zh-CN',doc})
+  assert.equal(enSelected.locale,'en-US')
+  assert.equal(enSelected.messages,'en')
+  assert.equal(doc.documentElement.lang,'en-US')
+  assert.equal(doc.documentElement.dir,'ltr')
+
+  assert.equal(formatTemplate('Failed ({status})',{status:503}),'Failed (503)')
 })
