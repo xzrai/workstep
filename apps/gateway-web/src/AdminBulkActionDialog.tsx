@@ -3,7 +3,7 @@ import { PasswordConfirmation, confirmStepUp, useStepUpPassword } from './Passwo
 import { useRef, useState } from 'react'
 import { GatewayConfirmDialog } from './GatewayConfirmDialog'
 
-export type BulkAction = {title: string; label: string; message: string; url: string; body: object; password?: boolean}
+export type BulkAction = {title: string; label: string; message: string; url: string; body: object; password?: boolean; conflictMessage?: string}
 export function AdminBulkActionDialog({action, csrf, onClose, onDone}: {
  action: BulkAction; csrf: string; onClose: () => void; onDone: () => void
 }) {
@@ -21,7 +21,7 @@ export function AdminBulkActionDialog({action, csrf, onClose, onDone}: {
     if (!step.ok) throw Error('Password verification failed, please try again.')
    }
    const result = await fetch(action.url, {method:'POST',credentials:'same-origin',headers,body:JSON.stringify(action.body)})
-   if (!result.ok) throw Error(result.status === 409 ? 'Operation conflict: Please confirm the account status, retain at least one super administrator, and do not modify organization-synced members.'
+   if (!result.ok) throw Error(result.status === 409 ? action.conflictMessage ?? 'Operation conflict: Please confirm the account status, retain at least one super administrator, and do not modify organization-synced members.'
     : result.status === 403 ? 'Insufficient permissions. Accounts outside the administrator and scope cannot be operated.' : 'Operation failed. Please refresh the list and try again.')
    onDone()
   } catch(reason) {setError(reason instanceof Error ? reason.message : 'Operation failed, please try again.')}

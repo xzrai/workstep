@@ -337,7 +337,9 @@ async def admin_list_users(call: GatewayCall, q: str = '',
             ordered = ordered.nulls_last()
         rows = (await session.scalars(select(User).where(*conditions)
             .order_by(ordered, User.id).offset((page - 1) * page_size).limit(page_size))).all()
-        users = [{**public_user(user), "registration_source": user.registration_source,
+        from gateway.services.admin_social_accounts import social_accounts_for_users
+        bindings = await social_accounts_for_users(session, [user.id for user in rows])
+        users = [{**public_user(user), "social_accounts": bindings.get(user.id, []), "registration_source": user.registration_source,
                   "activation_pending": user.registration_source == 'admin_created' and not user.password_hash,
                   "login_username": user.username if user.password_hash else None,
                   "is_recovery": bool(user.is_recovery),

@@ -793,14 +793,16 @@ async def test_resumed_downstream_receives_full_upstream_report_not_just_summary
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("error_text,expected_code", [
-    ("Quota exceeded. Check your plan and billing details.", "roundtable_provider_balance"),
-    ("HTTP 429 insufficient_quota: You exceeded your current quota.", "roundtable_provider_balance"),
-    ("HTTP 402 Payment Required", "roundtable_provider_balance"),
-    ("HTTP 429 Too Many Requests: rate limit exceeded", "roundtable_rate_limit"),
+@pytest.mark.parametrize("error_text", [
+    "Quota exceeded. Check your plan and billing details.",
+    "HTTP 429 insufficient_quota: You exceeded your current quota.",
+    "HTTP 402 Payment Required",
+    "HTTP 429 Too Many Requests: rate limit exceeded",
+    "Connection refused",
+    "upstream closed the stream\nbefore the response completed",
 ])
-async def test_quota_exhaustion_is_classified_as_provider_balance_not_generic_engine_error(
-    roundtable_api, monkeypatch, error_text, expected_code,
+async def test_roundtable_exposes_original_coordinator_error(
+    roundtable_api, monkeypatch, error_text,
 ):
     import main
 
@@ -813,13 +815,47 @@ async def test_quota_exhaustion_is_classified_as_provider_balance_not_generic_en
         raise RuntimeError(error_text)
 
     monkeypatch.setattr(main.roundtable_module, "_model_turn", failing_host)
-    await send(client, project, session, "测试额度错误分类", f"quota-{expected_code}")
+    await send(client, project, session, "触发协调错误", "host-error")
     failed = await wait_for_round(client, project, session, "failed")
-    assert failed["rounds"][-1]["error"] == expected_code
+    assert failed["rounds"][-1]["error"] == error_text
 
 
 @pytest.mark.anyio
-async def test_member_quota_exhaustion_surfaces_provider_balance_error_on_partial_round(
+@pytest.mark.parametrize(("event_payload", "expected"), [
+    ({"message": "Process exited with code 1", "stderr": "connection refused\nupstream closed"},
+     "connection refused\nupstream closed"),
+    ({"message": "Process exited with code 1", "stderr": ""}, "Process exited with code 1"),
+    ({"message": {"message": "upstream error"}, "stderr": "unrelated diagnostic"}, "upstream error"),
+    ({"message": "Process exited with code 1", "stderr": "Rejected credential sample-roundtable-key"},
+     "Rejected credential [redacted]"),
+])
+async def test_roundtable_uses_the_engine_error_detail(roundtable_api, monkeypatch, event_payload, expected):
+    from agent_assistants import roundtable_model
+    from engines.core.events import InternalEvent
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
+
+    async def fake_invoke(engine_id, model, cwd, prompt, session_id, on_event, **kwargs):
+        event = InternalEvent(type="error", data=dict(event_payload))
+        await on_event(event)
+        raise RuntimeError(event.data["message"])
+
+    async def resolve_provider(*_args):
+        return "sample-provider", None
+
+    monkeypatch.setattr(roundtable_model.RoundtableModelRuntime, "_resolve_turn_provider", resolve_provider)
+    monkeypatch.setattr(roundtable_model.config_store, "get_provider", lambda _: {"api_key": "sample-roundtable-key"})
+    monkeypatch.setattr(roundtable_model, "invoke_engine", fake_invoke)
+    await send(client, project, session, "触发引擎错误", "engine-error")
+    failed = await wait_for_round(client, project, session, "failed")
+    assert failed["rounds"][-1]["error"] == expected
+
+
+@pytest.mark.anyio
+async def test_roundtable_exposes_each_member_error_on_partial_round(
     roundtable_api, monkeypatch,
 ):
     import main
@@ -834,11 +870,130 @@ async def test_member_quota_exhaustion_surfaces_provider_balance_error_on_partia
             return {
                 "action": "discuss", "topic": "成员额度", "content": "派给成员。",
                 "board": "目标：成员额度。",
-                "assignments": [{"name": "开发", "role": "engineering", "task": "执行"}],
+                "assignments": [
+                    {"name": "开发", "role": "engineering", "task": "执行"},
+                    {"name": "验证", "role": "tester", "task": "验证"},
+                ],
             }
-        raise RuntimeError("Quota exceeded. Check your plan and billing details.")
+        if member["name"] == "开发":
+            raise RuntimeError("Quota exceeded. Check your plan and billing details.")
+        raise TimeoutError("Upstream stream timed out")
 
     monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
     await send(client, project, session, "触发成员额度耗尽", "member-quota")
     partial = await wait_for_round(client, project, session, "partial")
-    assert partial["rounds"][-1]["error"] == "roundtable_provider_balance"
+    error = partial["rounds"][-1]["error"]
+    assert sorted(error.splitlines()) == [
+        "开发 · Quota exceeded. Check your plan and billing details.",
+        "验证 · Upstream stream timed out",
+    ]
+
+
+@pytest.mark.anyio
+async def test_legacy_native_session_without_profile_starts_fresh_instead_of_resuming(
+    roundtable_api, monkeypatch,
+):
+    import main
+    from agent_assistants import roundtable_model, roundtable_store as store
+    from engines.core.events import InternalEvent
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
+    created_snapshot = successful(await client.post(f"{route(session)}/members", json={
+        "project_id": project.id, "name": "开发", "role": "engineering",
+    }))
+    member_id = next(item["id"] for item in created_snapshot["members"] if item["name"] == "开发")
+
+    # Simulate pre-refactor persisted native threads that only stored _native_stage
+    # (no _native_profile, so the saved native thread lacks unified mode rules / result_schema).
+    def seed_legacy(_session, state):
+        state["members"]["host"].update(
+            _native_id="legacy-intervention-thread",
+            _native_stage="intervention",
+            _native_calls=1,
+        )
+        state["members"]["host"].pop("_native_profile", None)
+        state["members"][member_id].update(
+            _native_id="legacy-member-thread",
+            _native_stage="member",
+            _native_calls=1,
+        )
+        state["members"][member_id].pop("_native_profile", None)
+
+    await main.project_manager.run_db(project.id, lambda _: store.update(project.id, session, seed_legacy))
+
+    calls = []
+
+    class FakeResumeEngine:
+        supports_resume = True
+
+        def spawn_with_retry(self, prompt, cwd, **kwargs):
+            return prompt, kwargs
+
+    async def fake_invoke(engine_id, model, cwd, prompt, session_id, on_event, *, spawner, **kwargs):
+        sent_prompt, spawn_kwargs = spawner(FakeResumeEngine())
+        system = spawn_kwargs["system_prompt"]
+        await on_event(InternalEvent(type="prompt_input", data={"prompt": sent_prompt, "system_prompt": system}))
+        instruction = _extract_section(sent_prompt, "current_message")
+        materials = _extract_json_section(sent_prompt, "roundtable_materials")
+        calls.append({
+            "session_id": spawn_kwargs["session_id"],
+            "system": system,
+            "prompt": sent_prompt,
+            "instruction": instruction,
+            "materials": materials,
+        })
+        if instruction == "加一个客户端架构师先出方案":
+            result = {
+                "action": "discuss", "topic": "移动端客户端", "content": "安排开发继续核验。",
+                "board": "目标：移动端客户端。",
+                "assignments": [{"name": "开发", "role": "engineering", "task": "核验接口"}],
+            }
+            native = "fresh-host-thread"
+        elif instruction == "核验接口":
+            result = {"content": "接口核验完成。", "summary": "接口已核验"}
+            native = "fresh-member-thread"
+        else:
+            result = direct_answer(instruction, "已确认。")
+            native = "fresh-host-thread"
+        return json.dumps(result, ensure_ascii=False), [], native
+
+    monkeypatch.setattr(roundtable_model, "invoke_engine", fake_invoke)
+
+    await _send_and_wait(client, project, session, "加一个客户端架构师先出方案", "legacy-turn-1")
+    await _send_and_wait(client, project, session, "只需要回复确认状态", "legacy-turn-2")
+
+    assert len(calls) == 3
+    host_turn_1, member_turn_1, host_turn_2 = calls
+    # Legacy pre-refactor threads MUST NOT be resumed.
+    assert host_turn_1["session_id"] is None
+    assert "<result_schema>" in host_turn_1["system"]
+    assert host_turn_1["materials"]["mode"] == "host"
+    assert member_turn_1["session_id"] is None
+    assert "<result_schema>" in member_turn_1["system"]
+    # Once migrated to _native_profile, subsequent turns resume the fresh thread normally.
+    assert host_turn_2["session_id"] == "fresh-host-thread"
+
+
+@pytest.mark.anyio
+async def test_invalid_roundtable_result_logs_warning_reason(roundtable_api, monkeypatch, caplog):
+    import logging
+    import main
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
+
+    async def bad_host(*_args, **_kwargs):
+        return {"action": "adjust", "content": "试图在 host 阶段使用 adjust"}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", bad_host)
+    with caplog.at_level(logging.WARNING, logger="agent_assistants.roundtable"):
+        await send(client, project, session, "触发非法 host 决策", "bad-host-result")
+        partial = await wait_for_round(client, project, session, "partial")
+
+    assert partial["rounds"][-1]["error"] == "Only an active intervention can cancel assignments"
+    assert any("Only an active intervention can cancel assignments" in rec.message for rec in caplog.records)

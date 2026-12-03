@@ -21,13 +21,14 @@ export function ThirdPartyAuthSettings({csrf}: {csrf: string}) {
   return ()=>controller.abort()
  },[retry])
  return <section className="gateway-project-grants gateway-third-party-settings">
-  <h3>第三方登录授权</h3>
+  <div className="gateway-setting-action-row"><h3>第三方登录授权</h3>
+   {urls && !editing && <button type="button" onClick={()=>setEditing(true)}>修改回调白名单</button>}
+  </div>
   <p>登记完整回调 URL 后，该系统可通过网关登录并获取用户 ID、账号和显示名。支持 HTTP 和 HTTPS，地址须完全匹配。</p>
   {error&&<p role="alert" className="gateway-auth-error">{localizeGatewayError(error)} <button type="button" onClick={()=>setRetry(value=>value+1)}>重试</button></p>}
   {!urls&&!error&&<p role="status"><span className="gateway-spinner"/> 正在加载回调白名单…</p>}
   {urls&&(editing?<CallbackEditor urls={urls} csrf={csrf} onClose={()=>setEditing(false)} onSaved={value=>{setUrls(value);setEditing(false)}}/>
-   :<>{urls.length?<ul>{urls.map(url=><li key={url}><code>{url}</code></li>)}</ul>:<p>尚未允许第三方回调地址。</p>}
-    <button type="button" onClick={()=>setEditing(true)}>修改回调白名单</button></>)}
+   :urls.length?<ul>{urls.map(url=><li key={url}><code>{url}</code></li>)}</ul>:<p>尚未允许第三方回调地址。</p>)}
  </section>
 }
 

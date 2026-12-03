@@ -37,6 +37,7 @@ try{
   const cdp=await context.newCDPSession(page)
   if(insets)await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets})
   await page.goto('https://size.invalid/')
+  await page.evaluate(()=>{document.documentElement.dataset.skinScheme='light'})
   await page.locator('.digital-presence-particles[data-frame]').waitFor()
   await page.emulateMedia({reducedMotion:'reduce'})
   for(const mode of ['home','atlas']){
@@ -62,6 +63,8 @@ try{
     }
    }
    if(mode==='atlas'){
+    assert.equal(await page.locator('.digital-home--atlas').evaluate(el=>getComputedStyle(el).getPropertyValue('--home-canvas').trim()),mobile?'#080812':'#090913')
+    assert.equal(await page.locator('.atlas-star[data-kind="event"]').first().evaluate(el=>getComputedStyle(el).color),'rgb(174, 178, 184)')
     const sky=page.locator('.memory-atlas-sky'),bounds=await sky.boundingBox()
     const point={x:bounds.x+bounds.width*.45,y:bounds.y+bounds.height*.6}
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]})

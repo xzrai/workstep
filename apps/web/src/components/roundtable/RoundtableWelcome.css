@@ -31,6 +31,7 @@
 
 .roundtable-welcome-starters {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1);
   margin: var(--space-3) 0 0;
   padding: 0;
@@ -41,6 +42,9 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   width: 100%;
+  height: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-align: start;
 }
 
@@ -51,49 +55,60 @@
 .roundtable-welcome-art {
   display: block;
   justify-self: center;
-  width: min(100%, 236px);
+  width: 100%;
   height: auto;
   mix-blend-mode: multiply;
 }
 
 @container (min-width: 620px) {
   .roundtable-welcome-layout {
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.3fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-6);
     max-width: none;
   }
-
-  .roundtable-welcome-copy { max-width: 270px; }
-  .roundtable-welcome-art { width: 100%; }
 }
 
 @media (max-width: 1023px) {
   .roundtable-chat .task-chat-history-scroll:has(.roundtable-welcome) {
     padding: 0;
+    padding-block: 0 !important;
   }
 
+  .task-conversation-content:has(> .roundtable-welcome) { padding-bottom: 0; }
+
   .roundtable-welcome {
+    display: flex;
+    flex: 1 0 auto;
     margin: 0 auto;
-    padding: var(--space-3) 0;
+    padding: var(--space-2) 0;
   }
 
   .roundtable-welcome-layout {
+    flex: 1;
+    align-content: space-evenly;
     grid-template-columns: minmax(0, 1fr);
     max-width: none;
     gap: var(--space-2);
   }
 
   .roundtable-welcome-copy { display: contents; }
-  .roundtable-welcome-copy h2 { margin: 0; }
-  .roundtable-welcome-art { width: min(100%, 236px, 29dvh); }
+  .roundtable-welcome-starters,
+  .roundtable-welcome-heading,
+  .roundtable-welcome-art {
+    justify-self: center;
+    width: min(100%, 340px, 42dvh);
+  }
   .roundtable-welcome-starters {
     order: 1;
-    justify-self: center;
-    width: min(76%, 440px);
     gap: var(--space-3);
     margin: 0;
   }
   .roundtable-welcome-starter.btn { min-height: var(--mobile-control-regular); }
+}
+
+@container (max-width: 340px) {
+  .roundtable-welcome-starter.btn { grid-template-columns: auto minmax(0, 1fr); }
+  .roundtable-welcome-chevron { display: none; }
 }
 
 @media (prefers-color-scheme: dark) {

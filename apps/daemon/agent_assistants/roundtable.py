@@ -21,6 +21,7 @@ from models import ChatMessage, ChatSession, RoundtableRound, RoundtableInsertRe
 from agent_assistants.event_replay import _detail_agui_events
 from models.fields import utc_now
 from services.business_ids import new_id
+from services.memory_secrets import redact
 
 logger = logging.getLogger(__name__)
 MAX_DRAFTS = 32
@@ -65,30 +66,6 @@ def _scheduled_downstream_agents(assignments, work_key, claimed, replies):
                 downstream.add(job_owner)
                 changed = True
     return downstream
-
-
-_PROVIDER_BALANCE_MARKERS = (
-    " 402", "status 402", "http 402", "payment required",
-    "insufficient_quota", "quota exceeded", "exceeded your current quota",
-    "insufficient balance", "insufficient credits", "credit balance",
-    "billing details", "余额不足", "额度耗尽", "额度不足",
-)
-_RATE_LIMIT_MARKERS = (
-    " 429", "status 429", "http 429", "rate limit", "rate_limit", "too many requests",
-)
-
-
-def _classify_roundtable_error(exc):
-    detail = str(exc).lower()
-    if "request budget exhausted" in detail:
-        return "partial", "roundtable_budget"
-    if any(marker in detail for marker in _PROVIDER_BALANCE_MARKERS):
-        return "failed", "roundtable_provider_balance"
-    if any(marker in detail for marker in _RATE_LIMIT_MARKERS):
-        return "failed", "roundtable_rate_limit"
-    if "provider" in detail or "engine not available" in detail or "not configured" in detail:
-        return "failed", "roundtable_provider"
-    return "failed", "roundtable_engine"
 
 
 class RoundChanged(Exception):
@@ -965,26 +942,30 @@ class RoundtableModule:
         from engines.tau import TauRoundtableBudget
 
         budget = TauRoundtableBudget()
+        errors = claimed["execution_errors"] = []
         try:
             async with asyncio.timeout(budget.WALL_SECONDS * budget.MAX_COORDINATOR_REQUESTS):
                 partial = await self._run_round(key, claimed, budget)
-            await self._finish(
-                key, claimed["id"], "partial" if partial else "succeeded",
-                claimed.get("round_error") if partial else None,
-            )
+            status = "partial" if partial else "succeeded"
         except asyncio.CancelledError:
             await self._finish(key, claimed["id"], "interrupted")
             raise
         except RoundChanged:
-            await self._finish(key, claimed["id"], "interrupted")
-        except TimeoutError:
-            await self._finish(key, claimed["id"], "partial", "roundtable_budget")
-        except (ValueError, ValidationError):
-            await self._finish(key, claimed["id"], "partial", "roundtable_result")
+            status = "interrupted"
+        except TimeoutError as exc:
+            status = "partial"
+            errors.append(redact(str(exc) or type(exc).__name__))
+        except (ValueError, ValidationError) as exc:
+            detail = redact(str(exc) or type(exc).__name__)
+            logger.warning("Roundtable turn returned invalid result: %s", detail)
+            status = "partial"
+            errors.append(detail)
         except Exception as exc:
             logger.exception("Roundtable turn failed")
-            status, error_code = _classify_roundtable_error(exc)
-            await self._finish(key, claimed["id"], status, error_code)
+            detail = redact(str(exc) or type(exc).__name__)
+            status = "partial" if "request budget exhausted" in detail.lower() else "failed"
+            errors.append(detail)
+        await self._finish(key, claimed["id"], status, "\n".join(errors) or None)
 
     @staticmethod
     def _has_pending(key):
@@ -2112,7 +2093,9 @@ class RoundtableModule:
             except (ValueError, RuntimeError, TimeoutError) as exc:
                 logger.warning("Roundtable member could not finish", exc_info=True)
                 active = self._inflight.get(key, {}).get(agent_id)
+                member_name = name
                 if active and active.round_id == turn["id"]:
+                    member_name = active.member["name"]
                     details = active.member["_message_details"]
                     if content := details.get("live_content"):
                         try:
@@ -2120,9 +2103,8 @@ class RoundtableModule:
                         except RoundChanged:
                             pass
                 issues[name] = "timeout" if isinstance(exc, TimeoutError) else "failed"
-                _, member_error = _classify_roundtable_error(exc)
-                if member_error in {"roundtable_provider_balance", "roundtable_rate_limit", "roundtable_provider"}:
-                    turn.setdefault("round_error", member_error)
+                detail = redact(str(exc) or type(exc).__name__)
+                turn["execution_errors"].append(f"{member_name} · {detail}")
                 partial = True
         running = {}
         deliveries = set()

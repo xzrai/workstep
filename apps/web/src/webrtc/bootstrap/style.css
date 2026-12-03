@@ -25,3 +25,56 @@ html.direct-test-active,html.direct-test-active body,html.direct-test-active #ro
 .direct-test-method-body p:empty,.direct-test-method-body dl:empty{display:none}
 .direct-test-actions{display:flex;gap:8px;flex-wrap:wrap}
 .direct-test-actions .btn[hidden]{display:none}
+
+.webrtc-pair-overlay {
+ background: radial-gradient(ellipse at 50% 0%, #e3effb 0%, transparent 65%), #f3f5f8;
+}
+.webrtc-pair-overlay .webrtc-pair-card {
+ border-color: #dce3eb; box-shadow: 0 12px 44px #273d5b12;
+ max-height: calc(var(--app-viewport-height, 100dvh) - 24px);
+}
+.pair-device-header { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; margin-bottom: 16px; border-bottom: 1px solid #e5e9ef; }
+.pair-device-symbol { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; color: #165ba4; background: #e8f2ff; }
+.pair-brand { font-size: 12px; font-weight: 600; color: #566579; }
+.pair-device-header h1 { margin: 2px 0 0; font-size: 21px; line-height: 1.25; overflow-wrap: anywhere; }
+.webrtc-pair-card .webrtc-pair-form { gap: 8px; }
+.webrtc-pair-form label { font-weight: 600; color: #394658; }
+.webrtc-pair-form label:not(:first-child) { margin-top: 4px; }
+.webrtc-pair-card .webrtc-stage-list:not([hidden]) { display: grid; gap: 0; margin-top: 8px; padding: 8px; background: #f7f9fc; border: 1px solid #e4eaf1; border-radius: 12px; }
+.webrtc-pair-card .webrtc-stage-list[hidden] { display: none; }
+.webrtc-pair-card .webrtc-stage-list li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 10px; padding: 4px 8px; color: #37475b; line-height: 1.4; }
+.webrtc-stage-list li::before { content: ''; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: #43816d; }
+.webrtc-pair-card .webrtc-stage-list li[data-pending] { color: #657387; }
+.webrtc-stage-list li[data-pending]::before { background: transparent; border: 1px solid #9ca9b9; }
+.webrtc-pair-card .webrtc-stage-list li[aria-current] { color: #0958a9; background: #e5efff; border-radius: 6px; }
+.webrtc-stage-list li[aria-current]::before { background: #1673ce; }
+.webrtc-pair-card .webrtc-stage-list li[data-failed] { color: #ae2c23; background: #fff0ee; border-radius: 6px; }
+.webrtc-stage-list li[data-failed]::before { background: #ba4639; }
+.webrtc-pair-form .webrtc-diagnostics summary { padding-block: 6px; font-weight: 500; color: #49596f; }
+.webrtc-pair-footer .direct-test-link { padding-inline: 0; border-color: transparent; background: transparent; color: #235c97; margin-inline-end: auto; }
+.webrtc-pair-card .webrtc-pair-footer { border-top: 1px solid #e5e9ef; padding-top: 12px; align-items: center; }
+@media (max-width: 600px) {
+ .webrtc-pair-overlay .webrtc-pair-card { padding: 18px; }
+}
+@media (max-height: 700px) and (max-width: 600px) {
+ .pair-device-header { margin-bottom: 12px; padding-bottom: 12px; }
+ .webrtc-pair-card .webrtc-stage-list li { padding-block: 2px; }
+ .webrtc-pair-card .webrtc-pair-footer { padding-top: 8px; }
+}
+
+.pair-mode-field { display: grid; gap: 8px; margin-top: 4px; }
+#pair-mode-label { font-size: 13px; font-weight: 600; color: #394658; }
+.pair-mode-picker { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.pair-mode-picker summary, .webrtc-pair-form .pair-mode-options label {
+ display: flex; align-items: center; justify-content: space-between; gap: 12px;
+ min-height: var(--mobile-control-menu); margin: 0; padding: 6px 12px; font-size: 14px; font-weight: 400; cursor: pointer;
+}
+.pair-mode-picker summary { list-style: none; }
+.pair-mode-picker summary::-webkit-details-marker { display: none; }
+.pair-mode-picker summary::after { content: ''; width: 7px; height: 7px; margin-inline: 5px; border: solid #516072; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.pair-mode-picker[open] summary::after { transform: rotate(225deg); }
+.pair-mode-options { border-top: 1px solid #e4eaf1; }
+.pair-mode-options input { flex: none; margin: 0; accent-color: var(--accent); }
+.pair-mode-options label:has(:checked) { background: #edf5ff; }
+.pair-mode-options label:has(:disabled) { color: #748094; cursor: default; }
+.pair-mode-picker summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

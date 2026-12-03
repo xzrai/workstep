@@ -316,7 +316,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
 
   const result = snapshot?.rounds.find(round => round.id === (snapshot.resume_from_round_id ?? snapshot.last_finished_round_id))
     ?? snapshot?.rounds.at(-1)
-  const errorLabels: Record<string, string> = {
+  const legacyErrorLabels: Record<string, string> = {
     roundtable_provider: t('roundtable.providerRequired'),
     roundtable_rate_limit: t('roundtable.rateLimit'),
     roundtable_provider_balance: t('roundtable.providerBalance'),
@@ -335,8 +335,12 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     return person ? [`${person.name} · ${t(`roundtable.assignmentIssue.${assignment.issue.reason}`)}`] : []
   })
   const isUnresolvedPartial = result?.status === 'partial' && (!roundIssues.length || unresolvedIssues.length > 0)
+  const legacyError = result?.error && Object.hasOwn(legacyErrorLabels, result.error)
+    ? legacyErrorLabels[result.error] : ''
   const resultError = !running && result && (result.error || isUnresolvedPartial)
-    ? [result.error ? errorLabels[result.error] ?? result.error : t('roundtable.partialResult'), ...failedAssignments].join(' · ')
+    ? result.error && !legacyError
+      ? result.error
+      : [legacyError || t('roundtable.partialResult'), ...failedAssignments].join(' · ')
     : ''
   const targetByMessage = new Map(snapshot?.rounds.map(round => [round.message_id, round]))
   const quickPrompts = snapshot?.archived || readOnly ? [] : quickButtons
@@ -460,7 +464,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       copy={copy}
       locale={locale}
       attachmentPrefix="roundtable"
-      sendError={localizeErrorDisplay(error || readError || resultError || '')}
+      sendError={localizeErrorDisplay(error || readError || '') || resultError}
       onSend={content => void send(content)}
       onSendContent={(content) => send(content)}
       onInputChange={onInputChange}

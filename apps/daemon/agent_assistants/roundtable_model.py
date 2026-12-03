@@ -13,6 +13,7 @@ from agent_assistants.roundtable_store import native_directory
 from engines.core.registry import COORDINATOR_FALLBACK_ORDER, create_engine
 from engines.core.events import is_commentary
 from models.fields import utc_now
+from services.config import config_store
 from services.prompt_sections import prompt_context, prompt_section
 from services.memory_secrets import redact
 
@@ -177,11 +178,7 @@ def _prompt_profile(stage):
 
 
 def _saved_profile(member):
-    if member.get("_native_profile"):
-        return member["_native_profile"]
-    if member.get("_native_stage"):
-        return _prompt_profile(member["_native_stage"])
-    return None
+    return member.get("_native_profile")
 
 
 def _normalize_topic(topic):
@@ -344,6 +341,20 @@ class RoundtableModelRuntime(AssistantRuntime):
 
         async def capture(event):
             nonlocal response_text, delivered_live
+            if event.type == "error":
+                message = event.data.get("message")
+                if isinstance(message, dict):
+                    message = message.get("message") or str(message)
+                stderr = event.data.get("stderr")
+                if (isinstance(stderr, str) and stderr.strip()
+                        and (not message or str(message).startswith("Process exited with code "))):
+                    message = stderr
+                if isinstance(message, str):
+                    provider = await asyncio.to_thread(config_store.get_provider, provider_id) if provider_id else None
+                    secret = provider.get("api_key") if provider else None
+                    if secret:
+                        message = message.replace(secret, "[redacted]")
+                    event.data["message"] = redact(message)
             item = event.to_dict()
             if event.type == "live_message" and active:
                 message_id, status = event.data.get("message_id"), event.data.get("status")

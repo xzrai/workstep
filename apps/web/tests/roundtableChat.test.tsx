@@ -18,11 +18,11 @@ import type { RoundtableSnapshot } from '../src/api/roundtable'
 import { refreshRoundtable } from '../src/components/roundtable/useRoundtable'
 import { useSidebarSessionActions } from '../src/hooks/useSidebarSessionActions'
 
-test('roundtable starters sample three distinct entries from the built-in catalog', () => {
+test('roundtable starters sample six distinct entries from the built-in catalog', () => {
   const seen = new Set<string>()
   for (let slot = 0; slot < 1000; slot++) {
     const picks = pickRoundtableStarters(() => slot / 1000)
-    assert.equal(new Set(picks.map(item => item.title)).size, 3)
+    assert.equal(new Set(picks.map(item => item.title)).size, 6)
     seen.add(picks[0].title)
   }
   assert.ok(seen.size > 30)
@@ -52,7 +52,7 @@ test('a new roundtable offers editable starter prompts until the first message a
     </I18nProvider></MemoryRouter>))
     const starters = container.querySelectorAll<HTMLButtonElement>('.roundtable-welcome-starter')
     const titles = [...starters].map(button => button.textContent)
-    assert.equal(new Set(titles).size, 3)
+    assert.equal(new Set(titles).size, 6)
     const catalog = Object.entries(zhCN.roundtable)
     const promptFor = (title: string | null) => {
       const key = catalog.find(([, value]) => value === title)?.[0]
@@ -541,7 +541,7 @@ test('roundtable deep link uses its own history and routes host, member and pend
       snapshot.resume_from_round_id = null
       snapshot.last_finished_round_id = 'queued-failure'
       snapshot.rounds.push(
-        { id: 'queued-failure', status: 'failed', message_id: 'later-request', error: 'roundtable_rate_limit' },
+        { id: 'queued-failure', status: 'failed', message_id: 'later-request', error: 'Engine not installed or currently unavailable' },
         { id: 'priority-retry', status: 'succeeded', message_id: 'first-request' },
       )
       return Response.json(snapshot)
@@ -615,7 +615,7 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.match(container.textContent ?? '', /本轮未完成/)
     await act(async () => button('继续', toolbar).click())
     assert.equal(resumeSource, 'partial-round')
-    assert.match(container.textContent ?? '', /供应商限流/)
+    assert.equal(container.querySelector('.assistant-chat-error')?.textContent, 'Engine not installed or currently unavailable')
     assert.equal(Boolean(toolbar.querySelector('[aria-label="继续"]')), false)
     assert.ok(button('重置全桌上下文', toolbar).querySelector('svg.lucide-eraser'))
     await act(async () => button('重置全桌上下文', toolbar).click())

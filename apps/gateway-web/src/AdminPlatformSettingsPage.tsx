@@ -60,37 +60,39 @@ export function AdminPlatformSettingsPage() {
     {!error && settings && <AdminTabs label="平台设置分类" value={tab} onChange={setTab} items={[
      { id: 'platform', label: '平台信息', content: (
       <section className="gateway-project-grants"><h3>平台信息</h3>
-        <dl className="gateway-account-summary">
-          <div><dt>公司显示名称</dt><dd>{settings.company_display_name || '未设置'}</dd></div>
+        <dl className="gateway-platform-summary">
+          <div><dt>公司显示名称</dt><dd>{settings.company_display_name || '未设置'}</dd><dd className="gateway-field-action"><button type="button" aria-label="修改公司显示名称" onClick={() => setCompanyEditing(true)}>修改</button></dd></div>
           <div><dt>网关 ID</dt><dd>{settings.gateway_id}</dd></div>
-          <div><dt>平台地址</dt><dd><PlatformAddress address={settings.public_origin}/></dd></div>
+          <div><dt>平台地址</dt><dd><PlatformAddress address={settings.public_origin}/></dd><dd className="gateway-field-action"><button type="button" aria-label="修改平台地址" onClick={() => setAddressEditing(true)}>修改</button></dd></div>
           {!!settings.allowed_origins?.length && <div><dt>其他入口地址</dt><dd>{settings.allowed_origins.map(origin => <div key={origin}>{origin}</div>)}</dd></div>}
-          <div><dt>STUN 服务器</dt><dd>{settings.stun_urls?.length ? settings.stun_urls.map(url => <div key={url}><code>{url}</code></div>) : '仅网关内置 STUN'}</dd></div>
+          <div><dt>STUN 服务器</dt><dd>{settings.stun_urls?.length ? settings.stun_urls.map(url => <div key={url}><code>{url}</code></div>) : '仅网关内置 STUN'}</dd><dd className="gateway-field-action"><button type="button" aria-label="修改 STUN 服务器" onClick={() => setStunEditing(true)}>修改</button></dd></div>
           <div><dt>会话有效期</dt><dd>{settings.session_seconds == null ? '不过期（退出或撤销后失效）' : `${settings.session_seconds / 3600} 小时`}</dd></div>
         </dl>
-        <div className="gateway-platform-actions">
-          <button type="button" onClick={() => setCompanyEditing(true)}>修改公司显示名称</button>
-          <button type="button" onClick={() => setAddressEditing(true)}>修改平台地址</button>
-          <button type="button" onClick={() => setStunEditing(true)}>修改 STUN 服务器</button>
-        </div>
+
         <p>复制后粘贴到 WorkStep「设置 → 远程访问 → 网关平台」的地址栏。安装页也会显示此地址。</p>
       </section>
      ) },
      { id: 'identity', label: '注册与身份', content: (
       <section className="gateway-project-grants"><h3>注册与身份</h3>
-        <p>账号密码登录：{settings.password_login_enabled === false ? '已关闭，仅第三方登录' : '已启用'}</p>
-        <button type="button" onClick={()=>setLoginEditing(true)}>修改登录方式</button>
-        <p>当前策略：{registrationLabels[settings.registration_mode]}</p>
+        <div className="gateway-setting-action-row">
+          <p>账号密码登录：{settings.password_login_enabled === false ? '已关闭，仅第三方登录' : '已启用'}</p>
+          <button type="button" onClick={()=>setLoginEditing(true)}>修改登录方式</button>
+        </div>
+        <div className="gateway-setting-action-row">
+          <p>当前策略：{registrationLabels[settings.registration_mode]}</p>
+          <button type="button" onClick={() => setEditing(true)}>修改注册策略</button>
+        </div>
         {settings.password_login_enabled === false && <p>账号密码登录已关闭，当前不开放自主注册。</p>}
-        <button type="button" onClick={() => setEditing(true)}>修改注册策略</button>
 
       </section>
      ) },
      { id: 'approval', label: '设备审批', content: (
       <section className="gateway-project-grants"><h3>设备审批</h3>
-        <p>当前策略：{settings.device_approval_mode === 'automatic' ? '自动审批' : '人工审批'}</p>
+        <div className="gateway-setting-action-row">
+          <p>当前策略：{settings.device_approval_mode === 'automatic' ? '自动审批' : '人工审批'}</p>
+          <button type="button" onClick={() => setDeviceEditing(true)}>修改设备审批策略</button>
+        </div>
         <p>适用于新注册的受管设备和 WebRTC 直连设备。</p>
-        <button type="button" onClick={() => setDeviceEditing(true)}>修改设备审批策略</button>
       </section>
      ) },
      { id: 'organization', label: '组织同步与第三方登录', content: <OrganizationSyncSettings csrf={csrf} platformAddress={settings.public_origin} allowedOrigins={settings.allowed_origins} /> },

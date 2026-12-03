@@ -24,6 +24,9 @@ main > .gateway-portal-header { gap: 16px; padding: 12px 28px; }
 .gateway-center-account-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #2b9066; }
 .gateway-account-center .gateway-center-logout { margin-left: 8px; background: #fff; border-color: #e0e5ec; color: #667085; }
 .gateway-account-center .gateway-admin-tabs { margin-top: 24px; }
+.gateway-account-center .gateway-admin-tablist > button[aria-selected="true"] {
+ background: #edf5ff; color: #075aab;
+}
 .gateway-center-report-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .gateway-center-report-heading h3, .gateway-center-panel h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .gateway-center-muted { margin: 8px 0 0; color: #788496; font-size: 12px; line-height: 1.6; }

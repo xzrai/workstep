@@ -531,7 +531,7 @@ main > .gateway-portal-header {
 .gateway-admin-page p { line-height: 1.6; }
 .gateway-admin-page input, .gateway-admin-page select, .gateway-admin-page :is(button, .gateway-action-link) { min-height: 36px; border-radius: var(--gateway-admin-control-radius); font-size: 14px; }
 .gateway-admin-page :is(button, .gateway-action-link) { width: auto; padding: 6px 14px; margin-top: 0; white-space: nowrap; }
-.gateway-admin-page :is(button, .gateway-action-link):not(:disabled):hover { background: var(--gateway-admin-accent-hover); }
+.gateway-admin-page :is(button, .gateway-action-link):where(:not([role="tab"])):not(:disabled):hover { background: var(--gateway-admin-accent-hover); }
 .gateway-admin-page input, .gateway-admin-page select { max-width: 100%; padding: 6px 10px; border-color: var(--gateway-admin-border); }
 .gateway-admin-shell :is(a, button, input, select, summary, textarea):focus-visible { outline: 2px solid var(--gateway-admin-accent); outline-offset: 3px; }
 .gateway-admin-search { flex: 1; min-width: 0; gap: 8px; align-items: center; }
@@ -990,10 +990,18 @@ body:has(.gateway-dialog-backdrop) { overflow: hidden; }
 
 .gateway-application-enabled { min-width: 100px; }
 .gateway-application-enabled-control { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-.gateway-organization-settings button.gateway-application-enabled-switch { position: relative; flex: none; width: 36px; height: 20px; min-height: 20px; padding: 2px; border: 0; border-radius: 999px; background: #94a3b8; }
-.gateway-organization-settings button.gateway-application-enabled-switch[aria-checked="true"] { background: var(--gateway-admin-accent); }
-.gateway-application-enabled-switch span { display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
-.gateway-application-enabled-switch[aria-checked="true"] span { transform: translateX(16px); }
+.gateway-admin-shell .gateway-organization-settings .gateway-application-enabled-control button[role="switch"],
+.gateway-admin-shell .gateway-organization-settings .gateway-application-enabled-control button[role="switch"]:not(:disabled):hover {
+ position: relative; flex: none; box-sizing: border-box; width: 44px; height: 44px; min-height: 44px;
+ margin: 0; padding: 0; border: 0; background: transparent;
+}
+.gateway-application-enabled-switch::before, .gateway-application-enabled-switch span {
+ position: absolute; top: 50%; transform: translateY(-50%); border-radius: 999px;
+}
+.gateway-application-enabled-switch::before { content: ''; left: 4px; width: 36px; height: 20px; background: #768393; }
+.gateway-application-enabled-switch[aria-checked="true"]::before { background: var(--gateway-admin-accent); }
+.gateway-application-enabled-switch span { left: 6px; width: 16px; height: 16px; background: white; transition: transform .15s; }
+.gateway-application-enabled-switch[aria-checked="true"] span { transform: translate(16px, -50%); }
 .gateway-application-enabled-switch:disabled { opacity: .5; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .gateway-application-enabled-switch span { transition: none; } }
 

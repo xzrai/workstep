@@ -45,7 +45,7 @@ const setBusyButton=(button:HTMLButtonElement,label:string)=>{
   button.replaceChildren(spinner,label)
 }
 import { connectP2pDirect } from '../directConnector'
-import { describeDirectPath, hasNativeUdpDirect, isDirectConnectionMode, loadDirectMode, saveDirectMode, type DirectConnectionMode } from '../directMode'
+import { describeDirectPath, hasNativeUdpDirect, loadDirectMode, saveDirectMode, type DirectConnectionMode } from '../directMode'
 import { fetchWebRtcDeviceConfig, type WebRtcStageTiming } from '../peerClient'
 import { consumeWebRtcPairingLink, loadSessionPairKey, saveSessionPairKey, validWebRtcPairKey } from '../pairingLink'
 import { webrtcDeviceIdFromPath, webrtcWorkspacePath } from '../webrtcLocation'
@@ -90,7 +90,12 @@ async function prepareWorker(){
 function mountPairPage(onOpenTest:()=>void):()=>void{
 const nativeUdp=hasNativeUdpDirect()
 document.title='WorkStep'
-root.innerHTML=`<div class="modal-overlay webrtc-pair-overlay"><section class="modal webrtc-pair-card" role="dialog" aria-modal="true" aria-labelledby="pair-title"><h1 id="pair-title">WorkStep</h1><form class="webrtc-pair-form"><label for="webrtc-remote-pair-key">${rtcText.pairKey}</label><div class="webrtc-secret-group"><input class="ws-input" id="webrtc-remote-pair-key" type="password" minlength="24" maxlength="128" autocomplete="off" required><button class="btn webrtc-secret-toggle" type="button" aria-label="${rtcText.showKey}" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><label for="webrtc-direct-mode">${rtcText.directMode}</label><select class="ws-input webrtc-mode-select" id="webrtc-direct-mode"><option value="auto">${rtcText.modes.auto}</option><option value="webrtc">${rtcText.modes.webrtc}</option><option value="udp-multi"${nativeUdp?'':' disabled'}>${nativeUdp?rtcText.modes.udpMulti:rtcText.modes.udpMultiAppOnly}</option><option value="ipv6">${rtcText.modes.ipv6}</option><option value="lan">${rtcText.modes.lan}</option></select><ol class="webrtc-stage-list" hidden></ol><details class="webrtc-diagnostics" hidden><summary></summary><dl></dl></details><p class="webrtc-pair-error" role="alert" hidden></p><div class="webrtc-error-details" hidden><button class="btn copy-diagnostics" type="button"></button><span role="status"></span></div><div class="webrtc-pair-footer"><button class="btn cancel" type="button">${rtcText.bootstrap.cancel}</button><button class="btn btn-primary" type="submit" disabled>${rtcText.connect}</button></div></form></section></div>`
+root.innerHTML=`<div class="modal-overlay webrtc-pair-overlay"><section class="modal webrtc-pair-card" role="dialog" aria-modal="true" aria-labelledby="pair-title"><header class="pair-device-header">
+  <span class="pair-device-symbol" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M12 17v3m-4 0h8"/></svg></span>
+  <div><span class="pair-brand">WorkStep</span><h1 id="pair-title">${rtcText.connect}</h1></div>
+</header><form class="webrtc-pair-form"><label for="webrtc-remote-pair-key">${rtcText.pairKey}</label><div class="webrtc-secret-group"><input class="ws-input" id="webrtc-remote-pair-key" type="password" minlength="24" maxlength="128" autocomplete="off" required><button class="btn webrtc-secret-toggle" type="button" aria-label="${rtcText.showKey}" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="pair-mode-field"><span id="pair-mode-label">${rtcText.directMode}</span>
+<details class="pair-mode-picker"><summary aria-labelledby="pair-mode-label pair-mode-value"><span id="pair-mode-value"></span></summary>
+<div class="pair-mode-options" role="radiogroup" aria-labelledby="pair-mode-label"></div></details></div><ol class="webrtc-stage-list" hidden></ol><details class="webrtc-diagnostics" hidden><summary></summary><dl></dl></details><p class="webrtc-pair-error" role="alert" hidden></p><div class="webrtc-error-details" hidden><button class="btn copy-diagnostics" type="button"></button><span role="status"></span></div><div class="webrtc-pair-footer"><button class="btn cancel" type="button">${rtcText.bootstrap.cancel}</button><button class="btn btn-primary" type="submit" disabled>${rtcText.connect}</button></div></form></section></div>`
 const testLink=document.createElement('a')
 testLink.className='btn direct-test-link';testLink.href='?direct_test=1';testLink.textContent=rtcText.bootstrap.testLink
 const pairFooter=root.querySelector('.webrtc-pair-footer')!
@@ -106,20 +111,41 @@ testLink.onclick=event=>{
   onOpenTest()
 }
 const input=root.querySelector<HTMLInputElement>('#webrtc-remote-pair-key')!
-const modeSelect=root.querySelector<HTMLSelectElement>('#webrtc-direct-mode')!
-modeSelect.value=loadDirectMode(deviceId)
-modeSelect.onchange=()=>{
-  if(!isDirectConnectionMode(modeSelect.value))return
-  saveDirectMode(deviceId,modeSelect.value)
-  if(busy&&validWebRtcPairKey(input.value.trim())){abort?.abort();void connect(true)}
+const picker=root.querySelector<HTMLDetailsElement>('.pair-mode-picker')!
+const modeSummary=picker.querySelector('summary')!
+const options=picker.querySelector<HTMLElement>('.pair-mode-options')!
+let selectedMode=loadDirectMode(deviceId)
+const modes: DirectConnectionMode[]=['auto','webrtc','udp-multi','ipv6','lan']
+const modeName=(mode:DirectConnectionMode)=>mode==='udp-multi'
+  ? (nativeUdp?rtcText.modes.udpMulti:rtcText.modes.udpMultiAppOnly)
+  : rtcText.modes[mode]
+const modeValue=modeSummary.querySelector('span')!
+modeValue.textContent=modeName(selectedMode)
+for(const mode of modes){
+  const label=document.createElement('label'),radio=document.createElement('input')
+  radio.type='radio';radio.name='direct-mode';radio.value=mode
+  radio.checked=mode===selectedMode;radio.disabled=mode==='udp-multi'&&!nativeUdp
+  radio.onchange=()=>{
+    selectedMode=mode;modeValue.textContent=modeName(mode);saveDirectMode(deviceId,mode)
+    if(busy&&validWebRtcPairKey(input.value.trim())){abort?.abort();void connect(true)}
+  }
+  radio.onclick=()=>{picker.open=false;modeSummary.focus()}
+  label.append(document.createTextNode(modeName(mode)),radio);options.append(label)
 }
+picker.onkeydown=event=>{
+  if(event.key==='Escape'&&picker.open){event.preventDefault();picker.open=false;modeSummary.focus()}
+}
+const closeModePicker=(event:PointerEvent)=>{
+  if(picker.open&&event.target instanceof Node&&!picker.contains(event.target))picker.open=false
+}
+document.addEventListener('pointerdown',closeModePicker)
 const submit=root.querySelector<HTMLButtonElement>('button[type=submit]')!
 const error=root.querySelector<HTMLElement>('.webrtc-pair-error')!
 let originalError=''
 const copyPanel=root.querySelector<HTMLElement>('.webrtc-error-details')!
 const copyButton=copyPanel.querySelector<HTMLButtonElement>('button')!
 copyButton.textContent=rtcText.copyDiagnostics
-copyButton.onclick=async()=>{const copied=await copyText(connectionDiagnosticReport({deviceId,mode:modeSelect.value,error:originalError||error.textContent||'',snapshot:diagnostics,timings,pairKey:input.value}));copyPanel.querySelector('[role=status]')!.textContent=copied?rtcText.diagnosticsCopied:rtcText.diagnosticsCopyFailed}
+copyButton.onclick=async()=>{const copied=await copyText(connectionDiagnosticReport({deviceId,mode:selectedMode,error:originalError||error.textContent||'',snapshot:diagnostics,timings,pairKey:input.value}));copyPanel.querySelector('[role=status]')!.textContent=copied?rtcText.diagnosticsCopied:rtcText.diagnosticsCopyFailed}
 const stages=root.querySelector<HTMLOListElement>('.webrtc-stage-list')!
 const overlay=root.querySelector<HTMLElement>('.webrtc-pair-overlay')!
 const viewport=()=>{overlay.style.setProperty('--app-viewport-height',`${window.visualViewport?.height||innerHeight}px`)}
@@ -145,6 +171,7 @@ function renderStages(){
     const current=index>=0&&index===timings.length-1
     label.textContent=name==='workspace'&&resolvedPath?formatTemplate(rtcText.bootstrap.stageWithPath,{stage:labels[name],path:resolvedPath}):labels[name]
     elapsed.textContent=index<0?'—':`${((timings[index].durationMs+(busy&&current?performance.now()-stageStarted:0))/1000).toFixed(1)} ${rtcText.connectionTest.seconds}`
+    if(index<0)item.setAttribute('data-pending','true')
     if(current&&busy)item.setAttribute('aria-current','step')
     if(current&&!busy&&!error.hidden)item.setAttribute('data-failed','true')
     item.append(label,elapsed);return item
@@ -209,7 +236,6 @@ async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>
 
 async function connect(forceRestart=false){
   if(disposed||(busy&&!forceRestart)||!validWebRtcPairKey(input.value.trim()))return
-  const selectedMode:DirectConnectionMode=isDirectConnectionMode(modeSelect.value)?modeSelect.value:'auto'
   saveDirectMode(deviceId,selectedMode)
   const seq=++connectSeq
   const currentAbort=new AbortController()
@@ -220,7 +246,7 @@ async function connect(forceRestart=false){
   try{
     const handle=await connectP2pDirect({mode:selectedMode,deviceId,pairKey:input.value.trim(),signal:currentAbort.signal,
       onDiagnostics:snapshot=>{if(seq!==connectSeq||disposed)return;diagnostics=snapshot;renderDiagnostics()},
-      onDeviceConfig:config=>{const title=root.querySelector('#pair-title');if(title)title.textContent=config.device_name||'WorkStep'},
+      onDeviceConfig:config=>{const title=root.querySelector('#pair-title');if(title)title.textContent=config.device_name||rtcText.connect},
       onStage:stage=>{if(seq!==connectSeq||disposed)return;const now=performance.now();if(timings.length)timings.at(-1)!.durationMs=now-stageStarted;stageStarted=now;if(!timings.some(item=>item.stage===stage))timings.push({stage,durationMs:0});renderStages()}})
     if(seq!==connectSeq||disposed){handle.close();return}
     saveSessionPairKey(deviceId,input.value.trim())
@@ -246,9 +272,10 @@ async function connect(forceRestart=false){
 root.querySelector<HTMLFormElement>('form')!.onsubmit=event=>{event.preventDefault();void connect()}
 input.value=loadSessionPairKey(deviceId);submit.disabled=!validWebRtcPairKey(input.value.trim())
 if(input.value)void connect()
-else void fetchWebRtcDeviceConfig(deviceId).then(config=>{const title=root.querySelector('#pair-title');if(!disposed&&title)title.textContent=config.device_name||'WorkStep'}).catch(()=>undefined)
+else void fetchWebRtcDeviceConfig(deviceId).then(config=>{const title=root.querySelector('#pair-title');if(!disposed&&title)title.textContent=config.device_name||rtcText.connect}).catch(()=>undefined)
 
 return ()=>{
+  document.removeEventListener('pointerdown',closeModePicker)
   disposed=true
   connectSeq++
   abort?.abort()

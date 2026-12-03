@@ -15,8 +15,10 @@ export default function RoundtableWelcome({ disabled, onPick }: {
   return <div className="roundtable-welcome">
     <div className="roundtable-welcome-layout">
       <div className="roundtable-welcome-copy">
-        <h2>{t('roundtable.welcomeTitle')}</h2>
-        <p>{t('roundtable.welcomeDescription')}</p>
+        <header className="roundtable-welcome-heading">
+          <h2>{t('roundtable.welcomeTitle')}</h2>
+          <p>{t('roundtable.welcomeDescription')}</p>
+        </header>
         <ul className="roundtable-welcome-starters">
           {starters.map(({ title, prompt, icon }) => <li key={title}>
             <Button type="button" className="roundtable-welcome-starter" size="sm" disabled={disabled}

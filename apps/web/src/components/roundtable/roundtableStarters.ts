@@ -39,7 +39,7 @@ const catalog = [
 
 export function pickRoundtableStarters(random = Math.random) {
   const remaining = [...catalog]
-  return Array.from({ length: 3 }, () => {
+  return Array.from({ length: 6 }, () => {
     const index = Math.floor(random() * remaining.length)
     const [starter] = remaining.splice(index, 1)
     return { ...starter, prompt: `roundtable.${starter.title}Prompt` as const satisfies TKey }

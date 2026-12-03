@@ -1,6 +1,6 @@
 .gateway-usage-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid #e2e6ee; margin: 24px 0; padding-bottom: 6px; }
 .gateway-admin-page .gateway-usage-tabs button { flex-shrink: 0; background: transparent; border: 0; color: #596579; border-radius: 8px; padding: 10px 16px; white-space: nowrap; }
-.gateway-admin-page .gateway-usage-tabs button[aria-selected="true"] { background: #eaf2ff; color: #1677ff; font-weight: 600; }
+.gateway-admin-page .gateway-usage-tabs button[aria-selected="true"] { background: #eaf2ff; color: #075aab; font-weight: 600; }
 .gateway-usage-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 20px 0; }
 .gateway-usage-metric { border: 1px solid #e2e6ee; border-radius: 12px; padding: 20px; display: grid; gap: 10px; background: #fff; }
 .gateway-usage-metric span { color: #667085; font-size: 13px; }

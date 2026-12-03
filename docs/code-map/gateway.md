@@ -239,3 +239,5 @@ iOS 与安卓直连行为差异回归：`NativeDirectTests.swift::testIPv6Mappin
 直连设备注册审批沿用设备审批策略。网关在 `SignalingHub.register_device` 验签后、发布在线状态前调用 `services/webrtc_registration.py::WebRtcAdmission.check`。新直连身份按设备 ID 和已验证密钥持久登记；已绑定受管设备复用受管审批状态。未绑定申请经设备列表的 `webrtc_pending` 返回给平台范围设备管理员，由 `DeviceAdminPage.tsx` 在「WebRTC 直连设备」提供审批，调用 `POST /api/admin/webrtc-registrations/{registration_id}/approve`。回归见 `apps/gateway/tests/test_webrtc_gateway_integration.py` 和 `apps/gateway-web/tests/webrtc-device-admin.test.tsx`。
 
 GitHub、Google 登录由网关服务 `social_identity.py` 实现授权码与 PKCE 交换，`external_identity_api.py` 绑定浏览器及固定回调 `/api/auth/external/{github|google}/callback`，`external_identity.py` 按稳定用户标识绑定账号并执行注册策略。平台设置的 `OrganizationSyncSettings.tsx` 管理应用凭据，门户与桌面授权共享 `EnterpriseLoginChoices.tsx`，现有账号通过用户中心的 `AccountSocialLogins.tsx` 绑定。回归见 `test_social_identity.py` 与 `organization-settings.test.tsx`。
+
+用户列表通过 `services/admin_social_accounts.py` 按页读取 GitHub、Google 绑定。`AdminUserTable.tsx` 显示数量、平台和账号显示名，并通过 `POST /api/admin/users/{user_id}/social-accounts/{binding_id}/unlink` 确认解绑。目标范围、再次认证、最后登录方式保护、会话撤销与审计由网关执行。测试见 `test_social_identity.py`。

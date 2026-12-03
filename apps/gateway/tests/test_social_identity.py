@@ -91,3 +91,38 @@ async def test_provider_code_exchange(provider):
     assert params["code_challenge"] == [urlsafe_b64encode(sha256(nonce.encode()).digest()).decode().rstrip("=")]
     assert params["state"] == ["state"]
     assert await connector.exchange_code(source, "code", nonce, redirect_uri=callback) == ExternalProfile(provider, "123", "Display")
+
+
+def test_admin_manages_individual_social_bindings(tmp_path):
+    from urllib.parse import parse_qs, urlsplit
+    app = create_app(GatewaySettings(data_dir=tmp_path))
+    with TestClient(app, base_url="https://gateway.test") as client:
+        csrf = _setup(client)
+        headers = {"X-CSRF-Token": csrf}
+        for provider in ["github", "google"]:
+            connector = FakeConnector()
+            connector.profile = ExternalProfile(provider, "123", "Test")
+            app.state.identity_connectors[provider] = connector
+            client.post("/api/admin/identity-sources", headers=headers, json={
+                "provider": provider, "tenant_id": provider, "client_id": "test", "client_secret": "secret"}).raise_for_status()
+            start = client.post(f"/api/auth/external/{provider}/bind/start", headers=headers)
+            state = parse_qs(urlsplit(start.json()["authorization_url"]).query)["state"][0]
+            client.get(f"/api/auth/external/{provider}/callback", params={"state": state, "code": "valid-code"}, follow_redirects=False)
+        def owner():
+            return client.get("/api/admin/users?q=owner").json()["users"][0]
+        user = owner()
+        assert [item["provider"] for item in user["social_accounts"]] == ["github", "google"]
+        binding = user["social_accounts"][0]["id"]
+        endpoint = f"/api/admin/users/{user['id']}/social-accounts/{binding}/unlink"
+        assert client.post(endpoint).status_code == 403
+        client.post("/api/auth/step-up", headers=headers, json={"password": "OwnerPassphrase-2026!"}).raise_for_status()
+        assert client.post(endpoint, headers=headers).status_code == 204
+        assert [item["provider"] for item in owner()["social_accounts"]] == ["google"]
+        assert client.post(endpoint, headers=headers).status_code == 404
+
+        # The last external login must survive when password login is disabled.
+        client.put("/api/admin/login-policy", headers=headers, json={"password_login_enabled": False}).raise_for_status()
+        last = owner()["social_accounts"][0]["id"]
+        result = client.post(f"/api/admin/users/{user['id']}/social-accounts/{last}/unlink", headers=headers)
+        assert result.status_code == 409
+        assert owner()["social_accounts"][0]["id"] == last

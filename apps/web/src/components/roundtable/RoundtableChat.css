@@ -8,6 +8,13 @@
 }
 
 .roundtable-chat > .assistant-chat-panel { flex: 1; min-height: 0; min-width: 0; }
+
+.roundtable-chat .assistant-chat-error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: min(25dvh, 12rem);
+  overflow-y: auto;
+}
 .roundtable-chat > .assistant-chat-panel .assistant-chat-header-title {
   min-width: 0; max-width: none; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }

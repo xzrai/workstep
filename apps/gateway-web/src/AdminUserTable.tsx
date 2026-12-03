@@ -17,6 +17,7 @@ export function AdminUserTable({users, csrf, loading, resetKey, onRefresh, canVi
  const [bulk, setBulk] = useState<BulkAction|null>(null)
  const [single, setSingle] = useState<{user:AdminUser; kind:'approve'|'disable'}|null>(null)
  const [editing, setEditing] = useState<AdminUser|null>(null)
+ const [unlink, setUnlink] = useState<BulkAction|null>(null)
  const [notice, setNotice] = useState('')
  const chosen = users.filter(user=>selected.includes(user.id))
  function action(kind:'approve'|'enable'|'disable'|'delete'|'restore'|'purge', ids = selected) {
@@ -37,7 +38,7 @@ export function AdminUserTable({users, csrf, loading, resetKey, onRefresh, canVi
    {!!selected.length && <button type="button" onClick={()=>setSelected([])}>取消选择</button>}
   </div>
   {notice && <p role="status">{notice}</p>}
-  <AdminRecordTable busy={loading} columnSort={onSortLogin ? {index: 5, direction: loginSort === 'asc' ? 'ascending' : loginSort === 'desc' ? 'descending' : 'none'} : undefined} columns={[<AdminSelectAll ids={selectable} selected={selected} onChange={setSelected} disabled={loading}/>, '显示名', '登录用户名', '状态', '注册来源', onSortLogin ? <button type="button" className="gateway-table-sort" onClick={onSortLogin} aria-label={`按上次登录时间${loginSort === 'desc' ? '升' : '降'}序排序`}>上次登录时间<span aria-hidden="true">{loginSort === 'desc' ? '↓' : loginSort === 'asc' ? '↑' : '↕'}</span></button> : '上次登录时间', '操作']}>
+  <AdminRecordTable busy={loading} columnSort={onSortLogin ? {index: 5, direction: loginSort === 'asc' ? 'ascending' : loginSort === 'desc' ? 'descending' : 'none'} : undefined} columns={[<AdminSelectAll ids={selectable} selected={selected} onChange={setSelected} disabled={loading}/>, '显示名', '登录用户名', '状态', '注册来源', onSortLogin ? <button type="button" className="gateway-table-sort" onClick={onSortLogin} aria-label={`按上次登录时间${loginSort === 'desc' ? '升' : '降'}序排序`}>上次登录时间<span aria-hidden="true">{loginSort === 'desc' ? '↓' : loginSort === 'asc' ? '↑' : '↕'}</span></button> : '上次登录时间', '第三方账号', '操作']}>
    {users.map(user=><tr key={user.id}>
     <td><input type="checkbox" className="gateway-table-checkbox" aria-label={`选择${user.display_name}`} checked={selected.includes(user.id)} disabled={loading || user.is_recovery} onChange={event=>toggle(user.id,event.target.checked)}/></td>
     <td><strong>{user.display_name}</strong></td>
@@ -45,6 +46,17 @@ export function AdminUserTable({users, csrf, loading, resetKey, onRefresh, canVi
     <td>{user.status==='pending'?'待审核':user.status==='disabled'?'已停用':user.status==='deleted'?'已删除':user.activation_pending?'待激活':'已启用'}</td>
     <td>{sources[user.registration_source] ?? user.registration_source}</td>
     <td>{user.last_login_at ? new Date(user.last_login_at).toLocaleString() : '暂无记录'}</td>
+    <td>{user.social_accounts?.length ? <>
+     <strong>{user.social_accounts.length} 个</strong>
+     {user.social_accounts.map(account => <div className="gateway-row-actions" key={account.id}>
+      <span>{sources[account.provider]} · {account.display_name}</span>
+      {!user.is_recovery && user.status !== 'deleted' && <button type="button" disabled={loading || !csrf}
+       aria-label={`解绑${user.display_name}的${sources[account.provider]}账号`}
+       onClick={() => setUnlink({title:'解绑第三方账号', label:'确认解绑', password:true,
+        message:`确认解绑「${user.display_name}」的 ${sources[account.provider]} 账号「${account.display_name}」？通过它建立的网关会话将失效。`,
+        url:`/api/admin/users/${encodeURIComponent(user.id)}/social-accounts/${encodeURIComponent(account.id)}/unlink`,
+        body:{}, conflictMessage:'请先为该用户配置其他可用的登录方式。'})}>解绑</button>}
+     </div>)}</> : '未绑定'}</td>
     <td><div className="gateway-row-actions">
      {['active','pending'].includes(user.status) && !user.is_recovery && <UserInvitationButton userId={user.id} csrf={csrf} disabled={loading} />}
      {canViewAudit && <a className="gateway-action-link" href={`/admin/audit?user_id=${encodeURIComponent(user.id)}`} aria-label={`${user.display_name}的审计日志`}>审计日志</a>}
@@ -58,6 +70,7 @@ export function AdminUserTable({users, csrf, loading, resetKey, onRefresh, canVi
     </div></td>
    </tr>)}
   </AdminRecordTable>
+  {unlink && <AdminBulkActionDialog action={unlink} csrf={csrf} onClose={()=>setUnlink(null)} onDone={()=>{setUnlink(null);onRefresh()}}/>}
   {editing && <AdminEditUserDialog user={editing} csrf={csrf} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);setNotice('用户资料已保存。');onRefresh()}}/>}
   {bulk && <AdminBulkActionDialog action={bulk} csrf={csrf} onClose={()=>setBulk(null)} onDone={()=>{
    setNotice('所选用户操作成功。');setBulk(null);setSelected([]);onRefresh()
