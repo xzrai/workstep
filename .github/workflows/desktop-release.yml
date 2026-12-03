@@ -95,7 +95,7 @@ jobs:
   macos:
     if: ${{ !inputs.image_only }}
     needs: [validate, sandbox-image]
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
