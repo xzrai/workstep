@@ -282,3 +282,20 @@ v1.0.11 原包。原标签、附件和镜像未替换，正式交付修复仍需
 If a secret is ever committed, revoke it before rewriting Git history. Coordinate
 history rewriting with contributors and forks; deleting a branch or force-pushing
 does not itself revoke a credential.
+
+## Linux AppImage installation acceptance
+
+Run `Linux desktop acceptance` from main with `release_tag` pointing to the existing
+draft or published tag and `previous_tag` pointing to the published upgrade baseline.
+It downloads the original AppImages and `SHA256SUMS.txt`, without rebuilding or
+replacing release assets. A disposable native Ubuntu 24.04 runner installs FUSE and
+a virtual display, then launches the unchanged portable packages in fresh user homes.
+The application sandbox and production fuses are retained. The checks cover the actual
+Electron window, bundled daemon version and authentication, task/settings UI, UTF-8
+settings and project/task/memory persistence, deep links, restart, replacement upgrade
+and data retention after removing the portable application.
+
+The `linux-acceptance-evidence` artifact includes `report.json`, screenshots and process
+logs; acceptance requires `success: true` and matching original installer hashes.
+This covers a clean CI Linux desktop environment, not physical GPU drivers, every
+distribution, native notifications, authenticated model calls or Podman sandboxes.

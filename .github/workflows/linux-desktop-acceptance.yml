@@ -1,0 +1,65 @@
+name: Linux desktop acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release or draft whose original AppImage will be verified
+        required: true
+        default: v1.0.28
+      previous_tag:
+        description: Published upgrade baseline
+        required: true
+        default: v1.0.27
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-desktop-acceptance-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: "24.18.0" }
+      - name: Install display and AppImage runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libfuse2t64 dbus-x11
+          npm install --prefix "$RUNNER_TEMP/linux-acceptance-tools" --ignore-scripts --no-save --package-lock=false playwright-core@1.64.0
+      - name: Verify acceptance guard and checksum contracts
+        run: node --test --test-concurrency=2 apps/desktop/tests/linux-acceptance.test.cjs
+      - name: Download original current and baseline AppImages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        run: |
+          for tag in "$RELEASE_TAG" "$PREVIOUS_TAG"; do
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid release tag" >&2; exit 1; }
+          done
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/current" --pattern WorkStep-linux-x64.AppImage --pattern SHA256SUMS.txt
+          gh release download "$PREVIOUS_TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/previous" --pattern WorkStep-linux-x64.AppImage --pattern SHA256SUMS.txt
+      - name: Verify original AppImage installation, restart, upgrade and removal
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          NODE_PATH: ${{ runner.temp }}/linux-acceptance-tools/node_modules
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1440x1000x24" node scripts/linux-desktop-acceptance.cjs \
+            --installer "$RUNNER_TEMP/current/WorkStep-linux-x64.AppImage" --version "$RELEASE_TAG" --checksums "$RUNNER_TEMP/current/SHA256SUMS.txt" \
+            --previous-installer "$RUNNER_TEMP/previous/WorkStep-linux-x64.AppImage" --previous-version "$PREVIOUS_TAG" --previous-checksums "$RUNNER_TEMP/previous/SHA256SUMS.txt"
+          node -e 'if (JSON.parse(require("node:fs").readFileSync(process.env.RUNNER_TEMP + "/linux-acceptance-report/report.json")).success !== true) process.exit(1)'
+      - name: Upload installation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-acceptance-evidence
+          path: ${{ runner.temp }}/linux-acceptance-report
+          if-no-files-found: warn
+          retention-days: 14
