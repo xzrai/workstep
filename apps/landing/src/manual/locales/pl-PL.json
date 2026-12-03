@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Obszar roboczy i pole wprowadzania czatu po zastosowaniu skórki z gwiaździstym niebem",
-          "caption": "Demonstracyjny obszar roboczy z zastosowaną skórką «星际 · 静谧星海»; rozmowa jest pusta, nie wysłano wiadomości, a skrypty są wyłączone. Autorstwo tła: ESO/S. Brunier · adaptacja z wykorzystaniem łączenia obrazów przez AI."
+          "alt": "Obszar roboczy i pole czatu po zastosowaniu jasnego wyglądu",
+          "caption": "Rzeczywisty obszar roboczy z zastosowanym jasnym wyglądem demonstracyjnym; pusta rozmowa nie została wysłana."
         }
       },
       {
         "title": "Twórz skórki i języki za pośrednictwem czatu",
         "steps": [
-          "Mając uprawnienia administratora hosta, kliknij «Porozmawiajmy o zmianie wyglądu», wybierz dostępny silnik w menu konfiguracji czatu i wyślij wymagania, np. «Użyj «星际 · 静谧星海» jako podstawy, zachowaj tło rozgwieżdżonego nieba i ustaw strzałkę w górę na przycisku wysyłania». Sugestie i wstępnie wpisane polecenia nie są wysyłane automatycznie; nie trzeba wybierać wersji formatu skórki.",
+          "Mając uprawnienia administratora hosta, kliknij «Porozmawiajmy o zmianie wyglądu», wybierz dostępny silnik w menu konfiguracji czatu i wyślij wymagania, np. «Użyj «domyślny biały wygląd» jako podstawy, zachowaj jasne tło i ustaw strzałkę w górę na przycisku wysyłania». Sugestie i wstępnie wpisane polecenia nie są wysyłane automatycznie; nie trzeba wybierać wersji formatu skórki.",
           "Czat znajduje się po lewej, edycja i podgląd po prawej; na telefonie przełączaj karty. Dostosuj nazwę, kolory, czcionkę, rozmiar, ikonę wysyłania lub układ i kliknij «Zapisz poprawki», aby zaktualizować ten sam szkic. Zapis następuje też automatycznie przed wysłaniem, a po generowaniu szkic jest ponownie odczytywany. Podczas działania edycja jest niedostępna; przy konflikcie wersji najpierw odczytaj szkic ponownie. W oknie tworzenia sprawdź przykłady czatu dla komputera i telefonu; po zapisaniu w bibliotece skórek możesz również sprawdzić przykłady tablicy zadań i przepływu.",
           "O pakiet językowy zapytaj na tym samym czacie, na przykład: Dodaj hiszpański, zachowując wygląd. Przełącz prawą stronę na Język. Ładuje się po wygenerowaniu; użyj opcji Przeczytaj i zatwierdź, aby sprawdzić katalog, pokrycie, brakujące ciągi i przykłady.",
           "W przypadku skórek kliknij Zapisz wygląd i podgląd; dla języków, zainstaluj i wyświetl podgląd. Potwierdź lub anuluj na pasku podglądu. Zapisanie do biblioteki nie stanowi potwierdzenia zgłoszenia osobistego. Eksportuj ZIP do ponownego wykorzystania i sprawdzaj monity o wymianę w przypadku importów lub aktualizacji o tym samym identyfikatorze."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Obszary czatu i edycji/podglądu w tworzeniu wyglądu",
-          "caption": "Rzeczywiste okno tworzenia po odczytaniu pakietu skórki z gwiaździstym niebem, z poprawkami i podglądem dla komputera po prawej. Wymagania po lewej nie zostały wysłane i nie wywołano modelu."
+          "caption": "Rzeczywiste okno tworzenia z jasnym szkicem, ustawieniami i podglądem PC po prawej; prośba po lewej nie została wysłana i nie wywołano modelu."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Przełącznik skryptów własnej skórki i wejścia do rozszerzeń",
-          "caption": "Przełącznik skryptów, eksport ZIP, podgląd i zastosowanie skórki z gwiaździstym niebem. Skrypty są obecnie wyłączone; nadal brakuje zrzutów działania rozszerzeń i wyniku ich wyłączenia."
+          "caption": "Eksport ZIP, podgląd i zastosowanie jasnej własnej skórki; ten pakiet demonstracyjny nie zawiera skryptu. Wyniki uruchamiania i wyłączania rozszerzeń nie są pokazane."
         }
       },
       {

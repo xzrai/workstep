@@ -46,7 +46,7 @@ export function RemoteShare() {
           <div className="remote-visual">
             <div className="remote-window">
               <div className="remote-window-bar">
-                <span className="remote-window-title">{t('remoteShare.dialogTitle')} · BitFun</span>
+                <span className="remote-window-title">{t('remoteShare.dialogTitle')}</span>
                 <span className="remote-window-close">✕</span>
               </div>
               <div className="remote-window-body">

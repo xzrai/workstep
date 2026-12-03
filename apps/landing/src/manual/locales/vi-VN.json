@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Không gian làm việc và vùng nhập trò chuyện sau khi áp dụng thực tế giao diện bầu trời sao",
-          "caption": "Không gian làm việc minh họa đã áp dụng thực tế «星际 · 静谧星海»; cuộc trò chuyện trống, chưa gửi tin nhắn và tập lệnh đang tắt. Ghi công nền: ESO/S. Brunier · cải biên bằng kỹ thuật kết hợp hình ảnh với AI."
+          "alt": "Không gian làm việc và ô nhập trò chuyện sau khi áp dụng giao diện sáng",
+          "caption": "Không gian làm việc thực tế đã áp dụng giao diện sáng minh họa; cuộc trò chuyện trống chưa được gửi."
         }
       },
       {
         "title": "Tạo giao diện và ngôn ngữ thông qua trò chuyện",
         "steps": [
-          "Khi có quyền quản trị máy chủ, nhấp «Trao đổi cách đổi giao diện», chọn bộ máy khả dụng trong menu cấu hình trò chuyện rồi gửi yêu cầu, ví dụ «Dựa trên «星际 · 静谧星海», giữ nền bầu trời sao và dùng mũi tên hướng lên trên nút gửi». Gợi ý và lời nhắc điền sẵn không tự gửi; bạn không cần chọn phiên bản định dạng giao diện.",
+          "Khi có quyền quản trị máy chủ, nhấp «Trao đổi cách đổi giao diện», chọn bộ máy khả dụng trong menu cấu hình trò chuyện rồi gửi yêu cầu, ví dụ «Dựa trên «giao diện trắng mặc định», giữ nền sáng và dùng mũi tên hướng lên trên nút gửi». Gợi ý và lời nhắc điền sẵn không tự gửi; bạn không cần chọn phiên bản định dạng giao diện.",
           "Trò chuyện ở bên trái, chỉnh sửa và xem trước ở bên phải; trên điện thoại chuyển bằng thẻ. Điều chỉnh tên, màu, phông, cỡ chữ, biểu tượng gửi hoặc bố cục, rồi nhấp «Lưu tinh chỉnh» để cập nhật cùng bản nháp. Thay đổi cũng tự lưu trước khi gửi và được đọc lại sau khi tạo xong. Không thể sửa khi đang chạy; nếu xung đột phiên bản, hãy đọc lại bản nháp trước. Trong cửa sổ thiết kế, kiểm tra các mẫu trò chuyện trên máy tính và điện thoại; sau khi lưu vào thư viện giao diện, bạn có thể kiểm tra thêm mẫu bảng tác vụ và quy trình.",
           "Đối với gói ngôn ngữ, hãy hỏi trong cùng một cuộc trò chuyện, ví dụ: Thêm tiếng Tây Ban Nha mà vẫn giữ nguyên hình thức. Chuyển bên phải sang Ngôn ngữ. Nó tải sau khi tạo; sử dụng Đọc và xác thực để kiểm tra thư mục, mức độ phù hợp, các chuỗi bị thiếu và ví dụ.",
           "Đối với giao diện, hãy nhấp vào Lưu giao diện và xem trước; đối với ngôn ngữ, Cài đặt và xem trước. Xác nhận hoặc hủy trong thanh xem trước. Việc lưu vào thư viện không xác nhận đơn đăng ký cá nhân. Xuất ZIP để sử dụng lại và kiểm tra lời nhắc thay thế đối với các bản cập nhật hoặc nhập cùng ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Các khu vực trò chuyện và chỉnh sửa/xem trước trong quá trình tạo giao diện",
-          "caption": "Cửa sổ thiết kế thực tế sau khi đọc gói giao diện bầu trời sao, với phần tinh chỉnh và xem trước trên máy tính ở bên phải. Yêu cầu bên trái chưa được gửi và chưa gọi mô hình."
+          "caption": "Cửa sổ tạo thực tế với bản nháp sáng, phần tinh chỉnh và xem trước PC bên phải; yêu cầu bên trái chưa được gửi và chưa gọi mô hình."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Công tắc chạy tập lệnh của giao diện tùy chỉnh và lối vào tiện ích",
-          "caption": "Công tắc tập lệnh, xuất ZIP, xem trước và áp dụng giao diện bầu trời sao. Tập lệnh hiện đang tắt; vẫn chưa có ảnh tiện ích đang chạy và kết quả sau khi tắt."
+          "caption": "Các mục xuất ZIP, xem trước và áp dụng giao diện sáng tùy chỉnh; gói minh họa này không có tập lệnh. Không hiển thị kết quả chạy hoặc vô hiệu hóa phần mở rộng."
         }
       },
       {

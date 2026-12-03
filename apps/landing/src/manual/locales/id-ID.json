@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Ruang kerja dan area masukan chat setelah tema berbintang benar-benar diterapkan",
-          "caption": "Ruang kerja demo dengan “星际 · 静谧星海” benar-benar diterapkan. Percakapan kosong, belum ada pesan dikirim, dan skrip dimatikan. Kredit latar: ESO/S. Brunier · adaptasi gabungan dengan AI."
+          "alt": "Ruang kerja dan kolom chat setelah tampilan terang diterapkan",
+          "caption": "Ruang kerja nyata dengan tampilan demo terang diterapkan; percakapan kosong belum dikirim."
         }
       },
       {
         "title": "Buat tema dan bahasa melalui percakapan",
         "steps": [
-          "Dengan izin pengelolaan host, klik “Bicarakan perubahan tampilan”, pilih mesin yang tersedia pada menu konfigurasi chat, lalu kirim kebutuhan Anda, misalnya “Gunakan “星际 · 静谧星海” sebagai dasar, pertahankan latar langit berbintang, dan gunakan panah ke atas pada tombol kirim”. Saran dan instruksi yang sudah diisi tidak dikirim otomatis; Anda tidak perlu memilih versi format tema.",
+          "Dengan izin pengelolaan host, klik “Bicarakan perubahan tampilan”, pilih mesin yang tersedia pada menu konfigurasi chat, lalu kirim kebutuhan Anda, misalnya “Gunakan “tampilan putih bawaan” sebagai dasar, pertahankan latar terang, dan gunakan panah ke atas pada tombol kirim”. Saran dan instruksi yang sudah diisi tidak dikirim otomatis; Anda tidak perlu memilih versi format tema.",
           "Chat ada di kiri, pengeditan dan pratinjau di kanan; pada ponsel, beralihlah melalui tab. Sesuaikan nama, warna, font, ukuran, ikon kirim, atau tata letak, lalu klik “Simpan penyesuaian” untuk menulis ke draf yang sama. Penyimpanan juga otomatis dilakukan sebelum pengiriman, dan paket dibaca ulang setelah pembuatan selesai. Pengeditan tidak tersedia saat berjalan; jika versi bertentangan, baca ulang terlebih dahulu. Periksa contoh chat komputer dan ponsel di jendela pembuatan. Setelah menyimpan ke pustaka tema, Anda juga dapat memeriksa contoh papan tugas dan alur kerja.",
           "Untuk paket bahasa, tanyakan di chat yang sama, misalnya: Tambahkan bahasa Spanyol dengan tetap menjaga tampilan. Alihkan sisi kanan ke Bahasa. Itu dimuat setelah generasi; gunakan Baca dan validasi untuk memeriksa direktori, cakupan, string yang hilang, dan contohnya.",
           "Untuk tema, klik Simpan tampilan dan pratinjau; untuk bahasa, Instal dan pratinjau. Konfirmasikan atau batalkan di bilah pratinjau. Menyimpan ke perpustakaan tidak mengkonfirmasi aplikasi pribadi. Ekspor ZIP untuk digunakan kembali, dan periksa perintah penggantian untuk impor atau pembaruan dengan ID yang sama."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Area percakapan dan pengeditan/pratinjau dalam pembuatan tampilan",
-          "caption": "Jendela pembuatan sebenarnya setelah membaca paket tema berbintang, dengan penyesuaian dan pratinjau komputer di kanan. Permintaan di kiri belum dikirim dan model belum dipanggil."
+          "caption": "Jendela pembuatan nyata dengan draf terang, penyesuaian dan pratinjau PC di kanan; permintaan di kiri belum dikirim dan tidak ada model yang dipanggil."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Sakelar skrip tema kustom dan akses ke fitur ekstensi",
-          "caption": "Sakelar skrip tema berbintang serta akses ekspor ZIP, pratinjau, dan penerapan. Skrip saat ini dimatikan; tangkapan layar ekstensi yang berjalan dan hasil penonaktifannya masih perlu ditambahkan."
+          "caption": "Ekspor ZIP, pratinjau dan penerapan tema kustom terang; paket demo ini tidak berisi skrip. Hasil menjalankan dan menonaktifkan ekstensi tidak ditampilkan."
         }
       },
       {

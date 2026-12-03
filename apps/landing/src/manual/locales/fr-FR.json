@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Espace de travail et zone de saisie après application réelle du thème étoilé",
-          "caption": "Espace de démonstration avec « 星际 · 静谧星海 » réellement appliqué. La conversation est vide, rien n’a été envoyé et les scripts sont désactivés. Crédit du fond : ESO/S. Brunier · fusion et adaptation par intelligence artificielle (AI)."
+          "alt": "Espace de travail et zone de saisie avec l’apparence claire appliquée",
+          "caption": "Espace de travail réel avec l’apparence claire de démonstration appliquée ; la conversation vide n’a pas été envoyée."
         }
       },
       {
         "title": "Créer habillages et langues par conversation",
         "steps": [
-          "Avec les droits d’administration de l’hôte, cliquez sur « Parlons des changements d’apparence », choisissez un moteur disponible dans le menu de configuration du chat, puis envoyez votre demande, par exemple « Utilise « 星际 · 静谧星海 » comme base, conserve le fond étoilé et mets une flèche vers le haut sur le bouton d’envoi ». Les suggestions et les consignes préremplies ne sont pas envoyées automatiquement ; aucune version du format de thème n’est à choisir.",
+          "Avec les droits d’administration de l’hôte, cliquez sur « Parlons des changements d’apparence », choisissez un moteur disponible dans le menu de configuration du chat, puis envoyez votre demande, par exemple « Utilise « l’apparence blanche par défaut » comme base, garde un fond clair et mets une flèche vers le haut sur le bouton d’envoi ». Les suggestions et les consignes préremplies ne sont pas envoyées automatiquement ; aucune version du format de thème n’est à choisir.",
           "Le chat est à gauche, l’édition et l’aperçu à droite ; sur téléphone, changez d’onglet. Ajustez le nom, les couleurs, la police, la taille, l’icône d’envoi ou la disposition, puis cliquez sur « Enregistrer les ajustements » pour modifier le même brouillon. L’enregistrement est aussi automatique avant l’envoi, et le paquet est relu après la génération. L’édition est bloquée pendant l’exécution ; en cas de conflit de versions, relisez d’abord le paquet. Dans la fenêtre de création, vérifiez les exemples de chat pour ordinateur et téléphone. Après l’enregistrement dans la bibliothèque de thèmes, vérifiez aussi les exemples du tableau de tâches et du flux.",
           "Demandez dans le même fil une langue, par exemple espagnol en conservant l’apparence, puis onglet Langue. Lecture automatique après génération, ou Lire et valider pour dossier, couverture, manques et exemples.",
           "Pour l’habillage, Enregistrer et prévisualiser ; pour la langue, Installer et prévisualiser. Confirmez ou annulez ensuite : la bibliothèque ne vaut pas application personnelle. Exportez en ZIP et vérifiez toute confirmation de remplacement."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Conversation et prévisualisation de création d’apparence",
-          "caption": "Véritable fenêtre de création après lecture du paquet du thème étoilé, avec ajustements et aperçu pour ordinateur à droite. La demande à gauche n’a pas encore été envoyée et aucun modèle n’a été appelé."
+          "caption": "Atelier réel avec un brouillon clair, les réglages et l’aperçu PC à droite ; la demande à gauche n’a pas été envoyée et aucun modèle n’a été appelé."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Interrupteur des scripts du thème personnalisé et accès aux fonctions d’extension",
-          "caption": "Interrupteur des scripts du thème étoilé et accès à l’export ZIP, à l’aperçu et à l’application. Les scripts sont désactivés ; les captures des extensions en cours d’exécution et du résultat de leur désactivation restent à ajouter."
+          "caption": "Commandes d’export ZIP, d’aperçu et d’application d’un thème personnalisé clair ; ce paquet de démonstration ne contient aucun script. Les résultats d’exécution et de désactivation des extensions ne sont pas montrés."
         }
       },
       {

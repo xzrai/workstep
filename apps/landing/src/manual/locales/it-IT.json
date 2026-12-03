@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Area di lavoro e campo di input della chat con la skin stellata effettivamente applicata",
-          "caption": "Area di lavoro dimostrativa con «星际 · 静谧星海» effettivamente applicata; la conversazione è vuota, nessun messaggio è stato inviato e gli script sono disattivati. Crediti dello sfondo: ESO/S. Brunier · rielaborazione con fusione tramite IA."
+          "alt": "Area di lavoro e campo chat con l’aspetto chiaro applicato",
+          "caption": "Area di lavoro reale con l’aspetto chiaro dimostrativo applicato; la conversazione vuota non è stata inviata."
         }
       },
       {
         "title": "Crea skin e lingue tramite la chat",
         "steps": [
-          "Con i permessi di amministrazione dell'host, fai clic su «Parliamo di come cambiare l'aspetto», scegli un motore disponibile nel menu di configurazione della chat e invia una richiesta, ad esempio «Usa come base «星际 · 静谧星海», mantieni lo sfondo stellato e usa una freccia verso l'alto sul pulsante di invio». Suggerimenti e richieste precompilate non vengono inviati automaticamente; non occorre scegliere una versione del formato della skin.",
+          "Con i permessi di amministrazione dell'host, fai clic su «Parliamo di come cambiare l'aspetto», scegli un motore disponibile nel menu di configurazione della chat e invia una richiesta, ad esempio «Usa come base «l’aspetto bianco predefinito», mantieni uno sfondo chiaro e usa una freccia verso l'alto sul pulsante di invio». Suggerimenti e richieste precompilate non vengono inviati automaticamente; non occorre scegliere una versione del formato della skin.",
           "La chat è a sinistra, modifica e anteprima a destra; sul telefono si cambia scheda. Regola nome, colori, carattere, dimensione, icona di invio o disposizione, poi fai clic su «Salva modifiche» per aggiornare la stessa bozza. Le modifiche vengono salvate anche prima dell’invio e rilette al termine della generazione. Non puoi modificarle durante l’esecuzione; in caso di conflitto di versione rileggi prima la bozza. Nella finestra di creazione controlla gli esempi di chat per PC e telefono; dopo il salvataggio nella libreria delle skin puoi controllare anche gli esempi della bacheca attività e del flusso.",
           "Per un pacchetto di lingue, chiedi nella stessa chat, ad esempio: aggiungi lo spagnolo preservando l'aspetto. Cambia il lato destro in Lingua. Si carica dopo la generazione; utilizzare Leggi e convalida per verificarne la directory, la copertura, le stringhe mancanti e gli esempi.",
           "Per le skin, fai clic su Salva aspetto e anteprima; per le lingue, Installa e visualizza in anteprima. Conferma o annulla nella barra di anteprima. Il salvataggio nella libreria non conferma l'applicazione personale. Esporta ZIP per riutilizzarlo e controlla le richieste di sostituzione per importazioni o aggiornamenti con lo stesso ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Aree di chat e modifica/anteprima nella creazione dell'aspetto",
-          "caption": "Finestra reale di creazione dopo la lettura del pacchetto della skin stellata, con regolazioni e anteprima PC a destra. La richiesta a sinistra non è stata inviata e non è stato chiamato alcun modello."
+          "caption": "Finestra di creazione reale con una bozza chiara, regolazioni e anteprima PC a destra; la richiesta a sinistra non è stata inviata e nessun modello è stato chiamato."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Interruttore degli script della skin personalizzata e accessi alle estensioni",
-          "caption": "Interruttore degli script, esportazione ZIP, anteprima e applicazione della skin stellata. Gli script sono attualmente disattivati; mancano ancora le immagini dell’esecuzione delle estensioni e del risultato della disattivazione."
+          "caption": "Esportazione ZIP, anteprima e applicazione di una skin chiara personalizzata; questo pacchetto dimostrativo non contiene script. Non sono mostrati risultati di esecuzione o disattivazione delle estensioni."
         }
       },
       {

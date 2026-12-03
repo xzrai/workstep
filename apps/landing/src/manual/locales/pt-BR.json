@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Área de trabalho e campo de entrada do chat com o tema estrelado efetivamente aplicado",
-          "caption": "Área de demonstração com «星际 · 静谧星海» efetivamente aplicado; a conversa está vazia, nenhuma mensagem foi enviada e os scripts estão desativados. Créditos do fundo: ESO/S. Brunier · adaptação por fusão com IA."
+          "alt": "Área de trabalho e campo de chat com a aparência clara aplicada",
+          "caption": "Área de trabalho real com a aparência clara de demonstração aplicada; a conversa vazia não foi enviada."
         }
       },
       {
         "title": "Crie skins e idiomas através do chat",
         "steps": [
-          "Com permissão de administração do host, clique em «Vamos conversar sobre a aparência», escolha um mecanismo disponível no menu de configuração do chat e envie sua solicitação, por exemplo: «Use «星际 · 静谧星海» como base, mantenha o fundo estrelado e use uma seta para cima no botão de envio». Sugestões e instruções preenchidas previamente não são enviadas automaticamente; não é necessário escolher a versão do formato do tema.",
+          "Com permissão de administração do host, clique em «Vamos conversar sobre a aparência», escolha um mecanismo disponível no menu de configuração do chat e envie sua solicitação, por exemplo: «Use «a aparência branca padrão» como base, mantenha um fundo claro e use uma seta para cima no botão de envio». Sugestões e instruções preenchidas previamente não são enviadas automaticamente; não é necessário escolher a versão do formato do tema.",
           "O chat fica à esquerda, e a edição e a prévia à direita; no celular, alterne pelas abas. Ajuste nome, cores, fonte, tamanho, ícone de envio ou disposição e clique em «Salvar ajustes» para atualizar o mesmo rascunho. Os ajustes também são salvos automaticamente antes do envio, e o rascunho é relido ao fim da geração. Não é possível editar durante a execução; em caso de conflito de versão, releia o rascunho primeiro. Na janela de criação, confira as amostras de chat para computador e celular; após salvar na biblioteca de temas, confira também as amostras do quadro de tarefas e do fluxo.",
           "Para um pacote de idiomas, pergunte no mesmo chat, por exemplo: Adicione espanhol preservando a aparência. Mude o lado direito para Idioma. Carrega após geração; use Ler e validar para verificar seu diretório, cobertura, strings ausentes e exemplos.",
           "Para skins, clique em Salvar aparência e visualização; para idiomas, instale e visualize. Confirme ou cancele na barra de visualização. Salvar na biblioteca não confirma a aplicação pessoal. Exporte ZIP para reutilização e inspecione solicitações de substituição para importações ou atualizações com o mesmo ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Áreas de bate-papo e edição/visualização na criação de aparência",
-          "caption": "Janela real de criação após a leitura do pacote do tema estrelado, com ajustes e prévia para computador à direita. A solicitação à esquerda ainda não foi enviada e nenhum modelo foi acionado."
+          "caption": "Janela de criação real com um rascunho claro, ajustes e prévia de PC à direita; a solicitação à esquerda não foi enviada e nenhum modelo foi chamado."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Controle de execução de scripts do tema personalizado e acessos às extensões",
-          "caption": "Controle de scripts, exportação ZIP, prévia e aplicação do tema estrelado. Os scripts estão desativados; ainda faltam imagens das extensões em execução e do resultado da desativação."
+          "caption": "Exportação ZIP, prévia e aplicação de um tema claro personalizado; este pacote de demonstração não contém script. Os resultados de execução e desativação de extensões não são mostrados."
         }
       },
       {
