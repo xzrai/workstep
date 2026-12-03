@@ -5,6 +5,9 @@ const ROUTES = new Set(('access action action-runs actions activity add advance 
 // Public segments introduced by calendar, delegation, voiceprint and WebRTC APIs.
 for (const route of 'calendar claim code delegation-options enroll info receipts remind rotate-key target targets verify voice voiceprint webrtc-p2p'.split(' ')) ROUTES.add(route)
 
+// Fixed public operation names; dynamic identifiers remain redacted.
+for (const route of 'clone-cancel drafts enabled evaluation force-sync members plans remove-mirrors reset roundtable tested-models'.split(' ')) ROUTES.add(route)
+
 const ENGINE_ROUTES = new Set(('execution coordinator config refresh test custom import onboarding disable rollback export visibility runtime operation install update inspect quota models default-model binary-path reveal').split(' '))
 const PUBLIC_ENGINES = new Set(('codex codex_sdk claude claude_code claude_agent_sdk gemini gemini_cli copilot opencode cursor pydantic_ai').split(' '))
 

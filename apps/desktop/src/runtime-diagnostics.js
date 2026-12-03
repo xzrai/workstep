@@ -106,6 +106,7 @@
 
   // Match the public API segments retained by diagnostic-privacy.mjs.
   for (const segment of 'calendar claim code delegation-options enroll info receipts remind rotate-key target targets verify voice voiceprint webrtc-p2p'.split(' ')) publicSegments.add(segment)
+  for (const segment of 'clone-cancel drafts enabled evaluation force-sync members plans remove-mirrors reset roundtable tested-models'.split(' ')) publicSegments.add(segment)
 
   function safeLog(log) {
     const text = log.summary + '\n' + (log.detail || '')
