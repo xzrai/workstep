@@ -299,3 +299,8 @@ The `linux-acceptance-evidence` artifact includes `report.json`, screenshots and
 logs; acceptance requires `success: true` and matching original installer hashes.
 This covers a clean CI Linux desktop environment, not physical GPU drivers, every
 distribution, native notifications, authenticated model calls or Podman sandboxes.
+
+The original v1.0.28 AppImage passed [Linux installation acceptance](https://github.com/xzregg/workstep/actions/runs/47106128879)
+with 24 checks and a required `success: true` report. The upgrade baseline was the
+original published v1.0.27 AppImage; both installers matched their release checksum
+manifests. The application packages, tags and assets were not rebuilt or replaced.
