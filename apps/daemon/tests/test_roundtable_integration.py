@@ -201,11 +201,12 @@ async def test_roundtable_uses_ordinary_default_and_first_user_sentence_for_titl
     await check_title("我的会话")
 
 
-async def wait_for_round(client, project, session, status):
+async def wait_for_round(client, project, session, status, *, round_id=None):
     async with asyncio.timeout(3):
         while True:
             state = await snapshot(client, project, session)
-            if any(item["status"] == status for item in state["rounds"]):
+            if any(item["status"] == status and (round_id is None or item["id"] == round_id)
+                   for item in state["rounds"]):
                 return state
             await asyncio.sleep(0.01)
 
@@ -1883,10 +1884,10 @@ async def test_roundtable_applies_saved_permissions_and_keeps_coordinator_rules_
         "project_id": project.id, "version": developer["version"], "permission_mode": member_permission,
     }))
     assert next(member for member in changed["members"] if member["id"] == developer["id"])["permission_mode"] == member_permission
-    await client.post(f"{route(session)}/messages", json={
+    sent = successful(await client.post(f"{route(session)}/messages", json={
         "project_id": project.id, "content": "核对修改", "target_agent_id": developer["id"], "immediate": True,
-    }, headers={"Idempotency-Key": "readonly-member"})
-    await wait_for_round(client, project, session, "succeeded")
+    }, headers={"Idempotency-Key": "readonly-member"}))
+    await wait_for_round(client, project, session, "succeeded", round_id=sent["round_id"])
     assert [kind for kind, _ in calls].count("member") == 2
 
 

@@ -13,6 +13,7 @@
     "node": ">=24.18.0 <25"
   },
   "scripts": {
+    "postinstall": "node scripts/patch-node-gyp-tar.cjs",
     "postversion": "node ../../scripts/sync-app-version.cjs",
     "icons": "node scripts/generate-icons.cjs",
     "start": "electron .",
@@ -31,6 +32,9 @@
     "playwright-core": "1.64.0"
   },
   "resolutions": {
+    "tar": "8.1.0",
+    "node-gyp": "12.4.0",
+    "cross-spawn": "7.1.0",
     "**/app-builder-lib/minimatch": "^11.0.1",
     "**/@electron/universal/minimatch": "^11.0.1"
   },

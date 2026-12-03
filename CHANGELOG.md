@@ -6,6 +6,9 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 
 ## 1.0.28
 
+- Update desktop archive, process-spawning and mobile file-matching dependencies, and verify native header extraction compatibility.
+- Preserve current public API routes in diagnostic reports.
+
 - Add roundtable conversations with per-member engine, provider and model selection, ordered replies, history, continuation and plan handoff.
 - Improve workflow execution, manual checkpoints, review recovery, stopped-step completion and task history consistency.
 - Add draft engine/model verification and refresh native Codex runtime model evidence without substituting catalog defaults.

@@ -147,6 +147,7 @@ jobs:
         run: |
           corepack enable
           yarn install --frozen-lockfile
+          node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
           version="${GITHUB_REF_NAME#v}"
           if [ -n "${{ inputs.tag }}" ]; then version="${{ inputs.tag }}"; version="${version#v}"; fi
           npm version "$version" --no-git-tag-version --allow-same-version
@@ -235,6 +236,9 @@ jobs:
         run: |
           corepack enable
           yarn install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw "Desktop dependencies failed to install" }
+          node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Desktop dependency security regression failed" }
           $version = "${{ inputs.tag || github.ref_name }}".TrimStart("v")
           npm version $version --no-git-tag-version --allow-same-version
           ./inject-backend.ps1
@@ -327,6 +331,7 @@ jobs:
         run: |
           corepack enable
           yarn install --frozen-lockfile
+          node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
           version="${GITHUB_REF_NAME#v}"
           if [ -n "${{ inputs.tag }}" ]; then version="${{ inputs.tag }}"; version="${version#v}"; fi
           npm version "$version" --no-git-tag-version --allow-same-version

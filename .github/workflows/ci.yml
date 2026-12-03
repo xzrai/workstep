@@ -115,6 +115,12 @@ jobs:
             'tests/test_recovery.py::test_e2e_three_step_run_resumes_after_crash[asyncio]' \
             tests/test_recovery.py::test_graceful_shutdown_leaves_run_recoverable \
             tests/test_recovery.py::test_recovery_takes_over_expired_lease
+      - name: Desktop dependency compatibility and security
+        working-directory: apps/desktop
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
       - name: Desktop protocol tests
         run: |
           uv run --project apps/daemon --frozen --group dev pytest \

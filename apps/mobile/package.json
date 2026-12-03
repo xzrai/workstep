@@ -8,6 +8,9 @@
     "ios": "expo run:ios",
     "test": "node --test --test-concurrency=2 tests/*.test.mjs"
   },
+  "resolutions": {
+    "minimatch": "11.0.9"
+  },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.0",
