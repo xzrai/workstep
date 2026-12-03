@@ -16,6 +16,57 @@ import type { RoundtableSnapshot } from '../src/api/roundtable'
 import { refreshRoundtable } from '../src/components/roundtable/useRoundtable'
 import { useSidebarSessionActions } from '../src/hooks/useSidebarSessionActions'
 
+test('a new roundtable offers editable starter prompts until the first message arrives', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originalFetch = globalThis.fetch
+  const sessionId = 'roundtable-starters'
+  const snapshot: RoundtableSnapshot = {
+    session_id: sessionId, topic: null, rounds: [], drafts: [], messages: [],
+    members: [{ id: 'host', name: '协调', role: 'host', prompt: '', version: 0 }],
+  }
+  const sends: Array<{ content: string; reset_session?: boolean }> = []
+  globalThis.fetch = async (input, init) => {
+    const path = new URL(String(input), 'http://localhost').pathname
+    if (path.endsWith('/roundtable')) return Response.json(snapshot)
+    if (path.endsWith('/roundtable/messages')) sends.push(JSON.parse(String(init?.body)))
+    return Response.json({ buttons: [], runs: [], active_action_ids: [], assistants: [], providers: [] })
+  }
+  useLocaleStore.getState().setLocale('zh-CN')
+  try {
+    await act(async () => root.render(<MemoryRouter><I18nProvider>
+      <RoundtableChat sessionId={sessionId} projectId="fixture" />
+    </I18nProvider></MemoryRouter>))
+    const starters = container.querySelectorAll<HTMLButtonElement>('.roundtable-welcome-starter')
+    assert.deepEqual([...starters].map(button => button.textContent), ['做一份计划', '改一处代码', '比较两种方案'])
+    const input = container.querySelector<HTMLTextAreaElement>('textarea')!
+    await act(async () => starters[0].click())
+    const first = input.value
+    assert.match(first, /验收清单/)
+    await act(async () => starters[1].click())
+    assert.ok(input.value.startsWith(first + '\n'))
+    assert.match(input.value, /清空按钮/)
+    assert.equal(document.activeElement === input, true)
+    assert.equal(sends.length, 0)
+    snapshot.messages = [{ id: 'first-message', role: 'user', content: '请先列出实施步骤。' }]
+    await act(async () => refreshRoundtable('fixture', sessionId))
+    assert.equal(container.querySelector('.roundtable-welcome') === null, true)
+    assert.equal(Boolean(container.querySelector('[data-kind="permission"]')), false)
+    const reset = container.querySelector<HTMLButtonElement>('[data-reset-step]')!
+    await act(async () => reset.click())
+    assert.equal(reset.getAttribute('aria-pressed'), 'true')
+    await act(async () => container.querySelector<HTMLButtonElement>('.chat-input-send')!.click())
+    assert.equal(sends.length, 1)
+    assert.equal(sends[0].reset_session, true)
+    assert.equal(reset.getAttribute('aria-pressed'), 'false')
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = originalFetch
+    await window.happyDOM.close()
+  }
+})
+
 test('roundtables without a topic open on history, including archived previews', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
@@ -26,19 +77,79 @@ test('roundtables without a topic open on history, including archived previews',
       const id = archived ? 'archived-preview' : 'new-roundtable'
       let resolveSnapshot!: (value: Response) => void
       const response = new Promise<Response>(resolve => { resolveSnapshot = resolve })
-      globalThis.fetch = async input => String(input).endsWith('/roundtable') ? response
+      globalThis.fetch = async input => new URL(String(input), 'http://localhost').pathname.endsWith('/roundtable') ? response
         : Response.json({ buttons: [], runs: [], active_action_ids: [], assistants: [], providers: [] })
       await act(async () => root.render(<MemoryRouter><I18nProvider>
         <RoundtableChat key={id} sessionId={id} projectId="fixture" title={id} readOnly={archived} />
       </I18nProvider></MemoryRouter>))
       const selection = () => container.querySelector('.roundtable-toolbar [aria-selected="true"]')?.id
       assert.match(selection() ?? '', /history-tab$/)
+      assert.equal(container.querySelector('.roundtable-welcome') === null, true)
       await act(async () => resolveSnapshot(Response.json({ session_id: id, title: id, archived, topic: null,
         members: [], rounds: [], drafts: [], messages: [] })))
       assert.match(selection() ?? '', /history-tab$/)
+      assert.equal(container.querySelector('.roundtable-welcome') !== null, !archived)
       await act(async () => container.querySelector<HTMLButtonElement>('[id$="-board-tab"]')!.click())
       assert.match(selection() ?? '', /board-tab$/)
+      assert.equal(container.querySelector('.roundtable-welcome') === null, true)
     }
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = originalFetch
+    await window.happyDOM.close()
+  }
+})
+
+test('roundtable stop controls address only the selected live execution', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 390, height: 844 })
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originalFetch = globalThis.fetch
+  const sessionId = 'stop-selected-roundtable'
+  const snapshot: RoundtableSnapshot = {
+    session_id: sessionId, active_round_id: 'running', paused: false, messages: [], drafts: [], topic: null,
+    rounds: [{ id: 'running', status: 'running', message_id: 'user-message' }],
+    members: [
+      { id: 'host', name: '协调', role: 'host', prompt: '', version: 0 },
+      { id: 'a', name: '研发', role: 'engineering', prompt: '', version: 0 },
+      { id: 'b', name: '复核', role: 'review', prompt: '', version: 0 },
+    ],
+    active_messages: ['a', 'b'].map(id => ({ id: `call-${id}`, agent_id: id, role: 'assistant', status: 'running', content: '' })),
+  }
+  const requests: unknown[] = []
+  globalThis.fetch = async (input, init) => {
+    const path = new URL(String(input), 'http://localhost').pathname
+    if (path.endsWith('/roundtable')) return Response.json(snapshot)
+    if (path.endsWith('/roundtable/stop')) {
+      const payload = JSON.parse(String(init?.body))
+      requests.push(payload)
+      snapshot.active_messages = snapshot.active_messages?.filter(item => item.id !== payload.message_id)
+      return Response.json(snapshot)
+    }
+    return Response.json({ buttons: [], runs: [], active_action_ids: [], assistants: [], providers: [] })
+  }
+  const stopInComposer = () => container.querySelector<HTMLButtonElement>('.chat-input-send[data-state="stopped"]')
+  const stopInToolbar = () => container.querySelector<HTMLButtonElement>('.roundtable-toolbar [aria-label="停止"]')
+  const select = (name: string) => act(async () => {
+    [...container.querySelectorAll<HTMLButtonElement>('.roundtable-recipients button')]
+      .find(button => button.textContent?.trim() === name)!.click()
+  })
+  try {
+    await act(async () => root.render(<MemoryRouter><I18nProvider>
+      <RoundtableChat sessionId={sessionId} projectId="fixture" />
+    </I18nProvider></MemoryRouter>))
+    assert.equal(Boolean(stopInComposer() || stopInToolbar()), false)
+    await select('复核')
+    await act(async () => stopInComposer()!.click())
+    assert.deepEqual(requests, [{ project_id: 'fixture', message_id: 'call-b' }])
+    assert.equal(Boolean(stopInComposer() || stopInToolbar()), false)
+    await select('研发')
+    await act(async () => stopInToolbar()!.click())
+    assert.deepEqual(requests, [
+      { project_id: 'fixture', message_id: 'call-b' }, { project_id: 'fixture', message_id: 'call-a' },
+    ])
   } finally {
     await act(async () => root.unmount())
     globalThis.fetch = originalFetch
@@ -83,7 +194,7 @@ test('roundtable history renders completed replies below their dispatches', asyn
     </I18nProvider></MemoryRouter>))
     assert.deepEqual([...container.querySelectorAll('[data-roundtable-message]')].map(row => row.getAttribute('data-message-id')),
       ['m01', 'm02', 'm06', 'm03', 'm04', 'm05', 'm07'])
-    await act(async () => container.querySelector<HTMLButtonElement>('.roundtable-seat[aria-label="原生架构"]')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('.roundtable-member-row[aria-label="原生架构"]')!.click())
     assert.equal(document.activeElement?.getAttribute('data-message-id'), 'm07')
   } finally {
     await act(async () => root.unmount())
@@ -138,7 +249,7 @@ test('working roundtable member exposes and submits tool permission requests', a
   }
 })
 
-test('mobile history identifies the executing member and shows saved dispatches without a reply body', async () => {
+test('mobile history shows dispatches once and keeps their reply links while members are running', async () => {
   const { window } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width: 390, height: 844 })
   useLocaleStore.getState().setLocale('zh-CN')
@@ -172,7 +283,7 @@ test('mobile history identifies the executing member and shows saved dispatches 
     </I18nProvider></MemoryRouter>))
     assert.equal(activity(), undefined)
     assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '消息')
-    const seat = () => container.querySelector('.roundtable-seat-avatar .spinner')?.closest('button')?.getAttribute('aria-label')
+    const seat = () => container.querySelector('.roundtable-member-avatar .spinner')?.closest('button')?.getAttribute('aria-label')
     assert.equal(seat(), '协调')
     const prior = container.querySelector('[data-message-id="prior-dispatch"]')!
     assert.match(prior.textContent ?? '', /分工如下。/)
@@ -180,20 +291,31 @@ test('mobile history identifies the executing member and shows saved dispatches 
     assert.equal(Boolean(prior.querySelector('.roundtable-message-assignments dt svg')), false)
     assert.equal(prior.querySelector('.roundtable-message-assignments dd')?.textContent, '确认范围')
     assert.equal(Boolean(container.querySelector('[data-message-id="dispatch"][data-thinking]')), true)
-    snapshot.messages.push({ ...snapshot.active_message!, status: 'succeeded',
-      assignments: [{ name: '产品规划', task: '盘点功能' }] })
+    snapshot.messages.push(
+      { ...snapshot.active_message!, status: 'succeeded', content: '先盘点现有应用。',
+        assignments: [{ name: '产品规划', task: '盘点功能' }] },
+      { id: 'product-dispatch', role: 'assistant', agent_id: 'host', target_agent_id: 'product',
+        status: 'succeeded', round_id: 'r2', content: '盘点功能',
+        references: [{ name: '', agent_id: 'host', message_id: 'dispatch' }] },
+    )
     snapshot.active_agent_id = 'product'
     snapshot.active_stage = 'member'
     snapshot.active_message = { id: 'product-reply', role: 'assistant', author_name: '产品规划', agent_id: 'product',
-      dispatch: { name: '', agent_id: 'host', message_id: 'dispatch', task: '盘点功能' },
+      dispatch: { name: '', agent_id: 'host', message_id: 'product-dispatch', task: '盘点功能' },
       references: [{ name: '', agent_id: 'host', message_id: 'prior-dispatch' },
         { name: '产品规划', agent_id: 'product', message_id: 'older-product' }],
       target_agent_id: 'host', content: '正在盘点。', status: 'running', round_id: 'r2' }
     await refresh()
+    const coordinatorRow = container.querySelector('[data-message-id="dispatch"]')!
+    assert.match(coordinatorRow.textContent ?? '', /先盘点现有应用。/)
+    assert.doesNotMatch(coordinatorRow.textContent ?? '', /盘点功能/)
+    const dispatchRow = container.querySelector('[data-message-id="product-dispatch"]')!
+    assert.equal(dispatchRow.querySelector('.roundtable-message-mention')?.textContent, '@产品规划')
+    assert.equal(dispatchRow.querySelector('.chat-bubble')?.textContent, '盘点功能')
     const productRow = container.querySelector('[data-message-id="product-reply"]')!
     assert.doesNotMatch(productRow.textContent ?? '', /盘点功能|@协调/)
-    const refButton = productRow.querySelector<HTMLButtonElement>('.roundtable-reference-link')!
-    assert.equal(productRow.querySelectorAll('.roundtable-reference-link').length, 1)
+    const [refButton, insertedRef] = [...productRow.querySelectorAll<HTMLButtonElement>('.roundtable-reference-link')]
+    assert.equal(productRow.querySelectorAll('.roundtable-reference-link').length, 2)
     assert.equal(refButton.textContent, '协调')
     assert.equal(refButton.getAttribute('aria-label'), '回复协调的消息')
     assert.equal(Boolean(refButton.querySelector('svg[data-icon="quote-circle"]')), true)
@@ -201,7 +323,9 @@ test('mobile history identifies the executing member and shows saved dispatches 
     assert.ok(replyText?.textContent?.includes('正在盘点。'))
     assert.equal(Boolean(refButton.compareDocumentPosition(replyText!) & window.Node.DOCUMENT_POSITION_FOLLOWING), true)
     await act(async () => refButton.click())
-    assert.equal(document.activeElement?.getAttribute('data-message-id'), 'dispatch')
+    assert.equal(document.activeElement?.getAttribute('data-message-id'), 'product-dispatch')
+    await act(async () => insertedRef.click())
+    assert.equal(document.activeElement?.getAttribute('data-message-id'), 'prior-dispatch')
     assert.equal(activity(), undefined)
     assert.equal(seat(), '产品规划')
     snapshot.active_message.content = ''
@@ -209,17 +333,17 @@ test('mobile history identifies the executing member and shows saved dispatches 
       id: 'parallel-host', role: 'assistant', agent_id: 'host', content: '并行输出', status: 'running',
     }]
     await refresh()
-    assert.equal(container.querySelectorAll('.roundtable-seat-avatar .spinner').length, 2)
+    assert.equal(container.querySelectorAll('.roundtable-member-avatar .spinner').length, 2)
     assert.equal(container.querySelector('[data-message-id="product-reply"] .roundtable-reference-link')?.textContent, '协调')
     assert.ok(container.querySelector('[data-message-id="parallel-host"]'))
     delete snapshot.active_messages
 
     snapshot.latest_message_by_member = { product: 'older-product' }
     await refresh()
-    await act(async () => container.querySelector<HTMLButtonElement>('.roundtable-seat[aria-label="产品规划"]')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('.roundtable-member-row[aria-label="产品规划"]')!.click())
     assert.equal(document.activeElement?.getAttribute('data-message-id'), 'product-reply')
     assert.equal(Boolean(container.querySelector('[data-message-id="product-reply"][data-thinking]')), true)
-    const dispatch = container.querySelector('[data-message-id="dispatch"]')!
+    const dispatch = container.querySelector('[data-message-id="product-dispatch"]')!
     assert.match(dispatch.textContent ?? '', /@产品规划\s*盘点功能/)
     snapshot.active_message = null
     delete snapshot.active_stage
@@ -239,7 +363,13 @@ test('mobile history identifies the executing member and shows saved dispatches 
     assert.equal(activity(), undefined)
     assert.equal(container.querySelectorAll('[data-message-id="product-reply"]').length, 1)
     assert.match(container.querySelector('[data-message-id="product-reply"]')?.textContent ?? '', /已停止/)
-    snapshot.topic!.assignments = [{ agent_id: 'product', round_id: 'r1', task: '盘点功能' }]
+    snapshot.topic!.assignments = [{
+      agent_id: 'product', round_id: 'r1', task: '盘点移动端功能并提交功能对照表。',
+    }, {
+      agent_id: 'product', round_id: 'r1', work_key: 'review', task: '复核 **验收清单**。',
+    }, {
+      agent_id: 'product', round_id: 'r1', work_key: 'cancelled', task: '旧任务', cancelled: true,
+    }]
     snapshot.topic!.board = '共享进展：等待协调核实功能范围。'
     snapshot.topic!.entries = [
       { id: 'reply1', kind: 'assumption', agent_id: 'product', round_id: 'r1', content: '尚待核实的功能' },
@@ -247,10 +377,27 @@ test('mobile history identifies the executing member and shows saved dispatches 
       { id: 'verified', kind: 'fact', agent_id: 'host', content: '协调核实的事实' },
     ]
     await refresh()
+    const tasks = '.roundtable-board-assignments li'
+    const expectedTasks = ['产品规划盘点移动端功能并提交功能对照表。', '产品规划复核 验收清单。']
+    assert.deepEqual(Array.from(container.querySelectorAll(`.roundtable-aside-board ${tasks}`), item => item.textContent), expectedTasks)
     await act(async () => container.querySelector<HTMLButtonElement>('[id$="-board-tab"]')!.click())
+    assert.deepEqual(Array.from(container.querySelectorAll(`.roundtable-board-panel ${tasks}`), item => item.textContent), expectedTasks)
     assert.match(container.querySelector('.roundtable-board-panel .roundtable-board-shared')?.textContent ?? '', /共享进展：等待协调核实功能范围/)
     assert.match(container.querySelector('.roundtable-board-panel')?.textContent ?? '', /协调核实的事实/)
     assert.doesNotMatch(container.querySelector('.roundtable-board-panel')?.textContent ?? '', /尚待核实的功能|单独点名的答复/)
+    snapshot.paused = false
+    snapshot.rounds[0].status = 'partial'
+    snapshot.last_finished_round_id = snapshot.rounds[0].id
+    const oldTask = snapshot.topic!.assignments![2]
+    oldTask.issue = { round_id: snapshot.rounds[0].id, reason: 'interrupted' }
+    await refresh()
+    assert.match(container.textContent ?? '', /本轮未完成/)
+    oldTask.resolved_by_reassignment = true
+    await refresh()
+    assert.doesNotMatch(container.textContent ?? '', /本轮未完成/)
+    snapshot.topic!.assignments![0].issue = { round_id: snapshot.rounds[0].id, reason: 'failed' }
+    await refresh()
+    assert.match(container.textContent ?? '', /本轮未完成/)
   } finally {
     await act(async () => root.unmount())
     globalThis.fetch = originalFetch
@@ -398,15 +545,16 @@ test('roundtable deep link uses its own history and routes host, member and pend
     if (url.pathname === '/api/chat-sessions/table-a/roundtable/messages') {
       const body = JSON.parse(String(init?.body))
       posts.push({ key: new Headers(init?.headers).get('Idempotency-Key'), body })
-      if (body.content === '阶段切换时发送' && body.pending_for_message_id) {
+      if (body.content === '阶段切换时发送' && snapshot.active_agent_id === 'dev') {
         snapshot.active_agent_id = 'host'
         snapshot.active_stage = 'summary'
         snapshot.active_message = { id: 'host-summary', role: 'assistant', agent_id: 'host', status: 'running', content: '' }
         return Response.json({ detail: 'Roundtable active message changed' }, { status: 409 })
       }
-      if (body.pending_for_message_id) snapshot.drafts.push({
-        id: 'auto-insert', content: body.content, target_agent_id: body.target_agent_id, pending_round_id: 'r2',
-      })
+      if (body.immediate && body.content === '也要核对移动端') {
+        snapshot.messages.push({ id: 'live-user', content: body.content, role: 'user', target_agent_id: 'dev' })
+        return Response.json({ draft_id: 'live-user', pending_for_message_id: 'dev-execution' })
+      }
       if (body.draft_id === 'auto-insert') {
         snapshot.drafts.find(item => item.id === body.draft_id)!.processing = true
         return Response.json({ message_id: body.draft_id, round_id: 'r2', status: 'queued' })
@@ -439,7 +587,7 @@ test('roundtable deep link uses its own history and routes host, member and pend
         <I18nProvider><ChatWorkspace /></I18nProvider>
       </MemoryRouter>)
     })
-    for (let attempt = 0; !container.querySelector('.roundtable-seat') && attempt < 10; attempt++) {
+    for (let attempt = 0; !container.querySelector('.roundtable-member-row') && attempt < 10; attempt++) {
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
     }
     assert.equal(listOptIn, true)
@@ -502,14 +650,15 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.equal(container.textContent?.includes('主持人'), false)
     assert.ok(button('协调', container.querySelector('.roundtable-recipients')!))
     const aside = container.querySelector('.roundtable-history-aside')!
-    assert.equal(aside.querySelector('.roundtable-seating-section h3')?.textContent, '成员')
-    const seats = [...aside.querySelectorAll<HTMLButtonElement>('.roundtable-seat-map button.roundtable-seat')]
-    assert.deepEqual(seats.map(seat => seat.querySelector('.roundtable-seat-name')?.textContent), ['协调', '研发', '评审', '新成员'])
+    assert.equal(aside.querySelector('.roundtable-member-section h3')?.textContent, '成员 4')
+    const seats = [...aside.querySelectorAll<HTMLButtonElement>('.roundtable-member-list button.roundtable-member-row')]
+    assert.deepEqual(seats.map(seat => seat.querySelector('.roundtable-member-name')?.textContent), ['协调', '研发', '评审', '新成员'])
     assert.ok(seats.every(seat => seat.querySelector('.roundtable-role-avatar') && seat.tabIndex === 0))
-    assert.equal(aside.querySelectorAll('.roundtable-seat-map button').length, seats.length)
-    assert.equal(Boolean(aside.querySelector('.roundtable-seat-table button')), false)
-    assert.equal(aside.querySelector('.roundtable-seat-table strong')?.textContent, '4')
+    assert.equal(aside.querySelectorAll('.roundtable-member-list .roundtable-member-settings').length, seats.length)
     assert.equal(aside.querySelector('.roundtable-aside-board .roundtable-topic h2')?.textContent, '归档会话')
+    assert.equal(aside.firstElementChild?.className, 'roundtable-aside-board')
+    assert.equal(aside.firstElementChild?.nextElementSibling?.className, 'roundtable-board-divider')
+    assert.equal(aside.lastElementChild?.className, 'roundtable-member-section')
     assert.equal(container.querySelector('.roundtable-toolbar [aria-label="成员"]') !== null, false)
     assert.equal(Boolean(button('研发', aside).querySelector('.roundtable-role-avatar[data-role="engineering"] svg')), true)
     await act(async () => button('成员', container.querySelector('.roundtable-toolbar')!).click())
@@ -520,8 +669,13 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.equal(document.activeElement?.getAttribute('data-message-id'), 'older-review')
     assert.equal(aside.getAttribute('data-expanded'), 'true')
     await act(async () => button('看板').click())
-    assert.equal(aside.querySelectorAll('.roundtable-seat-map button').length, seats.length)
+    assert.equal(aside.querySelectorAll('.roundtable-member-list .roundtable-member-settings').length, seats.length)
     const reviewSeat = button('评审', aside)
+    const settingsButton = aside.querySelector<HTMLButtonElement>('button[aria-label="评审 · 设置"]')!
+    await act(async () => settingsButton.click())
+    const directSettings = document.querySelector('[role="dialog"][aria-label="评审"]')!
+    assert.equal(Boolean(directSettings), true)
+    await act(async () => button('关闭', directSettings).click())
     const memberMenu = () => document.querySelector('[role="menu"][aria-label="评审"]')
     assert.equal(reviewSeat.getAttribute('aria-haspopup'), 'menu')
     await act(async () => reviewSeat.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, button: 2 })))
@@ -541,7 +695,7 @@ test('roundtable deep link uses its own history and routes host, member and pend
     await act(async () => window.happyDOM.setWindowSize({ width: 390, height: 844 }))
     await act(async () => button('成员', container.querySelector('.roundtable-toolbar')!).click())
     assert.equal(aside.getAttribute('data-expanded'), 'true')
-    assert.equal(aside.querySelectorAll('.roundtable-seat-map button').length, seats.length)
+    assert.equal(aside.querySelectorAll('.roundtable-member-list .roundtable-member-settings').length, seats.length)
     const touch = (type: string, x = 10) => reviewSeat.dispatchEvent(new window.PointerEvent(type, {
       bubbles: true, pointerType: 'touch', pointerId: 1, isPrimary: true, button: 0, clientX: x, clientY: 10,
     }))
@@ -581,12 +735,12 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.equal(container.querySelector('textarea')?.value, '请补充验收范围。')
     await enter('开始协调')
     await act(async () => button('发送').click())
-    assert.deepEqual(posts[0]?.body, { content: '开始协调', project_id: project.id })
+    assert.deepEqual(posts[0]?.body, { content: '开始协调', project_id: project.id, immediate: true })
     assert.ok(posts[0]?.key)
     await act(async () => button('研发', container.querySelector('.roundtable-recipients')!).click())
     await enter('复核也在此表')
     await act(async () => button('发送', container.querySelector('.chat-input-root')!).click())
-    assert.deepEqual(posts[1]?.body, { content: '复核也在此表', target_agent_id: 'dev', project_id: project.id })
+    assert.deepEqual(posts[1]?.body, { content: '复核也在此表', target_agent_id: 'dev', project_id: project.id, immediate: true })
     await act(async () => button('发送', container.querySelector('.pending-insert-panel')!).click())
     assert.deepEqual(posts[2], { key: 'draft-dev', body: { draft_id: 'draft-dev', project_id: project.id } })
     assert.equal(container.textContent?.includes('检查恢复入口'), false)
@@ -597,8 +751,11 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.equal(container.textContent?.includes('存为待插入'), false)
     await enter('也要核对移动端')
     await act(async () => button('发送').click())
-    assert.deepEqual(posts[3]?.body, { project_id: project.id, content: '也要核对移动端', target_agent_id: 'dev', pending_for_message_id: 'dev-execution' })
-    assert.match(container.querySelector('.pending-insert-panel')?.textContent ?? '', /也要核对移动端/)
+    assert.deepEqual(posts[3]?.body, { project_id: project.id, content: '也要核对移动端', target_agent_id: 'dev', immediate: true })
+    assert.equal(container.querySelector('.pending-insert-panel') === null, true)
+    assert.match(container.textContent ?? '', /也要核对移动端/)
+    snapshot.drafts.push({ id: 'auto-insert', content: '待确认的旧草稿', target_agent_id: 'dev', pending_round_id: 'r2' })
+    await act(async () => { refreshRoundtable(project.id, 'table-a') })
     const panel = container.querySelector('.pending-insert-panel')!
     assert.ok(button('发送', panel))
     await act(async () => panel.querySelector<HTMLButtonElement>('button[title="编辑这条插入消息"]')!.click())
@@ -628,17 +785,17 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.equal(container.querySelector('textarea')?.value, '请检查设计')
     assert.equal(Boolean(container.querySelector('.pending-insert-panel')), false)
     await act(async () => button('发送').click())
-    assert.deepEqual(posts[5]?.body, { project_id: project.id, content: '请检查设计', target_agent_id: 'review' })
+    assert.deepEqual(posts[5]?.body, { project_id: project.id, content: '请检查设计', target_agent_id: 'review', immediate: true })
     await act(async () => button('研发', container.querySelector('.roundtable-recipients')!).click())
     await enter('阶段切换时发送')
     const composer = container.querySelector('.chat-input-root')!
     await act(async () => button('发送', composer).click())
     assert.equal(composer.querySelector('textarea')?.value, '阶段切换时发送')
     assert.doesNotMatch(toolbar.textContent ?? '', /汇总反馈/)
-    assert.ok(container.querySelector('.roundtable-seat[aria-label="协调"] .spinner'))
+    assert.ok(container.querySelector('.roundtable-member-row[aria-label="协调"] .spinner'))
     await act(async () => button('发送', composer).click())
     assert.equal(posts[6]?.key, posts[7]?.key)
-    assert.deepEqual(posts[7]?.body, { project_id: project.id, content: '阶段切换时发送', target_agent_id: 'dev' })
+    assert.deepEqual(posts[7]?.body, { project_id: project.id, content: '阶段切换时发送', target_agent_id: 'dev', immediate: true })
 
     snapshot.drafts = [
       { id: 'a', content: '第一条', target_agent_id: 'dev' },
@@ -669,26 +826,143 @@ test('roundtable deep link uses its own history and routes host, member and pend
 })
 
 
-test('adding and removing members lays out one named seat per person on the same ring', async () => {
+test('member list keeps the coordinator first and shows each member’s configuration', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const people = Array.from({ length: 12 }, (_, i) => ({
-    id: String(i), name: `成员 ${i}`, role: i === 0 ? 'host' : 'expert', prompt: '', version: 0,
+    id: String(i), name: `成员 ${i}`, role: i === 0 ? 'host' : '核对客户端接口', prompt: '', version: 0,
+    engine: i === 1 ? 'codex' : undefined, model: i === 1 ? 'client-model' : undefined,
   }))
   try {
     for (const count of [1, 5, 8, 12, 3]) {
-      const members = people.slice(0, count)
+      const members = people.slice(0, count).reverse()
       await act(async () => root.render(<I18nProvider><RoundtableHistoryAside id="seating" expanded
         members={members} coordinator="协调" latestMessageByMember={new Map()}
         onLocate={() => {}} onSettings={() => {}} /></I18nProvider>))
-      const seats = [...container.querySelectorAll<HTMLDivElement>('.roundtable-seat-map .roundtable-seat-group')]
-      assert.deepEqual(seats.map(seat => seat.querySelector('.roundtable-seat-name')?.textContent),
-        members.map(person => person.role === 'host' ? '协调' : person.name))
-      const coordinates = seats.map(seat => ['--seat-x', '--seat-y'].map(key => Number(seat.style.getPropertyValue(key))))
-      assert.equal(new Set(coordinates.map(pair => pair.join(','))).size, count)
-      assert.ok(coordinates.every(([x, y]) => Math.abs(Math.hypot(x, y) - 1) < 0.0001))
+      assert.equal(container.querySelector('.roundtable-member-count')?.textContent, String(count))
+      const rows = [...container.querySelectorAll<HTMLButtonElement>('.roundtable-member-list .roundtable-member-branch:not([data-phase="exit"]) .roundtable-member-row')]
+      assert.deepEqual(rows.map(row => row.querySelector('.roundtable-member-name')?.textContent),
+        ['协调', ...members.filter(person => person.role !== 'host').map(person => person.name)])
+      assert.equal(rows[0].querySelector('.roundtable-member-model')?.textContent, '默认')
+      if (count > 1) {
+        const configured = rows.at(-1)!
+        assert.equal(configured.querySelector('.roundtable-member-note')?.textContent, '核对客户端接口')
+        assert.match(configured.querySelector('.roundtable-member-engine')?.textContent ?? '', /Codex/)
+        assert.equal(configured.querySelector('.roundtable-member-model')?.textContent, 'client-model')
+      }
     }
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('roundtable seats show live execution without pending delivery counts', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originalFetch = globalThis.fetch
+  const snapshot: RoundtableSnapshot = {
+    session_id: 'queue-status', active_round_id: 'active', paused: false, topic: null, messages: [], drafts: [],
+    members: [
+      { id: 'host', name: '协调', role: 'host', prompt: '', version: 0 },
+      { id: 'developer', name: '客户端开发', role: 'engineering', prompt: '', version: 0 },
+    ],
+    active_message: { id: 'working', role: 'assistant', status: 'running', agent_id: 'developer', content: '', round_id: 'active' },
+    rounds: [
+      { id: 'active', status: 'running', target_agent_id: 'developer', message_id: 'request-1' },
+      { id: 'waiting-host', status: 'queued', target_agent_id: 'host', message_id: 'request-2' },
+      { id: 'waiting-member', status: 'queued', target_agent_id: 'developer', message_id: 'request-3' },
+    ],
+  }
+  globalThis.fetch = async input => new URL(String(input), 'http://localhost').pathname.endsWith('/roundtable')
+    ? Response.json(snapshot) : Response.json({ buttons: [], runs: [], active_action_ids: [], assistants: [], providers: [] })
+  try {
+    await act(async () => root.render(<MemoryRouter><I18nProvider>
+      <RoundtableChat sessionId="queue-status" projectId="fixture" readOnly />
+    </I18nProvider></MemoryRouter>))
+    const rows = [...container.querySelectorAll<HTMLButtonElement>('.roundtable-member-row')]
+    assert.doesNotMatch(rows.map(row => row.textContent).join(' '), /排队/)
+    assert.equal(Boolean(rows[1].querySelector('.roundtable-member-progress')), true)
+    assert.equal(Boolean(container.querySelector('.roundtable-chat .roundtable-muted[role="status"]')), false)
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = originalFetch
+    await window.happyDOM.close()
+  }
+})
+
+test('disabled members stay in settings but cannot be selected for new messages', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originalFetch = globalThis.fetch
+  const updates: Array<Record<string, unknown>> = []
+  const snapshot: RoundtableSnapshot = {
+    session_id: 'disabled-members', paused: false, topic: null, messages: [], drafts: [], rounds: [],
+    members: [
+      { id: 'host', name: '协调', role: 'host', prompt: '', version: 0, enabled: false },
+      { id: 'active', name: '客户端开发', role: 'engineering', prompt: '', version: 0, enabled: true },
+      { id: 'disabled', name: '接口核验', role: 'review', prompt: '', version: 0, enabled: false },
+    ],
+  }
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), 'http://localhost')
+    if (url.pathname.endsWith('/roundtable')) return Response.json(snapshot)
+    if (url.pathname.endsWith('/members/disabled') && init?.method === 'PATCH') {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>
+      updates.push(body)
+      snapshot.members[2] = { ...snapshot.members[2], enabled: Boolean(body.enabled), version: 1 }
+      return Response.json(snapshot)
+    }
+    return Response.json({ buttons: [], runs: [], active_action_ids: [], assistants: [], providers: [] })
+  }
+  try {
+    await act(async () => root.render(<MemoryRouter><I18nProvider>
+      <RoundtableChat sessionId="disabled-members" projectId="fixture" />
+    </I18nProvider></MemoryRouter>))
+    const recipients = container.querySelector('.roundtable-recipients')!
+    assert.deepEqual([...recipients.querySelectorAll('button')].map(item => item.textContent?.trim()), ['客户端开发'])
+    assert.equal(recipients.querySelector('button')?.getAttribute('aria-pressed'), 'true')
+    assert.equal(Boolean(container.querySelector('.chat-input-toolbar button[aria-label="点名成员"]')), false)
+    const aside = container.querySelector('.roundtable-history-aside')!
+    assert.equal(aside.querySelectorAll('.roundtable-member-row').length, 3)
+    await act(async () => aside.querySelector<HTMLButtonElement>('[aria-label="接口核验 · 设置"]')!.click())
+    const dialog = document.querySelector('[role="dialog"][aria-label="接口核验"]')!
+    assert.equal(Boolean(dialog.querySelector('button[aria-label="点名成员"]')), false)
+    const toggle = dialog.querySelector<HTMLButtonElement>('[role="switch"]')!
+    assert.equal(toggle.getAttribute('aria-checked'), 'false')
+    await act(async () => toggle.click())
+    await act(async () => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === '保存')!.click())
+    assert.equal(updates[0].enabled, true)
+    assert.deepEqual([...recipients.querySelectorAll('button')].map(item => item.textContent?.trim()), ['客户端开发', '接口核验'])
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = originalFetch
+    await window.happyDOM.close()
+  }
+})
+
+test('member list animates arrivals and departures', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const host = { id: 'host', name: '协调', role: 'host', prompt: '', version: 0 }
+  const newcomer = { id: 'new', name: '客户端开发', role: 'engineering', prompt: '', version: 0 }
+  const view = (members: RoundtableSnapshot['members']) => <I18nProvider><RoundtableHistoryAside
+    id="animated-members" expanded members={members} coordinator="协调" latestMessageByMember={new Map()}
+    onLocate={() => {}} onSettings={() => {}} /></I18nProvider>
+  try {
+    await act(async () => root.render(view([host])))
+    await act(async () => root.render(view([host, newcomer])))
+    assert.equal(container.querySelector('[data-member-id="new"]')?.getAttribute('data-phase'), 'enter')
+    await act(async () => root.render(view([host])))
+    assert.equal(container.querySelector('[data-member-id="new"]')?.getAttribute('data-phase'), 'exit')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
+    assert.equal(Boolean(container.querySelector('[data-member-id="new"]')), false)
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()
@@ -728,6 +1002,38 @@ test('roundtable history divider widens the aside, preserves message space, and 
     assert.equal(width(), 560)
     await act(async () => separator().dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true })))
     assert.equal(width(), 360)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('the board divider starts at half height and supports pointer and keyboard resizing', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><RoundtableHistoryAside id="members" expanded
+      members={[]} coordinator="协调" board={<div>看板</div>} latestMessageByMember={new Map()}
+      onLocate={() => {}} onSettings={() => {}} /></I18nProvider>))
+    const divider = container.querySelector<HTMLDivElement>('[role="separator"][aria-orientation="horizontal"]')!
+    assert.ok(divider)
+    for (const pane of [divider.previousElementSibling, divider.nextElementSibling]) {
+      Object.defineProperty(pane, 'clientHeight', { value: 200 })
+    }
+    const share = () => divider.getAttribute('aria-valuenow')
+    const pointer = (type: string, clientY: number) => act(async () => {
+      divider.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerId: 1, clientY, button: 0 }))
+    })
+    assert.equal(share(), '50')
+    await pointer('pointerdown', 200)
+    await pointer('pointermove', 280)
+    await pointer('pointerup', 280)
+    assert.equal(share(), '70')
+    await act(async () => divider.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' })))
+    assert.equal(share(), '65')
+    await act(async () => divider.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true })))
+    assert.equal(share(), '50')
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()

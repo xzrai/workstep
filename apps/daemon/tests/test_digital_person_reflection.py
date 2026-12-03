@@ -5,7 +5,7 @@ from models.chat_session import ChatMessage, ChatSession
 from models.fields import utc_now
 from tests.test_chat_session import chat_module
 from tests.test_digital_person_runtime import runtime
-from tests.memory_turn_fixture import assessment_access, create_completed_user
+from tests.memory_turn_fixture import assessment_access, create_completed_user, reflection_source_session
 
 async def seed(runtime, *, archived=False):
     current, project, _ = runtime
@@ -22,7 +22,7 @@ async def test_archived_source_is_reflected_without_notification_or_unarchive(ru
     current,project,_=runtime
     from services.digital_person_reflection import model_context
     from services import digital_person_memory_index as index
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     def prepare(_):
         create_completed_user(id='evidence',session=sid,role='user',status='completed',
                               content='帮我整理一份报告，还没开始做。',created_at=utc_now())
@@ -54,7 +54,7 @@ async def test_archived_source_is_reflected_without_notification_or_unarchive(ru
 
 async def test_social_disabled_still_processes_internal_state(runtime,monkeypatch):
     current,project,store=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     await current.projects.run_db(project.id,lambda _:create_completed_user(
         id='evidence',session=sid,role='user',status='completed',
         content='这次不要测试，不是永久偏好',created_at=utc_now()))

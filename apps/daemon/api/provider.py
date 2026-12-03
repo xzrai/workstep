@@ -44,6 +44,10 @@ class ProviderSaveRequest(BaseModel):
     confirmed: dict[str, bool] = Field(default_factory=dict)
 
 
+class ProviderEnabledRequest(BaseModel):
+    enabled: bool
+
+
 class ProviderTestRequest(BaseModel):
     timeout_seconds: float = Field(default=30, ge=3, le=120)
     protocol: str = Field(default="", max_length=64)
@@ -153,6 +157,15 @@ async def list_providers(project_id: str = ""):
         }
 
     return await asyncio.to_thread(load)
+
+
+@router.post("/{provider_id}/enabled")
+def set_managed_provider_enabled(provider_id: str, req: ProviderEnabledRequest):
+    require_catalog_project("")
+    if not config_store.set_managed_provider_enabled(provider_id, req.enabled):
+        raise HTTPException(status_code=404, detail="Managed provider not found")
+    refresh_registry()
+    return {"enabled": req.enabled}
 
 
 @router.post("")

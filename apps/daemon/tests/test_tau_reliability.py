@@ -171,14 +171,14 @@ class EngineFlowTests(unittest.IsolatedAsyncioTestCase):
             self.engine, 'resolve_provider_runtime', return_value=replace(self.config, protocol='openai_responses'),
         ):
             with patch.object(budget, 'MAX_REQUEST_BYTES', 1):
-                oversized = await self.run_body(handler, coordinator=True, roundtable_request_budget=budget)
+                oversized = await self.run_body(handler, overrides={'permission_mode': 'ask'}, roundtable_request_budget=budget)
             self.assertTrue(any('input limit' in event.data.get('message', '') for event in oversized))
             self.assertEqual(payloads, [])
-            await self.run_body(handler, coordinator=True, roundtable_request_budget=budget)
-            exhausted = await self.run_body(handler, coordinator=True, roundtable_request_budget=budget)
+            await self.run_body(handler, overrides={'permission_mode': 'ask'}, roundtable_request_budget=budget)
+            exhausted = await self.run_body(handler, overrides={'permission_mode': 'ask'}, roundtable_request_budget=budget)
 
         self.assertEqual(len(payloads), 1)
-        self.assertFalse(payloads[0].get('tools'))
+        self.assertTrue(payloads[0].get('tools'))
         self.assertIs(payloads[0]['store'], False)
         self.assertEqual(payloads[0]['max_output_tokens'], budget.MAX_OUTPUT_TOKENS)
         self.assertTrue(any('budget exhausted' in event.data.get('message', '') for event in exhausted))

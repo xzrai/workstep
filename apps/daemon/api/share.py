@@ -316,7 +316,7 @@ async def public_share_git(token: str, git_path: str, request: Request):
             "commit-message": {"POST"}, "switch": {"POST"}, "advance": {"POST"},
             "merge": {"POST"}, "merge-into": {"POST"},
             "recoveries": {"GET"}, "recovery/preview": {"POST"}, "recovery/apply": {"POST"},
-            "fetch": {"POST"}, "fetch-remote": {"POST"}, "pull": {"POST"},
+            "fetch": {"POST"}, "fetch-remote": {"POST"}, "force-sync": {"POST"}, "pull": {"POST"},
             "push": {"POST"}, "push-branch": {"POST"},
         }
         source_ids = {

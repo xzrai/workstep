@@ -1,14 +1,16 @@
 import { installDomEnvironment } from './helpers/domEnv'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import VoiceInputSettings from '../src/pages/VoiceInputSettings'
 import { speechApi, type SpeechStatus } from '../src/api/speech'
 import { speechOutputApi } from '../src/api/speechOutput'
 import { outputStatus } from './fixtures/speechOutput'
 import { voiceCapture } from '../src/utils/voiceCapture'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('settings loads the model, downloads resources, exposes cancellation and saves the enable switch', async () => {
   const { window } = installDomEnvironment()

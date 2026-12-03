@@ -1,5 +1,5 @@
 .sidebar-session-groups { min-height: 24px; }
-.sidebar-session-group-header { display: flex; align-items: center; gap: 2px; padding-inline-end: 8px; min-height: 30px; color: var(--text-secondary); }
+.sidebar-session-group-header { display: flex; align-items: center; gap: 2px; padding-inline-end: 8px; min-height: 30px; color: var(--text-secondary); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .sidebar-session-group-toggle { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 4px 0; border: 0; background: transparent; color: inherit; font-size: 12px; text-align: left; }
 .sidebar-session-group-count { color: var(--text-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .sidebar-session-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

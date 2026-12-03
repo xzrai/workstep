@@ -3,7 +3,9 @@ import { useEffect } from 'react'
 /** Browser chrome and the on-screen keyboard may shrink the visual viewport. */
 export function useVisualViewport(enabled = true) {
   useEffect(() => {
-    if (!enabled) return
+    // The Android Activity resizes its WebView for the IME. Let CSS follow that
+    // viewport even when the last visualViewport event still has the keyboard height.
+    if (!enabled || window.WorkStepAndroid) return
     const viewport = window.visualViewport
     const update = () => {
       // Pinch zoom should not resize the application beneath the user's fingers.

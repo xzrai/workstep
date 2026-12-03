@@ -1,5 +1,5 @@
 import {installDomEnvironment} from './helpers/domEnv'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -12,6 +12,8 @@ import {useProjectStore} from '../src/stores/projectStore'
 import {useChatSessionStore} from '../src/stores/chatSessionStore'
 import {useLocation} from 'react-router-dom'
 import {taskApi} from '../src/api/client'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('mobile workflow delegation opens a task modal and preserves the activity drawer',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)

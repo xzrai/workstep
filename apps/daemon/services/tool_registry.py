@@ -205,11 +205,11 @@ WORKSTEP_TOOLS: list[WorkstepTool] = [
     ),
     WorkstepTool(
         name="workstep_memory_preferences",
-        description="List all saved preferences, filter by sender_id, or use self_only for the current message sender. Continue with next_cursor while has_more is true.",
+        description="List saved preferences by sender_id, self_only, or exact sender_name across IDs (host only). Name matches retain source owners and do not prove identity. Continue with next_cursor while has_more is true.",
         method="POST", path="/api/memory/preferences",
         parameters={"cursor": {"type": "integer"}, "limit": {"type": "integer"},
-                    "sender_id": {"type": "string"}, "self_only": {"type": "boolean"}},
-        body_params=("project_id", "session_id", "cursor", "limit", "sender_id", "self_only"),
+                    "sender_id": {"type": "string"}, "sender_name": {"type": "string"}, "self_only": {"type": "boolean"}},
+        body_params=("project_id", "session_id", "cursor", "limit", "sender_id", "sender_name", "self_only"),
     ),
     WorkstepTool(
         name="workstep_memory_search",
@@ -771,6 +771,13 @@ WORKSTEP_TOOLS: list[WorkstepTool] = [
                     "provider_id":{"type":"string"}, "refresh":{"type":"boolean"}},
         required=("engine_id",), path_params=("engine_id",),
         query_params=("project_id", "provider_id", "refresh"), read_only=True,
+    ),
+    WorkstepTool(
+        name="workstep_list_tested_member_models",
+        description="List models with a saved Model Settings note from enabled, settings-tested roundtable engines and providers.",
+        method="GET", path="/api/engine/tested-models",
+        parameters={"project_id": {"type": "string"}}, required=("project_id",),
+        query_params=("project_id",), read_only=True,
     ),
     WorkstepTool(
         name="workstep_list_engines",

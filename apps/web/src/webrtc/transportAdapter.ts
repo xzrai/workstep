@@ -124,16 +124,18 @@ export function verifyNonRelayCandidatePair(stats: RTCStatsReport, testPath?: Di
     ? Math.max(0, Math.round(pair.currentRoundTripTime * 1000))
     : null
   const info: DirectCandidateInfo = { localType, remoteType, rttMs: rtt }
+  const localAddress = String(localCand?.address || localCand?.ip || '')
+  const remoteAddress = String(remoteCand?.address || remoteCand?.ip || '')
+  const localIsPrivate = isLocalIpv4CandidateAddress(localAddress)
+  const remoteIsPrivate = isLocalIpv4CandidateAddress(remoteAddress)
   if (testPath) {
-    const localAddress = String(localCand?.address || localCand?.ip || '')
-    const remoteAddress = String(remoteCand?.address || remoteCand?.ip || '')
-    const localIsPrivate = isLocalIpv4CandidateAddress(localAddress)
-    const remoteIsPrivate = isLocalIpv4CandidateAddress(remoteAddress)
     const publicMapping = (type: string, address: string) =>
       type !== 'host' && /^\d+\.\d+\.\d+\.\d+$/.test(address) && !isLocalIpv4CandidateAddress(address)
     const hiddenLocalLanAddress = testPath === 'lan' && !localAddress && (localType === 'host' || localType === 'prflx')
     info.testedPath = (localIsPrivate || hiddenLocalLanAddress) && remoteIsPrivate ? 'lan'
       : publicMapping(localType, localAddress) || publicMapping(remoteType, remoteAddress) ? 'ipv4-punch' : 'unknown'
+  } else if ((localIsPrivate || (!localAddress && localType === 'host')) && remoteIsPrivate) {
+    info.testedPath = 'lan'
   }
   return info
 }
@@ -164,6 +166,8 @@ export function shouldProxyWebRtcHttp(rawUrl: string, baseHref?: string): boolea
   }
 }
 
+const CREDIT_FLUSH_BATCH = 8
+
 interface PendingHttpStream {
   resolveResponse?: (response: Response) => void
   rejectResponse?: (err: Error) => void
@@ -172,7 +176,11 @@ interface PendingHttpStream {
   closed: boolean
   uploadCredits?: number
   wakeUpload?: () => void
-  responseCredits?: number
+  bufferedChunks?: Uint8Array[]
+  deliveredCredits?: number
+  consumedCredits?: number
+  waitingPull?: boolean
+  endPending?: boolean
 }
 
 export class DataChannelWebSocket extends EventTarget {
@@ -508,8 +516,15 @@ export class WebRtcTransportClient {
         const stream = this._httpStreams.get(decoded.streamId)
         if (!stream || stream.closed) return
         if (decoded.payload.byteLength > 0) {
-          stream.responseCredits = (stream.responseCredits ?? 0) + 1
-          stream.controller?.enqueue(new Uint8Array(decoded.payload))
+          const copy = new Uint8Array(decoded.payload)
+          if (stream.waitingPull && stream.controller) {
+            stream.waitingPull = false
+            stream.deliveredCredits = (stream.deliveredCredits ?? 0) + 1
+            stream.controller.enqueue(copy)
+          } else {
+            if (!stream.bufferedChunks) stream.bufferedChunks = []
+            stream.bufferedChunks.push(copy)
+          }
         }
       } else if (
         decoded.kind === WebRtcBinaryKind.websocketDataBytes
@@ -555,15 +570,41 @@ export class WebRtcTransportClient {
             try { headers.append(String(pair[0]), String(pair[1])) } catch { /* ignore invalid */ }
           }
         }
+        stream.bufferedChunks = []
+        stream.deliveredCredits = 0
+        stream.consumedCredits = 0
+        stream.waitingPull = false
+        stream.endPending = false
+        const flushCredits = (force: boolean) => {
+          const credits = stream.consumedCredits ?? 0
+          if (credits === 0 || stream.closed || !this.isOpen) return
+          if (!force && credits < CREDIT_FLUSH_BATCH) return
+          stream.consumedCredits = 0
+          this.channel.send(JSON.stringify({ stream_id: streamId, type: 'window.update', payload: { credits } }))
+        }
         const bodyStream = new ReadableStream<Uint8Array>({
           start: (controller) => {
             stream.controller = controller
           },
-          pull: () => {
-            const credits = stream.responseCredits ?? 0
-            if (credits === 0 || stream.closed || !this.isOpen) return
-            stream.responseCredits = 0
-            this.channel.send(JSON.stringify({ stream_id: streamId, type: 'window.update', payload: { credits } }))
+          pull: (controller) => {
+            if ((stream.deliveredCredits ?? 0) > 0) {
+              stream.consumedCredits = (stream.consumedCredits ?? 0) + stream.deliveredCredits!
+              stream.deliveredCredits = 0
+            }
+            if (stream.bufferedChunks && stream.bufferedChunks.length > 0) {
+              const next = stream.bufferedChunks.shift()!
+              stream.deliveredCredits = (stream.deliveredCredits ?? 0) + 1
+              controller.enqueue(next)
+              flushCredits(false)
+              return
+            }
+            if (stream.endPending) {
+              this._retireHttpStream(streamId)
+              try { controller.close() } catch { /* already closed */ }
+              return
+            }
+            stream.waitingPull = true
+            flushCredits(true)
           },
           cancel: () => {
             if (this._retireHttpStream(streamId) && this.isOpen) {
@@ -576,6 +617,10 @@ export class WebRtcTransportClient {
         stream.rejectResponse = undefined
         resolve?.(new Response(status === 204 || status === 304 ? null : bodyStream, { status, headers }))
       } else if (phase === 'end') {
+        if (stream.bufferedChunks && stream.bufferedChunks.length > 0) {
+          stream.endPending = true
+          return
+        }
         this._retireHttpStream(streamId)
         try { stream.controller?.close() } catch { /* already closed */ }
       } else if (phase === 'error') {
@@ -784,9 +829,36 @@ export class WebRtcTransportClient {
   }
 }
 
+function isTransientDisconnectError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  return error.message === 'WebRTC DataChannel closed'
+    || error.message === 'WebRTC P2P DataChannel is disconnected'
+}
+
+function isIdempotentHttpMethod(input: RequestInfo | URL, init?: RequestInit): boolean {
+  const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase()
+  return method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
+}
+
+function awaitGateWithSignal(gate: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return gate
+  if (signal.aborted) {
+    return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'))
+  }
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('The operation was aborted.', 'AbortError'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    gate.then(
+      () => { signal.removeEventListener('abort', onAbort); resolve() },
+      () => { signal.removeEventListener('abort', onAbort); resolve() },
+    )
+  })
+}
+
 export function installGlobalWebRtcTransport(
   transport: WebRtcTransportClient,
   waitReady?: (signal?: AbortSignal) => Promise<WebRtcTransportClient | null>,
+  getPendingGate?: () => Promise<void> | null,
 ): () => void {
   const originalFetch = globalThis.fetch
   const OriginalWebSocket = globalThis.WebSocket
@@ -804,17 +876,41 @@ export function installGlobalWebRtcTransport(
     }
   }
 
-  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-    if (shouldProxyHttp(url)) {
-      if (transport.isOpen || !waitReady) {
-        return transport.fetch(input, init)
-      }
-      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+  const sendWithShield = (
+    input: RequestInfo | URL,
+    init: RequestInit | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<Response> => {
+    if (!transport.isOpen && waitReady) {
       return waitReady(signal).then((fresh) => {
         if (fresh?.isOpen) return fresh.fetch(input, init)
         return transport.fetch(input, init)
       })
+    }
+    const req = transport.fetch(input, init)
+    if (!waitReady || !isIdempotentHttpMethod(input, init)) {
+      return req
+    }
+    return req.catch((err) => {
+      if (signal?.aborted || !isTransientDisconnectError(err)) throw err
+      return waitReady(signal).then((fresh) => {
+        if (fresh && fresh !== transport && fresh.isOpen) {
+          return fresh.fetch(input, init)
+        }
+        throw err
+      })
+    })
+  }
+
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    if (shouldProxyHttp(url)) {
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+      const pendingGate = getPendingGate?.()
+      if (pendingGate) {
+        return awaitGateWithSignal(pendingGate, signal).then(() => sendWithShield(input, init, signal))
+      }
+      return sendWithShield(input, init, signal)
     }
     return originalFetch.call(globalThis, input, init)
   }) as typeof fetch

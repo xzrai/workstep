@@ -11,13 +11,18 @@ declare const __WORKSTEP_RTC_MESSAGES__: {
   diagnostics: DiagnosticLabels
   connectionTest: Record<string,string>
   directMode: string
+  directConnected?: string
+  directConnectedIpv6?: string
+  directConnectedIpv4?: string
+  directConnectedLan?: string
+  directConnectedUdpMulti?: string
   modes: { auto: string; webrtc: string; udpMulti: string; udpMultiAppOnly: string; ipv6: string; lan: string }
   udpDirectNativeRequired: string
   udpDirectDesktopUpdateRequired: string
 }
 const rtcText=__WORKSTEP_RTC_MESSAGES__
 import { connectP2pDirect } from '../directConnector'
-import { hasNativeUdpDirect, isDirectConnectionMode, loadDirectMode, saveDirectMode, type DirectConnectionMode } from '../directMode'
+import { describeDirectPath, hasNativeUdpDirect, isDirectConnectionMode, loadDirectMode, saveDirectMode, type DirectConnectionMode } from '../directMode'
 import { fetchWebRtcDeviceConfig, type WebRtcStageTiming } from '../peerClient'
 import { consumeWebRtcPairingLink, loadSessionPairKey, saveSessionPairKey, validWebRtcPairKey } from '../pairingLink'
 import { webrtcDeviceIdFromPath, webrtcWorkspacePath } from '../webrtcLocation'
@@ -34,7 +39,11 @@ window.addEventListener('vite:preloadError',event=>{
 })
 const root=document.getElementById('root')!
 let workerPrepared=false
+let workspaceAttempt=0
 let activeCleanup:(()=>void)|undefined
+if('serviceWorker' in navigator&&!window.WorkStepDirectResources){
+  void navigator.serviceWorker.register('/p2p/rtc-worker.js',{scope:'/p2p/'}).catch(()=>undefined)
+}
 
 async function prepareWorker(){
   if(workerPrepared)return
@@ -45,7 +54,8 @@ async function prepareWorker(){
   if(!navigator.serviceWorker.controller)await new Promise<void>(resolve=>navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(),{once:true}))
   navigator.serviceWorker.addEventListener('message',event=>{
     if(event.data?.type!=='workstep:direct-resource'||!event.ports[0])return
-    void serveDirectResource(event.ports[0],{path:String(event.data.path),range:event.data.range,streaming:event.data.streaming},async(path,init)=>{
+    const normalizedPath=String(event.data.path).replace(/^\/__r\d+(?=\/)/,'')
+    void serveDirectResource(event.ports[0],{path:normalizedPath,range:event.data.range,streaming:event.data.streaming},async(path,init)=>{
       const connection=window.__workstepDirect?.handle
       if(!connection?.transport.isOpen)throw new Error('Direct connection closed')
       return connection.transport.fetch(path,init)
@@ -59,7 +69,11 @@ const nativeUdp=hasNativeUdpDirect()
 root.innerHTML=`<div class="modal-overlay webrtc-pair-overlay"><section class="modal webrtc-pair-card" role="dialog" aria-modal="true" aria-labelledby="pair-title"><h1 id="pair-title">WorkStep</h1><form class="webrtc-pair-form"><label for="webrtc-remote-pair-key">配对密钥</label><div class="webrtc-secret-group"><input class="ws-input" id="webrtc-remote-pair-key" type="password" minlength="24" maxlength="128" autocomplete="off" required><button class="btn webrtc-secret-toggle" type="button" aria-label="显示密钥" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><label for="webrtc-direct-mode">${rtcText.directMode}</label><select class="ws-input webrtc-mode-select" id="webrtc-direct-mode"><option value="auto">${rtcText.modes.auto}</option><option value="webrtc">${rtcText.modes.webrtc}</option><option value="udp-multi"${nativeUdp?'':' disabled'}>${nativeUdp?rtcText.modes.udpMulti:rtcText.modes.udpMultiAppOnly}</option><option value="ipv6">${rtcText.modes.ipv6}</option><option value="lan">${rtcText.modes.lan}</option></select><ol class="webrtc-stage-list" hidden></ol><details class="webrtc-diagnostics" hidden><summary></summary><dl></dl></details><p class="webrtc-pair-error" role="alert" hidden></p><div class="webrtc-error-details" hidden><button class="btn copy-diagnostics" type="button"></button><span role="status"></span></div><div class="webrtc-pair-footer"><button class="btn cancel" type="button">取消</button><button class="btn btn-primary" type="submit" disabled>建立直连</button></div></form></section></div>`
 const testLink=document.createElement('a')
 testLink.className='btn direct-test-link';testLink.href='?direct_test=1';testLink.textContent='测试链接'
-root.querySelector('.webrtc-pair-footer')!.prepend(testLink)
+const pairFooter=root.querySelector('.webrtc-pair-footer')!
+const pairActions=document.createElement('div')
+pairActions.className='webrtc-pair-actions'
+while(pairFooter.firstChild)pairActions.append(pairFooter.firstChild)
+pairFooter.append(testLink,pairActions)
 testLink.onclick=event=>{
   if(validWebRtcPairKey(input.value.trim()))saveSessionPairKey(deviceId,input.value.trim())
   abort?.abort()
@@ -98,14 +112,14 @@ function renderDiagnostics(){
   diagnosticPanel.querySelector('dl')!.replaceChildren(...diagnosticItems(diagnostics,rtcText.diagnostics).map(item=>{const row=document.createElement('div'),name=document.createElement('dt'),value=document.createElement('dd');name.textContent=item.label;value.textContent=item.value;row.append(name,value);return row}))
 }
 type Timing={stage:WebRtcStageTiming['stage']|'workspace';durationMs:number}
-let abort:AbortController|undefined, timings:Timing[]=[],stageStarted=0,busy=false,connectSeq=0,disposed=false
+let abort:AbortController|undefined, timings:Timing[]=[],stageStarted=0,busy=false,connectSeq=0,disposed=false,resolvedPath=''
 function renderStages(){
   const names=Object.keys(labels) as (keyof typeof labels)[]
   stages.replaceChildren(...names.map(name=>{
     const item=document.createElement('li'),label=document.createElement('span'),elapsed=document.createElement('span')
     const index=timings.findIndex(stage=>stage.stage===name)
     const current=index>=0&&index===timings.length-1
-    label.textContent=labels[name]
+    label.textContent=name==='workspace'&&resolvedPath?`${labels[name]}（${resolvedPath}）`:labels[name]
     elapsed.textContent=index<0?'—':`${((timings[index].durationMs+(busy&&current?performance.now()-stageStarted:0))/1000).toFixed(1)} 秒`
     if(current&&busy)item.setAttribute('aria-current','step')
     if(current&&!busy&&!error.hidden)item.setAttribute('data-failed','true')
@@ -118,37 +132,55 @@ root.querySelector<HTMLButtonElement>('.cancel')!.onclick=()=>{
   const wasBusy=busy
   connectSeq++
   abort?.abort()
+  if(window.__workstepDirect&&!window.__workstepDirect.adopted){
+    window.__workstepDirect.handle.close()
+    window.__workstepDirect=undefined
+  }
+  for(const el of document.querySelectorAll('[data-workstep-workspace-asset]'))el.remove()
   busy=false;stages.hidden=true;error.hidden=true;diagnostics=undefined;renderDiagnostics()
   submit.removeAttribute('aria-busy');submit.textContent='建立直连';submit.disabled=!validWebRtcPairKey(input.value.trim())
   if(!wasBusy)window.WorkStepP2p?.postMessage('settings')
 }
 
-async function loadWorkspace(){
-  const response=await window.__workstepDirect!.handle.transport.fetch('/')
+async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>,isCurrent:()=>boolean){
+  const attempt=++workspaceAttempt
+  const retrySegment=attempt>1?`/__r${attempt}`:''
+  const response=await handle.transport.fetch('/')
+  if(!isCurrent())return
   if(!response.ok)throw new Error(`工作台加载失败（${response.status}）`)
   const documentSource=new DOMParser().parseFromString(await response.text(),'text/html')
+  if(!isCurrent())return
   const resource=(source:string)=>{
     const url=new URL(source,location.origin)
     if(url.origin!==location.origin)throw new Error('Invalid workspace resource')
     if(window.WorkStepDirectResources)return new URL(url.pathname+url.search,window.WorkStepDirectResources.baseURL).href
-    return prefix+'/__host'+url.pathname+url.search
+    return prefix+'/__host'+retrySegment+url.pathname+url.search
   }
-  for(const link of documentSource.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet],link[rel=icon]')){
-    const element=document.createElement('link');element.rel=link.rel;element.href=resource(link.getAttribute('href')!);document.head.append(element)
-  }
-  // The application owns the existing root; retain the peer and page URL.
   const entry=documentSource.querySelector<HTMLScriptElement>('script[type=module][src]')
   if(!entry)throw new Error('桌面端工作台资源不可用，请更新桌面端。')
-  window.removeEventListener('popstate',onPopState)
-  const script=document.createElement('script');script.type='module';script.src=resource(entry.getAttribute('src')!)
-  await new Promise<void>((resolve,reject)=>{script.onload=()=>resolve();script.onerror=()=>reject(new Error('工作台资源加载失败，请重试。'));document.body.append(script)})
-  const observer=new MutationObserver(()=>{
-    if(document.querySelector('[data-webrtc-connected="true"]')){
-      document.getElementById('rtc-bootstrap-style')?.remove();observer.disconnect()
-      window.visualViewport?.removeEventListener('resize',viewport);window.removeEventListener('resize',viewport)
+  const added:HTMLElement[]=[]
+  const cleanupAdded=()=>{for(const el of added)el.remove()}
+  try{
+    for(const link of documentSource.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet],link[rel=icon]')){
+      const element=document.createElement('link');element.rel=link.rel;element.href=resource(link.getAttribute('href')!);element.dataset.workstepWorkspaceAsset='true';document.head.append(element);added.push(element)
     }
-  })
-  observer.observe(root,{childList:true,subtree:true})
+    // The application owns the existing root; retain the peer and page URL.
+    window.__workstepDirect={handle,adopted:false}
+    const script=document.createElement('script');script.type='module';script.src=resource(entry.getAttribute('src')!);script.dataset.workstepWorkspaceAsset='true';added.push(script)
+    await new Promise<void>((resolve,reject)=>{script.onload=()=>resolve();script.onerror=()=>reject(new Error('工作台资源加载失败，请重试。'));document.body.append(script)})
+    if(!isCurrent()){cleanupAdded();return}
+    window.removeEventListener('popstate',onPopState)
+    const observer=new MutationObserver(()=>{
+      if(document.querySelector('[data-webrtc-connected="true"]')){
+        document.getElementById('rtc-bootstrap-style')?.remove();observer.disconnect()
+        window.visualViewport?.removeEventListener('resize',viewport);window.removeEventListener('resize',viewport)
+      }
+    })
+    observer.observe(root,{childList:true,subtree:true})
+  }catch(err){
+    cleanupAdded()
+    throw err
+  }
 }
 
 async function connect(forceRestart=false){
@@ -159,7 +191,7 @@ async function connect(forceRestart=false){
   const currentAbort=new AbortController()
   abort=currentAbort
   busy=true;submit.disabled=true;submit.setAttribute('aria-busy','true');submit.innerHTML='<span class="spinner"></span>正在建立直连…'
-  originalError='';error.hidden=true;stages.hidden=false;timings=[];diagnostics=undefined;diagnosticPanel.open=false;renderDiagnostics()
+  originalError='';resolvedPath='';error.hidden=true;stages.hidden=false;timings=[];diagnostics=undefined;diagnosticPanel.open=false;renderDiagnostics()
   const timer=setInterval(()=>{if(seq===connectSeq&&!disposed)renderStages()},100)
   try{
     const handle=await connectP2pDirect({mode:selectedMode,deviceId,pairKey:input.value.trim(),signal:currentAbort.signal,
@@ -168,12 +200,14 @@ async function connect(forceRestart=false){
       onStage:stage=>{if(seq!==connectSeq||disposed)return;const now=performance.now();if(timings.length)timings.at(-1)!.durationMs=now-stageStarted;stageStarted=now;if(!timings.some(item=>item.stage===stage))timings.push({stage,durationMs:0});renderStages()}})
     if(seq!==connectSeq||disposed){handle.close();return}
     saveSessionPairKey(deviceId,input.value.trim())
-    window.__workstepDirect={handle,adopted:false}
+    resolvedPath=describeDirectPath({transportMode:handle.transportMode,addressFamily:handle.addressFamily,testedPath:handle.candidateInfo.testedPath},rtcText)
     const now=performance.now();if(timings.length)timings.at(-1)!.durationMs=now-stageStarted;stageStarted=now
     timings.push({stage:'workspace',durationMs:0});renderStages()
     submit.innerHTML='<span class="spinner"></span>正在加载工作台…'
     await prepareWorker()
-    await loadWorkspace()
+    if(seq!==connectSeq||disposed){handle.close();return}
+    await loadWorkspace(handle,()=>seq===connectSeq&&!disposed)
+    if(seq!==connectSeq||disposed){handle.close();window.__workstepDirect=undefined;return}
   }catch(cause){
     if(seq!==connectSeq||disposed)return
     window.__workstepDirect?.handle.close();window.__workstepDirect=undefined
@@ -206,8 +240,10 @@ function navigateTo(search:string){
 
 function renderRoute(){
   if(window.__workstepDirect)return
+  for(const el of document.querySelectorAll('[data-workstep-workspace-asset]'))el.remove()
   activeCleanup?.()
   activeCleanup=undefined
+  window.scrollTo?.(0,0)
   if(new URLSearchParams(location.search).get('direct_test')==='1'){
     activeCleanup=mountDirectTestPage(root,deviceId,rtcText,undefined,undefined,()=>navigateTo(''))
   }else{

@@ -120,7 +120,7 @@ def task_has_active_execution(task):
 
 
 def settle_manual_completion(task, workflow_run, *, wait_for_downstream=True):
-    """Finish a fully accepted execution scope; preserve deliberate stops otherwise."""
+    """Settle accepted work without restarting pending or interrupted siblings."""
     from models.fields import utc_now
     rows = current_task_steps(task)
     complete = bool(rows) and all(row.status in {'passed', 'skipped'} for row in rows)
@@ -128,6 +128,15 @@ def settle_manual_completion(task, workflow_run, *, wait_for_downstream=True):
         task.status, task.status_reason = 'completed', None
         workflow_run.status = 'succeeded'
         workflow_run.ended_at = utc_now()
+        workflow_run.owner_id = workflow_run.heartbeat_at = None
+        workflow_run.save()
+    elif rows and task.status == 'stopped' and all(
+        row.status in {'passed', 'skipped', 'pending'} for row in rows
+    ):
+        # Explicitly accepting the stopped output resolves that stop. Pending
+        # downstream work remains a manual continuation, never a silent start.
+        task.status, task.status_reason = 'waiting', 'manual_continue'
+        workflow_run.status = 'paused'
         workflow_run.owner_id = workflow_run.heartbeat_at = None
         workflow_run.save()
     elif wait_for_downstream and task.status != 'stopped':

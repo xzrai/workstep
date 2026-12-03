@@ -134,6 +134,18 @@ class ChannelControls:
                 and task.active_workflow_run_id == latest.workflow_run_id)
         return await self._projects.run_db(row['project_id'], read)
 
+    async def _can_send_card(self, scope):
+        message = scope['message']
+        if message['conversation_type'] != 'group':
+            return True
+        config = await self._load_config()
+        bot = next((row for row in config['bots'] if row['id'] == message['bot_id']), None)
+        if bot is None:
+            return False
+        if scope['task_id']:
+            return self._binding_matches(config, bot, scope)
+        return message['conversation_id'] not in bot.get('unlinked_groups', [])
+
     async def _card(self, scope, title, text, options, recipient_override=None, dedup_key=None):
         recipient = recipient_override or IncomingMessage(**scope['message'])
         adapter = self._adapters.get(recipient.bot_id)
@@ -162,6 +174,12 @@ class ChannelControls:
                 rows[card_id] = row
                 await self._save(rows)
             try:
+                if not await self._can_send_card(scope):
+                    async with self._lock:
+                        rows = await self._load()
+                        rows.pop(card_id, None)
+                        await self._save(rows)
+                    return
                 await adapter.send_card(recipient, card)
             except Exception:
                 logger.exception('Failed to send channel button card')
@@ -170,6 +188,8 @@ class ChannelControls:
                     rows[card_id]['status'] = 'expired'
                     await self._save(rows)
                 try:
+                    if not await self._can_send_card(scope):
+                        return
                     await adapter.send_text(recipient, '按钮卡片发送失败，请到 WorkStep 对话中操作。')
                 except Exception:
                     logger.warning('Failed to send channel card fallback', exc_info=True)
@@ -400,6 +420,8 @@ class ChannelControls:
     @staticmethod
     def _binding_matches(config, bot, row):
         message = row['message']
+        if message['conversation_type'] == 'group' and message['conversation_id'] in bot.get('unlinked_groups', []):
+            return False
         if row['task_id']:
             binding = next((b for b in config['groups'] if b['bot_id'] == bot['id'] and b['group_id'] == message['conversation_id']), None)
             if binding:

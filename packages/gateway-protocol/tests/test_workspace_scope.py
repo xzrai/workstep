@@ -31,7 +31,7 @@ def test_workspace_loading_does_not_open_global_or_private_routes(method, path):
     assert not project_http_route_allowed(method, path, [], 'project-1', access_level='edit')
 
 
-@pytest.mark.parametrize('path', ['/api/engine/list', '/api/engine/execution/config',
+@pytest.mark.parametrize('path', ['/api/engine/list', '/api/engine/tested-models', '/api/engine/execution/config',
     '/api/engine/coordinator/config', '/api/assistant/list', '/api/provider/list',
     '/api/engine/codex/models', '/api/engine/codex_sdk/quota'])
 def test_workspace_catalog_is_project_bound(path):
@@ -84,6 +84,17 @@ def test_shared_chat_edits_are_project_scoped_and_readers_cannot_write(path):
     assert allowed('PATCH', path, query, 'visible', access_level='edit')
     assert not allowed('PATCH', path, query, 'visible', access_level='read')
     assert not allowed('PATCH', path, [('project_id', 'private')], 'visible', access_level='edit')
+
+
+@pytest.mark.parametrize("method,path", [
+    ("POST", "/api/chat-sessions/session-1/roundtable/members"),
+    ("DELETE", "/api/chat-sessions/session-1/roundtable/members/member-1"),
+])
+def test_roundtable_member_management_requires_matching_project_edit_scope(method, path):
+    allowed = project_http_route_allowed
+    assert allowed(method, path, [("project_id", "visible")], "visible", access_level="edit")
+    assert not allowed(method, path, [("project_id", "visible")], "visible", access_level="read")
+    assert not allowed(method, path, [("project_id", "private")], "visible", access_level="edit")
 
 
 @pytest.mark.parametrize('path', ['/api/task/task-1/history', '/api/project-actions/sessions/session-1'])

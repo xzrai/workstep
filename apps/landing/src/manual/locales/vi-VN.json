@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Dùng cuộc trò chuyện bàn tròn",
+        "steps": [
+          "Chọn “Cuộc trò chuyện mới → Bàn tròn” rồi gửi mục tiêu. Dùng @ để gọi trực tiếp thành viên đã tham gia.",
+          "Điều phối viên phân công khi cần. Thành viên thảo luận và bàn giao kết quả trong Tin nhắn. Điều phối viên cập nhật tiến độ trên bảng."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Điều phối viên phân công khi cần. Thành viên thảo luận và bàn giao kết quả trong Tin nhắn. Điều phối viên cập nhật tiến độ trên bảng.",
+          "caption": "Minh họa tính năng bàn tròn"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Dùng cuộc trò chuyện bàn tròn",
+          "caption": "Giao diện minh họa thực tế bằng tiếng Trung; chưa gửi yêu cầu tới mô hình."
+        }
+      },
+      {
         "title": "Kích hoạt kỹ năng và tổ chức các cuộc hội thoại",
         "steps": [
           "Mở Cấu hình → Trung tâm kỹ năng của dự án hiện tại, quét lại và tìm kiếm theo tên, mô tả hoặc đường dẫn nguồn.",

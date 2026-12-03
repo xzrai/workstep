@@ -348,3 +348,166 @@ test('detectCellularNetwork falls back to Android WorkStepUdpDirect native netwo
     await window.happyDOM.close()
   }
 })
+
+test('connectP2pDirect remembers winning path per device and network to eliminate Wi-Fi stagger on reconnect', async () => {
+  const { window } = installDomEnvironment()
+  const { clearDirectWinner, loadDirectWinner } = await import('../src/webrtc/directConnector')
+  clearDirectWinner()
+  try {
+    window.WorkStepUdpDirect = { postMessage() {}, onmessage: null }
+    const fakeHandle = (transportMode: 'webrtc' | 'udp-multi') => ({
+      deviceId: 'dev-mem-1',
+      deviceName: 'Mac',
+      transportMode,
+      candidateInfo: { localType: transportMode, remoteType: transportMode, rttMs: 18 },
+      transport: { isOpen: true, close() {} },
+      peerConnection: null,
+      close() {},
+      waitClosed: Promise.resolve('closed'),
+    }) as unknown as WebRtcConnectionHandle
+
+    // 1. First Wi-Fi connection where udp-multi wins after short explicit stagger.
+    const first = await connectP2pDirect({
+      mode: 'auto',
+      deviceId: 'dev-mem-1',
+      pairKey: 'K'.repeat(32),
+      cellularOverride: false,
+      staggerMs: 15,
+      connectWebRtc: opts => new Promise((_resolve, reject) => {
+        opts.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+      }),
+      connectUdpMulti: async () => fakeHandle('udp-multi'),
+    })
+    assert.equal(first.transportMode, 'udp-multi')
+    assert.equal(loadDirectWinner('dev-mem-1', false), 'udp-multi')
+    assert.equal(loadDirectWinner('dev-mem-1', true), null)
+
+    // 2. Reconnect on Wi-Fi WITHOUT explicit staggerMs must launch udp-multi immediately (no 1200ms wait!).
+    const startedAt = Date.now()
+    const calls: string[] = []
+    const second = await connectP2pDirect({
+      mode: 'auto',
+      deviceId: 'dev-mem-1',
+      pairKey: 'K'.repeat(32),
+      cellularOverride: false,
+      connectWebRtc: opts => new Promise((_resolve, reject) => {
+        calls.push('webrtc')
+        opts.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+      }),
+      connectUdpMulti: async () => {
+        calls.push('udp-multi')
+        return fakeHandle('udp-multi')
+      },
+    })
+    assert.equal(second.transportMode, 'udp-multi')
+    assert.deepEqual(calls, ['udp-multi', 'webrtc'])
+    assert.ok(Date.now() - startedAt < 400, 'remembered udp-multi winner must skip 1200ms Wi-Fi stagger')
+
+    // 3. If WebRTC wins later on Wi-Fi, remembered winner updates back to webrtc.
+    calls.length = 0
+    const third = await connectP2pDirect({
+      mode: 'auto',
+      deviceId: 'dev-mem-1',
+      pairKey: 'K'.repeat(32),
+      cellularOverride: false,
+      connectWebRtc: async () => { calls.push('webrtc'); return fakeHandle('webrtc') },
+      connectUdpMulti: opts => new Promise((_resolve, reject) => {
+        calls.push('udp-multi')
+        opts.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+      }),
+    })
+    assert.equal(third.transportMode, 'webrtc')
+    assert.equal(loadDirectWinner('dev-mem-1', false), 'webrtc')
+
+    // 4. Subsequent Wi-Fi connect starts WebRTC first and does not eagerly launch udp-multi.
+    calls.length = 0
+    const fourth = await connectP2pDirect({
+      mode: 'auto',
+      deviceId: 'dev-mem-1',
+      pairKey: 'K'.repeat(32),
+      cellularOverride: false,
+      connectWebRtc: async () => { calls.push('webrtc'); return fakeHandle('webrtc') },
+      connectUdpMulti: async () => { calls.push('udp-multi'); return fakeHandle('udp-multi') },
+    })
+    assert.equal(fourth.transportMode, 'webrtc')
+    assert.deepEqual(calls, ['webrtc'])
+  } finally {
+    clearDirectWinner()
+    delete window.WorkStepUdpDirect
+    await window.happyDOM.close()
+  }
+})
+
+test('fetchWebRtcDeviceConfig caches device config for fast reconnects and invalidates cleanly on rotated salt 403', async () => {
+  const { window } = installDomEnvironment()
+  const {
+    fetchWebRtcDeviceConfig,
+    invalidateWebRtcDeviceConfigCache,
+    pairWebRtcDevice,
+  } = await import('../src/webrtc/peerClient')
+  const origFetch = globalThis.fetch
+  invalidateWebRtcDeviceConfigCache()
+
+  let configFetches = 0
+  let currentSalt = 'salt-v1'
+  let pairAttempts = 0
+  const pairKey = 'K'.repeat(32)
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.startsWith('/api/webrtc/config?')) {
+      configFetches += 1
+      return new Response(JSON.stringify({
+        online: true,
+        device_id: 'dev-cache-1',
+        device_name: 'Office Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'],
+        direct_only: true,
+        pair_key_salt: currentSalt,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    if (url === '/api/webrtc/pair') {
+      pairAttempts += 1
+      const body = JSON.parse(String(init?.body || '{}')) as { pair_proof?: string }
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${currentSalt}:${pairKey}`))
+      const expectedProof = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+      if (body.pair_proof !== expectedProof) {
+        return new Response(JSON.stringify({ detail: 'Invalid pairing key' }), { status: 403 })
+      }
+      return new Response(JSON.stringify({
+        session_id: `sess-${pairAttempts}`,
+        session_token: `tok-${pairAttempts}`,
+        p2p_ticket: `ticket-${pairAttempts}`,
+        device_name: 'Office Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    throw new Error(`Unexpected fetch: ${url}`)
+  }) as typeof fetch
+
+  try {
+    // 1. First cached pair fetches config once and caches it.
+    const first = await pairWebRtcDevice({ deviceId: 'dev-cache-1', pairKey })
+    assert.equal(first.session_id, 'sess-1')
+    assert.equal(configFetches, 1)
+
+    // 2. Second reconnect hits cache -> zero extra /api/webrtc/config RTT!
+    const second = await pairWebRtcDevice({ deviceId: 'dev-cache-1', pairKey })
+    assert.equal(second.session_id, 'sess-2')
+    assert.equal(configFetches, 1)
+
+    // 3. Direct fetchWebRtcDeviceConfig without useCache always hits network.
+    await fetchWebRtcDeviceConfig('dev-cache-1')
+    assert.equal(configFetches, 2)
+
+    // 4. If server rotates pair_key_salt while cached, 403 invalidates cache, refreshes config once, and succeeds.
+    currentSalt = 'salt-v2'
+    const third = await pairWebRtcDevice({ deviceId: 'dev-cache-1', pairKey })
+    assert.equal(third.session_id, 'sess-4')
+    assert.equal(configFetches, 3)
+  } finally {
+    invalidateWebRtcDeviceConfigCache()
+    globalThis.fetch = origFetch
+    await window.happyDOM.close()
+  }
+})

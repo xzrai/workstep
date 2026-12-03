@@ -10,6 +10,20 @@ from streaming.bus import EventBus
 
 
 @pytest.mark.asyncio
+async def test_roundtable_budget_allows_local_tools_with_the_same_request_limit():
+    from engines.tau import TauRoundtableBudget
+
+    budget = TauRoundtableBudget()
+    payload = {"store": False, "max_output_tokens": 10, "tools": [{"type": "function", "name": "read"}]}
+    await budget.check_request(httpx.Request("POST", "https://roundtable.invalid", json=payload))
+    assert budget.tau_requests == 1
+    with pytest.raises(RuntimeError, match="local history"):
+        await budget.check_request(httpx.Request("POST", "https://roundtable.invalid", json={
+            **payload, "previous_response_id": "remote-history",
+        }))
+
+
+@pytest.mark.asyncio
 async def test_roundtable_runtime_transmits_role_and_parses_structured_result(tmp_path, monkeypatch):
     pytest.importorskip("tau_agent", reason="Tau SDK is installed separately")
     from agent_assistants.roundtable_model import RoundtableModelRuntime
@@ -47,7 +61,9 @@ async def test_roundtable_runtime_transmits_role_and_parses_structured_result(tm
     budget = TauRoundtableBudget()
     try:
         result = await runtime.model_turn(
-            project.id, "roundtable", {"id": "host", "role": "Moderator", "prompt": "Discuss archive behavior."},
+            project.id, "roundtable", {"id": "host", "role": "Moderator",
+             "permission_mode": 'native-permissions:v1:{"engine":"tau","values":{"permission_mode":"ask"}}',
+             "prompt": "Discuss archive behavior."},
             "Review desktop archive behavior.", {"topic": None}, budget, "host",
         )
         assert result["assignments"] == reply["assignments"]
@@ -55,9 +71,11 @@ async def test_roundtable_runtime_transmits_role_and_parses_structured_result(tm
         assert "### 独立指令（system）" in captured
         assert "<member_prompt>\nDiscuss archive behavior.\n</member_prompt>" in captured
         assert "### 正文（user）" in captured
+        assert captured.index("</member_prompt>") < captured.index("<roundtable_rules>") < captured.index("### 正文（user）")
         assert "Review desktop archive behavior." in captured
         assert len(sent) == budget.requests == 1
-        assert not sent[0].get("tools")
+        assert sent[0].get("tools")
+        assert "Inspect project context read-only when needed" in captured
         assert "Discuss archive behavior." in str(sent[0])
         assert "Review desktop archive behavior." in str(sent[0]["input"])
         assert (native_directory(project, "roundtable") / f"{result['_native_id']}.jsonl").is_file()

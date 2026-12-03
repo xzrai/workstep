@@ -330,7 +330,8 @@ class WebRtcClientService:
             return
         if self._task is not None and not self._task.done():
             return
-        self._stop.clear()
+        self._stop = asyncio.Event()
+        self._signal_checked = asyncio.Event()
         self._task = asyncio.create_task(self._run_loop(settings["signal_url"]))
 
     async def restart(self) -> None:

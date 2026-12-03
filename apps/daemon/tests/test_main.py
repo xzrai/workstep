@@ -162,6 +162,9 @@ async def test_lifespan_waits_for_workflows_before_closing_resources(monkeypatch
             events.append("bus-close")
 
     class ProjectManagerStub:
+        def list_project_catalog(self):
+            return []
+
         def _load_saved_projects(self):
             events.append("projects-load")
 

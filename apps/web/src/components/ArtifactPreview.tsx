@@ -26,6 +26,7 @@ import { useTaskFilePreview } from '../contexts/MarkdownAssetUrlContext'
 import { HtmlPreviewFrame } from './HtmlPreviewFrame'
 import { useDirectResource } from '../webrtc/useDirectResource'
 import { retryWebRtcTransfer } from '../webrtc/retryTransfer'
+import './ArtifactPreview.css'
 
 interface ArtifactPreviewProps {
   path: string
@@ -226,13 +227,13 @@ export default function ArtifactPreview({
 
   const fileHeader = (label: string, extra?: ReactNode) => (
     <>
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 6 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-        <div style={{ fontSize: 'calc(13px * var(--font-scale))', fontWeight: 500, color: 'var(--fg-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    <div className="artifact-file-header">
+      <div className="artifact-file-heading">
+        <div className="artifact-file-label">
           {label}
         </div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div className="artifact-file-actions">
         {canOpenDirectory && view.kind === 'file' && !previewLoading && !previewError && preview && (
           <OpenLocationButton activeProject={project} directoryPath={directoryPath} t={t} />
         )}
@@ -336,6 +337,8 @@ export default function ArtifactPreview({
     <Button
       variant="primary"
       className="artifact-open-window-button"
+      aria-label={t('artifact.openWindow')}
+      title={t('artifact.openWindow')}
       onClick={() => {
         openFilePreviewWindow(
           taskFilePreview?.windowUrl
@@ -347,7 +350,7 @@ export default function ArtifactPreview({
       }}
     >
       <Icon name="external-link" size={13} />
-      {t('artifact.openWindow')}
+      <span className="artifact-open-window-label">{t('artifact.openWindow')}</span>
     </Button>
   ) : null
 

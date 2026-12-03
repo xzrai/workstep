@@ -41,6 +41,9 @@ async def test_managed_call_rechecks_current_authorization_without_blocking(comp
     store.current = {**provider, 'api_key': 'new-secret'}
     with pytest.raises(ValueError, match='authorization has expired'):
         await call(provider, 'model', [], transport=httpx.MockTransport(network))
+    store.current = {**provider, 'enabled': False}
+    with pytest.raises(ValueError, match='disabled'):
+        await call(provider, 'model', [], transport=httpx.MockTransport(network))
     assert calls == []
 
 
@@ -482,7 +485,7 @@ async def test_fetch_models_parses_openai_compatible_list():
         return httpx.Response(200, json={
             "data": [
                 {"id": "model-b", "owned_by": "vendor"},
-                {"id": "model-a", "name": "Model A"},
+                {"id": "model-a", "name": "Model A", "owned_by": "vendor", "description": "For code reviews"},
             ]
         })
 
@@ -496,8 +499,8 @@ async def test_fetch_models_parses_openai_compatible_list():
     )
 
     assert models == [
-        EngineModel(id="model-a", label="Model A", description=None),
-        EngineModel(id="model-b", label="model-b", description="vendor"),
+        EngineModel(id="model-a", label="Model A", description="For code reviews"),
+        EngineModel(id="model-b", label="model-b", description=None),
     ]
 
 

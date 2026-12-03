@@ -45,13 +45,19 @@ def test_memory_session_filter_is_manual_only(capsys):
     assert 'WORKSTEP_SESSION_ID' not in reference
 
 
-def test_pending_is_not_advertised_to_ordinary_models(capsys):
+def test_pending_help_is_hidden_and_assessment_protocol_is_explicitly_scoped(capsys):
     from pathlib import Path
     root=Path(__file__).parents[1]/'data/skills/workstep-cli'
-    for path in (root/'SKILL.md',root/'references/memory.md',root/'references/transport.md'):
+    for path in (root/'SKILL.md',root/'references/transport.md'):
         text=path.read_text().lower()
         assert 'pending' not in text,path
         assert 'background assessment' not in text,path
+    reference = (root/'references/memory.md').read_text()
+    assessment = reference.split('## Unattended assessment protocol', 1)[1].split('## Small output first', 1)[0]
+    assert 'only to the daemon-assigned unattended assessment' in assessment
+    assert 'not\nordinary recall' in assessment
+    assert 'memory pending --json' in assessment
+    assert 'followup_allowed' in assessment and 'summary_allowed' in assessment
     with pytest.raises(SystemExit):
         build_parser().parse_args(['memory','--help'])
     assert 'pending' not in capsys.readouterr().out
@@ -87,6 +93,7 @@ async def test_memory_compact_results_keep_evidence_and_pagination_without_inter
     ([], {}),
     (["--sender-id", "channel:wecom:sender-b"], {"sender_id": "channel:wecom:sender-b"}),
     (["--self"], {"self_only": True}),
+    (["--sender-name", "谢钊荣"], {"sender_name": "谢钊荣"}),
 ])
 async def test_preferences_cli_preserves_full_records_and_cursor(flags, filters):
     summary = '只在工作日清晨工作。' * 30
@@ -96,7 +103,7 @@ async def test_preferences_cli_preserves_full_records_and_cursor(flags, filters)
         assert request.url.path == '/api/memory/preferences'
         body = json.loads(request.content)
         assert body.pop('cursor') == 10
-        assert {key: body[key] for key in ('self_only', 'sender_id') if key in body} == filters
+        assert {key: body[key] for key in ('self_only', 'sender_id', 'sender_name') if key in body} == filters
         return httpx.Response(200, json=page)
 
     args = build_parser().parse_args(['memory', 'preferences', '--cursor', '10', '--json', *flags])

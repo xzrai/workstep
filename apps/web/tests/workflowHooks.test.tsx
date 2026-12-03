@@ -1,11 +1,13 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { buildHookUrl, workflowHooksApi, type HookConfiguration } from '../src/api/workflowHooks'
 import WorkflowHooksDialog from '../src/components/WorkflowHooksDialog'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider , useLocaleStore } from '../src/i18n'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('hook addresses keep identical paths and only simulation adds title and creator', () => {
   const hook = { id: 'hook', token: 'token', name: '测试', step_key: 'test', default_title: '默认', default_creator: '机器人', enabled: true, execution_mode: 'manual' as const }

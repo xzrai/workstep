@@ -170,10 +170,16 @@ class ConfigStore:
             if isinstance(rate, (int, float)) and not isinstance(rate, bool) and rate > 0
             else 7.2,
             "prices": prices if isinstance(prices, list) else [],
+            **({"notes": value["notes"]} if isinstance(value.get("notes"), list) and value["notes"] else {}),
         }
 
-    def set_model_pricing(self, pricing: dict[str, Any]) -> None:
-        self.set("model_pricing", pricing)
+    def set_model_pricing(self, pricing: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            pricing = {**self.get_model_pricing(), **pricing}
+            if not pricing.get("notes"):
+                pricing.pop("notes", None)
+            self.set("model_pricing", pricing)
+            return pricing
 
     def model_supports_multimodal(
         self,
@@ -825,7 +831,7 @@ class ConfigStore:
         provider_id = state.get("default_provider_id", "")
         if not isinstance(provider_id, str) or not provider_id:
             return ""
-        return provider_id if any(provider.get("id") == provider_id
+        return provider_id if any(provider.get("id") == provider_id and provider.get("enabled", True)
                                   for provider in self.get_providers()) else ""
 
     def claim_managed_command(self, command_id: str, idempotency_key: str,
@@ -925,13 +931,38 @@ class ConfigStore:
         if changed:
             self._load()["providers"] = providers
             self._save()
-        if self._managed_gateway_id and not include_unmanaged:
-            return [item for item in providers
+        if include_unmanaged:
+            return providers
+        if self._managed_gateway_id:
+            providers = [item for item in providers
                     if not item.get("managed") or (
                         item.get("managed_gateway_id") == self._managed_gateway_id
                         and self._managed_provider_guard is not None
                         and self._managed_provider_guard(str(item.get("id"))))]
+        state = self.get("managed_provider_state", {})
+        if isinstance(state, dict) and state.get("locally_disabled"):
+            disabled = set(state["locally_disabled"])
+            providers = providers.copy()
+            for index, item in enumerate(providers):
+                if (item.get("managed") and item.get("managed_gateway_id") == state.get("gateway_id")
+                        and item["id"] in disabled):
+                    providers[index] = {**item, "enabled": False}
         return providers
+
+    def set_managed_provider_enabled(self, provider_id: str, enabled: bool) -> bool:
+        with self._lock:
+            provider = self.get_provider(provider_id)
+            state = self.get("managed_provider_state", {})
+            if (not provider or not provider.get("managed")
+                    or provider.get("managed_gateway_id") != state.get("gateway_id")):
+                return False
+            disabled = set(state.get("locally_disabled", []))
+            if enabled:
+                disabled.discard(provider_id)
+            else:
+                disabled.add(provider_id)
+            self.set("managed_provider_state", {**state, "locally_disabled": sorted(disabled)})
+            return True
 
     def get_provider(self, provider_id: str) -> dict[str, Any] | None:
         for item in self.get_providers():
@@ -1142,8 +1173,11 @@ class ConfigStore:
             }
             data["providers"] = retained + normalized
             data["provider_models"] = cache
+            disabled = (ids.intersection(state.get("locally_disabled", []))
+                        if same_device and state.get("user_id", "") == user_id else set())
             data["managed_provider_state"] = {"gateway_id": gateway_id,
                                                "device_id": device_id,
+                                               "locally_disabled": sorted(disabled),
                                                "user_id": user_id,
                                                "revision": revision, "digest": digest,
                                                "default_provider_id": default_provider_id}

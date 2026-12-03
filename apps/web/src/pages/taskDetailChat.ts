@@ -304,8 +304,9 @@ export function isVisibleHistoryMessage(message: ConversationMessage): boolean {
 }
 
 export function isVisibleLiveExecutionMessage(message: ConversationMessage): boolean {
-  // 人工插入的消息由乐观/历史渲染；协调指令可按真实来源直接显示。
-  if (message.role === 'user' && message.author_type !== 'coordinator') return false
+  // A delivery acknowledgement without text is not a separate user bubble.
+  if (message.role === 'user') return hasMessageContent(message.content)
+    && (message.channel === 'execution' || message.channel === 'review')
   return (message.channel === 'execution' || message.channel === 'review')
     && (message.status === 'running'
       || TERMINAL_EXECUTION_STATUSES.includes(message.status || '')

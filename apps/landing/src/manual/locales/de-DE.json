@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Eine Rundtisch-Unterhaltung nutzen",
+        "steps": [
+          "Wähle „Neue Unterhaltung → Rundtisch“ und sende dein Ziel. Bereits beigetretene Mitglieder kannst du direkt mit @ ansprechen.",
+          "Die Koordination verteilt bei Bedarf Aufgaben. Die Mitglieder diskutieren und liefern Ergebnisse in den Nachrichten. Die Koordination aktualisiert den Fortschritt auf dem Board."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Die Koordination verteilt bei Bedarf Aufgaben. Die Mitglieder diskutieren und liefern Ergebnisse in den Nachrichten. Die Koordination aktualisiert den Fortschritt auf dem Board.",
+          "caption": "Illustration des Rundtischs"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Eine Rundtisch-Unterhaltung nutzen",
+          "caption": "Echte chinesische Demooberfläche; es wurden keine Modellanfragen gesendet."
+        }
+      },
+      {
         "title": "Skills aktivieren und Chats ordnen",
         "steps": [
           "Öffnen Sie Konfiguration → Skill-Zentrum im aktuellen Projekt, scannen Sie erneut und suchen Sie nach Name, Beschreibung oder Herkunftspfad.",

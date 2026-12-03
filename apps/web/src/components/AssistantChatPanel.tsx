@@ -7,6 +7,8 @@ import { useSkinActions } from '../skins/actions'
 import type { MessageEventsLoader } from '../utils/messageFileChanges'
 import ChatComposerResizeHandle from './ChatComposerResizeHandle'
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
+import { runtimeStamp, timeRuntimeMark } from '../utils/runtimeDiagnostics'
+import { HISTORY_PRELOAD_SCREENS, useInitialHistoryBatches } from '../hooks/useInitialHistoryBatches'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useChatComposerResize } from '../hooks/useChatComposerResize'
 import { useAssistantPendingInserts } from '../hooks/useAssistantPendingInserts'
@@ -37,6 +39,7 @@ import ChatInput, {
   type ChatInputMentions,
   type ChatInputEngineConfig,
   type ChatInputPermission,
+  type ChatInputResetStep,
   type ChatInputPlan,
   type ChatInputRoleBinding,
   type ChatInputWorkflowSkill,
@@ -56,6 +59,7 @@ import { useI18n } from '../i18n'
 import { resolveMessageError } from '../pages/taskDetailChat'
 import QuickPromptButton from './QuickPromptButton'
 import QuickPromptOverflow from './QuickPromptOverflow'
+import ComposerQuickActionsButton from './ComposerQuickActionsButton'
 import './AssistantActionBar.css'
 import { ActionConversationMessage } from './TaskActionShortcuts'
 import { actionConversationScrollKey, mergeActionMessages } from '../utils/actionConversation'
@@ -96,6 +100,7 @@ export interface AssistantChatPanelProps {
   welcome?: boolean
   messages: AssistantChatMessage[]
   running: boolean
+  composerRunning?: boolean
   stopping: boolean
   input: string
   sendError?: string
@@ -103,6 +108,7 @@ export interface AssistantChatPanelProps {
   locale: string
   config: ChatInputEngineConfig
   permission?: ChatInputPermission
+  resetStep?: ChatInputResetStep
   enhance?: ChatInputEnhance
   context?: ChatContextUsage | null
   quota?: ChatEngineQuota | null
@@ -116,7 +122,7 @@ export interface AssistantChatPanelProps {
   onInputChange: (value: string) => void
   onSend: (content?: string, facePersonIds?:string[], recentFaces?:boolean) => void
   onSendContent: (content: string, pendingInsertIds: string[]) => Promise<boolean>
-  onStop: () => void
+  onStop?: () => void
   /** Allow messages to be inserted into the active engine turn. */
   allowSendWhileRunning?: boolean
   /** Keep drafts editable while the owning workspace cannot accept a turn. */
@@ -330,13 +336,14 @@ const MessageItem = memo(function MessageItem({
 
 /** Shared visual shell for session-scoped assistant chats. */
 export default function AssistantChatPanel({
-  connectorsEnabled = false, projectId, visibilityPermission = 'session.chat', sessionId, title, onTitleDoubleClick, hideHeader = false, hideHeaderStatus = false, welcome = false, messages, running, stopping, input, sendError, copy,
-  locale, config, permission, enhance, context, quota, quotaActive, onRefreshQuota, quotaRefreshing, plan, goal, availableCommands, attachmentPrefix, onInputChange, onSend, onSendContent, onStop, onAttachmentError, onClose,
+  connectorsEnabled = false, projectId, visibilityPermission = 'session.chat', sessionId, title, onTitleDoubleClick, hideHeader = false, hideHeaderStatus = false, welcome = false, messages, running, composerRunning = running, stopping, input, sendError, copy,
+  locale, config, permission, resetStep, enhance, context, quota, quotaActive, onRefreshQuota, quotaRefreshing, plan, goal, availableCommands, attachmentPrefix, onInputChange, onSend, onSendContent, onStop, onAttachmentError, onClose,
   onA2uiAction, headerDrag, headerTitle, headerContext, headerActions, composerActions, composerStatus, composerTargets, composerOverlay, roleBinding, workflowSkill, afterMessages, actionRuns, onStopAction, scrollKey, quickPrompts, quickPromptsLabel,
   onQuickPromptSelect, onQuickPromptItemSelect, a2uiMessages, showUserTag = false, historyReady = true,
   onLoadMessageEvents, onLoadOlderHistory, renderMessageActions, renderMessageContent, onForkMessage, allowSendWhileRunning = false, composerDisabled = false,
   alternateHistory, historyPanel, historyAside, historyLayout, renderHistoryMessage, inputMentions, composerInputRef, memberDrafts = false, textOnly = false, readOnly = false,
 }: AssistantChatPanelProps) {
+  const renderStart = runtimeStamp()
   const taskHistory = historyLayout === 'task'
   const historyBottomInset = taskHistory ? 1 : 5
   const deviceId = useUserSettingsStore((state) => state.deviceId)
@@ -419,18 +426,42 @@ export default function AssistantChatPanel({
       ))
   }, [onA2uiAction, onSendContent, onAttachmentError, t])
 
+  const conversationMessages = actionRuns
+    ? mergeActionMessages(
+      messages,
+      actionRuns,
+      (message) => message.engine === 'action',
+      (run, role): AssistantChatMessage => ({
+        id: role === 'user' ? run.user_message_id : run.reply_message_id,
+        role,
+        engine: 'action',
+        content: role === 'user' ? t('actionShortcuts.runTitle', { title: run.title }) : run.output,
+        status: role === 'user' ? 'succeeded' : ['preparing', 'running', 'stopping'].includes(run.status) ? 'running' : run.status === 'succeeded' ? 'succeeded' : run.status === 'stopped' ? 'stopped' : 'error',
+        created_at: run.started_at,
+        ended_at: role === 'assistant' ? run.ended_at || undefined : run.started_at,
+      }),
+    )
+    : messages
+
+  const batchedHistory = compactLayout && Boolean(onLoadOlderHistory) && !renderHistoryMessage
+  const historyScope = batchedHistory && conversationMessages.length ? JSON.stringify([projectId, sessionId]) : ''
+  const hiddenRows = useInitialHistoryBatches(historyScope, conversationMessages, listRef, prependHeightRef)
+
   useLayoutEffect(() => {
     const list = listRef.current
     const previousHeight = prependHeightRef.current
     if (!list || previousHeight === null) return
-    const target = list.scrollTop + list.scrollHeight - previousHeight
+    const start = runtimeStamp()
+    const target = followRef.current ? Math.max(0, list.scrollHeight - list.clientHeight)
+      : list.scrollTop + list.scrollHeight - previousHeight
     list.scrollTop = target
     lastProgrammaticScrollTopRef.current = target
     lastScrollTopRef.current = target
     lastScrollHeightRef.current = list.scrollHeight
     prependHeightRef.current = null
     prependedRef.current = true
-  }, [messages])
+    timeRuntimeMark('chat-history-position', start)
+  }, [messages, hiddenRows])
 
   useLayoutEffect(() => {
     followRef.current = true
@@ -461,13 +492,18 @@ export default function AssistantChatPanel({
       return
     }
     if (!list) return
-    lastScrollHeightRef.current = list.scrollHeight
     const initialPosition = scopeChanged || historyOpened || firstMessages
+    if (initialPosition && messages.length) timeRuntimeMark('chat-history-first-layout', renderStart)
+    const start = initialPosition ? runtimeStamp() : undefined
+    lastScrollHeightRef.current = list.scrollHeight
     followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, initialPosition)
-    if (initialPosition) lastScrollTopRef.current = list.scrollTop
+    if (initialPosition) {
+      lastScrollTopRef.current = list.scrollTop
+      timeRuntimeMark('chat-history-position', start)
+    }
     setScrolledToBottom(true)
     setHasUnreadMessages(false)
-  }, [historyVisible, historyReady, projectId, sessionId, messages.length, lastContent, lastEventsCount, scrollKey, a2uiMessages, actionScrollKey])
+  }, [hiddenRows, historyVisible, historyReady, projectId, sessionId, messages.length, lastContent, lastEventsCount, scrollKey, a2uiMessages, actionScrollKey])
 
   useEffect(() => {
     if (memberDrafts || engineMessages.at(-1)?.role === 'assistant' || sendError) {
@@ -508,23 +544,6 @@ export default function AssistantChatPanel({
       },
     })
   }, [])
-
-  const conversationMessages = actionRuns
-    ? mergeActionMessages(
-      messages,
-      actionRuns,
-      (message) => message.engine === 'action',
-      (run, role): AssistantChatMessage => ({
-        id: role === 'user' ? run.user_message_id : run.reply_message_id,
-        role,
-        engine: 'action',
-        content: role === 'user' ? t('actionShortcuts.runTitle', { title: run.title }) : run.output,
-        status: role === 'user' ? 'succeeded' : ['preparing', 'running', 'stopping'].includes(run.status) ? 'running' : run.status === 'succeeded' ? 'succeeded' : run.status === 'stopped' ? 'stopped' : 'error',
-        created_at: run.started_at,
-        ended_at: role === 'assistant' ? run.ended_at || undefined : run.started_at,
-      }),
-    )
-    : messages
 
   const sendFromComposer = (content?: string, facePersonIds?:string[], recentFaces?:boolean) => {
     if (!(content ?? input).trim() || !canEdit || (running && !effectiveAllowSendWhileRunning)) return
@@ -636,8 +655,8 @@ export default function AssistantChatPanel({
             lastScrollTopRef.current = list.scrollTop
             lastScrollHeightRef.current = list.scrollHeight
             // Start mobile history requests early, only while browsing upward.
-            const historyThreshold = compactLayout ? list.clientHeight * 3 : 40
-            if (list.scrollTop <= historyThreshold && (!compactLayout || scrollingUp) && onLoadOlderHistory) {
+            const historyThreshold = compactLayout ? list.clientHeight * HISTORY_PRELOAD_SCREENS : 40
+            if (!hiddenRows && list.scrollTop <= historyThreshold && (!compactLayout || scrollingUp) && onLoadOlderHistory) {
               void onLoadOlderHistory(() => {
                 followRef.current = false
                 prependHeightRef.current = list.scrollHeight
@@ -651,7 +670,7 @@ export default function AssistantChatPanel({
               {welcome ? <h2>{copy.emptyIntro}</h2> : copy.emptyIntro}
             </div>
           )}
-          {conversationMessages.map((message) => message.engine === 'action' ? (
+          {(hiddenRows ? conversationMessages.slice(hiddenRows) : conversationMessages).map((message) => message.engine === 'action' ? (
             <ActionConversationMessage
               key={message.id}
               message={message}
@@ -742,7 +761,7 @@ export default function AssistantChatPanel({
         </ComposerOverlayHostContext.Provider>
         <div
           ref={composerInnerRef}
-          className={`chat-composer-inner${!compactLayout && composerHeight !== null ? ' is-resized' : ''}${compactLayout ? ' is-compact' : ''}`}
+          className={`${taskHistory ? 'task-detail-composer' : 'chat-composer-inner'}${!compactLayout && composerHeight !== null ? ' is-resized' : ''}${compactLayout ? ' is-compact' : ''}`}
         >
           {composerStatus}
           {(composerActions || (quickPrompts && quickPrompts.length > 0)) && !compactLayout && (
@@ -778,8 +797,8 @@ export default function AssistantChatPanel({
             onChange={onInputChange}
             onSend={sendFromComposer}
             onStop={onStop}
-            disabled={composerDisabled || (running && !effectiveAllowSendWhileRunning)}
-            running={running}
+            disabled={composerDisabled || (composerRunning && !effectiveAllowSendWhileRunning)}
+            running={composerRunning}
             allowSendWhileRunning={effectiveAllowSendWhileRunning}
             stopping={stopping}
             placeholder={copy.placeholder}
@@ -787,6 +806,8 @@ export default function AssistantChatPanel({
             mentions={inputMentions}
             config={can(visibilityPermission === 'session.chat' ? 'session.config' : visibilityPermission === 'workflow.ai_edit' ? 'workflow.ai_edit' : 'task.config') ? config : undefined}
             permission={can('session.config') ? permission : undefined}
+            resetStep={resetStep}
+            voicePermission={visibilityPermission === 'session.chat' ? 'session.chat' : undefined}
             enhance={enhance}
             context={context}
             quota={quota}
@@ -797,16 +818,9 @@ export default function AssistantChatPanel({
             goal={goal}
             left={compactLayout && quickPrompts && quickPrompts.length > 0 ? (
               <>
-                <button
-                  type="button"
-                  className="chat-quick-bolt"
+                <ComposerQuickActionsButton
                   disabled={running && !quickPrompts.some((item) => item.kind === 'action' && !item.disabled)}
-                  onClick={() => setQuickPromptsOpen(true)}
-                  aria-label={quickPromptsLabel}
-                  style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: 'transparent', color: 'var(--meta)', cursor: running ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 'calc(14px * var(--font-scale))', padding: 0 }}
-                >
-                  ⚡
-                </button>
+                  onClick={() => setQuickPromptsOpen(true)} label={quickPromptsLabel || t('chatSession.quickPromptsLabel')} />
                 <MobileSheet open={quickPromptsOpen} title={quickPromptsLabel || t('chatSession.quickPromptsLabel')} onClose={() => setQuickPromptsOpen(false)}>
                   {quickPrompts.map((item) => (
                     <QuickPromptButton

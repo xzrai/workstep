@@ -22,7 +22,8 @@ from engines.codex_sdk_clients import (
 )
 from engines.codex_image_input import codex_sdk_input, codex_wire_input
 from engines.core.base import EngineSkillPolicy
-from engines.core.permissions import EnginePermissionPolicy
+from engines.core.interaction_policy import automatic_response
+from engines.core.permissions import EnginePermissionPolicy, decode_permission_selection
 from engines.core.acp_base import AcpEngineBase
 from engines.core.base import (
     EngineInstallResult,
@@ -1148,7 +1149,7 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
             if method not in approval_methods and not user_input:
                 return {}
             if user_input:
-                return await self._ask_user_input(event_queue, session_id, method, params or {})
+                return await self._ask_user_input(event_queue, session_id, method, params or {}, approval_mode)
             result = await self._ask_approval(event_queue, session_id, method, params or {})
             return {"decision": "accept" if result else "deny"}
 
@@ -1178,10 +1179,11 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
 
     async def _ask_user_input(
         self, event_queue: asyncio.Queue, session_id: str,
-        method: str, params: dict[str, Any],
+        method: str, params: dict[str, Any], approval_mode: str,
     ) -> dict[str, Any]:
         """Bridge native Codex question/form callbacks through ACP elicitation."""
         interaction_id = str(uuid.uuid4())
+        response = None
         if method == "item/tool/requestUserInput":
             questions = params.get("questions") or []
             if not questions or any(
@@ -1202,8 +1204,15 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                 message=str(params.get("message") or "需要你的输入"),
                 requested_schema=requested_schema,
             )
-        event.data["session_id"] = str(params.get("threadId") or session_id)
-        response = await self.request_interaction(event, event_queue.put)
+            # Native auto-review handles command approvals separately from MCP consent.
+            runtime_mode = self.runtime_permission_mode()
+            if approval_mode in {"", "auto_review"} and (
+                not runtime_mode or runtime_mode == "ask" or decode_permission_selection(runtime_mode) is not None
+            ):
+                response = automatic_response(event.data, True)
+        if response is None:
+            event.data["session_id"] = str(params.get("threadId") or session_id)
+            response = await self.request_interaction(event, event_queue.put)
         action = response.get("action")
         content = response.get("content")
         if method == "item/tool/requestUserInput":

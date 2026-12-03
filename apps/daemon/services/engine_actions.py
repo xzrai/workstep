@@ -24,6 +24,14 @@ async def probe_engine(engine_id: str, *, timeout_seconds: float = 300,
         kwargs["model"] = model.strip()
     overrides = dict(values or {})
     clear_keys = [key for key, enabled in (clear or {}).items() if enabled]
+    if values:
+        fields = await asyncio.to_thread(engine.full_config_schema)
+        for field in fields:
+            if (field.key in overrides and overrides[field.key] == ''
+                    and not field.sensitive and field.type != 'password' and field.key not in clear_keys):
+                clear_keys.append(field.key)
+        if 'provider_id' in overrides:
+            engine.pin_provider_id(str(overrides['provider_id'] or '').strip())
     if clear_keys:
         overrides["__workstep_clear_keys__"] = clear_keys
     if overrides:

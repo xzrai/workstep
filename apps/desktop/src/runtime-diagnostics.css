@@ -3,6 +3,7 @@
 .rd-native { margin: 0; min-height: 100dvh; background: #fff; }
 .rd-native .rd-shell { box-sizing: border-box; padding: 16px; height: 100dvh; display: flex; flex-direction: column; }
 .rd-title { margin: 0 0 12px; font-size: 18px; }
+.rd-version { margin: -6px 0 -2px; font-size: 12px; color: var(--fg-2, #586070); font-variant-numeric: tabular-nums; }
 .rd-content { min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .rd-content [hidden] { display: none !important; }
 .rd-toolbar, .rd-filters, .rd-footer-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

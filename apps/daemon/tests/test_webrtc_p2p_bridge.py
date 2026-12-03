@@ -19,6 +19,30 @@ from workstep_gateway_protocol.webrtc import (
 )
 
 
+def test_client_can_restart_on_a_new_event_loop():
+    from services.webrtc_p2p.client import WebRtcClientService
+
+    client = WebRtcClientService()
+
+    async def settings():
+        return {"enabled": True, "signal_url": "https://signal.example"}
+
+    async def run_loop(_url):
+        await client._stop.wait()
+
+    client.get_settings = settings
+    client._run_loop = run_loop
+
+    async def lifecycle():
+        await client.start()
+        await asyncio.sleep(0)
+        assert not client._task.done()
+        await client.close()
+
+    asyncio.run(lifecycle())
+    asyncio.run(lifecycle())
+
+
 @pytest.mark.asyncio
 async def test_retired_upload_releases_the_shared_receive_loop():
     from services.webrtc_p2p.bridge import CREDIT_WINDOW, WebRtcDataBridge
@@ -715,3 +739,65 @@ async def test_peer_dispatch_is_nonblocking_and_inbound_queue_fits_upload_window
     finally:
         release.set()
         await session.close()
+
+
+@pytest.mark.asyncio
+async def test_sctp_fast_retransmit_recovers_dropped_chunk_before_rto():
+    """Dropping a single DATA packet must recover via SACK gap fast retransmit well before RTO expires."""
+    import struct
+    import time
+    from services.webrtc_p2p.sctp import ChunkType, SctpAssociation, crc32c
+
+    # Verify RFC 4960 Castagnoli CRC32c reference vector ("123456789" -> 0xE3069283).
+    assert crc32c(b"123456789") == 0xE3069283
+    assert crc32c(b"") == 0x00000000
+
+    received: list[bytes] = []
+    done = asyncio.Event()
+    dropped_once = False
+    data_seen = 0
+    server_to_client: asyncio.Queue[bytes] = asyncio.Queue()
+    client_to_server: asyncio.Queue[bytes] = asyncio.Queue()
+
+    async def s2c(pkt: bytes) -> None:
+        nonlocal dropped_once, data_seen
+        if len(pkt) >= 16 and struct.unpack("!B", pkt[12:13])[0] == ChunkType.DATA:
+            data_seen += 1
+            if not dropped_once and data_seen == 2:
+                dropped_once = True
+                return  # Drop the 2nd DATA packet once
+        await server_to_client.put(pkt)
+
+    async def c2s(pkt: bytes) -> None:
+        await client_to_server.put(pkt)
+
+    server = SctpAssociation(send_packet=s2c, heartbeat_interval=0)
+    client = SctpAssociation(send_packet=c2s, heartbeat_interval=0)
+    client.on_datachannel_message = lambda _sid, _ppid, payload: (received.append(payload), done.set())
+
+    async def pump(q: asyncio.Queue[bytes], target: SctpAssociation) -> None:
+        while True:
+            pkt = await q.get()
+            await target.handle_incoming_packet(pkt)
+
+    t1 = asyncio.create_task(pump(server_to_client, client))
+    t2 = asyncio.create_task(pump(client_to_server, server))
+    try:
+        await asyncio.gather(
+            asyncio.wait_for(client.connect(), timeout=2.0),
+            asyncio.wait_for(server.accept(), timeout=2.0),
+        )
+        payload = bytes(range(256)) * 64  # 16 KB -> 15 SCTP DATA chunks
+        t0 = time.monotonic()
+        await server.send_datachannel_bytes(stream_id=0, data=payload)
+        await asyncio.wait_for(done.wait(), timeout=0.15)
+        elapsed = time.monotonic() - t0
+        assert dropped_once is True
+        assert received == [payload]
+        assert elapsed < 0.15, f"expected fast retransmit <150ms, took {elapsed*1000:.1f}ms"
+    finally:
+        t1.cancel()
+        t2.cancel()
+        await asyncio.gather(t1, t2, return_exceptions=True)
+        await client.close()
+        await server.close()

@@ -71,7 +71,13 @@ async function runFunctional(page,cfg,screenshotDir,files) {
       await page.locator(selector).evaluate(async element=>{element.muted=true;await element.play();});
       await page.waitForFunction(selector=>document.querySelector(selector)?.currentTime>0,selector,{timeout:5000});
       const played=await page.locator(selector).evaluate(element=>({duration:element.duration,src:element.src,paused:element.paused,currentTime:element.currentTime}));
-      if(played.currentTime<=0||!played.src.startsWith('blob:'))throw new Error('Media did not play through the authenticated resource');
+      const mediaUrl=new URL(played.src);
+      const hostUrl=new URL(cfg.p2pUrl);
+      const streamPrefix=hostUrl.pathname.replace(/\/$/,'')+'/__host/';
+      const authenticatedStream=mediaUrl.origin===hostUrl.origin&&mediaUrl.pathname.startsWith(streamPrefix)
+        &&mediaUrl.searchParams.get('path')===filename
+        &&report.resources.some(item=>item.path===mediaUrl.pathname&&item.worker&&item.status>=200&&item.status<300);
+      if(played.currentTime<=0||!(played.src.startsWith('blob:')||authenticatedStream))throw new Error('Media did not play through the authenticated resource '+JSON.stringify(played));
       if(screenshotDir)await page.screenshot({path:path.join(screenshotDir,filename+'.png')});
       return {played,...await download(filename,bytes)};
     });

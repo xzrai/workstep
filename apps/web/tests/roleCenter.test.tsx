@@ -1,11 +1,11 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider , useLocaleStore } from '../src/i18n'
 import RoleCenterSettings from '../src/pages/RoleCenterSettings'
 import { roleCenterApi, type RoleDocument, type TeamDocument } from '../src/api/roleCenter'
 
@@ -70,6 +70,8 @@ async function fixture(run: (context: {
     await window.happyDOM.close()
   }
 }
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('role library filters categories and searches, then persists an edited prompt', async () => {
   await fixture(async ({ click, input, savedRoles }) => {

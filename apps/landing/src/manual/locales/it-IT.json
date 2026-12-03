@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Usare la chat della tavola rotonda",
+        "steps": [
+          "Scegli «Nuova conversazione → Tavola rotonda» e invia il tuo obiettivo. Puoi rivolgerti direttamente con @ a chi è già entrato.",
+          "Il coordinatore assegna il lavoro se necessario. I membri discutono e consegnano i risultati in Messaggi. Il coordinatore aggiorna i progressi sulla bacheca."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Il coordinatore assegna il lavoro se necessario. I membri discutono e consegnano i risultati in Messaggi. Il coordinatore aggiorna i progressi sulla bacheca.",
+          "caption": "Illustrazione della tavola rotonda"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Usare la chat della tavola rotonda",
+          "caption": "Interfaccia dimostrativa reale in cinese; nessuna richiesta inviata al modello."
+        }
+      },
+      {
         "title": "Abilita le competenze e organizza le conversazioni",
         "steps": [
           "Apri Configurazione → Centro competenze del progetto corrente, esegui nuovamente la scansione e cerca per nome, descrizione o percorso di origine.",

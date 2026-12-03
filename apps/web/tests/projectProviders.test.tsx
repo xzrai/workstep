@@ -1,26 +1,39 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { installDomEnvironment } from './helpers/domEnv'
 import { engineApi, providerApi, type ProviderInfo, type CoordinatorEngineSummary } from '../src/api/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import ProviderSettings from '../src/pages/ProviderSettings'
 import CoordinatorConfigBar from '../src/components/CoordinatorConfigBar'
 import { notifyProvidersChanged, useProjectProviders } from '../src/hooks/useProjectProviders'
 
-test('distributed providers expose saved models without local mutation controls', async () => {
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
+
+test('distributed providers allow local toggling and keep gateway configuration read-only', async () => {
   const { window, document } = installDomEnvironment()
   const root = createRoot(document.body.appendChild(document.createElement('div')))
-  const original = { list: providerApi.list, models: providerApi.models }
-  providerApi.list = async () => ({ providers: [{ id: 'managed', name: 'Managed', enabled: true,
+  const original = { list: providerApi.list, models: providerApi.models, setManagedEnabled: providerApi.setManagedEnabled }
+  let enabled = true
+  providerApi.setManagedEnabled = async (id, value) => {
+    assert.equal(id, 'managed')
+    enabled = value
+    return { enabled }
+  }
+  providerApi.list = async () => ({ providers: [{ id: 'managed', name: 'Managed', enabled,
     managed: true, protocols: ['openai_responses'], protocol: 'openai_responses', model_count: 1 } as ProviderInfo], types: [] })
   providerApi.models = async () => ({ provider_id: 'managed', models: [{ id: 'allowed', label: 'allowed', description: null }], error: null })
   try {
     await act(async () => root.render(<I18nProvider><ProviderSettings /></I18nProvider>))
     const card = document.querySelector('[data-provider-id="managed"]')!
     assert.match(card.textContent!, /由网关管理/)
-    assert.equal(card.querySelector('[role="switch"]'), null)
+    const toggle = card.querySelector<HTMLButtonElement>('[role="switch"]')!
+    assert.ok(toggle)
+    for (const expected of [false, true]) {
+      await act(async () => toggle.click())
+      assert.equal(toggle.getAttribute('aria-checked'), String(expected))
+    }
     assert.equal(card.querySelector('.provider-settings-action--delete'), null)
     assert.ok(![...card.querySelectorAll('button')].some(button => ['获取模型', '编辑', '复制配置'].includes(button.textContent!.trim())))
     const saved = card.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!

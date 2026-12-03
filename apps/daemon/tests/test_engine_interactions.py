@@ -58,13 +58,15 @@ class InteractionEngine(AcpEngineBase):
 @pytest.mark.anyio
 @pytest.mark.parametrize("engine_id,config", [
     ("claude", {"permission_mode": "bypassPermissions"}),
+    ("claude_agent_sdk", {"permission_mode": "bypassPermissions"}),
+    ("antigravity", {"permission_mode": "bypassPermissions"}),
+    ("tau", {"permission_mode": "allow"}),
     ("qoder_sdk", {"permission_mode": "bypassPermissions"}),
     ("opencode", {"permission_mode": "allow"}),
 ])
 async def test_shared_backend_approval_uses_effective_engine_config(engine_id, config):
-    engine = InteractionEngine()
     from engines.core.registry import _ALL_ENGINES
-    engine.PERMISSION_POLICY = _ALL_ENGINES[engine_id].PERMISSION_POLICY
+    engine = _ALL_ENGINES[engine_id]()
     engine.configure_interaction_policy(config)
     published = []
     event = elicitation_request(

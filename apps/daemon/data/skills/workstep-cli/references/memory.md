@@ -22,12 +22,23 @@ List saved preferences across accessible projects with one of these commands:
 
 - `memory preferences --self --json` lists the current message sender's preferences.
 - `memory preferences --sender-id ID --json` lists one sender's preferences. Use a known sender ID.
+- `memory preferences --sender-name "NAME" --json` searches exact source display names across sender IDs (host only). Leading/trailing whitespace is ignored. Each item retains its own `owner`; `matched_by=display_name` marks name matches, not verified identity links.
 - `memory preferences --json` lists all preferences with a verified owner and includes an `owner` on each entry.
 
 Listing all senders or looking up another person requires host access. A single
 sender's list includes an `owner` at the page level. Each item contains the full
 summary and source IDs. While `has_more` is true, continue with the same filters
 and `--cursor <next_cursor>`.
+
+If `--self` is empty or the user asks about preferences split across identities,
+read `context get --json` and use its nonempty `sender_name` with `--sender-name`
+when host-authorized. Preserve source IDs and owners; only apply another ID's
+preferences when the conversation establishes that it is the same person.
+Do not interpret a denied lookup as an empty result or bypass its authorization.
+For related knowledge, use `memory search --person "NAME"`; this matches named
+entities/aliases, not message ownership. Missing entity tags may require a targeted
+`memory search --query "NAME"` followed by source verification. Neither search
+changes identity bindings, saved preferences, or historical messages.
 
 
 Examples from another project when the daemon directory is inherited:
@@ -46,7 +57,10 @@ desktop, use the bundled interpreter instead of uv, retaining the action flags:
 "$WORKSTEP_CLI_PYTHON" "$WORKSTEP_DAEMON_DIR/cli.py" memory search --query 'release migration'
 ```
 
-## Small output first
+## Unattended assessment protocol
+
+This protocol applies only to the daemon-assigned unattended assessment, not
+ordinary recall. Ordinary conversations use the search/read guidance below.
 
 Background assessment uses `memory pending --json` to claim its assigned batch
 of at most 100 original messages. Repeated calls return the same cached batch;
@@ -84,6 +98,8 @@ by project/session/message IDs, without extra body text; use the exact
 [`message get`](messages.md#read-a-saved-message) lookup when needed. A partial
 batch is not the entire conversation/task history. Knowledge and follow-up
 results remain subject to server-side source/authorization validation.
+
+## Small output first
 
 For ordinary recall and date summaries, start with organized knowledge and `--limit 8`. Use `--knowledge-only` with date bounds, even without a specific search term. For weeks or custom ranges, use `--since` and `--before`.
 

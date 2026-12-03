@@ -4,6 +4,7 @@
   const eventTypes = [
     'frame', 'longtask', 'input', 'resource', 'atlas-particles', 'atlas-markers',
     'chat-first-chunk', 'chat-first-display', 'chat-stream-commit', 'chat-history', 'chat-react-render',
+    'chat-history-request', 'chat-history-merge', 'chat-history-batch', 'chat-history-position', 'chat-history-first-layout',
     'chat-follow', 'markdown-queue', 'markdown-parse', 'page-change',
   ]
   const pageNames = {
@@ -55,7 +56,7 @@
   function explicitFeature(type) {
     if (type.startsWith('markdown-')) return 'markdown'
     if (type.startsWith('atlas-')) return 'atlas'
-    if (type === 'chat-history' || type === 'chat-follow') return 'message-list'
+    if (type.startsWith('chat-history') || type === 'chat-follow') return 'message-list'
     if (type.startsWith('chat-')) return 'message-stream'
   }
 

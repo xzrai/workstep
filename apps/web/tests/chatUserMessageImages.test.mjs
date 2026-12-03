@@ -11,7 +11,7 @@ test('user messages render uploaded image Markdown with the shared renderer', ()
   assert.match(bubbleSource, /import MarkdownMessage from '\.\/MarkdownMessage'/)
   assert.match(
     bubbleSource,
-    /<MarkdownMessage[\s\S]*content=\{content\}[\s\S]*projectId=\{projectId\}[\s\S]*className="user-message-markdown"/,
+    /<UserMessageContent content=\{content\}>\{visibleText => \([\s\S]*<MarkdownMessage[\s\S]*content=\{visibleText\}[\s\S]*projectId=\{projectId\}[\s\S]*className="user-message-markdown"/,
   )
   assert.doesNotMatch(
     bubbleSource,

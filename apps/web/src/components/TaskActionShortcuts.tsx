@@ -7,6 +7,7 @@ import ActionConfirmDialog from './ActionConfirmDialog'
 import Icon from './Icon'
 import QuickPromptButton from './QuickPromptButton'
 import QuickPromptOverflow from './QuickPromptOverflow'
+import ComposerQuickActionsButton from './ComposerQuickActionsButton'
 import ChatMessageBubble from './ChatMessageBubble'
 import MobileSheet from './MobileSheet'
 import { useMessageClock } from '../hooks/useMessageClock'
@@ -83,8 +84,7 @@ export function TaskActionButtons({ state, onFillPrompt, onSendPrompt, compact =
   }
   return <>
     {enabledButtons.length > 0 && (compact ? <>
-      <button type="button" className="chat-quick-bolt" onClick={() => setOpen(true)} aria-label={t('actionShortcuts.quickButtons')}
-        style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: 'transparent', color: 'var(--meta)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 'calc(14px * var(--font-scale))', padding: 0 }}>⚡</button>
+      <ComposerQuickActionsButton onClick={() => setOpen(true)} label={t('actionShortcuts.quickButtons')} />
       <MobileSheet open={open} title={t('actionShortcuts.quickButtons')} onClose={() => setOpen(false)}>
         {enabledButtons.map((button) => renderButton(button, true))}
       </MobileSheet>

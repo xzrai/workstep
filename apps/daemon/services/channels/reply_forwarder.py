@@ -87,10 +87,23 @@ class ChannelReplyForwarder:
         text = reply
         if not text.strip():
             return
+        bot_id, conversation_type, conversation_id = route.split(':', 2)
+
+        async def unlinked():
+            if conversation_type != 'group':
+                return False
+            current = await self._load()
+            bot = next((row for row in current['bots'] if row['id'] == bot_id), {})
+            return conversation_id in bot.get('unlinked_groups', [])
+
+        if await unlinked():
+            return
         try:
             await self._sender.send(project_id, text, session_id=session_id)
         except Exception as exc:
             logger.exception('Failed to send generated reply %s to channel', message_id)
+            if await unlinked():
+                return
             notice = failure_notice(exc, 'delivery')
             delivered = False
             try:

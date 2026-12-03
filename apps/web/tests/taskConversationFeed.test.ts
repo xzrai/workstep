@@ -41,7 +41,7 @@ test('conversation feed excludes persisted live messages and user execution echo
   assert.deepEqual(feed.liveExecutionMessages.map((message) => message.id), ['execution'])
   assert.deepEqual(feed.liveCoordinatorMessages.map((message) => message.id), ['coordinator'])
   assert.deepEqual(feed.unpersistedLiveMessages.map((message) => message.id), [
-    'execution', 'user', 'coordinator',
+    'execution', 'coordinator',
   ])
   assert.equal(feed.hasStructuredExecutionMessage, true)
 })

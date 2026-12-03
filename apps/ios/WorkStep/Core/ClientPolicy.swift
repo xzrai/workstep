@@ -1,8 +1,27 @@
 import Foundation
 
 public enum ClientPolicy {
-    public static func shouldReload(backgroundSeconds: TimeInterval, openingNotification: Bool) -> Bool {
-        backgroundSeconds >= 300 && !openingNotification
+    public static let softReloadFallbackSeconds: TimeInterval = 1.5
+
+    public static func shouldReload(
+        backgroundSeconds: TimeInterval,
+        openingNotification: Bool,
+        isP2pReady: Bool = false
+    ) -> Bool {
+        backgroundSeconds >= 300 && !openingNotification && !isP2pReady
+    }
+
+    public static func shouldTrySoftReload(
+        isP2p: Bool,
+        hasWebView: Bool,
+        isCheckingPage: Bool,
+        isStatusVisible: Bool
+    ) -> Bool {
+        isP2p && hasWebView && !isCheckingPage && !isStatusVisible
+    }
+
+    public static func shouldBeginBackgroundTask(isP2p: Bool, isPageReady: Bool) -> Bool {
+        isP2p && isPageReady
     }
 
     public static func isViewing(_ current: URL, target: URL) -> Bool {

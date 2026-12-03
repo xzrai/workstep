@@ -167,6 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
     preferences = memory_sub.add_parser('preferences', help='list saved user preferences')
     preference_target = preferences.add_mutually_exclusive_group()
     preference_target.add_argument('--sender-id', help='list preferences for the specified sender ID')
+    preference_target.add_argument('--sender-name', help='search preferences by exact display name across sender IDs (host only)')
     preference_target.add_argument('--self', dest='self_only', action='store_true', default=None,
                                    help='list preferences for the current message sender')
     preferences.add_argument('--cursor', type=_nonnegative_int, default=0)
@@ -534,6 +535,9 @@ def build_parser() -> argparse.ArgumentParser:
     engine = subparsers.add_parser("engine", help="manage engines")
     engine_sub = engine.add_subparsers(dest="subcommand", required=True)
     add_json(engine_sub.add_parser("list", help="list installed LLM engines"), list_output=True)
+    tested = engine_sub.add_parser("tested-models", help="list tested roundtable engine/model/provider choices")
+    tested.add_argument("--project", dest="project_id", required=True)
+    add_json(tested)
     models = engine_sub.add_parser('models', help='discover native or saved provider model IDs')
     models.add_argument('--engine', dest='engine_id', required=True)
     models.add_argument('--project', dest='project_id', default='')
@@ -718,6 +722,7 @@ async def _dispatch(args: argparse.Namespace, client: WorkstepClient | None = No
         if args.subcommand == 'preferences':
             return await client.call('workstep_memory_preferences', {
                 'cursor': args.cursor, 'limit': args.limit, 'sender_id': args.sender_id, 'self_only': args.self_only,
+                'sender_name': args.sender_name,
             })
         if args.subcommand == 'pending':
             return await client.call('workstep_memory_pending', {})
@@ -1070,6 +1075,8 @@ async def _dispatch(args: argparse.Namespace, client: WorkstepClient | None = No
         action = args.subcommand
         if action == "list":
             return await client.call("workstep_list_engines", {})
+        if action == "tested-models":
+            return await client.call("workstep_list_tested_member_models", {"project_id": args.project_id})
         if action == 'models':
             return await client.call('workstep_list_engine_models', {
                 key: getattr(args, key) for key in ('engine_id', 'project_id', 'provider_id', 'refresh')})

@@ -54,9 +54,9 @@ _CHAT_SESSION_CONFIG = re.compile(r"/api/chat-sessions/[A-Za-z0-9_-]{1,128}/exec
 _ROUNDTABLE = r"/api/chat-sessions/[A-Za-z0-9_-]{1,128}/roundtable"
 _ROUNDTABLE_READ = re.compile(_ROUNDTABLE + r"(?:/plans/[A-Za-z0-9_-]{1,128})?\Z")
 _ROUNDTABLE_WRITE = {
-    "POST": re.compile(_ROUNDTABLE + r"/(?:messages|drafts(?:/batch)?|stop|resume|reset)\Z"),
+    "POST": re.compile(_ROUNDTABLE + r"/(?:messages|members|drafts(?:/batch)?|stop|resume|reset)\Z"),
     "PATCH": re.compile(_ROUNDTABLE + r"/(?:members|drafts)/[A-Za-z0-9_-]{1,128}\Z"),
-    "DELETE": re.compile(_ROUNDTABLE + r"/drafts/[A-Za-z0-9_-]{1,128}\Z"),
+    "DELETE": re.compile(_ROUNDTABLE + r"/(?:drafts|members)/[A-Za-z0-9_-]{1,128}\Z"),
 }
 _ROUNDTABLE_HANDOFF = re.compile(_ROUNDTABLE + r"/plans/[A-Za-z0-9_-]{1,128}/handoff\Z")
 _CHAT_MESSAGE_EVENTS = re.compile(
@@ -132,7 +132,7 @@ _PROJECT_SERVICES = [
     (r"/api/pending-message-inserts/reorder", {'PUT'}, set()),
     (r"/api/pending-message-inserts/[A-Za-z0-9_-]{1,128}", {'PATCH','DELETE'}, set()),
     (r"/api/git/worktrees/[A-Za-z0-9_-]{1,128}/(?:status|branches|remotes|identity|history|changes|diff|blame|recoveries)", {'GET'}, {'ref','offset','commit','path'}),
-    (r"/api/git/worktrees/[A-Za-z0-9_-]{1,128}/(?:delete|branches|branches/delete|commit|discard|ignore|files/content|commit-message|fetch|fetch-remote|push|pull|switch|advance|merge|merge-into|recovery/preview|recovery/apply|push-branch)", {'POST'}, set()),
+    (r"/api/git/worktrees/[A-Za-z0-9_-]{1,128}/(?:delete|branches|branches/delete|commit|discard|ignore|files/content|commit-message|fetch|fetch-remote|force-sync|push|pull|switch|advance|merge|merge-into|recovery/preview|recovery/apply|push-branch)", {'POST'}, set()),
     (r"/api/git/worktrees/[A-Za-z0-9_-]{1,128}/identity", {'PUT'}, set()),
 ]
 _PROJECT_SERVICES = [(re.compile(pattern + r"\Z"), methods, keys) for pattern, methods, keys in _PROJECT_SERVICES]
@@ -321,7 +321,7 @@ def project_http_route_allowed(method: str, path: str,
                         for key, value in query_pairs if key == "refresh"))
     if _ENGINE_QUOTA.fullmatch(path):
         return len(query_pairs) == 1
-    if path in ("/api/engine/list", "/api/engine/execution/config",
+    if path in ("/api/engine/list", "/api/engine/tested-models", "/api/engine/execution/config",
                 "/api/engine/coordinator/config", "/api/assistant/list", "/api/provider/list"):
         return len(query_pairs) == 1
     if _ENGINE_MODELS.fullmatch(path):

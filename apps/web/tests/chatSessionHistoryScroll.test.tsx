@@ -173,3 +173,92 @@ test('welcome hides while running or after the first message', async () => {
     await window.happyDOM.close()
   }
 })
+
+test('compact paged history reveals the latest rows first and anchors manual browsing between batches', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 388, height: 797 })
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const rows = () => Array.from(host.querySelectorAll('[data-message-id]'), row => row.getAttribute('data-message-id'))
+  const messages = Array.from({ length: 20 }, (_, i) => ({ id: String(i), role: 'user' as const, content: String(i) }))
+  const pending = new Map<number, FrameRequestCallback>()
+  const raf = globalThis.requestAnimationFrame
+  const caf = globalThis.cancelAnimationFrame
+  let frame = 0
+  globalThis.requestAnimationFrame = cb => { pending.set(++frame, cb); return frame }
+  globalThis.cancelAnimationFrame = id => { pending.delete(id) }
+  Object.defineProperties(window.HTMLElement.prototype, {
+    scrollHeight: { configurable: true, get: () => rows().length * 200 },
+    clientHeight: { configurable: true, value: 400 },
+  })
+  const older = messages.map(row => ({ ...row, id: 'older-' + row.id }))
+  let loaded = messages
+  let requests = 0
+  const render = (id: string) => act(async () => root.render(<I18nProvider>
+    <AssistantChatPanel projectId="" sessionId={id} title="Chat" messages={loaded}
+      running={false} stopping={false} input="" locale="zh-CN" config={{ engines: [] } as never}
+      copy={{ emptyIntro: '', thinking: '', me: '用户', meInitials: 'U', agent: '助手', agentInitials: 'AI', placeholder: '', fullPrompt: '', closePrompt: '' }}
+      attachmentPrefix="test" onInputChange={() => {}} onSend={() => {}}
+      onSendContent={async () => true} onStop={() => {}} onLoadOlderHistory={async before => {
+        if (loaded !== messages) return
+        requests++
+        before?.()
+        loaded = [...older, ...messages]
+        await render(id)
+      }} />
+  </I18nProvider>))
+  try {
+    await render('first')
+    assert.deepEqual(rows(), ['16', '17', '18', '19'])
+    const list = host.querySelector<HTMLElement>('.chat-history-scroll')!
+    await act(async () => list.dispatchEvent(new window.WheelEvent('wheel', { bubbles: true, deltaY: -80 })))
+    list.scrollTop = 320
+    const advanceFrames = async () => {
+      for (let i = 0; i < 4; i++) {
+        const callbacks = [...pending.values()]
+        pending.clear()
+        await act(async () => callbacks.forEach(cb => cb(performance.now())))
+      }
+    }
+    await advanceFrames()
+    assert.equal(rows().length, 12)
+    assert.equal(list.scrollTop, 1920)
+    await advanceFrames()
+    assert.equal(rows().length, 12, 'first page stops mounting beyond the preload range')
+    for (const count of [16, 20]) {
+      list.scrollTop = 600
+      await act(async () => list.dispatchEvent(new window.Event('scroll')))
+      await advanceFrames()
+      assert.equal(rows().length, count)
+      assert.equal(list.scrollTop, 1400)
+      assert.equal(requests, 0)
+    }
+    assert.deepEqual(rows(), messages.map(row => row.id))
+    list.scrollTop = 600
+    await act(async () => list.dispatchEvent(new window.Event('scroll')))
+    assert.equal(requests, 1)
+    assert.equal(rows().length, 24)
+    assert.equal(list.scrollTop, 1400)
+    await advanceFrames()
+    assert.equal(rows().length, 24, 'offscreen history waits while the reader is stationary')
+    while (rows().length < 40) {
+      const before = rows().length
+      list.scrollTop = 600
+      await act(async () => list.dispatchEvent(new window.Event('scroll')))
+      await advanceFrames()
+      assert.equal(rows().length, before + 4)
+      assert.equal(list.scrollTop, 1400)
+    }
+    assert.deepEqual(rows(), loaded.map(row => row.id))
+    assert.equal(requests, 1)
+    loaded = messages
+    await render('second')
+    assert.deepEqual(rows(), ['16', '17', '18', '19'])
+    assert.equal(list.scrollTop, 400)
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.requestAnimationFrame = raf
+    globalThis.cancelAnimationFrame = caf
+    await window.happyDOM.close()
+  }
+})

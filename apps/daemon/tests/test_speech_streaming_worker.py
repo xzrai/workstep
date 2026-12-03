@@ -85,9 +85,9 @@ def test_punctuation_runs_only_at_endpoint_and_final_and_never_on_silence():
     assert decoder.feed('a', [1], False) == '临时词'
     assert calls == []
     recognizer.endpoint = True
-    assert decoder.feed('a', [2], False) == '临时词'
+    assert decoder.feed('a', [2], False) == '临时词。'
     recognizer.endpoint = False
-    assert decoder.feed('a', [3], True) == '临时词最终词'
+    assert decoder.feed('a', [3], True) == '临时词。最终词。'
     assert calls == ['临时词', '最终词']
     recognizer.get_result = lambda stream: ''
     assert decoder.feed('b', [], True) == ''
@@ -114,7 +114,7 @@ def test_punctuation_keeps_internal_stops_questions_and_existing_raw_punctuation
     recognizer.get_result = lambda stream: 'hello world'
     for stop in ['。', '.', '．']:
         decoder = StreamingDecoder(recognizer, lambda text: 'hello, world' + stop)
-        assert decoder.feed('a', [1], True) == 'hello, world'
+        assert decoder.feed('a', [1], True) == 'hello, world' + stop
     decoder = StreamingDecoder(recognizer, lambda text: '你好。明天有空吗？')
     assert decoder.feed('a', [1], True) == '你好。明天有空吗？'
     recognizer.get_result = lambda stream: '版本3.14。'
@@ -122,11 +122,21 @@ def test_punctuation_keeps_internal_stops_questions_and_existing_raw_punctuation
     assert decoder.feed('a', [1], True) == '版本3.14。'
 
 
-def test_sense_voice_removes_segment_terminal_period_but_keeps_inner_punctuation():
+def test_sense_voice_preview_hides_terminal_period_but_final_preserves_punctuation():
     from services.speech_worker import SegmentDecoder
     for text, expected in [('你好，世界。', '你好，世界'), ('Hello, world.', 'Hello, world'),
                            ('版本3.14。', '版本3.14'), ('你好？', '你好？'),
                            ('Hello...', 'Hello...'), ('你好。再见！', '你好。再见！')]:
         decoder = SegmentDecoder(lambda chunks: text)
         assert decoder.feed('a', [1], False) == expected
-        assert decoder.feed('a', [], True) == expected
+        assert decoder.feed('a', [], True) == text
+
+
+def test_sense_voice_final_segments_keep_chinese_sentence_boundaries():
+    from services.speech_worker import SegmentDecoder
+
+    results = iter(['我想测试一整段话。', '好像没有标点符号啊。'])
+    decoder = SegmentDecoder(lambda chunks: next(results))
+    first = decoder.feed('a', [1], True)
+    second = decoder.feed('b', [2], True)
+    assert first + second == '我想测试一整段话。好像没有标点符号啊。'

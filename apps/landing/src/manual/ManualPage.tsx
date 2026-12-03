@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useI18n, languageDirection } from '../i18n'
-import { getManualChapters, manualGroups, getManualGroups, screenshotUrl } from './content'
+import { getManualChapters, manualGroups, getManualGroups, screenshotUrl, illustrationUrl } from './content'
 import './manual.css'
+
+function ManualFigure({ source, alt, caption }: { source: string; alt: string; caption: string }) {
+  const { t } = useI18n()
+  return <figure>
+    <a href={source} target="_blank" rel="noreferrer" aria-label={`${t('manual.enlarge')}：${alt}`}>
+      <img src={source} alt={alt} loading="lazy" />
+    </a>
+    <figcaption>{caption}</figcaption>
+  </figure>
+}
 
 function ManualDirectory({ chapterId, query }: { chapterId: string; query: string }) {
   const { t, lang } = useI18n()
@@ -67,11 +77,13 @@ export function ManualPage({ chapterId, embedded = false }: { chapterId: string;
       <h2>{chapter.title}</h2><p className="manual-summary">{chapter.summary}</p>
       {chapter.sections.map((section, sectionIndex) => {
         const source = section.screenshot && screenshotUrl(section.screenshot.id)
+        const illustration = section.illustration && illustrationUrl(section.illustration.id)
         return <section className="manual-section" key={section.title} id={`manual-section-${sectionIndex}`}>
           <h3>{section.title}</h3>
+          {illustration && section.illustration && <ManualFigure {...section.illustration} source={illustration} />}
           <ol>{section.steps.map(step => <li key={step}>{step}</li>)}</ol>
           {section.tips?.map(tip => <p className="manual-tip" key={tip}>{tip}</p>)}
-          {source && section.screenshot && <figure><a href={source} target="_blank" rel="noreferrer" aria-label={`${t('manual.enlarge')}：${section.screenshot.alt}`}><img src={source} alt={section.screenshot.alt} loading="lazy" /></a><figcaption>{section.screenshot.caption}</figcaption></figure>}
+          {source && section.screenshot && <ManualFigure {...section.screenshot} source={source} />}
           {section.screenshot && !source && <p className="manual-tip">{t('manual.screenshotPending')}</p>}
         </section>
       })}

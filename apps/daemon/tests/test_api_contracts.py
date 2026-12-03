@@ -725,6 +725,9 @@ class MemoryConfigStore:
     def set(self, key, value):
         self.values[key] = value
 
+    def get_model_pricing(self):
+        return self.values.get("model_pricing", {})
+
     def is_engine_verified(self, engine_id):
         return self.values.get("verified_engines", {}).get(engine_id) is True
 
@@ -3496,6 +3499,12 @@ async def test_engine_test_uses_unsaved_form_values(api_context, monkeypatch):
     class FakeEngine:
         received_overrides = None
 
+        def full_config_schema(self):
+            return []
+
+        def pin_provider_id(self, provider_id):
+            self.provider_id = provider_id
+
         async def test_connection(
             self,
             cwd,
@@ -3524,6 +3533,7 @@ async def test_engine_test_uses_unsaved_form_values(api_context, monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["success"] is True
+    assert fake.provider_id == "provider-draft"
     assert fake.received_overrides == {
         "provider_id": "provider-draft",
         "sandbox_mode": "read-only",

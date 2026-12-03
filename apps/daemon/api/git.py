@@ -1,6 +1,7 @@
 """Git endpoints with project ownership checks for remote requests."""
 import asyncio
 import time
+from typing import Annotated
 from pydantic import BaseModel, Field, field_validator
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from services.git import git_service
@@ -378,9 +379,43 @@ async def commit(id: str, body: CommitRequest):
     return await result(git_service.commit(id, body.paths, body.message, body.snapshot))
 
 
+class DiscardBatchRequest(BaseModel, extra='forbid'):
+    paths: list[Annotated[str, Field(min_length=1, max_length=4096)]] = Field(min_length=1)
+    snapshot: str = Field(min_length=64, max_length=64)
+    operation_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class SingleDiscardRequest(FileActionRequest, extra='forbid'):
+    pass
+
+
+class CancelDiscardRequest(BaseModel, extra='forbid'):
+    cancel_operation_id: str = Field(min_length=1, max_length=64)
+
+
+_active_discards: dict[tuple[str, str], asyncio.Event] = {}
+
+
 @router.post('/worktrees/{id}/discard')
-async def discard(id: str, body: FileActionRequest):
-    return await result(git_service.discard(id, body.path, body.snapshot))
+async def discard(id: str, body: DiscardBatchRequest | CancelDiscardRequest | SingleDiscardRequest):
+    if isinstance(body, CancelDiscardRequest):
+        event = _active_discards.get((id, body.cancel_operation_id))
+        if event is None:
+            raise HTTPException(409, 'Discard operation is not active.')
+        event.set()
+        return {'cancelled': True}
+    if isinstance(body, FileActionRequest):
+        return await result(git_service.discard(id, [body.path], body.snapshot))
+    if not body.operation_id:
+        return await result(git_service.discard(id, body.paths, body.snapshot))
+    key = (id, body.operation_id)
+    if key in _active_discards:
+        raise HTTPException(409, 'Discard operation is already active.')
+    event = _active_discards[key] = asyncio.Event()
+    try:
+        return await result(git_service.discard(id, body.paths, body.snapshot, event))
+    finally:
+        _active_discards.pop(key, None)
 
 
 @router.post('/worktrees/{id}/ignore')
@@ -461,6 +496,15 @@ async def fetch(id: str):
 @router.post('/worktrees/{id}/fetch-remote')
 async def fetch_remote(id: str, body: RemoteRequest):
     return await result(git_service.fetch_remote(id, body.remote))
+
+
+class ForceSyncRequest(SwitchRequest):
+    upstream: str = Field(min_length=1, max_length=2048)
+
+
+@router.post('/worktrees/{id}/force-sync')
+async def force_sync(id: str, body: ForceSyncRequest):
+    return await result(git_service.force_sync(id, body.branch, body.upstream, body.snapshot))
 
 
 @router.post('/worktrees/{id}/pull')

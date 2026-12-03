@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "WorkStep",
+    "slug": "workstep-native",
+    "version": "1.0.0",
+    "ios": {
+      "bundleIdentifier": "com.workstep.mobile"
+    },
+    "android": {
+      "package": "com.workstep.mobile"
+    },
+    "plugins": ["./withSingleTaskPost.cjs"]
+  }
+}

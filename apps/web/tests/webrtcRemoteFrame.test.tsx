@@ -671,3 +671,404 @@ test('global WebRTC fetch waits for reconnect instead of immediately throwing Da
     await window.happyDOM.close()
   }
 })
+
+test('WebRtcRemoteFrame runs fast resume probe on workstep:resume, reconnects on single failure, and shields concurrent fetch', async () => {
+  const { WEBRTC_RESUME_PROBE_TIMEOUT_MS } = await import('../src/webrtc/WebRtcRemoteFrame')
+  assert.equal(WEBRTC_RESUME_PROBE_TIMEOUT_MS, 800)
+
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://gateway.example.com/p2p/dev-resume-1/tasks')
+  sessionStorage.setItem('workstep-webrtc-pair-key:dev-resume-1', 'local-secret-1234567890-abcdef')
+
+  const originalFetch = globalThis.fetch
+  const originalRtc = globalThis.RTCPeerConnection
+  const originalWs = globalThis.WebSocket
+
+  const activePeers: Array<{ channel: FakeChannel }> = []
+  let pairCount = 0
+
+  class FakeChannel {
+    readyState: RTCDataChannelState = 'connecting'
+    bufferedAmount = 0
+    binaryType: BinaryType = 'arraybuffer'
+    dropAll = false
+    onopen: ((ev: Event) => unknown) | null = null
+    onclose: ((ev: Event) => unknown) | null = null
+    onerror: ((ev: RTCErrorEvent) => unknown) | null = null
+    onmessage: ((ev: MessageEvent) => unknown) | null = null
+
+    send(data: string | ArrayBuffer | ArrayBufferView): void {
+      if (typeof data !== 'string') return
+      const frame = JSON.parse(data) as Record<string, unknown>
+      if (frame.type === 'p2p.auth') {
+        queueMicrotask(() => {
+          this.onmessage?.({ data: JSON.stringify({ type: 'p2p.ready' }) } as MessageEvent)
+        })
+        return
+      }
+      if (this.dropAll) return
+      if (frame.type === 'p2p.ping') {
+        queueMicrotask(() => {
+          if (this.readyState === 'open') {
+            this.onmessage?.({ data: JSON.stringify({ type: 'p2p.pong', nonce: frame.nonce }) } as MessageEvent)
+          }
+        })
+        return
+      }
+      if (frame.type === 'http.request') {
+        const payload = frame.payload as Record<string, unknown>
+        if (payload.phase === 'start') {
+          const streamId = String(frame.stream_id)
+          queueMicrotask(() => {
+            if (this.readyState !== 'open') return
+            this.onmessage?.({
+              data: JSON.stringify({
+                stream_id: streamId,
+                type: 'http.response',
+                payload: { phase: 'start', status: 200, headers: [['content-type', 'application/json']] },
+              }),
+            } as MessageEvent)
+            this.onmessage?.({
+              data: JSON.stringify({
+                stream_id: streamId,
+                type: 'http.response',
+                payload: { phase: 'end' },
+              }),
+            } as MessageEvent)
+          })
+        }
+      }
+    }
+
+    close(): void {
+      if (this.readyState === 'closed') return
+      this.readyState = 'closed'
+      this.onclose?.(new Event('close'))
+    }
+  }
+
+  class FakePeerConnection {
+    iceGatheringState: RTCIceGatheringState = 'complete'
+    iceConnectionState: RTCIceConnectionState = 'new'
+    localDescription: RTCSessionDescription | null = null
+    onicecandidate: ((ev: RTCPeerConnectionIceEvent) => unknown) | null = null
+    oniceconnectionstatechange: (() => unknown) | null = null
+    private channel: FakeChannel | null = null
+
+    addEventListener(): void {}
+    removeEventListener(): void {}
+    createDataChannel(): RTCDataChannel {
+      const ch = new FakeChannel()
+      this.channel = ch
+      activePeers.push({ channel: ch })
+      return ch as unknown as RTCDataChannel
+    }
+    async createOffer(): Promise<RTCSessionDescriptionInit> {
+      return { type: 'offer', sdp: 'v=0\r\na=candidate:1 1 udp 1 192.168.1.5 50000 typ host\r\n' }
+    }
+    async setLocalDescription(desc: RTCSessionDescriptionInit): Promise<void> {
+      this.localDescription = desc as RTCSessionDescription
+    }
+    async setRemoteDescription(): Promise<void> {
+      this.iceConnectionState = 'connected'
+      queueMicrotask(() => {
+        if (this.channel && this.channel.readyState !== 'closed') {
+          this.channel.readyState = 'open'
+          this.channel.onopen?.(new Event('open'))
+        }
+      })
+    }
+    async addIceCandidate(): Promise<void> {}
+    async getStats(): Promise<RTCStatsReport> {
+      return new Map<string, Record<string, unknown>>([
+        ['tp', { type: 'transport', selectedCandidatePairId: 'pair-1' }],
+        ['pair-1', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l1', remoteCandidateId: 'r1', currentRoundTripTime: 0.01 }],
+        ['l1', { type: 'local-candidate', candidateType: 'host', address: '192.168.1.5' }],
+        ['r1', { type: 'remote-candidate', candidateType: 'host', address: '192.168.1.9' }],
+      ]) as unknown as RTCStatsReport
+    }
+    close(): void { this.iceConnectionState = 'closed' }
+  }
+
+  class FakeWebSocket {
+    static OPEN = 1
+    readyState = 1
+    onmessage: ((ev: MessageEvent) => unknown) | null = null
+    onerror: (() => unknown) | null = null
+    onclose: (() => unknown) | null = null
+    constructor() {
+      queueMicrotask(() => {
+        this.onmessage?.({ data: JSON.stringify({ type: 'client_ready' }) } as MessageEvent)
+      })
+    }
+    send(raw: string): void {
+      const msg = JSON.parse(raw) as Record<string, unknown>
+      if (msg.type === 'offer') {
+        queueMicrotask(() => {
+          this.onmessage?.({
+            data: JSON.stringify({ type: 'answer', sdp: 'v=0\r\na=candidate:1 1 udp 1 192.168.1.9 40000 typ host\r\n' }),
+          } as MessageEvent)
+        })
+      }
+    }
+    close(): void { this.readyState = 3 }
+  }
+
+  globalThis.RTCPeerConnection = FakePeerConnection as unknown as typeof RTCPeerConnection
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    if (url.startsWith('/api/webrtc/config?')) {
+      return new Response(JSON.stringify({
+        online: true,
+        device_id: 'dev-resume-1',
+        device_name: 'Office Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'],
+        direct_only: true,
+        pair_key_salt: 'test-salt',
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    if (url === '/api/webrtc/pair') {
+      pairCount += 1
+      return new Response(JSON.stringify({
+        session_id: `sess-${pairCount}`,
+        session_token: `tok-${pairCount}`,
+        p2p_ticket: `ticket-${pairCount}`,
+        device_name: 'Office Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    return new Response('{}', { status: 404 })
+  }) as typeof fetch
+
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WebRtcRemoteFrame>
+            <div data-testid="workbench-child">remote-content</div>
+          </WebRtcRemoteFrame>
+        </I18nProvider>,
+      )
+    })
+    for (let i = 0; i < 15 && pairCount < 1; i++) {
+      await act(async () => { await new Promise(r => setTimeout(r, 15)) })
+    }
+    assert.equal(pairCount, 1)
+    assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
+
+    // Advance past the 500ms initial-connect guard, then simulate silent zombie channel in background.
+    await act(async () => { await new Promise(r => setTimeout(r, 550)) })
+    activePeers[0].channel.dropAll = true
+
+    // Simulate returning from another Android app: workstep:resume + immediate chat GET refresh.
+    const startedAt = Date.now()
+    let shieldedRes!: Response
+    await act(async () => {
+      window.dispatchEvent(new Event('workstep:resume'))
+      const reqPromise = globalThis.fetch('/api/sessions')
+      for (let i = 0; i < 40 && pairCount < 2; i++) {
+        await new Promise(r => setTimeout(r, 60))
+      }
+      shieldedRes = await reqPromise
+    })
+
+    const elapsedMs = Date.now() - startedAt
+    assert.equal(pairCount, 2, 'single failed resume probe must trigger immediate reconnect')
+    assert.ok(elapsedMs < 3500, `expected fast resume recovery (<3.5s), took ${elapsedMs}ms`)
+    assert.equal(shieldedRes.status, 200, 'concurrent fetch on resume must be transparently shielded')
+  } finally {
+    await act(async () => root.unmount())
+    useWebRtcConnectionStore.setState({ connected: false, reconnecting: false, latencyMs: null, deviceName: '' })
+    globalThis.fetch = originalFetch
+    globalThis.RTCPeerConnection = originalRtc
+    globalThis.WebSocket = originalWs
+    await window.happyDOM.close()
+  }
+})
+
+test('WebRtcRemoteFrame handles workstep:soft-reload in-place without re-pairing when P2P is active', async () => {
+  const { useEffect } = await import('react')
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://gateway.example.com/p2p/dev-soft-reload/tasks')
+  sessionStorage.setItem('workstep-webrtc-pair-key:dev-soft-reload', 'local-secret-1234567890-abcdef')
+
+  const originalFetch = globalThis.fetch
+  const originalRtc = globalThis.RTCPeerConnection
+  const originalWs = globalThis.WebSocket
+
+  let pairCount = 0
+  let mountCount = 0
+
+  function CountingChild() {
+    useEffect(() => {
+      mountCount += 1
+    }, [])
+    return <div data-testid="soft-reload-child">mounted</div>
+  }
+
+  class FakeChannel {
+    readyState: RTCDataChannelState = 'connecting'
+    bufferedAmount = 0
+    binaryType: BinaryType = 'arraybuffer'
+    onopen: ((ev: Event) => unknown) | null = null
+    onclose: ((ev: Event) => unknown) | null = null
+    onerror: ((ev: RTCErrorEvent) => unknown) | null = null
+    onmessage: ((ev: MessageEvent) => unknown) | null = null
+
+    send(data: string | ArrayBuffer | ArrayBufferView): void {
+      if (typeof data !== 'string') return
+      const frame = JSON.parse(data) as Record<string, unknown>
+      if (frame.type === 'p2p.auth') {
+        queueMicrotask(() => {
+          this.onmessage?.({ data: JSON.stringify({ type: 'p2p.ready' }) } as MessageEvent)
+        })
+      } else if (frame.type === 'p2p.ping') {
+        queueMicrotask(() => {
+          if (this.readyState === 'open') {
+            this.onmessage?.({ data: JSON.stringify({ type: 'p2p.pong', nonce: frame.nonce }) } as MessageEvent)
+          }
+        })
+      }
+    }
+
+    close(): void {
+      if (this.readyState === 'closed') return
+      this.readyState = 'closed'
+      this.onclose?.(new Event('close'))
+    }
+  }
+
+  class FakePeerConnection {
+    iceGatheringState: RTCIceGatheringState = 'complete'
+    iceConnectionState: RTCIceConnectionState = 'new'
+    localDescription: RTCSessionDescription | null = null
+    onicecandidate: ((ev: RTCPeerConnectionIceEvent) => unknown) | null = null
+    oniceconnectionstatechange: (() => unknown) | null = null
+    private channel: FakeChannel | null = null
+
+    addEventListener(): void {}
+    removeEventListener(): void {}
+    createDataChannel(): RTCDataChannel {
+      const ch = new FakeChannel()
+      this.channel = ch
+      return ch as unknown as RTCDataChannel
+    }
+    async createOffer(): Promise<RTCSessionDescriptionInit> {
+      return { type: 'offer', sdp: 'v=0\r\na=candidate:1 1 udp 1 192.168.1.5 50000 typ host\r\n' }
+    }
+    async setLocalDescription(desc: RTCSessionDescriptionInit): Promise<void> {
+      this.localDescription = desc as RTCSessionDescription
+    }
+    async setRemoteDescription(): Promise<void> {
+      this.iceConnectionState = 'connected'
+      queueMicrotask(() => {
+        if (this.channel && this.channel.readyState !== 'closed') {
+          this.channel.readyState = 'open'
+          this.channel.onopen?.(new Event('open'))
+        }
+      })
+    }
+    async addIceCandidate(): Promise<void> {}
+    async getStats(): Promise<RTCStatsReport> {
+      return new Map<string, Record<string, unknown>>([
+        ['tp', { type: 'transport', selectedCandidatePairId: 'pair-1' }],
+        ['pair-1', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l1', remoteCandidateId: 'r1', currentRoundTripTime: 0.008 }],
+        ['l1', { type: 'local-candidate', candidateType: 'host', address: '192.168.1.5' }],
+        ['r1', { type: 'remote-candidate', candidateType: 'host', address: '192.168.1.9' }],
+      ]) as unknown as RTCStatsReport
+    }
+    close(): void { this.iceConnectionState = 'closed' }
+  }
+
+  class FakeWebSocket {
+    static OPEN = 1
+    readyState = 1
+    onmessage: ((ev: MessageEvent) => unknown) | null = null
+    onerror: (() => unknown) | null = null
+    onclose: (() => unknown) | null = null
+    constructor() {
+      queueMicrotask(() => {
+        this.onmessage?.({ data: JSON.stringify({ type: 'client_ready' }) } as MessageEvent)
+      })
+    }
+    send(raw: string): void {
+      const msg = JSON.parse(raw) as Record<string, unknown>
+      if (msg.type === 'offer') {
+        queueMicrotask(() => {
+          this.onmessage?.({
+            data: JSON.stringify({ type: 'answer', sdp: 'v=0\r\na=candidate:1 1 udp 1 192.168.1.9 40000 typ host\r\n' }),
+          } as MessageEvent)
+        })
+      }
+    }
+    close(): void { this.readyState = 3 }
+  }
+
+  globalThis.RTCPeerConnection = FakePeerConnection as unknown as typeof RTCPeerConnection
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    if (url.startsWith('/api/webrtc/config?')) {
+      return new Response(JSON.stringify({
+        online: true,
+        device_id: 'dev-soft-reload',
+        device_name: 'Office Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'],
+        direct_only: true,
+        pair_key_salt: 'test-salt',
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    if (url === '/api/webrtc/pair') {
+      pairCount += 1
+      return new Response(JSON.stringify({
+        session_id: `sess-${pairCount}`,
+        session_token: `tok-${pairCount}`,
+        p2p_ticket: `ticket-${pairCount}`,
+        device_name: 'Office Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    return new Response('{}', { status: 404 })
+  }) as typeof fetch
+
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WebRtcRemoteFrame>
+            <CountingChild />
+          </WebRtcRemoteFrame>
+        </I18nProvider>,
+      )
+    })
+    for (let i = 0; i < 15 && pairCount < 1; i++) {
+      await act(async () => { await new Promise(r => setTimeout(r, 15)) })
+    }
+    assert.equal(pairCount, 1)
+    assert.equal(mountCount, 1)
+    const beforeEl = document.querySelector('[data-testid="soft-reload-child"]')
+    assert.ok(beforeEl !== null)
+
+    // Dispatch workstep:soft-reload -> handled in-place, remounts workbench, ZERO re-pairing!
+    const detail = { handled: false }
+    await act(async () => {
+      window.dispatchEvent(new window.CustomEvent('workstep:soft-reload', { detail }))
+      await new Promise(r => setTimeout(r, 30))
+    })
+    assert.equal(detail.handled, true)
+    assert.equal(pairCount, 1, 'soft reload must keep existing P2P tunnel without re-pairing')
+    assert.equal(mountCount, 2, 'soft reload must remount workbench children to refresh data')
+    assert.equal(document.querySelector('[data-testid="soft-reload-child"]') !== beforeEl, true)
+    assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
+  } finally {
+    await act(async () => root.unmount())
+    useWebRtcConnectionStore.setState({ connected: false, reconnecting: false, latencyMs: null, deviceName: '' })
+    globalThis.fetch = originalFetch
+    globalThis.RTCPeerConnection = originalRtc
+    globalThis.WebSocket = originalWs
+    await window.happyDOM.close()
+  }
+})

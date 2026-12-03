@@ -6,7 +6,7 @@
 import { ConnectionDiagnostics, WebRtcConnectionError, type ConnectionSnapshot, type WebRtcConnectionStage } from './connectionDiagnostics'
 import { hasNativeUdpDirect } from './directMode'
 import { validWebRtcPairKey } from './pairingLink'
-import { fetchWebRtcDeviceConfig, type WebRtcConfigSummary, type WebRtcConnectionHandle } from './peerClient'
+import { pairWebRtcDevice, type WebRtcConfigSummary, type WebRtcConnectionHandle } from './peerClient'
 import { WebRtcTransportClient, type DataChannelLike } from './transportAdapter'
 
 const PROBE_SDP = 'v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n'
@@ -194,30 +194,13 @@ export async function connectUdpMultiDirect(options: {
 
   try {
     advance('configuration')
-    const config = await fetchWebRtcDeviceConfig(deviceId, signal)
-    onDeviceConfig?.(config)
-    if (!config.pair_key_salt) throw new Error('Device pairing configuration unavailable')
-
-    advance('pairing')
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${config.pair_key_salt}:${pairKey}`))
-    const proof = Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2, '0')).join('')
-    const pairResponse = await fetch('/api/webrtc/pair', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device_id: deviceId, pair_proof: proof }),
+    const pairData = await pairWebRtcDevice({
+      deviceId,
+      pairKey,
       signal,
+      onDeviceConfig,
+      onPairingStart: () => advance('pairing'),
     })
-    if (!pairResponse.ok) {
-      const errBody = await pairResponse.json().catch(() => ({}))
-      throw new Error(String((errBody as { detail?: string }).detail || `Pairing failed (${pairResponse.status})`))
-    }
-    const pairData = await pairResponse.json() as {
-      session_id: string
-      session_token: string
-      p2p_ticket: string
-      device_name: string
-    }
 
     advance('signaling')
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'

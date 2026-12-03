@@ -1,11 +1,13 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider , useLocaleStore } from '../src/i18n'
 import BotPrivateWhitelist from '../src/components/BotPrivateWhitelist'
 import { channelBotApi, type PrivateWhitelist } from '../src/api/channelBots'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 for (const scope of ['private', 'group'] as const) test(`${scope}: restore, multi-select, refresh, retry, and unsaved close protection`, async () => {
   const loadKey = scope === 'group' ? 'groupWhitelist' : 'privateWhitelist'
@@ -37,15 +39,15 @@ for (const scope of ['private', 'group'] as const) test(`${scope}: restore, mult
     await act(async () => { search.value = ''; search.dispatchEvent(new window.Event('input', { bubbles: true })) })
     await act(async () => button(scope === 'group' ? '刷新群列表' : '刷新用户列表').click())
     assert.equal(checks()[2].checked, true)
-    await act(async () => button('Save').click())
+    await act(async () => button('保存').click())
     assert.match(document.querySelector('[role="alert"]')!.textContent!, /保存失败/)
     fail = false
-    await act(async () => button('Save').click())
+    await act(async () => button('保存').click())
     assert.deepEqual(state.users, [a, b]); assert.ok(document.querySelector('[role="dialog"]') === null)
     await act(async () => button(title).click())
     assert.deepEqual(checks().map(c => c.checked), [true, true, true])
     await act(async () => checks()[1].click())
-    await act(async () => button('Cancel').click())
+    await act(async () => button('取消').click())
     assert.equal(document.querySelectorAll('[role="dialog"]').length, 2)
   } finally {
     channelBotApi[loadKey] = originals[0]; channelBotApi[saveKey] = originals[1]

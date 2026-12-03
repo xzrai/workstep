@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Använd rundabordssamtalet",
+        "steps": [
+          "Välj ”Ny konversation → Rundabordssamtal” och skicka ditt mål. Använd @ för att vända dig direkt till en medlem som har anslutit.",
+          "Samordnaren fördelar arbetet vid behov. Medlemmarna diskuterar och delar resultat i Meddelanden. Samordnaren uppdaterar förloppet på tavlan."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Samordnaren fördelar arbetet vid behov. Medlemmarna diskuterar och delar resultat i Meddelanden. Samordnaren uppdaterar förloppet på tavlan.",
+          "caption": "Illustration av rundabordssamtalet"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Använd rundabordssamtalet",
+          "caption": "Det faktiska demogränssnittet på kinesiska; inga modellförfrågningar skickades."
+        }
+      },
+      {
         "title": "Aktivera färdigheter och organisera samtal",
         "steps": [
           "Öppna det aktuella projektets konfiguration → Färdighetscenter, skanna om och sök efter namn, beskrivning eller källsökväg.",

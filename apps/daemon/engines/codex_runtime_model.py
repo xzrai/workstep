@@ -5,7 +5,7 @@ import json
 import uuid
 
 from engines.codex_compaction import _find_rollout_path
-from engines.core.events import InternalEvent
+from engines.core.events import InternalEvent, compacted_event
 
 
 def _read_model(thread_id: str, since: float, codex_home: str | None) -> str | None:
@@ -36,6 +36,71 @@ def _read_model(thread_id: str, since: float, codex_home: str | None) -> str | N
         return model
     except (OSError, ValueError):
         return None
+
+
+def _rollout_size(thread_id: str, codex_home: str | None) -> int:
+    try:
+        uuid.UUID(thread_id)
+        path = _find_rollout_path(thread_id, None, codex_home=codex_home)
+        return path.stat().st_size if path is not None else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def _read_compaction(
+    thread_id: str, codex_home: str | None, *, after_offset: int = 0,
+) -> tuple[bool, str | None]:
+    try:
+        uuid.UUID(thread_id)
+        path = _find_rollout_path(thread_id, None, codex_home=codex_home)
+        if path is None:
+            return False, None
+        with path.open("rb") as stream:
+            size = stream.seek(0, 2)
+            stream.seek(after_offset if 0 <= after_offset <= size else 0)
+            lines = stream.read().splitlines(keepends=True)
+        found = False
+        summary: str | None = None
+        for line in lines:
+            if not line.endswith(b"\n"):
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(record, dict):
+                continue
+            rtype = record.get("type")
+            payload = record.get("payload") if isinstance(record.get("payload"), dict) else {}
+            if rtype == "compacted" or (
+                rtype == "event_msg"
+                and payload.get("type") in {"context_compacted", "thread/compacted", "compacted"}
+            ):
+                found = True
+                candidate = (
+                    record.get("summary")
+                    or record.get("compact_summary")
+                    or payload.get("summary")
+                    or payload.get("compact_summary")
+                )
+                if isinstance(candidate, str) and candidate.strip():
+                    summary = candidate.strip()
+        return found, summary
+    except (OSError, ValueError):
+        return False, None
+
+
+async def rollout_size(thread_id: str, codex_home: str | None = None) -> int:
+    return await asyncio.to_thread(_rollout_size, thread_id, codex_home)
+
+
+async def runtime_compaction_event(
+    thread_id: str, codex_home: str | None = None, *, after_offset: int = 0,
+) -> InternalEvent | None:
+    found, summary = await asyncio.to_thread(
+        _read_compaction, thread_id, codex_home, after_offset=after_offset,
+    )
+    return compacted_event(summary) if found else None
 
 
 async def runtime_model_event(thread_id: str, since: float, codex_home: str | None = None) -> InternalEvent | None:

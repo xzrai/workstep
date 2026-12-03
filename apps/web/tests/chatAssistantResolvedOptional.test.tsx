@@ -367,6 +367,9 @@ test('new chat sessions inherit the chat assistant settings', async () => {
       newSessionButton.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
       await Promise.resolve()
     })
+    const ordinary = document.querySelector<HTMLButtonElement>('.roundtable-create-choices button[aria-label="普通对话"]')
+    assert.ok(ordinary)
+    await act(async () => ordinary.click())
     assert.deepEqual(created, {
       project_id: project.id,
       engine: 'codex_sdk',

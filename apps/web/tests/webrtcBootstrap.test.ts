@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { MessageChannel } from 'node:worker_threads'
 import { serveDirectResource } from '../src/webrtc/directResourceBridge'
+import { describeDirectPath } from '../src/webrtc/directMode'
+import { zhCN } from '../src/i18n/locales/zh-CN'
 
 test('resource worker isolates devices and keeps signaling/bootstrap outside the direct route',()=>{
   const context=vm.createContext({URL,self:{addEventListener(){}}})
@@ -39,4 +41,139 @@ test('resource worker streams partial responses and cancels upstream when the pl
   await reader.cancel()
   for(let i=0;i<50&&!cancelled;i++)await new Promise(r=>setTimeout(r,2))
   assert.equal(cancelled,true)
+})
+
+test('resource worker caches p2p navigation shell and falls back cleanly when gateway stalls',async()=>{
+  let listener!: (event: unknown)=>void
+  const store=new Map<string,Response>()
+  const cache={
+    async match(key:string){ return store.get(key)?.clone() },
+    async put(key:string,value:Response){ store.set(key,value.clone()) },
+    async keys(){ return [...store.keys()].map(url=>({url})) },
+    async delete(key:{url:string}){ store.delete(key.url) },
+  }
+  let fetchMode:'fast'|'stall'='fast', fetchCalls=0
+  const fakeFetch=async(req:Request)=>{
+    fetchCalls++
+    const url=typeof req==='string'?req:req.url
+    if(fetchMode==='stall') return await new Promise<Response>(()=>{})
+    if(url.includes('/p2p-bootstrap/bootstrap.js')){
+      return new Response('/* bootstrap */',{status:200,headers:{'Content-Type':'application/javascript'}})
+    }
+    return new Response('<!doctype html><div id="root"></div>',{status:200,headers:{'Content-Type':'text/html'}})
+  }
+  const origSetTimeout=setTimeout
+  const fastTimeout=(fn:()=>void,ms:number)=>origSetTimeout(fn,Math.min(ms,20))
+  const context=vm.createContext({
+    URL,Response,Request,Headers,setTimeout:fastTimeout,clearTimeout,
+    fetch:fakeFetch,
+    caches:{ open:async()=>cache },
+    self:{
+      location:{origin:'https://gateway.test'},
+      addEventListener(type:string,callback:typeof listener){ if(type==='fetch') listener=callback },
+      clients:{ get:async()=>null },
+    },
+  })
+  vm.runInContext(readFileSync(new URL('../src/webrtc/bootstrap/worker.js',import.meta.url),'utf8'),context)
+
+  // 1. Cold navigation populates shell cache
+  let resPromise!:Promise<Response>
+  listener({request:{method:'GET',mode:'navigate',url:'https://gateway.test/p2p/dev-1/chat?session=s1'},clientId:'',respondWith(p:Promise<Response>){resPromise=p}})
+  const first=await resPromise
+  assert.equal(first.status,200)
+  assert.match(await first.text(),/id="root"/)
+  // Cache key must not store device/session URLs
+  assert.equal([...store.keys()].some(k=>k.includes('session=s1')||k.includes('dev-1')),false)
+
+  // 2. Versioned bootstrap asset is cached and served cache-first on second load
+  let assetPromise!:Promise<Response>
+  listener({request:{method:'GET',mode:'cors',url:'https://gateway.test/p2p-bootstrap/bootstrap.js?v=abc123def456'},clientId:'c1',respondWith(p:Promise<Response>){assetPromise=p}})
+  assert.equal(await (await assetPromise).text(),'/* bootstrap */')
+  const callsBeforeSecondAsset=fetchCalls
+  listener({request:{method:'GET',mode:'cors',url:'https://gateway.test/p2p-bootstrap/bootstrap.js?v=abc123def456'},clientId:'c1',respondWith(p:Promise<Response>){assetPromise=p}})
+  assert.equal(await (await assetPromise).text(),'/* bootstrap */')
+  assert.equal(fetchCalls,callsBeforeSecondAsset)
+
+  // 3. When gateway stalls on cold return, navigation falls back to cached shell instead of hanging
+  fetchMode='stall'
+  let stalledPromise!:Promise<Response>
+  listener({request:{method:'GET',mode:'navigate',url:'https://gateway.test/p2p/dev-1/chat?session=s2'},clientId:'',respondWith(p:Promise<Response>){stalledPromise=p}})
+  const fallback=await stalledPromise
+  assert.equal(fallback.status,200)
+  assert.match(await fallback.text(),/id="root"/)
+})
+
+test('describeDirectPath formats winning path labels for the workspace loading step',()=>{
+  assert.equal(describeDirectPath({transportMode:'udp-multi'},zhCN.webrtcP2p),'UDP 多端口')
+  assert.equal(describeDirectPath({transportMode:'webrtc',addressFamily:'ipv6'},zhCN.webrtcP2p),'V6 直连')
+  assert.equal(describeDirectPath({transportMode:'webrtc',addressFamily:'ipv4',testedPath:'lan'},zhCN.webrtcP2p),'局域网直连')
+  assert.equal(describeDirectPath({transportMode:'webrtc',addressFamily:'ipv4'},zhCN.webrtcP2p),'V4 直连')
+  assert.equal(describeDirectPath({},zhCN.webrtcP2p),'直连')
+})
+
+test('resource worker normalizes retry namespace /__host/__rN/ to canonical daemon path and streams without blocking on cache.put',async()=>{
+  let listener!: (event: unknown)=>void
+  const store=new Map<string,Response>()
+  let releaseStream!: ()=>void
+  let cachePutResolved=false
+  const waitUntilPromises: Promise<unknown>[]=[]
+  const cache={
+    async match(key:string){ return store.get(key)?.clone() },
+    async put(key:string,value:Response){
+      // Drain the cloned stream just like real CacheStorage.put()
+      const text=await value.text()
+      store.set(key,new Response(text,{status:value.status,headers:value.headers}))
+      cachePutResolved=true
+    },
+    async keys(){ return [...store.keys()].map(url=>({url})) },
+    async delete(key:{url:string}){ store.delete(key.url) },
+  }
+  const requestedPaths: string[]=[]
+  const client={type:'window',url:'https://gateway.test/p2p/device/chat',postMessage(data: {path:string;range?:string},ports: MessagePort[]){
+    requestedPaths.push(data.path)
+    void serveDirectResource(ports[0],data,async()=>{
+      let sent=false
+      return new Response(new ReadableStream<Uint8Array>({
+        async pull(controller){
+          if(!sent){
+            sent=true
+            controller.enqueue(new TextEncoder().encode('export const ok=1;'))
+            return
+          }
+          await new Promise<void>(resolve=>{ releaseStream=resolve })
+          controller.close()
+        },
+      }),{status:200,headers:{'Content-Type':'application/javascript'}})
+    })
+  }}
+  const context=vm.createContext({URL,Response,ReadableStream,Uint8Array,MessageChannel,setTimeout,clearTimeout,
+    caches:{ open:async()=>cache },
+    self:{addEventListener(type:string,callback:typeof listener){if(type==='fetch')listener=callback},clients:{get:async()=>client}}})
+  vm.runInContext(readFileSync(new URL('../src/webrtc/bootstrap/worker.js',import.meta.url),'utf8'),context)
+
+  // 1. Retry prefix /__r2/ maps to canonical daemon path + cache key, and bypasses stale cache.
+  const retryRoute=context.directRoute('https://gateway.test/p2p/device/__host/__r2/assets/web-abcdefgh.js','https://gateway.test/p2p/device/chat')
+  assert.equal(retryRoute.path,'/assets/web-abcdefgh.js')
+  assert.equal(retryRoute.key,'https://gateway.test/p2p/device/__host/assets/web-abcdefgh.js')
+  assert.equal(retryRoute.bypassCache,true)
+
+  // 2. Streaming cacheable asset returns Response headers immediately without waiting for cache.put to drain.
+  let responsePromise!: Promise<Response>
+  listener({
+    request:new Request('https://gateway.test/p2p/device/__host/__r2/assets/web-abcdefgh.js'),
+    clientId:'client',
+    respondWith(value:Promise<Response>){ responsePromise=value },
+    waitUntil(p:Promise<unknown>){ waitUntilPromises.push(p) },
+  })
+  const res=await responsePromise
+  assert.equal(res.status,200)
+  assert.equal(cachePutResolved,false,'respondWith must resolve before full body finishes caching')
+  assert.deepEqual(requestedPaths,['/assets/web-abcdefgh.js'])
+  const reader=res.body!.getReader()
+  const firstChunk=await reader.read()
+  assert.equal(new TextDecoder().decode(firstChunk.value),'export const ok=1;')
+  releaseStream()
+  assert.equal((await reader.read()).done,true)
+  await Promise.all(waitUntilPromises)
+  assert.equal(cachePutResolved,true)
 })

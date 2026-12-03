@@ -13,7 +13,7 @@ from typing import AsyncIterator
 
 from engines.codex_cli_events import CodexCLIEventMapper, _is_codex_terminal_event
 from engines.codex_compaction import compact_codex_thread
-from engines.codex_runtime_model import runtime_model_event
+from engines.codex_runtime_model import rollout_size, runtime_compaction_event, runtime_model_event
 from engines.core.base import EngineSkillPolicy
 from engines.core.permissions import EnginePermissionPolicy
 from engines.core.acp_base import AcpEngineBase
@@ -480,6 +480,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             codex_home = child_env.get("CODEX_HOME") or (
                 os.path.join(child_env["HOME"], ".codex") if child_env.get("HOME") else None
             )
+            compaction_offset = await rollout_size(resume_session, codex_home) if resume_session else 0
             self._process = await asyncio.create_subprocess_exec(*cmd, **process_kwargs)
             self._running = True
             self._stderr = []
@@ -495,8 +496,11 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
 
             restart_content: str | None = None
             produced_output = False
+            saw_compacted = False
             async for event in self._parse_stdout(live_message_queue, model_since=model_since, codex_home=codex_home):
                 yield event
+                if event.type == "compacted":
+                    saw_compacted = True
                 if event.type == "live_message":
                     # 收到插入消息：终止当前进程，稍后用新消息 resume 重启。
                     restart_content = str(event.data.get("content") or "")
@@ -541,9 +545,16 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             exit_code = await self._process.wait()
             self._running = False
             await stderr_task
-            model_event = await runtime_model_event(self._thread_id or "", model_since, codex_home)
+            active_thread_id = self._thread_id or resume_session or ""
+            model_event = await runtime_model_event(active_thread_id, model_since, codex_home)
             if model_event:
                 yield model_event
+            if not saw_compacted and active_thread_id:
+                compact_event = await runtime_compaction_event(
+                    active_thread_id, codex_home, after_offset=compaction_offset,
+                )
+                if compact_event:
+                    yield compact_event
             stderr_text = b"".join(self._stderr).decode(errors="replace").strip()
 
             if stderr_text:

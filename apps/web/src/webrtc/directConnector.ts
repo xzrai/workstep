@@ -5,6 +5,69 @@ import { connectUdpMultiDirect } from './udpDirectClient'
 
 const AUTO_WEBRTC_ICE_TIMEOUT_MS = 12000
 const AUTO_WIFI_UDP_STAGGER_MS = 1200
+const WINNER_STORAGE_PREFIX = 'workstep-p2p-winner:'
+
+export type DirectTransportWinner = 'webrtc' | 'udp-multi'
+
+const directWinnerMemory = new Map<string, DirectTransportWinner>()
+
+function directWinnerKey(deviceId: string, cellular: boolean): string {
+  return `${deviceId}:${cellular ? 'cellular' : 'wifi'}`
+}
+
+export function loadDirectWinner(deviceId: string, cellular: boolean): DirectTransportWinner | null {
+  if (!deviceId) return null
+  const key = directWinnerKey(deviceId, cellular)
+  const inMem = directWinnerMemory.get(key)
+  if (inMem) return inMem
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`${WINNER_STORAGE_PREFIX}${key}`) : null
+    if (raw === 'webrtc' || raw === 'udp-multi') {
+      directWinnerMemory.set(key, raw)
+      return raw
+    }
+  } catch {
+    /* ignore storage restrictions */
+  }
+  return null
+}
+
+export function rememberDirectWinner(deviceId: string, cellular: boolean, winner: DirectTransportWinner): void {
+  if (!deviceId) return
+  const key = directWinnerKey(deviceId, cellular)
+  directWinnerMemory.set(key, winner)
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(`${WINNER_STORAGE_PREFIX}${key}`, winner)
+    }
+  } catch {
+    /* ignore storage restrictions */
+  }
+}
+
+export function clearDirectWinner(deviceId?: string): void {
+  if (deviceId) {
+    for (const net of ['cellular', 'wifi'] as const) {
+      const key = `${deviceId}:${net}`
+      directWinnerMemory.delete(key)
+      try {
+        if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(`${WINNER_STORAGE_PREFIX}${key}`)
+      } catch { /* ignore */ }
+    }
+    return
+  }
+  directWinnerMemory.clear()
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const keys: string[] = []
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i)
+        if (k && k.startsWith(WINNER_STORAGE_PREFIX)) keys.push(k)
+      }
+      for (const k of keys) sessionStorage.removeItem(k)
+    }
+  } catch { /* ignore */ }
+}
 
 interface NavigatorWithConnection extends Navigator {
   connection?: { type?: string }
@@ -112,10 +175,12 @@ export async function connectP2pDirect(options: ConnectP2pDirectOptions): Promis
   }
 
   // Android App Happy Eyeballs parallel race:
-  // - On cellular: launch UDP Multi-Port FIRST, racing in parallel with standard WebRTC (IPv6+IPv4).
-  // - On Wi-Fi/unknown: launch standard WebRTC FIRST (LAN+IPv6), then launch UDP Multi-Port in parallel after staggerMs.
+  // - On cellular (or when udp-multi won previously on this network): launch UDP Multi-Port + WebRTC immediately in parallel.
+  // - On Wi-Fi/unknown otherwise: launch standard WebRTC FIRST (LAN+IPv6), then launch UDP Multi-Port after staggerMs.
   const cellular = options.cellularOverride ?? await detectCellularNetwork()
-  const staggerMs = cellular ? 0 : (options.staggerMs ?? AUTO_WIFI_UDP_STAGGER_MS)
+  const preferredWinner = options.staggerMs === undefined ? loadDirectWinner(options.deviceId, cellular) : null
+  const startUdpFirst = cellular || preferredWinner === 'udp-multi'
+  const staggerMs = startUdpFirst ? 0 : (options.staggerMs ?? AUTO_WIFI_UDP_STAGGER_MS)
 
   return await new Promise<WebRtcConnectionHandle>((resolve, reject) => {
     const webRtcAbort = new AbortController()
@@ -161,6 +226,7 @@ export async function connectP2pDirect(options: ConnectP2pDirectOptions): Promis
       options.signal?.removeEventListener('abort', onExternalAbort)
       if (winner === 'webrtc') udpAbort.abort()
       else webRtcAbort.abort()
+      rememberDirectWinner(options.deviceId, cellular, winner)
       resolve(handle)
     }
 
@@ -238,7 +304,7 @@ export async function connectP2pDirect(options: ConnectP2pDirectOptions): Promis
       )
     }
 
-    if (cellular) {
+    if (startUdpFirst) {
       startUdp()
       startWebRtc()
     } else {

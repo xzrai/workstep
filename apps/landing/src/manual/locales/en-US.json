@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Use roundtable chat",
+        "steps": [
+          "Choose New conversation → Roundtable conversation, then send your goal. You can @mention a member once they have joined.",
+          "The coordinator assigns work as needed. Members discuss and deliver in Messages, and the coordinator updates progress on the Board."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "The coordinator assigns work as needed. Members discuss and deliver in Messages, and the coordinator updates progress on the Board.",
+          "caption": "Roundtable illustration"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Use roundtable chat",
+          "caption": "Actual Chinese demo interface; no model requests were sent."
+        }
+      },
+      {
         "title": "Enable skills and organize conversations",
         "steps": [
           "Open the current project's Configuration → Skill center, rescan and search by name, description or source path.",

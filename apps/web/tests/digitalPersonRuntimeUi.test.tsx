@@ -1,6 +1,6 @@
 import {installDomEnvironment} from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {MemoryRouter} from 'react-router-dom'
@@ -12,6 +12,8 @@ import {wakeMatches,useWakeState} from '../src/components/digital-person/digital
 import {digitalPersonApi,digitalRuntimeApi} from '../src/api/digitalPerson'
 import {assistantApi,providerApi} from '../src/api/client'
 const profile={enabled:true,name:'小步',role:'伙伴',personality:'直接',duties:'指派工作',avatar:'robot' as const,greeting:'你好',auto_speak:true}
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('wake matching varies sensitivity without waking on mount',()=>{
  assert.equal(useWakeState.getState().listening,false)

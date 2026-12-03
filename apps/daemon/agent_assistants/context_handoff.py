@@ -15,13 +15,15 @@ MAX_FULL_HANDOFF_CHARS = 120_000
 SMART_RECENT_MESSAGES = 8
 _FILE_REF_RE = re.compile(r"(?<![\w/])(?:[\w.-]+/)*[\w.-]+\.[A-Za-z0-9_-]{1,12}")
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_.:-]+$")
+_MESSAGE_CONTEXT_FIELDS = ("author_name", "agent_id", "target_agent_id", "assignments", "dispatch", "references")
 
 
-def _visible_messages(messages: list[dict]) -> list[dict[str, str]]:
+def _visible_messages(messages: list[dict]) -> list[dict[str, Any]]:
     return [
         {
             "role": str(item.get("role") or ""),
             "content": str(item.get("content") or ""),
+            **{key: item[key] for key in _MESSAGE_CONTEXT_FIELDS if key in item},
         }
         for item in messages
         if item.get("role") in {"user", "assistant"}
@@ -181,6 +183,7 @@ def append_handoff_log(
             "role": str(item.get("role") or ""),
             "content": str(item.get("content") or ""),
             "created_at": item.get("created_at"),
+            **{key: item[key] for key in _MESSAGE_CONTEXT_FIELDS if key in item},
         })
         logged_ids.add(message_id)
     appended.append({

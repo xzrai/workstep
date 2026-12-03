@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Usar la conversación de mesa redonda",
+        "steps": [
+          "Elige «Nueva conversación → Mesa redonda» y envía tu objetivo. Puedes mencionar con @ a cualquier miembro que ya se haya unido.",
+          "La coordinación reparte el trabajo según sea necesario. Los miembros debaten y entregan resultados en Mensajes, y la coordinación actualiza el progreso en el tablero."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "La coordinación reparte el trabajo según sea necesario. Los miembros debaten y entregan resultados en Mensajes, y la coordinación actualiza el progreso en el tablero.",
+          "caption": "Ilustración de la mesa redonda"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Usar la conversación de mesa redonda",
+          "caption": "Interfaz real de demostración en chino; no se enviaron solicitudes al modelo."
+        }
+      },
+      {
         "title": "Habilitar habilidades y organizar conversaciones.",
         "steps": [
           "Abra Configuración → Centro de habilidades del proyecto actual, vuelva a escanear y busque por nombre, descripción o ruta de origen.",

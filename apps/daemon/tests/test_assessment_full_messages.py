@@ -1,4 +1,4 @@
-from tests.memory_turn_fixture import create_completed_user
+from tests.memory_turn_fixture import create_completed_user, reflection_source_session
 from datetime import timedelta
 from tests.test_chat_session import chat_module
 from tests.test_digital_person_runtime import runtime
@@ -9,7 +9,7 @@ async def test_pending_delivers_whole_long_message_not_twenty_fragments(runtime)
     from models.fields import utc_now
     from services.digital_person_reflection import model_context
     current, project, _=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     body='完整正文段落。'*6000+'末尾不可遗漏'
     await current.projects.run_db(project.id,lambda _:create_completed_user(
         id='whole',session=sid,role='user',content=body,created_at=utc_now()-timedelta(minutes=2)))
@@ -40,7 +40,7 @@ async def test_unrequested_thought_is_not_persisted(runtime,monkeypatch):
     from models.chat_session import ChatMessage
     from models.fields import utc_now
     current, project, _=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     await current.mutate(lambda s:s.update(assessment_live_since=(utc_now()-timedelta(days=1)).isoformat()))
     await current.projects.run_db(project.id,lambda _:create_completed_user(
         id='new',session=sid,role='user',content='最近这次合作很好',created_at=utc_now()-timedelta(minutes=2)))
@@ -66,7 +66,7 @@ async def test_pending_user_action_reminder_bypasses_social_contact_gate(runtime
     from models.chat_session import ChatMessage
     from models.fields import utc_now
     current, project, _=runtime
-    sid=(await current.main_session())['id']
+    sid=await reflection_source_session(current)
     now=utc_now()
     await current.mutate(lambda s:s.update(assessment_live_since=(now-timedelta(days=1)).isoformat(),
         companions={'local':{'contacts':[{'at':(now-timedelta(minutes=1)).isoformat()}]}}))

@@ -245,7 +245,7 @@ def save_task_workflow(project, task_id: str, edited: dict | None, revision: str
             ):
                 prepare_execution_handoff(project, task, row, previous, node, context_mode)
             row.execution_config_json = None
-            row.save(only=[TaskStep.execution_config_json, TaskStep.pending_handoff_json])
+            row.save(only=[TaskStep.execution_config_json, TaskStep.pending_handoff_json, TaskStep.context_reset_sequence])
         task.workflow_overrides_json = json.dumps(delta, ensure_ascii=False) if delta else None
         TaskStep.update(execution_config_json=None).where(TaskStep.task == task).execute()
         task.review_overrides_json = None

@@ -29,6 +29,7 @@ import { takeBootstrapConnection, publishDirectConnection } from './bootstrapCon
 const AUTO_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000] as const
 export const WEBRTC_HEARTBEAT_INTERVAL_MS = 10000
 export const WEBRTC_NET_CHANGE_PROBE_TIMEOUT_MS = 1500
+export const WEBRTC_RESUME_PROBE_TIMEOUT_MS = 800
 
 type NetworkConnectionEventTarget = Navigator & {
   connection?: EventTarget
@@ -55,6 +56,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const [diagnostics, setDiagnostics] = useState<ConnectionSnapshot | null>(null)
   const [progress, setProgress] = useState<{ timings: WebRtcStageTiming[]; startedAt: number } | null>(null)
   const [handle, setHandle] = useState<WebRtcConnectionHandle | null>(null)
+  const [softReloadNonce, setSoftReloadNonce] = useState(0)
   const latencyMs = useWebRtcConnectionStore((state) => state.latencyMs)
   const showWorkspace = handle !== null && (phase === 'connected' || phase === 'reconnecting')
   const pairing = active && !showWorkspace
@@ -72,6 +74,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const isConnectingRef = useRef(false)
   const periodicProbeInFlightRef = useRef(false)
   const netProbeInFlightRef = useRef(false)
+  const resumeProbeInFlightRef = useRef(false)
+  const resumeGateRef = useRef<Promise<void> | null>(null)
   const missedPingsRef = useRef(0)
   const connectedAtRef = useRef(0)
   const mountedRef = useRef(true)
@@ -96,6 +100,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     missedPingsRef.current = 0
     periodicProbeInFlightRef.current = false
     netProbeInFlightRef.current = false
+    resumeProbeInFlightRef.current = false
+    resumeGateRef.current = null
     for (const blobUrl of blobCacheRef.current.values()) {
       URL.revokeObjectURL(blobUrl)
     }
@@ -225,6 +231,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       missedPingsRef.current = 0
       periodicProbeInFlightRef.current = false
       netProbeInFlightRef.current = false
+      resumeProbeInFlightRef.current = false
+      resumeGateRef.current = null
       connectedAtRef.current = Date.now()
       if (trimmed) {
         saveSessionPairKey(deviceId, trimmed)
@@ -269,7 +277,11 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         })
       }
       restoreTransportRef.current?.()
-      restoreTransportRef.current = installGlobalWebRtcTransport(nextHandle.transport, waitForReconnectTransport)
+      restoreTransportRef.current = installGlobalWebRtcTransport(
+        nextHandle.transport,
+        waitForReconnectTransport,
+        () => resumeGateRef.current,
+      )
       handleRef.current = nextHandle
       publishDirectConnection(nextHandle)
       setDeviceName(nextHandle.deviceName)
@@ -359,13 +371,17 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     }
   }, [active, deviceId, startConnect, teardownTransport])
 
-  const runPingProbe = useCallback(async (timeoutMs: number, networkChange: boolean) => {
+  const runPingProbe = useCallback(async (timeoutMs: number, networkChange: boolean, fastReconnect = false) => {
     const current = handleRef.current
     if (!current || !current.transport.isOpen || isConnectingRef.current || manualDisconnectedRef.current) {
       return
     }
-    if (!networkChange && netProbeInFlightRef.current) return
-    const lockRef = networkChange ? netProbeInFlightRef : periodicProbeInFlightRef
+    if (!networkChange && !fastReconnect && (netProbeInFlightRef.current || resumeProbeInFlightRef.current)) return
+    const lockRef = networkChange
+      ? netProbeInFlightRef
+      : fastReconnect
+        ? resumeProbeInFlightRef
+        : periodicProbeInFlightRef
     if (lockRef.current) return
     lockRef.current = true
     try {
@@ -378,9 +394,9 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       useWebRtcConnectionStore.setState((prev) => (prev.connected ? { latencyMs: measuredMs } : prev))
     } catch {
       if (!mountedRef.current || handleRef.current !== current || manualDisconnectedRef.current) return
-      if (!networkChange && netProbeInFlightRef.current) return
+      if (!networkChange && !fastReconnect && (netProbeInFlightRef.current || resumeProbeInFlightRef.current)) return
       missedPingsRef.current += 1
-      if (networkChange || missedPingsRef.current >= 2) {
+      if (networkChange || fastReconnect || missedPingsRef.current >= 2) {
         missedPingsRef.current = 0
         const saved = loadSessionPairKey(deviceId)
         if (saved) {
@@ -428,7 +444,16 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (!isNetworkEvent && Date.now() - connectedAtRef.current < 500) {
         return
       }
-      void runPingProbe(isNetworkEvent ? WEBRTC_NET_CHANGE_PROBE_TIMEOUT_MS : 3000, isNetworkEvent)
+      if (isNetworkEvent) {
+        void runPingProbe(WEBRTC_NET_CHANGE_PROBE_TIMEOUT_MS, true)
+        return
+      }
+      if (!resumeGateRef.current) {
+        const gate = runPingProbe(WEBRTC_RESUME_PROBE_TIMEOUT_MS, false, true).finally(() => {
+          if (resumeGateRef.current === gate) resumeGateRef.current = null
+        })
+        resumeGateRef.current = gate
+      }
     }
     const onNetworkChange = () => triggerRecover(true)
     const onTransferDisconnect = () => {
@@ -437,6 +462,28 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (saved) void startConnect(saved, { isAutoReconnect: true })
     }
     const onResume = () => triggerRecover(false)
+    const onSoftReload = (event: Event) => {
+      if (manualDisconnectedRef.current || !hasConnectedRef.current || !handleRef.current) return
+      const detail = (event as CustomEvent<{ handled?: boolean }>).detail
+      if (detail && typeof detail === 'object') detail.handled = true
+      for (const blobUrl of blobCacheRef.current.values()) {
+        URL.revokeObjectURL(blobUrl)
+      }
+      blobCacheRef.current.clear()
+      const current = handleRef.current
+      if (!current.transport.isOpen) {
+        const saved = loadSessionPairKey(deviceId)
+        if (saved && !isConnectingRef.current) {
+          void startConnect(saved, { isAutoReconnect: true })
+        }
+      } else if (!resumeGateRef.current) {
+        const gate = runPingProbe(WEBRTC_RESUME_PROBE_TIMEOUT_MS, false, true).finally(() => {
+          if (resumeGateRef.current === gate) resumeGateRef.current = null
+        })
+        resumeGateRef.current = gate
+      }
+      setSoftReloadNonce(n => n + 1)
+    }
     const onVisible = () => {
       if (document.visibilityState === 'visible') onResume()
     }
@@ -444,12 +491,14 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     window.addEventListener('online', onNetworkChange)
     window.addEventListener('workstep:webrtc-reconnect', onTransferDisconnect)
     window.addEventListener('workstep:resume', onResume)
+    window.addEventListener('workstep:soft-reload', onSoftReload)
     document.addEventListener('visibilitychange', onVisible)
     connection?.addEventListener?.('change', onNetworkChange)
     return () => {
       window.removeEventListener('online', onNetworkChange)
       window.removeEventListener('workstep:webrtc-reconnect', onTransferDisconnect)
       window.removeEventListener('workstep:resume', onResume)
+      window.removeEventListener('workstep:soft-reload', onSoftReload)
       document.removeEventListener('visibilitychange', onVisible)
       connection?.removeEventListener?.('change', onNetworkChange)
     }
@@ -588,7 +637,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
             </Button>
           </div>
         </div>
-        <div className="webrtc-remote-content">{children}</div>
+        <div className="webrtc-remote-content" key={softReloadNonce}>{children}</div>
       </div>
     )
   }

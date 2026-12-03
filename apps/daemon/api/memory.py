@@ -58,6 +58,7 @@ class PendingRequest(ExecutionRequest):
 
 class PreferencesRequest(ExecutionRequest):
     sender_id: str | None = Field(default=None, min_length=1, max_length=256, pattern=r'^\S+$')
+    sender_name: str | None = Field(default=None, min_length=1, max_length=256, pattern=r'\S')
     self_only: bool = False
     cursor: int = Field(default=0, ge=0, le=2**63 - 1)
     limit: int = Field(default=20, ge=1, le=49)
@@ -99,13 +100,14 @@ async def pending(request: PendingRequest):
 
 @router.post('/preferences')
 async def preferences(request: PreferencesRequest):
-    if request.sender_id is not None and request.self_only:
-        raise HTTPException(422, 'Use sender_id or self_only, not both')
+    if sum((request.sender_id is not None, request.sender_name is not None, request.self_only)) > 1:
+        raise HTTPException(422, 'Use only one of sender_id, sender_name or self_only')
     try:
         context = memory_query.query_access(projects(), request.project_id, request.session_id)
         return await memory_query.list_preferences(
             projects(), context, project_id=request.project_id, session_id=request.session_id,
             cursor=request.cursor, limit=request.limit, sender_id=request.sender_id, self_only=request.self_only,
+            sender_name=request.sender_name,
         )
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc

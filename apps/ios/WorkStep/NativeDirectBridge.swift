@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 // Main-thread owner. Every session has its own serial worker and a generation-scoped reply.
 final class NativeDirectBridge {
@@ -6,9 +7,38 @@ final class NativeDirectBridge {
     private var direct: DirectUDP?, probe: DirectUDP?, tcp: DirectTCPProbe?, comparison: DirectSocketPool?
     private var directQueue = DispatchQueue(label: "workstep.udp-direct", qos: .userInitiated)
     private var testQueue = DispatchQueue(label: "workstep.direct-test", qos: .userInitiated)
+    private let pathMonitor = NWPathMonitor()
+    private let pathQueue = DispatchQueue(label: "workstep.net-path", qos: .utility)
+    private let pathLock = NSLock()
+    private var networkTransport = "unknown"
     var reply: ((String, String) -> Void)?
 
-    deinit { direct?.cancel(); probe?.cancel(); tcp?.cancel(); comparison?.cancel() }
+    init() {
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let transport: String
+            if path.status != .satisfied { transport = "none" }
+            else if path.usesInterfaceType(.wifi) { transport = "wifi" }
+            else if path.usesInterfaceType(.wiredEthernet) { transport = "ethernet" }
+            else if path.usesInterfaceType(.cellular) { transport = "cellular" }
+            else { transport = "other" }
+            self?.pathLock.lock()
+            self?.networkTransport = transport
+            self?.pathLock.unlock()
+        }
+        pathMonitor.start(queue: pathQueue)
+    }
+
+    deinit {
+        pathMonitor.cancel()
+        direct?.cancel(); probe?.cancel(); tcp?.cancel(); comparison?.cancel()
+    }
+
+    private func currentNetworkTransport() -> String {
+        pathLock.lock()
+        let value = networkTransport
+        pathLock.unlock()
+        return value
+    }
     func cancel(_ kind: String? = nil) {
         if kind == nil || kind == "udpDirect" {
             generation["udpDirect", default: 0] += 1
@@ -58,6 +88,10 @@ final class NativeDirectBridge {
     }
     private func handleDirect(_ request: [String: Any], round: Int) throws {
         let cmd = request["cmd"] as? String
+        if cmd == "network" {
+            post("udpDirect", generation: round, ["event": "network", "transport": currentNetworkTransport()])
+            return
+        }
         if cmd == "close" { cancel("udpDirect"); return }
         if cmd == "prepare" {
             guard let secret = request["secret"] as? String else { throw DirectError.invalid }

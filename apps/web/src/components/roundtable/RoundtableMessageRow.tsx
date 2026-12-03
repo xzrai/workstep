@@ -52,15 +52,16 @@ export default memo(function RoundtableMessageRow({
     source.agent_id === 'host' ? t('roundtable.coordinator') : source.name || t('aiFlow.historicalUser')
   const replies = new Map<string, { agent_id: string | null; name: string; message_id?: string | null }>()
   const references = message.references ?? []
-  for (const ref of message.dispatch ? [message.dispatch, ...references] : references) {
+  const sources = message.dispatch ? [message.dispatch, ...references] : references
+  for (const ref of sources) {
     if (ref.message_id === message.id || (ref.agent_id && ref.agent_id === message.author_id)) continue
-    const source = ref.agent_id ?? ref.message_id ?? ref.name
-    if (!replies.get(source)?.message_id) replies.set(source, ref)
+    if (!ref.message_id && sources.some(item => item.agent_id === ref.agent_id && item.message_id)) continue
+    const key = ref.message_id ? `message:${ref.message_id}` : `author:${ref.agent_id ?? ref.name}`
+    if (!replies.has(key)) replies.set(key, ref)
   }
   const mention = !user && message.target_agent_id && message.target_agent_id !== message.dispatch?.agent_id && recipient
   return <ChatMessageBubble
     rootProps={{ tabIndex: -1, 'data-message-id': message.id, 'data-roundtable-message': true,
-      'data-roundtable-mention': mention ? true : undefined,
       'data-role': user ? 'user' : roundtableRole(memberRole, sender) }}
     role={message.role}
     sender={sender}
@@ -115,8 +116,8 @@ export default memo(function RoundtableMessageRow({
       </>}
     footer={!user && <>
       {!!message.assignments?.length && <dl className="roundtable-message-assignments" aria-label={t('roundtable.assignments')}>
-        {message.assignments.map(item => <div key={item.name}>
-          <dt>@{item.name}</dt><dd>{item.task}</dd>
+        {message.assignments.map(item => <div key={item.agent_id ?? item.name}>
+          <dt className="roundtable-message-mention">@{sourceName({ name: item.name, agent_id: item.agent_id ?? null })}</dt><dd>{item.task}</dd>
         </div>)}
       </dl>}
       <MessageResponseFooter projectId={projectId} content={stripA2uiBlocks(message.content)}

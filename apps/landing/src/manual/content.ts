@@ -26,8 +26,15 @@ import csCZ from './locales/cs-CZ.json'
 import elGR from './locales/el-GR.json'
 import heIL from './locales/he-IL.json'
 import thTH from './locales/th-TH.json'
-export interface ManualScreenshot { id: string; alt: string; caption: string }
-export interface ManualSection { title: string; steps: string[]; tips?: string[]; screenshot?: ManualScreenshot }
+export interface ManualImage { id: string; alt: string; caption: string }
+export type ManualScreenshot = ManualImage
+export interface ManualSection {
+  title: string
+  steps: string[]
+  tips?: string[]
+  screenshot?: ManualImage
+  illustration?: ManualImage
+}
 export interface ManualChapter { id: string; title: string; summary: string; sections: ManualSection[] }
 export const manualChapters: ManualChapter[] = [...onboardingChapters, ...featureChapters]
 const localizedChapters: Record<Lang, ManualChapter[]> = {
@@ -86,3 +93,5 @@ export function getManualChapterId(hash: string) {
 }
 export const screenshotAssets = import.meta.glob('./screenshots/*.jpg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 export function screenshotUrl(id: string) { return screenshotAssets[`./screenshots/${id}.jpg`] }
+const illustrations = import.meta.glob('./illustrations/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+export function illustrationUrl(id: string) { return illustrations[`./illustrations/${id}.png`] }

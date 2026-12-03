@@ -104,8 +104,13 @@ async def test_legacy_local_encoding_config_migrates_without_losing_settings(
     assert await asyncio.to_thread(ConfigStore().get_user_name) == '升级后🙂'
 
 
+@pytest.mark.parametrize("route,payload", [
+    ("/api/system-settings", {"user_name": "中文🙂"}),
+    ("/api/system-settings/model-settings",
+     {"notes": [{"engine_id": "codex", "model": "test", "selection_note": "复杂调试"}]}),
+])
 async def test_unicode_config_slow_write_does_not_block_health(
-    system_settings_client, monkeypatch,
+    system_settings_client, monkeypatch, route, payload,
 ):
     client, config_file = system_settings_client
     original_write = Path.write_text
@@ -118,7 +123,7 @@ async def test_unicode_config_slow_write_does_not_block_health(
         return original_write(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'write_text', slow_write)
-    request = asyncio.create_task(client.put('/api/system-settings', json={'user_name': '中文🙂'}))
+    request = asyncio.create_task(client.put(route, json=payload))
     try:
         assert await asyncio.to_thread(started.wait, 2)
         assert not request.done(), 'config write blocked the event loop'
@@ -349,7 +354,8 @@ async def test_model_settings_returns_cached_execution_engine_models_without_fet
         "id": "codex",
         "models": [
             {"id": "gpt-5", "label": "GPT-5", "description": "cached"},
-            {"id": "gpt-5-mini", "label": "GPT-5 mini", "description": ""},
+            {"id": "gpt-5-mini", "label": "GPT-5 mini",
+             "description": "Low-latency, high-volume work with well-defined tasks."},
         ],
     }]
 
@@ -391,6 +397,75 @@ async def test_model_settings_persists_engine_model_metadata(system_settings_cli
         "codex",
         "gpt-5",
     ) is True
+
+
+async def test_model_selection_notes_round_trip_independently_of_prices(system_settings_client):
+    client, _ = system_settings_client
+    route = "/api/system-settings/model-settings"
+    notes = [
+        {"provider_id": "provider-a", "engine_id": None, "model": "same", "selection_note": "复杂调试"},
+        {"provider_id": None, "engine_id": "codex", "model": "same", "selection_note": "批量整理"},
+    ]
+    saved = await client.put(route, json={"notes": notes})
+    assert saved.status_code == 200
+    assert saved.json()["notes"] == notes
+    assert saved.json()["prices"] == []
+    assert (await client.put("/api/system-settings/model-pricing", json={"prices": []})).status_code == 200
+    assert (await client.get(route)).json()["notes"] == notes
+    rejected = await client.put(route, json={"notes": [notes[0], notes[0]]})
+    assert rejected.status_code == 400
+    assert (await client.get(route)).json()["notes"] == notes
+    assert (await client.put(route, json={"notes": []})).status_code == 200
+    assert not (await client.get(route)).json().get("notes")
+
+
+async def test_model_settings_loads_source_descriptions_and_overrides(system_settings_client, monkeypatch):
+    from types import SimpleNamespace
+    from services import roundtable_model_options
+
+    client, _ = system_settings_client
+    store = system_settings_api.config_store
+    store.set("providers", [{"id": "vendor", "name": "Vendor", "verified": True, "protocols": [
+        "openai_responses", "openai_chat_completions",
+    ]}])
+    monkeypatch.setattr(roundtable_model_options, "config_store", store)
+    store.set_engine_enabled("codex", True)
+    store.set("verified_engines", {"codex": True})
+    monkeypatch.setattr(roundtable_model_options, "get_available_engines", lambda: [
+        {"id": "codex", "installed": True, "configured": True},
+    ])
+    monkeypatch.setattr(roundtable_model_options, "create_engine", lambda _: SimpleNamespace(
+        permission_modes=lambda: ("read-only", "workspace-write"),
+        resolve_provider_catalog=lambda provider_id: (provider_id, "openai_responses") if provider_id else None,
+    ))
+    store.set_provider_models("vendor", [{"id": "gpt-6.2-astra", "description": "openai"}],
+                              "now", "openai_responses")
+    store.set_provider_models("vendor", [{"id": "unknown", "description": None},
+                                         {"id": "official", "description": "Official description"}],
+                              "now", "openai_chat_completions")
+    route = "/api/system-settings/model-settings"
+
+    async def descriptions():
+        response = await client.get(route)
+        return {item["id"]: item["description"] for item in response.json()["providers"][0]["models"]}
+
+    expected = {"gpt-6.2-astra": "Complex engineering, coding, and multi-step reasoning.",
+                "unknown": "Task suitability is undocumented.", "official": "Official description"}
+    assert await descriptions() == expected
+    result = await client.put(route, json={"notes": [
+        {"provider_id": "vendor", "model": "gpt-6.2-astra", "selection_note": "复杂代码复核"},
+    ]})
+    assert result.status_code == 200
+    settings = await descriptions()
+    assert settings["gpt-6.2-astra"] == "复杂代码复核"
+    choices = roundtable_model_options.list_options(None)
+    assert {item["model"]: item["description"] for item in choices} == {"gpt-6.2-astra": settings["gpt-6.2-astra"]}
+    store.set_engine_enabled("codex", False)
+    assert roundtable_model_options.list_options(None) == []
+    store.set_engine_enabled("codex", True)
+    assert (await client.put(route, json={"notes": []})).status_code == 200
+    assert await descriptions() == expected
+    assert roundtable_model_options.list_options(None) == []
 
 
 async def test_model_pricing_rejects_duplicate_or_invalid_entries(system_settings_client):

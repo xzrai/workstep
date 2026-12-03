@@ -80,7 +80,13 @@ async def test_direct_test_page(tmp_path, monkeypatch, caplog):
     await testPage.getByRole('status').filter({hasText:'已停止'}).waitFor();
     await ipv6.locator('summary').click();
     await tcp.locator('summary').click();
-    await tcp.getByText(/Android APK/).waitFor();
+    if (await tcp.getAttribute('data-result') !== 'skipped'
+        || await tcp.locator('[data-run]').isVisible()
+        || !(await tcp.locator('p').innerText()).trim()) throw new Error('Unavailable native TCP test was not explained');
+    await tcp.locator('[data-copy]').click();
+    const tcpReport = JSON.parse(await testPage.evaluate(() => window.directTestReport));
+    if (tcpReport.method !== 'tcp' || tcpReport.result !== 'skipped'
+        || tcpReport.message !== await tcp.locator('p').innerText()) throw new Error('Native TCP availability report mismatch');
     await testPage.setViewportSize({width:390,height:844});
     if (screenshotDir) await testPage.screenshot({path:path.join(screenshotDir,'direct-test-tcp-390.png')});
     await testPage.close();

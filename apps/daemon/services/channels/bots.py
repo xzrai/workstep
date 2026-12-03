@@ -67,7 +67,7 @@ class BotManager:
         from services.channels.directory import ChannelDirectoryService
         self.directory = ChannelDirectoryService(self._directory_provider)
         self._config_lock = asyncio.Lock()
-        self._chat_locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
+        self._chat_locks: WeakValueDictionary[tuple[str, str, str], asyncio.Lock] = WeakValueDictionary()
         from services.channels.controls import ChannelControls
         self._controls = ChannelControls(store, self._load, self._adapters, coordinator, responder, self._submit_card_answer, workflow_runtime=workflow_runtime, projects=project_manager)
         self._task_forwarder = ChannelTaskForwarder(event_bus, project_manager, self._load, self._adapters, controls=self._controls)
@@ -108,7 +108,7 @@ class BotManager:
     @staticmethod
     def _public(bot: dict, status: dict | None = None) -> dict:
         return {
-            **{key: value for key, value in bot.items() if key not in {"secret", "app_token", "weixin_user_id", "weixin_base_url", "directory_secret"}},
+            **{key: value for key, value in bot.items() if key not in {"secret", "app_token", "weixin_user_id", "weixin_base_url", "directory_secret", "unlinked_groups"}},
             "has_secret": bool(bot.get("secret")),
             "has_app_token": bool(bot.get("app_token")),
             "has_directory_secret": bool(bot.get("directory_secret")),
@@ -404,16 +404,16 @@ class BotManager:
         await self._validate_target("task", project_id, task_id)
         async with self._config_lock:
             data = await self._load()
+            bot = next((row for row in data["bots"] if row["id"] == bot_id), None)
             if source_session_id:
                 key = f"{bot_id}:group:{group_id}"
                 if data["sessions"].get(key) != source_session_id or data["session_sources"].get(source_session_id, {}).get("project_id") != project_id:
                     raise LookupError("Channel session does not exist or has been reset")
-                bot = next((row for row in data["bots"] if row["id"] == bot_id), None)
                 if not bot or bot.get("default_project_id") != project_id:
                     raise ValueError("Channel bot has been re-bound to the project")
-            if not any(bot["id"] == bot_id for bot in data["bots"]):
+            if bot is None:
                 raise ValueError("Robot does not exist")
-            if any(bot['id'] == bot_id and bot['platform'] == 'weixin' for bot in data['bots']):
+            if bot['platform'] == 'weixin':
                 raise ValueError('WeChat ClawBot only supports private chats and cannot be bound to group chats')
             conflict = next((row for row in data["groups"] if row["bot_id"] == bot_id and row["group_id"] == group_id), None)
             if conflict and (conflict["project_id"], conflict["task_id"]) != (project_id, task_id):
@@ -422,6 +422,8 @@ class BotManager:
             recent = next((row for row in data["recent_groups"] if row["bot_id"] == bot_id and row["group_id"] == group_id), {})
             binding["group_name"] = (group_name.strip() if group_name is not None else
                 (conflict or recent).get("group_name", ""))
+            if group_id in bot.get("unlinked_groups", []):
+                bot["unlinked_groups"].remove(group_id)
             if conflict:
                 conflict.update(binding)
             else:
@@ -471,9 +473,14 @@ class BotManager:
             remaining = [row for row in data["groups"] if (row["project_id"], row["task_id"], row["bot_id"], row["group_id"]) != (project_id, task_id, bot_id, group_id)]
             if len(remaining) == len(data["groups"]):
                 return "skipped" if notify else None
+            bot = next(row for row in data["bots"] if row["id"] == bot_id)
+            bot.setdefault("unlinked_groups", []).append(group_id)
             data["groups"] = remaining
             adapter = self._adapters.get(bot_id) if notify else None
             await self._save(data)
+            # In-flight and queued handlers retain this lock and can detect revocation
+            # even if the group is immediately bound again.
+            self._chat_locks.pop((bot_id, "group", group_id), None)
         if not notify:
             return None
         return await self._send_binding_notice(adapter, bot_id, group_id, "This group has been unlinked from its WorkStep task.")
@@ -583,17 +590,22 @@ class BotManager:
             return "操作失败，请重试，或到 WorkStep 查看当前状态。"
 
     async def handle_message(self, message: IncomingMessage) -> None:
-        key = (message.bot_id, message.conversation_id)
+        key = (message.bot_id, message.conversation_type, message.conversation_id)
         lock = self._chat_locks.setdefault(key, asyncio.Lock())
         await self._route_message(message, lock)
 
     async def _route_message(self, message: IncomingMessage, lock: asyncio.Lock) -> None:
         if not message.message_id or not message.conversation_id or (not message.text.strip() and not message.attachments and message.quote is None):
             return
+        def route_active():
+            return self._chat_locks.get((message.bot_id, message.conversation_type, message.conversation_id)) is lock
+
         async with self._config_lock:
             data = await self._load()
             bot = next((row for row in data["bots"] if row["id"] == message.bot_id), None)
             if not bot or not bot["enabled"] or message.bot_id not in self._adapters:
+                return
+            if message.conversation_type == "group" and message.conversation_id in bot.get("unlinked_groups", []):
                 return
             if message.sender_id:
                 self._private_users.setdefault(message.bot_id, {})[message.sender_id] = {
@@ -652,6 +664,8 @@ class BotManager:
             from agent_assistants.context_commands import reset_command
             review_reply = (None if reset_command(message.text) is not None
                             else await self._controls.review_message(message))
+            if not route_active():
+                return
             if review_reply is not None:
                 stage = "delivery"
                 await adapter.send_text(message, review_reply)
@@ -665,20 +679,25 @@ class BotManager:
             from services.channels.reply_stream import ChannelReplyStream
             from services.channels.file_links import ChannelFileLinks
             file_links = ChannelFileLinks(self._project_manager.get_project_by_id(project_id))
-            stream = ChannelReplyStream(lambda text: file_links.send_progress(
-                lambda converted: adapter.update_reply(message, converted), text,
-            )) if (
+            async def send_progress(converted):
+                if route_active():
+                    await adapter.update_reply(message, converted)
+
+            stream = ChannelReplyStream(lambda text: file_links.send_progress(send_progress, text)) if (
                 isinstance(adapter, ChannelAdapter) and adapter.supports_streaming_reply(message)
                 and (kind != "task" or not self._task_forwarder.running)
             ) else None
         except Exception as exc:
-            await self._report_reply_failure(adapter, message, exc, stage=stage, project_id=project_id, task_id=task_id)
+            if route_active():
+                await self._report_reply_failure(adapter, message, exc, stage=stage, project_id=project_id, task_id=task_id)
             return
         control_scope = session_id = reply_message_id = None
         previous_failure = ""
         try:
             async with lock:
                 try:
+                    if not route_active():
+                        return
                     if message.attachments or message.quote is not None:
                         from services.channels.media import incoming_content
                         project = self._project_manager.get_project_by_id(project_id)
@@ -694,7 +713,7 @@ class BotManager:
                     if kind == "task":
                         await self._validate_target("task", project_id, task_id)
                         reply = await self._task_reply(
-                            project_id, task_id, message, bot["platform"],
+                            project_id, task_id, message, bot["platform"], route_active,
                             on_progress=stream.update if stream else None,
                         )
                     else:
@@ -748,6 +767,8 @@ class BotManager:
                         async def on_started(accepted_session_id, assistant_message_id, turn_id):
                             nonlocal control_scope, reply_message_id
                             reply_message_id = assistant_message_id
+                            if not route_active():
+                                return
                             control_scope = await self._controls.begin(message, project_id,
                                 session_id=accepted_session_id, assistant_message_id=assistant_message_id, turn_id=turn_id)
                         async def on_event(event):
@@ -782,14 +803,20 @@ class BotManager:
                         if isinstance(adapter, ChannelAdapter):
                             from services.channels.media import outgoing_content
                             project = self._project_manager.get_project_by_id(project_id)
-                            await adapter.send(message, await outgoing_content(project, adapter, text, file_links=file_links))
+                            outgoing = await outgoing_content(project, adapter, text, file_links=file_links)
+                            if route_active():
+                                await adapter.send(message, outgoing)
                         else:
-                            await adapter.send_text(message, await file_links.convert(text))
+                            converted = await file_links.convert(text)
+                            if route_active():
+                                await adapter.send_text(message, converted)
                     if session_id and previous_failure:
                         await self._remember_reply_failure(session_id, "")
                 except Exception as exc:
                     if stream:
                         await stream.close()
+                    if not route_active():
+                        return
                     await self._report_reply_failure(
                         adapter, message, exc, stage=stage, project_id=project_id,
                         task_id=task_id if kind == "task" else "", session_id=session_id,
@@ -836,7 +863,7 @@ class BotManager:
         })
 
     async def _task_reply(
-        self, project_id: str, task_id: str, message: IncomingMessage, platform: str,
+        self, project_id: str, task_id: str, message: IncomingMessage, platform: str, route_active: Callable[[], bool],
         on_progress: Callable[[str], None] | None = None,
     ) -> str:
         queue = self._event_bus.subscribe(lambda event: (
@@ -855,6 +882,8 @@ class BotManager:
                     author_name=actor.user_name,
                     channel_source=message_source(message, platform),
                 )
+            if not route_active():
+                return ""
             forwarded = self._task_forwarder.register_origin(project_id, task_id, accepted.assistant_message_id, message)
             control_scope = await self._controls.begin(message, project_id, task_id=task_id,
                 assistant_message_id=accepted.assistant_message_id, turn_id=getattr(accepted, "turn_id", ""), title='@协调')
@@ -864,6 +893,8 @@ class BotManager:
                     event = await asyncio.wait_for(queue.get(), timeout=600)
                 except TimeoutError as exc:
                     raise ReplyWaitTimeout from exc
+                if not route_active():
+                    return ""
                 if event.get("messageId") != accepted.assistant_message_id:
                     continue
                 await self._controls.event(control_scope, event)

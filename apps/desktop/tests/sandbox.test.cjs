@@ -390,7 +390,7 @@ test('custom configuration IPC requires its own native directory grant and suppo
   assert.equal(imports, 1)
 })
 
-test('running sandbox can queue a scanned Docker image and restart from settings', async () => {
+test('running sandbox can queue a scanned Docker image and restart without querying active work', async () => {
   const { registerSandboxIpc } = require('../src/sandbox-ipc.cjs')
   const image = 'sha256:' + 'c'.repeat(64)
   const calls = []
@@ -400,7 +400,7 @@ test('running sandbox can queue a scanned Docker image and restart from settings
     queueImageSwitch: async (value, tag) => calls.push(['queue', value, tag]),
   }
   const handlers = registerSandboxIpc({ ipcMain: { removeHandler() {}, handle() {} }, manager,
-    window: () => null, rootUrl: () => '', hasActiveWork: async () => false,
+    window: () => null, rootUrl: () => '', hasActiveWork: async () => assert.fail('image switching must skip the active work check'),
     restart: async () => calls.push(['restart']) })
 
   await handlers.switchImage(image)

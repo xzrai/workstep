@@ -66,14 +66,14 @@ def is_verified(project, adapter, model, provider_id):
                 and record.get('fingerprint') == fingerprint(project, adapter, provider_id))
 
 
-def options(project, *, current_engine='', current_provider_id=''):
+def options(project, *, current_engine='', current_provider_id='', all_providers=False):
     result = []
     for record in config_store.get(_KEY, {}).values():
         if record.get('project_id') != project.id:
             continue
         engine_id = record['engine']
         expected_provider = current_provider_id if engine_id == current_engine else ''
-        if record.get('provider_id') != expected_provider:
+        if not all_providers and record.get('provider_id') != expected_provider:
             continue
         if engine_id != current_engine and not config_store.is_engine_enabled(engine_id):
             continue
@@ -119,7 +119,7 @@ async def verify(project, adapter, model, provider_id, *, timeout=60):
                     async for event in events:
                         if event.type in {'error', 'tool_call', 'tool_call_update', 'interaction_request'}:
                             raise _ProbeFailure('引擎报错或尝试调用工具，无工具测试未通过')
-                        if event.type in {'usage_update', 'session_started'} and event.data.get('model'):
+                        if event.type in {'usage_update', 'session_started', 'session_info_update'} and event.data.get('model'):
                             if event.data['model'] != model:
                                 raise _ProbeFailure('引擎报告的实际模型与指定模型不一致')
                             confirmed_model = True

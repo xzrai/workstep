@@ -286,6 +286,7 @@ def prepare_start_from_step_without_parent(
     instance_id: str,
     current_workflow_steps: Callable[[object, Task], dict],
     reset_session: bool = False,
+    reset_followup: str | None = None,
     feedback_inputs: dict[str, dict] | None = None,
 ) -> PreparedWorkflowRun:
     """Create the initial run from one step, reusing passed upstream steps."""
@@ -370,9 +371,12 @@ def prepare_start_from_step_without_parent(
         WorkflowRun.routing_state_json,
     ])
     if reset_session:
+        from services.step_execution_config import resolve_step_provider_id, execution_reset_sequence
+        target = scheduler.steps[step_key]
         TaskStep.update(
             session_id=None,
-            session_provider=None,
+            session_provider=resolve_step_provider_id(target.engine, target.config or {}),
+            context_reset_sequence=execution_reset_sequence(task, step_key, reset_followup),
             pending_handoff_json=None,
         ).where(
             (TaskStep.task == task)

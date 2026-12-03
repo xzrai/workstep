@@ -228,7 +228,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
       setTestResults((current) => ({ ...current, [engineId]: result }))
       if (result.engine) {
         setEngines((current) => current.map((engine) =>
-          engine.id === engineId ? result.engine as EngineInfo : engine
+          engine.id === engineId ? { ...result.engine as EngineInfo, config: engine.config } : engine
         ))
       }
     } catch (testError) {

@@ -90,12 +90,28 @@ async def test_failed_verification_revokes_only_that_combination(tmp_path, monke
     assert [item['model'] for item in capabilities.options(project)] == ['other']
 
 
-async def test_wrong_actual_model_is_never_verified(tmp_path, monkeypatch):
+async def test_roundtable_can_list_verified_choices_across_providers(tmp_path, monkeypatch):
+    from services import delegation_capabilities as capabilities
+    store, adapter = Store(), Adapter()
+    monkeypatch.setattr(capabilities, 'config_store', store)
+    monkeypatch.setattr(capabilities, 'create_engine', lambda _: adapter)
+    project = SimpleNamespace(id='project', path=tmp_path)
+    await capabilities.verify(project, adapter, 'model-a', 'provider-a')
+    await capabilities.verify(project, adapter, 'model-b', 'provider-b')
+    assert capabilities.options(project) == []
+    assert {(item['model'], item['provider_id']) for item in capabilities.options(project, all_providers=True)} == {
+        ('model-a', 'provider-a'), ('model-b', 'provider-b'),
+    }
+
+
+@pytest.mark.parametrize("model_event", ["usage_update", "session_info_update"])
+async def test_wrong_actual_model_is_never_verified(tmp_path, monkeypatch, model_event):
     from services import delegation_capabilities as capabilities
     store, adapter = Store(), Adapter()
     monkeypatch.setattr(capabilities, 'config_store', store)
     async def wrong(**kwargs):
-        yield InternalEvent(type='usage_update', data={'model': 'fallback'})
+        yield InternalEvent(type='session_started', data={'session_id': 'native', 'model': 'requested'})
+        yield InternalEvent(type=model_event, data={'model': 'fallback'})
         yield InternalEvent(type='agent_message_chunk', data={'content': {'text': kwargs['prompt'].split()[-1]}})
         yield InternalEvent(type='status', data={'status': 'done'})
     adapter.spawn_coordinator = wrong
@@ -103,6 +119,19 @@ async def test_wrong_actual_model_is_never_verified(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='暂不支持'):
         await capabilities.verify(project, adapter, 'requested', '')
     assert capabilities.options(project) == []
+
+
+async def test_codex_runtime_model_update_verifies_both_turns(tmp_path, monkeypatch):
+    from services import delegation_capabilities as capabilities
+    store, adapter = Store(), Adapter()
+    monkeypatch.setattr(capabilities, 'config_store', store)
+    async def current(**kwargs):
+        yield InternalEvent(type='session_started', data={'session_id': 'native'})
+        yield InternalEvent(type='session_info_update', data={'model': kwargs['model']})
+        yield InternalEvent(type='agent_message_chunk', data={'content': {'text': kwargs['prompt'].split()[-1]}})
+        yield InternalEvent(type='status', data={'status': 'done'})
+    adapter.spawn_coordinator = current
+    assert (await capabilities.verify(SimpleNamespace(id='project', path=tmp_path), adapter, 'requested', ''))['checks'] == ['create', 'followup']
 
 
 async def test_configured_names_and_legacy_verified_flag_cannot_bypass_project_ledger(runtime, monkeypatch, tmp_path):

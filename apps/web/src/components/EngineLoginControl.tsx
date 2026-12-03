@@ -24,6 +24,7 @@ export default function EngineLoginControl({ engineId, active, onAuthenticated, 
   const generation = useRef(0)
   const mounted = useRef(true)
   const notified = useRef('')
+  const observedLogin = useRef('')
   const changed = useRef(onAuthenticated)
   changed.current = onAuthenticated
 
@@ -39,7 +40,8 @@ export default function EngineLoginControl({ engineId, active, onAuthenticated, 
   const receive = (next: EngineLoginState | null) => {
     setState(next)
     if (next?.phase !== 'waiting_code') setCode('')
-    if (next?.phase === 'succeeded' && notified.current !== next.id) {
+    if (pending(next)) observedLogin.current = next!.id
+    if (next?.phase === 'succeeded' && observedLogin.current === next.id && notified.current !== next.id) {
       notified.current = next.id
       void Promise.resolve(changed.current()).catch(() => {})
     }
@@ -78,6 +80,7 @@ export default function EngineLoginControl({ engineId, active, onAuthenticated, 
         : action === 'cancel' ? await engineApi.cancelLogin(engineId, state!.id)
           : await engineApi.submitLoginCode(engineId, state!.id, value)
       if (!mounted.current) return
+      if (action === 'start') observedLogin.current = next.id
       receive(next)
       setReady(true)
     } catch (cause) {

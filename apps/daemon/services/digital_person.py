@@ -392,8 +392,12 @@ def prompt_parts_for_project(project) -> dict[str, str]:
         "workstep-cli is a skill name, not an executable; use its documented invocation for this runtime for all CLI operations. "
         "Then first list the current message sender's saved preferences: memory preferences --self --json. "
         "The response owner identifies the sender for every entry; if unknown, never assume whose preferences apply. "
+        "If the ID lookup is empty or the user asks about preferences across identities, use context get --json for the current sender_name, "
+        "then memory preferences --sender-name \"NAME\" --json when host-authorized. "
+        "Name matches are candidates: retain each source owner and apply cross-ID preferences only when context establishes the same person. "
         "Page with --cursor next_cursor until has_more:false. Apply relevant conditions, with current explicit requests first; list every entry when asked. "
         "For historical recall or stored knowledge missing from context, use memory search/read. "
+        "Use memory search --person \"NAME\" for knowledge about a named person; this matches entities, not authenticated ownership. "
         "For overviews, omit --with-sources; fetch originals only to verify wording/context. Reuse results; stop when sufficient."),
         prompt_section("standing_memory_and_reminders",
         "In the host's main conversation, save explicitly requested standing agreements with digital-hub remember; confirm only after success. "

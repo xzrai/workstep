@@ -9,7 +9,7 @@ import GitChanges from '../src/components/git/GitChanges'
 import { GitApiContext } from '../src/components/git/GitApiContext'
 import { createPanelGitWrites, PanelGitWritesContext } from '../src/components/git/gitPanelWrites'
 
-for (const outcome of ['success', 'partial', 'failure', 'refresh failure', 'denied'] as const) test(`bulk discard: ${outcome}`, async () => {
+for (const outcome of ['success', 'cancelled', 'failure', 'refresh failure', 'denied'] as const) test(`bulk discard: ${outcome}`, async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div')), root = createRoot(container)
   let state = { id: `bulk-${outcome}`, snapshot: 's0', files: ['a.ts', 'b.ts', 'c.ts', 'untouched.ts'].map(path => ({ path, old_path: null, index_status: ' ', worktree_status: 'M', staged: false, untracked: path === 'b.ts', conflict: false, submodule: false })) } as GitStatus
@@ -19,11 +19,15 @@ for (const outcome of ['success', 'partial', 'failure', 'refresh failure', 'deni
   const api = { ...gitApi, discard: async (...args: Parameters<typeof gitApi.discard>) => {
     calls.push(args)
     if (calls.length === 1) await new Promise<void>(resolve => { release = resolve })
-    if (outcome === 'failure' || (outcome === 'partial' && args[1] === 'b.ts')) throw new Error('permission denied')
+    if (outcome === 'failure') throw new Error('permission denied')
     assert.equal(args[2], state.snapshot)
-    contents.set(args[1], 'restored')
-    state = { ...state, snapshot: `s${calls.length}`, files: state.files.filter(f => f.path !== args[1]) }
+    const restored = outcome === 'cancelled' ? args[1].slice(0, 1) : args[1]
+    for (const path of restored) contents.set(path, 'restored')
+    state = { ...state, snapshot: 'next', files: state.files.filter(f => !restored.includes(f.path)) }
     return state
+  }, cancelDiscard: async (id: string, token: string) => {
+    assert.deepEqual([id, token], [calls[0][0], calls[0][3]])
+    release()
   } }
   function Harness() {
     const [status, setStatus] = useState(state)
@@ -58,17 +62,17 @@ for (const outcome of ['success', 'partial', 'failure', 'refresh failure', 'deni
     assert.equal(calls.length, 1)
     assert.equal(confirm.disabled, true)
     assert.equal(container.querySelector<HTMLFieldSetElement>('fieldset')!.disabled, true)
-    await act(async () => release())
+    if (outcome === 'cancelled') await act(async () => container.querySelector<HTMLButtonElement>('.confirm-dialog-footer button')!.click())
+    else await act(async () => release())
     const successful = outcome === 'success' || outcome === 'refresh failure'
-    assert.deepEqual(calls.map(c => c[1]), successful ? ['a.ts', 'b.ts', 'c.ts'] : outcome === 'partial' ? ['a.ts', 'b.ts'] : ['a.ts'])
+    assert.deepEqual(calls.map(c => c[1]), [['a.ts', 'b.ts', 'c.ts']])
     assert.equal(contents.get('untouched.ts'), 'modified')
     assert.equal(check('untouched.ts').checked, false)
     assert.equal(refreshes, 1)
     assert.equal(container.querySelector('[role="dialog"]') === null, true)
-    assert.equal(container.querySelectorAll('input[type="checkbox"]').length, successful ? 1 : outcome === 'partial' ? 3 : 4)
+    assert.equal(container.querySelectorAll('input[type="checkbox"]').length, successful ? 1 : outcome === 'cancelled' ? 3 : 4)
     if (!successful) {
-      assert.match(container.textContent || '', /permission denied/)
-      assert.match(container.textContent || '', /未执行.*c.ts/s)
+      if (outcome === 'failure') assert.match(container.textContent || '', /permission denied/)
       assert.equal(check('b.ts').checked, true)
     }
     if (outcome === 'refresh failure') assert.match(container.textContent || '', /refresh failed/)
@@ -83,7 +87,7 @@ test('select all excludes conflicts and submodules; single discard keeps its sco
   const state = { id: 'bulk-ineligible', snapshot: 'review', files: ['tracked', 'new', 'conflict', 'submodule'].map(path => ({ path, old_path: null, index_status: ' ', worktree_status: 'M', staged: false, untracked: path === 'new', conflict: path === 'conflict', submodule: path === 'submodule' })) } as GitStatus
   const calls: unknown[][] = []
   let refreshes = 0
-  const api = { ...gitApi, discard: async (...args: Parameters<typeof gitApi.discard>) => { calls.push(args); return { ...state, snapshot: 'next', files: state.files.filter(f => f.path !== args[1]) } } }
+  const api = { ...gitApi, discard: async (...args: Parameters<typeof gitApi.discard>) => { calls.push(args); return { ...state, snapshot: 'next', files: state.files.filter(f => !args[1].includes(f.path)) } } }
   try {
     await act(async () => root.render(<I18nProvider><GitApiContext.Provider value={{ api, shared: false, readOnly: false, browseWorkspace: async () => { throw new Error('unused') } }}><GitChanges status={state} onRefresh={async () => { refreshes++ }} onDiff={() => {}} /></GitApiContext.Provider></I18nProvider>))
     const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === label)!
@@ -95,7 +99,7 @@ test('select all excludes conflicts and submodules; single discard keeps its sco
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="撤销修改 new"]')!.click())
     assert.match(container.querySelector('[role="dialog"]')?.textContent || '', /new/)
     await act(async () => container.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click())
-    assert.deepEqual(calls, [['bulk-ineligible', 'new', 'review']])
+    assert.deepEqual(calls.map(c => c.slice(0, 3)), [['bulk-ineligible', ['new'], 'review']])
     assert.equal(refreshes, 1)
     assert.equal(container.querySelector<HTMLInputElement>('input[aria-label="tracked"]')!.checked, true)
     assert.equal(container.querySelector('[role="dialog"]') === null, true)

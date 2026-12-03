@@ -8,6 +8,15 @@ import { useChatSessionStore } from '../stores/chatSessionStore'
 import type { AssistantChatMessage } from '../stores/assistantStore'
 import { useChatExecutionConfigStore } from '../stores/chatExecutionConfigStore'
 
+async function requestHistoryPage(sessionId: string, projectId: string, limit: number, offset: number) {
+  const start = runtimeStamp()
+  try {
+    return await chatSessionApi.get(sessionId, projectId, limit, offset)
+  } finally {
+    timeRuntimeMark('chat-history-request', start)
+  }
+}
+
 function normalizeMessages(messages: ChatSessionDetail['messages']) {
   return messages.map((message) => ({
     ...message,
@@ -28,7 +37,7 @@ export interface InitialSessionHistory {
 export async function loadInitialSessionHistory(sessionId: string, projectId: string): Promise<InitialSessionHistory> {
   const limit = await loadMessageHistoryPageSize()
   const unchangedMessages = useChatSessionStore.getState().sessions[sessionId]?.messages ?? []
-  const detail = await chatSessionApi.get(sessionId, projectId, limit, 0)
+  const detail = await requestHistoryPage(sessionId, projectId, limit, 0)
   return { projectId, detail, limit, unchangedMessages }
 }
 
@@ -82,7 +91,7 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
       const firstPage = prepared ? Promise.resolve(prepared.detail) : loadMessageHistoryPageSize().then(limit => {
         page.limit = limit
         if (!active) return null
-        return chatSessionApi.get(sessionId, projectId, page.limit, 0)
+        return requestHistoryPage(sessionId, projectId, page.limit, 0)
       })
       void firstPage
         .then((detail) => {
@@ -97,12 +106,14 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
           page.loading = false
           if (!refresh) callbacks.current.onLoaded(detail)
           store.newSession(detail.id)
+          const mergeStart = runtimeStamp()
           store.hydrateSession(
             detail.id,
             normalizeMessages(detail.messages || []),
             detail.running,
             unchangedMessages,
           )
+          timeRuntimeMark('chat-history-merge', mergeStart)
           setLoadedScope(`${projectId}/${sessionId}`)
           if (!refresh && started !== undefined) requestAnimationFrame(() => timeRuntimeMark('chat-history', started))
         })
@@ -138,14 +149,16 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
     page.loading = true
     try {
       page.limit = getMessageHistoryPageSize()
-      const detail = await chatSessionApi.get(currentSessionId, projectId, page.limit, page.offset)
+      const detail = await requestHistoryPage(currentSessionId, projectId, page.limit, page.offset)
       if (pageRef.current !== page) return
       const messages = detail.messages || []
       page.offset += messages.length
       page.hasOlder = messages.length === page.limit
       if (messages.length) {
         beforePrepend?.()
+        const mergeStart = runtimeStamp()
         useChatSessionStore.getState().hydrateSession(currentSessionId, normalizeMessages(messages), false)
+        timeRuntimeMark('chat-history-merge', mergeStart)
       }
     } catch {
       // Keep the offset so another upward scroll can retry this page.

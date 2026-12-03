@@ -179,6 +179,9 @@ _ADDITIVE_COLUMNS = {
         "dispatch_lineage_json": "TEXT",
     },
     "taskstep": {
+        "context_reset_sequence": "INTEGER NOT NULL DEFAULT 0",
+        "review_session_engine": "TEXT",
+        "review_session_provider": "TEXT",
         "waiting_interactions_json": "TEXT",
         "execution_config_json": "TEXT",
         "pending_handoff_json": "TEXT",

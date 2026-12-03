@@ -45,6 +45,7 @@ export function mountDirectTestPage(
   onBack?: () => void,
 ): () => void {
   const t = text.connectionTest
+  document.documentElement?.classList?.add('direct-test-active')
   root.innerHTML = `<main class="direct-test-page"><h1>${t.title}</h1><form class="webrtc-pair-form"><label for="test-key">${t.key}</label><input class="ws-input" id="test-key" type="password" autocomplete="off" minlength="24" maxlength="128" required><div class="webrtc-pair-footer"><a class="btn" href="?">${t.back}</a><button class="btn cancel" type="button" disabled>${t.stop}</button><button class="btn btn-primary" type="submit" disabled>全部测试</button></div></form><p class="direct-test-status" role="status" aria-live="polite">${t.waiting}</p><div class="direct-test-methods"></div></main>`
   const form = root.querySelector('form')!
   const key = root.querySelector<HTMLInputElement>('#test-key')!
@@ -259,5 +260,6 @@ export function mountDirectTestPage(
   return () => {
     cancel()
     window.removeEventListener('pagehide', cancel)
+    document.documentElement?.classList?.remove('direct-test-active')
   }
 }

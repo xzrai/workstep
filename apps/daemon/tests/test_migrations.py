@@ -1,6 +1,27 @@
 """Database schema bootstrap behavior exercised through the public model interface."""
 
 
+def test_legacy_review_sessions_gain_endpoint_binding_without_losing_execution(tmp_path):
+    from models import Task, TaskStep, init_db
+
+    path = str(tmp_path / 'legacy-review.db')
+    db = init_db(path)
+    task = Task.create(id='task', title='Task', cwd=str(tmp_path), created_at=1, updated_at=1)
+    TaskStep.create(task=task, step_key='build', session_id='execution', review_session_id='review')
+    for column in ('review_session_engine', 'review_session_provider', 'context_reset_sequence'):
+        db.execute_sql(f'ALTER TABLE taskstep DROP COLUMN {column}')
+    db.close()
+    for _ in range(2):
+        db = init_db(path)
+        try:
+            step = TaskStep.get(TaskStep.task == 'task')
+            assert step.session_id == 'execution' and step.review_session_id == 'review'
+            assert step.review_session_engine is None and step.review_session_provider is None
+            assert step.context_reset_sequence == 0
+        finally:
+            db.close()
+
+
 def test_existing_conversations_gain_reset_boundaries_without_losing_identity(tmp_path):
     from models import init_db
     from models.chat_session import ChatSession

@@ -68,7 +68,10 @@ class TaskStep(BaseModel):
     engine = pw.TextField(null=True)
     session_id = pw.TextField(null=True)  # 该任务该步骤专属的引擎会话（重跑时复用）
     session_provider = pw.TextField(null=True)  # 建立该会话时使用的供应商（供应商变更时失效）
+    context_reset_sequence = pw.IntegerField(default=0)
     review_session_id = pw.TextField(null=True)  # 该任务该步骤专属的审核会话（与执行会话隔离）
+    review_session_engine = pw.TextField(null=True)
+    review_session_provider = pw.TextField(null=True)
     execution_config_json = pw.TextField(null=True)  # 当前任务对流程步骤执行配置的覆盖
     pending_handoff_json = pw.TextField(null=True)  # 跨引擎重跑待消费的交接元数据
     waiting_interactions_json = pw.TextField(null=True)  # unresolved interaction IDs → tool_approval / user_input

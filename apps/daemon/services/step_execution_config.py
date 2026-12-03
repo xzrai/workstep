@@ -10,6 +10,31 @@ from services.config import resolve_execution_engine
 ACTIVE_STEP_CONFIG_STATUSES = {"running", "retrying", "rework"}
 
 
+def execution_reset_sequence(task, step_key, followup=None):
+    """Keep the reset's own user request, excluding all preceding context."""
+    if followup:
+        trigger = Message.select().where(
+            (Message.task == task) & (Message.step_key == step_key)
+            & (Message.channel == "execution") & (Message.role == "user")
+            & (Message.content == followup)
+        ).order_by(Message.sequence.desc()).first()
+        if trigger is not None:
+            return trigger.sequence
+    return task.next_message_sequence
+
+
+def resolve_step_provider_id(engine_id: str | None, config: dict) -> str:
+    """Resolve the current endpoint in a synchronous config/DB work unit."""
+    from engines.core.registry import create_engine
+
+    engine = create_engine(resolve_execution_engine(engine_id))
+    if engine is None:
+        raise ValueError(f"Unknown engine: {engine_id}")
+    configured = str(config.get("provider_id") or "").strip()
+    resolver = getattr(engine, "resolve_provider_id", None)
+    return str((resolver(configured) if callable(resolver) else configured) or "")
+
+
 def validate_execution_config(engine: str | None, config: dict) -> None:
     from engines.core.registry import create_engine
 
@@ -45,15 +70,21 @@ def prepare_execution_handoff(project, task, step, current: dict, target: dict,
     if not source_engine or (source_engine == target_engine and old_provider == new_provider):
         # An unrelated draft save must not discard an already prepared handoff.
         return
+    boundary = step.context_reset_sequence or 0
+    if context_mode == "none":
+        boundary = task.next_message_sequence
+        step.context_reset_sequence = boundary
     history = [{"id": row.id, "role": row.role, "content": row.content,
                 "status": row.run_status, "created_at": row.created_at.isoformat() if row.created_at else None}
                for row in Message.select().where(
                    (Message.task == task) & (Message.step_key == step.step_key)
                    & (Message.channel == "execution") & Message.role.in_(["user", "assistant"])
+                   & (Message.sequence >= boundary)
                ).order_by(Message.sequence)]
-    if history:
+    if history or context_mode == "none":
+        scope = f"task-{task.id}:{step.step_key}" + (f":context-{boundary}" if boundary else "")
         metadata = append_handoff_log(
-            project.workstep_dir, f"task-{task.id}:{step.step_key}", history,
+            project.workstep_dir, scope, history,
             source_engine=source_engine, target_engine=target_engine, mode=context_mode,
             source_provider=old_provider, target_provider=new_provider,
         )
@@ -275,6 +306,7 @@ class StepExecutionConfigService:
             step.save(only=[
                 TaskStep.execution_config_json,
                 TaskStep.pending_handoff_json,
+                TaskStep.context_reset_sequence,
             ])
 
         lock = self._operation_locks.setdefault(task_id, asyncio.Lock())

@@ -116,9 +116,11 @@ class CodexCLIEventMapper:
         # Codex CLI emits this when its automatic context compaction finishes.
         # Older/newer transports may wrap the message in ``event_msg``.
         compacted = obj
-        if event_type == "event_msg" and isinstance(obj.get("msg"), dict):
-            compacted = obj["msg"]
-            event_type = compacted.get("type", "")
+        if event_type == "event_msg":
+            nested = obj.get("msg") if isinstance(obj.get("msg"), dict) else obj.get("payload")
+            if isinstance(nested, dict):
+                compacted = nested
+                event_type = compacted.get("type", "")
         if event_type in {"context_compacted", "thread/compacted", "compacted"}:
             summary = (
                 compacted.get("summary")
@@ -145,6 +147,13 @@ class CodexCLIEventMapper:
         if event_type == "item.completed":
             item = obj.get("item", {})
             item_type = item.get("type", "")
+
+            if item_type in {"context_compaction", "contextCompaction", "compacted"}:
+                summary = item.get("summary") or item.get("compact_summary") or item.get("text")
+                return InternalEvent(
+                    type="compacted",
+                    data={"summary": str(summary)} if summary else {},
+                )
 
             if item_type == "collab_agent_tool_call":
                 agents_states = item.get("agents_states") or []
@@ -190,7 +199,7 @@ class CodexCLIEventMapper:
 
             elif item_type == "command_execution":
                 cmd = item.get("command", "")
-                output = item.get("output", "")
+                output = item.get("aggregated_output") or item.get("output", "")
                 is_error = item.get("exit_code", 0) != 0
                 if is_error and _SANDBOX_DENIAL_PATTERN.search(str(output or "")):
                     interaction_id = str(uuid.uuid4())

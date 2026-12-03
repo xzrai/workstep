@@ -394,3 +394,188 @@ test('WebRtcTransportClient.ping measures latency on matching p2p.pong, ignores 
   // Subsequent ping on closed transport rejects immediately.
   await assert.rejects(() => transport.ping(100), /not open/i)
 })
+
+test('verifyNonRelayCandidatePair detects LAN path in auto mode when testPath is omitted', () => {
+  const stats = new Map<string, Record<string, unknown>>([
+    ['t1', { type: 'transport', selectedCandidatePairId: 'cp1' }],
+    ['cp1', { type: 'candidate-pair', state: 'succeeded', localCandidateId: 'l1', remoteCandidateId: 'r1', currentRoundTripTime: 0.004 }],
+    ['l1', { type: 'local-candidate', candidateType: 'host', address: '192.168.1.20' }],
+    ['r1', { type: 'remote-candidate', candidateType: 'host', address: '192.168.1.5' }],
+  ]) as unknown as RTCStatsReport
+  const info = verifyNonRelayCandidatePair(stats)
+  assert.equal(info.testedPath, 'lan')
+  assert.equal(info.rttMs, 4)
+})
+
+test('WebRtcTransportClient pipelines window.update mid-stream while reading large responses', async () => {
+  const channel = new MockDataChannel()
+  const transport = new WebRtcTransportClient(channel)
+  let streamId = ''
+  const creditUpdates: number[] = []
+  channel.onSend = (raw) => {
+    if (typeof raw !== 'string') return
+    const msg = JSON.parse(raw) as { stream_id: string; type: string; payload: Record<string, unknown> }
+    if (msg.type === 'http.request' && msg.payload.phase === 'start') {
+      streamId = msg.stream_id
+      queueMicrotask(() => {
+        channel.emitMessage(JSON.stringify({
+          stream_id: streamId,
+          type: 'http.response',
+          payload: { phase: 'start', status: 200, headers: [['content-type', 'application/octet-stream']] },
+        }))
+        // Enqueue 16 chunks immediately (simulating a full burst arriving before reader drains all of them)
+        for (let i = 0; i < 16; i++) {
+          channel.emitMessage(encodeBinaryFrame(WebRtcBinaryKind.httpResponseBody, streamId, new Uint8Array([i]), false))
+        }
+      })
+      return
+    }
+    if (msg.type === 'window.update' && msg.stream_id === streamId) {
+      creditUpdates.push(Number(msg.payload.credits))
+    }
+  }
+
+  const res = await transport.fetch('https://signal.example.com/api/big')
+  // Backpressure: no credits granted before consumer starts reading
+  assert.deepEqual(creditUpdates, [])
+  const reader = res.body!.getReader()
+  // Read only 10 of 16 chunks (6 chunks still buffered): must ALREADY have pipelined a window.update!
+  for (let i = 0; i < 10; i++) {
+    const { done, value } = await reader.read()
+    assert.equal(done, false)
+    assert.equal(value![0], i)
+  }
+  assert.ok(creditUpdates.length >= 1, `expected proactive mid-stream window.update, got ${JSON.stringify(creditUpdates)}`)
+  assert.ok(creditUpdates.reduce((a, b) => a + b, 0) >= 8)
+  channel.emitMessage(JSON.stringify({ stream_id: streamId, type: 'http.response', payload: { phase: 'end' } }))
+  for (let i = 10; i < 16; i++) {
+    const { value } = await reader.read()
+    assert.equal(value![0], i)
+  }
+  assert.equal((await reader.read()).done, true)
+  transport.close()
+})
+
+test('installGlobalWebRtcTransport transparently retries idempotent GET on mid-flight DataChannel close without duplicating POST', async () => {
+  const { installDomEnvironment } = await import('./helpers/domEnv')
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://gateway.example.com/p2p/dev-shield/')
+  const { installGlobalWebRtcTransport } = await import('../src/webrtc/transportAdapter')
+  type TransportLike = Parameters<typeof installGlobalWebRtcTransport>[0]
+
+  let getAttempts = 0
+  let postAttempts = 0
+  const zombieTransport = {
+    isOpen: true,
+    async fetch(_input: RequestInfo | URL, init?: RequestInit) {
+      const method = (init?.method || 'GET').toUpperCase()
+      if (method === 'POST') {
+        postAttempts += 1
+        zombieTransport.isOpen = false
+        throw new TypeError('WebRTC DataChannel closed')
+      }
+      getAttempts += 1
+      zombieTransport.isOpen = false
+      throw new TypeError('WebRTC DataChannel closed')
+    },
+    createWebSocket() { throw new Error('unused') },
+  } as unknown as TransportLike
+
+  let freshGets = 0
+  let freshPosts = 0
+  const freshTransport = {
+    isOpen: true,
+    async fetch(_input: RequestInfo | URL, init?: RequestInit) {
+      const method = (init?.method || 'GET').toUpperCase()
+      if (method === 'POST') {
+        freshPosts += 1
+      } else {
+        freshGets += 1
+      }
+      return new Response(JSON.stringify({ ok: true, method }), { status: 200 })
+    },
+    createWebSocket() { throw new Error('unused') },
+  } as unknown as TransportLike
+
+  let waitReadyCalls = 0
+  const restore = installGlobalWebRtcTransport(zombieTransport, async () => {
+    waitReadyCalls += 1
+    return freshTransport
+  })
+  try {
+    // 1. Safe GET hitting zombie channel mid-flight transparently retries once on fresh transport.
+    const res = await globalThis.fetch('/api/sessions')
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { ok: true, method: 'GET' })
+    assert.equal(getAttempts, 1)
+    assert.equal(freshGets, 1)
+    assert.equal(waitReadyCalls, 1)
+
+    // 2. Non-idempotent POST that was ALREADY transmitted on an open channel must NOT be blindly re-sent.
+    zombieTransport.isOpen = true
+    await assert.rejects(
+      () => globalThis.fetch('/api/messages', { method: 'POST', body: '{}' }),
+      /WebRTC DataChannel closed/,
+    )
+    assert.equal(postAttempts, 1)
+    assert.equal(freshPosts, 0)
+  } finally {
+    restore()
+    await window.happyDOM.close()
+  }
+})
+
+test('installGlobalWebRtcTransport awaits active resume gate and routes to reconnected transport', async () => {
+  const { installDomEnvironment } = await import('./helpers/domEnv')
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://gateway.example.com/p2p/dev-gate/')
+  const { installGlobalWebRtcTransport } = await import('../src/webrtc/transportAdapter')
+  type TransportLike = Parameters<typeof installGlobalWebRtcTransport>[0]
+
+  let zombieCalls = 0
+  const zombieTransport = {
+    isOpen: true,
+    async fetch() {
+      zombieCalls += 1
+      throw new TypeError('WebRTC DataChannel closed')
+    },
+    createWebSocket() { throw new Error('unused') },
+  } as unknown as TransportLike
+
+  const freshTransport = {
+    isOpen: true,
+    async fetch() {
+      return new Response(JSON.stringify({ shielded: true }), { status: 200 })
+    },
+    createWebSocket() { throw new Error('unused') },
+  } as unknown as TransportLike
+
+  let releaseGate!: () => void
+  let gate: Promise<void> | null = new Promise<void>(resolve => {
+    releaseGate = resolve
+  })
+
+  const restore = installGlobalWebRtcTransport(
+    zombieTransport,
+    async () => freshTransport,
+    () => gate,
+  )
+  try {
+    const req = globalThis.fetch('/api/sessions', { method: 'POST', body: '{}' })
+    // While gate is pending, zombie transport has not been touched yet.
+    await Promise.resolve()
+    assert.equal(zombieCalls, 0)
+    // Gate finishes after fast resume probe detects dead channel and marks it closed.
+    zombieTransport.isOpen = false
+    gate = null
+    releaseGate()
+
+    const res = await req
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { shielded: true })
+    assert.equal(zombieCalls, 0)
+  } finally {
+    restore()
+    await window.happyDOM.close()
+  }
+})

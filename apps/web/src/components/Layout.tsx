@@ -23,6 +23,7 @@ import ChatSessionRenameDialog from './ChatSessionRenameDialog'
 import { useTaskStore } from '../stores/taskStore'
 import { useChatListStore } from '../stores/chatSessionStore'
 import { writeChatSessionDrag } from '../utils/chatSessionDrag'
+import { startSessionTouchGesture, reorderSessionIds } from '../utils/sidebarSessionTouch'
 import { useSidebarActivityStore } from '../stores/sidebarActivityStore'
 import { useRecentVisitsStore } from '../stores/recentVisitsStore'
 import { useSidebarActivity } from '../hooks/useSidebarActivity'
@@ -168,6 +169,7 @@ export default function Layout({ onSelectProject, children }: Props) {
     timer: number
   } | null>(null)
   const suppressSidebarClickUntilRef = useRef(0)
+  const sessionTouchCancelRef = useRef<(() => void) | null>(null)
   const [sessionMenu, setSessionMenu] = useState<{ x: number; y: number; sessionId: string; projectId: string; title: string; lifecycleProtected?: boolean; createGroup?: () => void } | null>(null)
   const [renameSessionId, setRenameSessionId] = useState<string | null>(null)
   const [renameSessionProjectId, setRenameSessionProjectId] = useState<string | null>(null)
@@ -358,6 +360,57 @@ export default function Layout({ onSelectProject, children }: Props) {
   }
 
   useEffect(() => cancelSidebarLongPress, [])
+  useEffect(() => () => sessionTouchCancelRef.current?.(), [compact])
+
+  const startSessionTouch = (
+    event: ReactPointerEvent<HTMLElement>, projectId: string, sessionId: string,
+    openMenu: (x: number, y: number) => void, reorderable: boolean,
+    touchGroups: { over: (x: number, y: number, sessionId: string) => boolean; drop: () => void; clear: () => void },
+  ) => {
+    if (event.pointerType !== 'touch') return
+    if (!event.isPrimary) { sessionTouchCancelRef.current?.(); return }
+    if (!reorderable) { startSidebarLongPress(event, openMenu); return }
+    if ((event.target as HTMLElement).closest('button, input')) return
+    cancelSidebarLongPress()
+    sessionTouchCancelRef.current?.()
+    const list = event.currentTarget.parentElement
+    let target: { id: string; before: boolean } | null = null
+    let movingGroup = false
+    sessionTouchCancelRef.current = startSessionTouchGesture(event, {
+      onMenu: openMenu,
+      onSuppressClick: () => { suppressSidebarClickUntilRef.current = Date.now() + 800 },
+      onDrag: (x, y) => {
+        setSessionMenu(null)
+        setDragSessionId(sessionId)
+        const row = document.elementsFromPoint(x, y)
+          .map(element => element.closest<HTMLElement>('[data-reorder-session]')).find(Boolean)
+        target = null
+        movingGroup = touchGroups.over(x, y, sessionId)
+        if (!movingGroup && row?.parentElement === list && row?.dataset.reorderProject === projectId && row.dataset.reorderSession !== sessionId) {
+          const rect = row.getBoundingClientRect()
+          target = { id: row.dataset.reorderSession!, before: y < rect.top + rect.height / 2 }
+        }
+        setDropSessionId(target?.id ?? null)
+        document.querySelectorAll('[data-touch-drop-position]').forEach(element => element.removeAttribute('data-touch-drop-position'))
+        if (target) row!.dataset.touchDropPosition = target.before ? 'before' : 'after'
+      },
+      onDrop: () => {
+        if (movingGroup) { touchGroups.drop(); return }
+        if (!target) return
+        const store = useChatListStore.getState()
+        const ids = (store.sessionsByProject[projectId] || []).map(item => item.id)
+        const next = reorderSessionIds(ids, sessionId, target.id, target.before)
+        if (next.join(',') !== ids.join(',')) void store.reorderSessions(projectId, next)
+      },
+      onFinish: () => {
+        touchGroups.clear()
+        setDragSessionId(null)
+        setDropSessionId(null)
+        document.querySelectorAll('[data-touch-drop-position]').forEach(element => element.removeAttribute('data-touch-drop-position'))
+        sessionTouchCancelRef.current = null
+      },
+    })
+  }
 
   const openMoreMenuAt = (kind: 'project' | 'workflow', id: string, x: number, y: number) => {
     const project = projects.find(p => kind === 'project' ? p.id === id : p.workflows.some(w => w.id === id))
@@ -942,7 +995,7 @@ export default function Layout({ onSelectProject, children }: Props) {
                           </Button>
                         </div>
                       )}
-                      <SidebarSessionGroups key={`${p.id}:${source}`} projectId={p.id} source={source} sessions={visibleSessions} canManage={can('session.manage')} onCreateSession={can('session.create') && can('session.manage') ? groupId => createSession(p, groupId) : undefined} creatingSession={creatingSession} runningSessions={runningChatSessions} renderSession={(session, createGroup) => {
+                      <SidebarSessionGroups key={`${p.id}:${source}`} projectId={p.id} source={source} sessions={visibleSessions} canManage={can('session.manage')} onCreateSession={can('session.create') && can('session.manage') ? groupId => createSession(p, groupId) : undefined} creatingSession={creatingSession} runningSessions={runningChatSessions} renderSession={(session, createGroup, touchGroups) => {
                         const isRoundtable = session.kind === 'roundtable'
                         const typeLabel = isRoundtable ? t('roundtable.title') : undefined
                         const isDragSource = dragSessionId === session.id
@@ -973,7 +1026,7 @@ export default function Layout({ onSelectProject, children }: Props) {
                             setRenameSessionProjectId(p.id)
                             setRenameSessionValue(session.title)
                           }}
-                          onPointerDown={(e) => startSidebarLongPress(e, (x, y) => openSessionMenuAt(p.id, session.id, session.title, x, y, createGroup))}
+                          onPointerDown={(e) => startSessionTouch(e, p.id, session.id, (x, y) => openSessionMenuAt(p.id, session.id, session.title, x, y, createGroup), can('session.manage') && renameSessionId !== session.id && !isMultiSelect, touchGroups)}
                           onPointerMove={moveSidebarLongPress}
                           onPointerUp={cancelSidebarLongPress}
                           onPointerCancel={cancelSidebarLongPress}
@@ -984,6 +1037,8 @@ export default function Layout({ onSelectProject, children }: Props) {
                           onContextMenu={(e) => openSessionMenu(e, p.id, session.id, session.title, createGroup)}
                           onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHoveredSessionId(session.id) }}
                           className="layout-session-row ws-row"
+                          data-reorder-session={session.id}
+                          data-reorder-project={p.id}
                           data-hub-session={session.lifecycle_protected || undefined}
                           data-selected={isSelected}
                           data-active={location.pathname === '/chat' && activeSessionId === session.id}
@@ -1019,9 +1074,7 @@ export default function Layout({ onSelectProject, children }: Props) {
                             if (!ids.includes(dragId) || !ids.includes(targetId)) return
                             const rect = e.currentTarget.getBoundingClientRect()
                             const before = e.clientY < rect.top + rect.height / 2
-                            const next = ids.filter((id) => id !== dragId)
-                            const targetIndex = next.indexOf(targetId)
-                            next.splice(before ? targetIndex : targetIndex + 1, 0, dragId)
+                            const next = reorderSessionIds(ids, dragId, targetId, before)
                             if (next.join(',') !== ids.join(',')) {
                               void useChatListStore.getState().reorderSessions(p.id, next)
                             }

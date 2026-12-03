@@ -537,6 +537,14 @@ class WebRtcPeerSession:
                 await asyncio.gather(self._port_probe_task, return_exceptions=True)
             nominated = self.ice._nominated.get(1)
             self.candidate_info = verify_direct_candidate_pair(nominated, address_family=self.address_family)
+            nominated_transport = getattr(getattr(nominated, "protocol", None), "transport", None)
+            nominated_sock = nominated_transport.get_extra_info("socket") if nominated_transport is not None else None
+            if nominated_sock is not None:
+                for opt in (socket.SO_SNDBUF, socket.SO_RCVBUF):
+                    try:
+                        nominated_sock.setsockopt(socket.SOL_SOCKET, opt, 1024 * 1024)
+                    except OSError:
+                        pass
             logger.info(
                 "WebRTC direct ICE connected session=%s local=%s remote=%s",
                 self.session_id,

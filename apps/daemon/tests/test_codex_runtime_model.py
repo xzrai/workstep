@@ -53,3 +53,113 @@ async def test_cli_parser_emits_native_model_for_the_current_thread(tmp_path):
     engine._process = SimpleNamespace(stdout=stream)
     events = [event async for event in engine._parse_stdout(model_since=1796086800, codex_home=str(tmp_path))]
     assert any(event.type == "session_info_update" and event.data == {"model": "native-real-model"} for event in events)
+
+
+async def test_codex_cli_detects_rollout_and_item_compaction_without_blocking(tmp_path, monkeypatch):
+    from engines.codex import CodexEngine
+    from engines.codex_runtime_model import rollout_size, runtime_compaction_event
+
+    engine = CodexEngine()
+    item_event = engine._map_event({
+        "type": "item.completed",
+        "item": {"id": "cmp-1", "type": "context_compaction", "summary": "保留关键上下文"},
+    })
+    assert item_event is not None and item_event.type == "compacted"
+    assert item_event.data == {"summary": "保留关键上下文"}
+
+    payload_event = engine._map_event({
+        "type": "event_msg",
+        "payload": {"type": "context_compacted"},
+    })
+    assert payload_event is not None and payload_event.type == "compacted"
+
+    sid = "12345678-1234-4234-9234-123456789def"
+    folder = tmp_path / "sessions" / "2026" / "12" / "03"
+    folder.mkdir(parents=True)
+    rollout = folder / f"rollout-{sid}.jsonl"
+    rollout.write_text(json.dumps({"type": "compacted", "timestamp": "2026-12-03T01:00:00Z"}) + "\n")
+
+    before = await rollout_size(sid, str(tmp_path))
+    assert before > 0
+    # Old compaction before this turn must NOT trigger a new compacted event.
+    assert await runtime_compaction_event(sid, str(tmp_path), after_offset=before) is None
+
+    # Appending a new compacted record during the turn MUST emit compacted.
+    with rollout.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({"type": "compacted", "timestamp": "2026-12-03T02:00:00Z"}) + "\n")
+    detected = await runtime_compaction_event(sid, str(tmp_path), after_offset=before)
+    assert detected is not None and detected.type == "compacted"
+
+    # Verify non-blocking execution via asyncio.to_thread.
+    import engines.codex_runtime_model as module
+    original = module._read_compaction
+    def slow(*args, **kwargs):
+        time.sleep(0.12)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(module, "_read_compaction", slow)
+    task = asyncio.create_task(runtime_compaction_event(sid, str(tmp_path), after_offset=before))
+    start = asyncio.get_running_loop().time()
+    await asyncio.sleep(0.02)
+    assert asyncio.get_running_loop().time() - start < 0.09
+    assert (await task).type == "compacted"
+
+
+async def test_codex_spawn_emits_rollout_compaction_once_without_duplicating_stdout(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from engines.codex import CodexEngine
+
+    sid = "12345678-1234-4234-9234-123456789abc"
+    folder = tmp_path / "sessions" / "2026" / "12" / "03"
+    folder.mkdir(parents=True)
+    rollout = folder / f"rollout-{sid}.jsonl"
+    rollout.write_text(json.dumps({"type": "compacted", "timestamp": "2026-12-03T01:00:00Z"}) + "\n")
+
+    class FakeStdin:
+        def write(self, _data): pass
+        async def drain(self): pass
+        def close(self): pass
+
+    class FakeStderr:
+        async def read(self, _n=-1): return b""
+
+    def make_process(stdout_events, *, append_rollout_compaction=False):
+        stdout = asyncio.StreamReader()
+        for item in stdout_events:
+            stdout.feed_data((json.dumps(item) + "\n").encode())
+        stdout.feed_eof()
+
+        async def wait():
+            if append_rollout_compaction:
+                with rollout.open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps({"type": "compacted", "timestamp": "2026-12-03T02:00:00Z"}) + "\n")
+            return 0
+
+        return SimpleNamespace(stdin=FakeStdin(), stdout=stdout, stderr=FakeStderr(), wait=wait)
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
+
+    # Case 1: stdout omits both thread.started and compaction on resume, rollout appends compacted -> spawn yields 1 compacted event.
+    monkeypatch.setattr(
+        asyncio, "create_subprocess_exec",
+        lambda *_a, **_kw: asyncio.sleep(0, result=make_process([
+            {"type": "turn.started"},
+            {"type": "item.completed", "item": {"id": "m1", "type": "agent_message", "text": "ok"}},
+            {"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}},
+        ], append_rollout_compaction=True)),
+    )
+    events = [e async for e in CodexEngine().spawn(prompt="hi", cwd=str(tmp_path), session_id=sid)]
+    assert [e.type for e in events].count("compacted") == 1
+
+    # Case 2: stdout already emits compaction AND rollout appends one -> spawn still yields only 1 compacted event.
+    monkeypatch.setattr(
+        asyncio, "create_subprocess_exec",
+        lambda *_a, **_kw: asyncio.sleep(0, result=make_process([
+            {"type": "thread.started", "thread_id": sid},
+            {"type": "item.completed", "item": {"id": "c1", "type": "context_compaction"}},
+            {"type": "item.completed", "item": {"id": "m2", "type": "agent_message", "text": "ok"}},
+            {"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}},
+        ], append_rollout_compaction=True)),
+    )
+    events_dedup = [e async for e in CodexEngine().spawn(prompt="hi", cwd=str(tmp_path), session_id=sid)]
+    assert [e.type for e in events_dedup].count("compacted") == 1

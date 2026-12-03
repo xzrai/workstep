@@ -124,4 +124,23 @@ PC `TaskTableView.tsx` 与移动端共用 `components/useTaskBulkActions.tsx`，
 
 运行中追加需求由 daemon `services/step_live_messages.py` 在引擎确认送达时关联消息与 `StepRun`，`delivered_step_messages` 在项目数据库执行器内按消息序号读取同任务、同步骤、同流程运行已送达的执行／审核消息。`review_messages.py::evaluate` 将其加入审核契约，恢复缺少追加消息的旧审核检查点时重新组装；`step_execution_messages.py::start` 在审核返工提示词中继承这些消息，并明确后续要求优先于冲突的旧要求和审核反馈。未送达、失败、其他任务／步骤／运行的消息不参与。入口沿用阶段消息 API／CLI，无新增接口；回归为 `tests/test_review_gate.py` 的追加消息→审核→返工（恢复／无状态引擎）、审核中追加、检查点恢复、作用域隔离及慢 SQL canary，既有投递行为见 `tests/test_live_step_message.py`。
 
-任务聊天的执行目录相对产物链接（如 `../archive/2/report.html`）由 `apps/web/src/utils/taskArtifactFileLinks.ts` 按当前任务产物列表的步骤、轮次和轮内路径精确解析。`TaskDetailPage.tsx` 通过 `TaskFilePreview.resolvePath` 注入，`MarkdownContent.tsx` 在打开统一文件预览前转换路径，普通任务与分享页共用；未匹配路径沿用文件 API 的原有边界校验。回归见 `apps/web/tests/taskArtifactFileLinks.test.tsx`，覆盖轮次、步骤、嵌套路径、越界路径及普通／分享预览点击。
+任务聊天的执行目录相对产物链接（如 `../archive/2/report.html`）由 `apps/web/src/utils/taskArtifactFileLinks.ts` 按当前任务产物列表的步骤、轮次和轮内路径精确解析。`TaskDetailPage.tsx` 通过 `TaskFilePreview.resolvePath` 注入，产物列表用 ref 读取最新快照，保持文件能力对象稳定，避免分享刷新重复加载已打开预览；`MarkdownContent.tsx` 在打开统一文件预览前转换路径，普通任务与分享页共用；未匹配路径沿用文件 API 的原有边界校验。回归见 `apps/web/tests/taskArtifactFileLinks.test.tsx` 和 `gatewayShareApp.test.tsx`，覆盖轮次、步骤、嵌套路径、越界路径、普通／分享预览点击与刷新期间不重复读取。
+
+
+任务审核会话端点：`apps/daemon/services/review_gate.py::ReviewGate.evaluate` 在调用当前审核引擎前核对 `TaskStep.review_session_engine/review_session_provider` 与解析后的引擎、供应商；相同端点复用审核会话，切换端点或旧记录缺少绑定时以当前审核契约与执行结果新建，不影响执行会话。失败清理审核会话及端点绑定。字段由 `models/task.py` 持有，`models/migrations.py` 为旧项目增补。行为回归：`tests/test_review_session_endpoint.py`（显式／默认供应商切换、引擎切换、旧记录、相同端点复用和慢 SQL canary）、`tests/test_review_gate.py`、`tests/test_migrations.py`。
+
+任务用户消息实时展示：`apps/web/src/stores/taskStore.ts::handleWsEvent` 保留 AG-UI 用户正文及署名；`components/taskConversationFeed.ts` 与 `pages/taskDetailChat.ts` 按消息 ID 合并实时／历史用户气泡，忽略没有正文的投递回执。`hooks/useTaskHistory.ts` 的首次加载与消息／重连刷新共用可取消的退避重试，不并发重复拉取。入口沿用任务历史 API 与订阅协议；回归：`tests/taskMetadataSync.test.ts`、`taskHistory.test.tsx`、`taskConversationFeed.test.ts`、`taskDetailChat.test.ts`。
+
+
+工作流真实模型验收：`apps/daemon/scripts/check_workflow_live.py` 在隔离配置／项目和随机本机端口启动生产 HTTP、WebSocket 与运行时，显式 `--live` 才调用真实引擎；`workflow_live_scenarios.py` 持有上下文、原生续办、供应商／引擎切换、重建会话、背景更新、幂等、断线回补、运行时重建、实时插入、停止续办、人工审核返工和并行汇合场景。`workflow_live_contracts.py` 校验随机标记、用户原文／顺序及执行／审核会话绑定，`apps/web/scripts/check-workflow-trace.ts` 用真实事件重放生产 store 和消息时间线。离线断言与慢报告 I/O 回归：`tests/test_workflow_live_contracts.py`；运行、结果及未覆盖边界见 [真实引擎验收](../workflow-live-acceptance.md)。
+
+显式重建阶段会话的供应商绑定：`services/workflow_runtime.py::restart_from_step` 和 `workflow_start.py::prepare_start_from_step_without_parent` 在项目数据库工作单元内经 `step_execution_config.py::resolve_step_provider_id` 解析当前有效配置；重建清除会话和待交接引用，同时记录当前供应商，避免已有成功历史被误判为未授权的供应商变更。普通续办的交接校验保持原边界。`workflow_restart.py::create_restart_run` 持久化绑定；回归 `tests/test_step_handoff.py::test_explicit_reset_rebinds_nondefault_provider_and_reinjects_context` 经真实 API 覆盖有／无父运行、非默认供应商、完整提示词重新注入及慢解析 canary。
+
+真实验收完整目录由 `scripts/workflow_live_matrix.py` 维护，见 [28 类／175 项用例](../workflow-live-cases.md)。`workflow_live_scenarios.py` 注册 `workflow_live_edges/routing/faults/gateway/permissions/context_edges/restart/concurrency/reviews/operations/remaining.py`，分别持有触发入口、分支产物、网络故障、隔离 Gateway／实际 WebRTC、工具授权、上下文变化、完整 daemon 崩溃、并发隔离、审核返工、工具资源和浏览器边界。`workflow_live_gateway_server.py`、`workflow_live_daemon_child.py` 是真实服务子进程入口。`workflow_live_report.py` 生成 HTML 逐项报告；`apps/web/scripts/capture-workflow-live.mjs` 用实际 Chromium 检查产品界面、双客户端、刷新与历史失败重试并保存截图。运行失败、能力前提缺失和用户排除分别记录，不计为通过。
+
+重建上下文边界由 `TaskStep.context_reset_sequence`（含旧库迁移）持久化，`step_execution_config.py::execution_reset_sequence/prepare_execution_handoff` 仅交接边界之后的消息，并使用新的交接日志作用域，防止后续引擎／供应商切换复活已清除历史；步骤配置、任务流程配置及重启入口共同维护。回归 `tests/test_step_handoff.py`、`tests/test_migrations.py`，真实链路 `reset_session → provider_switch_back`。
+
+上游输入路径变化由 `services/prompt.py::_input_snapshot_parts` 比较当前输入快照，首次完整注入，原生续办／重试只在变化时注入 `updated_inputs`；下游读新一轮产物，无需重建会话。回归 `tests/test_manual_step_start.py` 的实际 API 上游返工用例、`test_prompt_sections.py`；真实链路 `workflow_live_routing.py::upstream_update`。`task_runner.py::_with_engine_idle_timeout` 在引擎吞掉取消时仍按截止时间失败，覆盖 `tests/test_engine_idle_timeout.py`；`manual_step_start.py::stop_manual_wait` 同时收尾人工待审，覆盖 `tests/test_manual_step_start.py` 和真实 `review_stop`。
+
+
+手动停止后接受已有产物的主任务收尾由 `services/task_state.py::settle_manual_completion` 统一持有，调用入口为 `failed_step_completion.py` 和人工审核决策。当前执行范围全部通过则完成主任务；停止的目标已被接受且只剩未启动下游时转为 waiting/manual_continue，并暂停原运行，不启动模型；其他阶段仍取消或失败时保留原中断状态。真实 HTTP、看板列表、AG-UI 完成事件回归在 `tests/test_task_completion_updates.py`，审核兼容见 `tests/test_review_gate.py`，慢 SQL canary 见 `test_api_contracts.py::test_set_failed_step_complete_api_does_not_block_health`；真实模型与工具操作链在 `scripts/workflow_live_manual_completion.py::stopped_step_completion`（13.07）。

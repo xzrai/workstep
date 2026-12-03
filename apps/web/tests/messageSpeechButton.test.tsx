@@ -1,12 +1,14 @@
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { installDomEnvironment } from './helpers/domEnv'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import MessageResponseFooter from '../src/components/MessageResponseFooter'
 import { OUTPUT_CHANGED, speechOutputApi } from '../src/api/speechOutput'
 import { outputStatus } from './fixtures/speechOutput'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('all completed replies expose shared speech actions, deduplicate settings and switch playback', async () => {
   const {window}=installDomEnvironment()

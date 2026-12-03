@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def without_segment_period(text):
-    """A pause ends an audio segment, not necessarily a sentence.
+    """Hide a speculative terminal stop while the utterance is still growing.
 
     Keep inner punctuation, questions/exclamations and ellipses. The bundled
     Chinese/English model emits fullwidth stops even for English; handle ASCII too.
@@ -47,8 +47,9 @@ class StreamingDecoder:
         endpoint = not final and self.recognizer.is_endpoint(self.stream)
         if partial and (final or endpoint) and not any(c in partial for c in ',，.。．!?！？;；:：'):
             # Re-punctuating already punctuated ASR text duplicates commas/stops
-            # and can break decimal numbers. Only strip the model-added final stop.
-            partial = without_segment_period(self.punctuate(partial))
+            # and can break decimal numbers. Keep committed sentence boundaries:
+            # the composer concatenates completed Chinese segments directly.
+            partial = self.punctuate(partial).strip()
         text = self.join(self.prefix, partial)
         if final:
             self.session_id = None
@@ -80,8 +81,8 @@ class SegmentDecoder:
         if not final and not preview:
             return ''
         if self.text is None:
-            self.text = without_segment_period(self.decode(self.chunks)) if self.chunks else ''
-        text = self.text
+            self.text = self.decode(self.chunks).strip() if self.chunks else ''
+        text = self.text if final else without_segment_period(self.text)
         if final:
             self.session_id = None
             self.chunks = []

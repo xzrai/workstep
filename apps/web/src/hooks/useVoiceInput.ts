@@ -204,7 +204,7 @@ export function useVoiceInput(options: Options) {
         const turn = recognitionTurn(r)
         // VAD locates the boundary; low-confidence frames can still contain
         // quiet final syllables. Final decoding must include that PCM too.
-        const candidate = (!r.segments || r.deliverSegments) && r.streaming === 'segment' && turn?.candidate && r.candidateAt !== turn.lastVoice
+        const candidate = r.streaming === 'segment' && turn?.candidate && r.candidateAt !== turn.lastVoice
         if (!r.queue.length && !segmentComplete && !candidate) break
         const buffered = r.streaming === 'segment' || r.streaming === 'final'
         const streamingBatch = r.phoneCall && r.streaming === 'native' ? PHONE_STREAM_BATCH : 8000
@@ -325,7 +325,9 @@ export function useVoiceInput(options: Options) {
       r.queued = tail.hasSpeech ? r.queued + samples.length : tail.samples
     }
     tail.turn = turn
-    if (turn.canCommit) {
+    // Dictation keeps the recording's acoustic context across pauses so ASR
+    // can revise clause punctuation. Only dialogue delivers separate turns.
+    if (r.deliverSegments && turn.canCommit) {
       tail.complete = true
       segments.push(newSegment())
     }

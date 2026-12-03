@@ -1,12 +1,14 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import GatewayPlatformSettings, { validGatewayPlatformUrl } from '../src/pages/GatewayPlatformSettings'
 import RemoteAccessSettings from '../src/pages/RemoteAccessSettings'
 import { useManagedModeStore } from '../src/stores/managedModeStore'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('changed signing key explains recovery and clears trust only after confirmation', async () => {
  const { window } = installDomEnvironment(); const original = globalThis.fetch

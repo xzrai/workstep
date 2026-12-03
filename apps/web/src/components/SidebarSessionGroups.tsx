@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { chatGroupApi, type ChatGroup, type GroupMutation } from '../api/chatGroups'
 import type { ChatSessionSummary } from '../api/conversations'
@@ -8,6 +8,7 @@ import { useChatWorkspaceStore } from '../stores/chatWorkspaceStore'
 import { useRecentVisitsStore } from '../stores/recentVisitsStore'
 import { appearanceStorage } from '../utils/appearanceStorage'
 import { CHAT_SESSION_DRAG_TYPE, readChatSessionDrag } from '../utils/chatSessionDrag'
+import { startSessionTouchGesture } from '../utils/sidebarSessionTouch'
 import ConfirmDialog from './ConfirmDialog'
 import { SidebarActionMenu, SidebarActionItem } from './SidebarActionMenu'
 
@@ -23,7 +24,13 @@ const GROUP_DRAG_TYPE = 'application/x-workstep-chat-group'
 type AnchorRect = { left: number; top: number; width: number; height: number }
 type GroupDropPosition = 'before' | 'inside' | 'after'
 
-function groupDropPosition(event: DragEvent): GroupDropPosition {
+interface SessionTouchGroups {
+  over: (x: number, y: number, sessionId: string) => boolean
+  drop: () => void
+  clear: () => void
+}
+
+function groupDropPosition(event: { currentTarget: Element; clientY: number }): GroupDropPosition {
   const { top, height } = event.currentTarget.getBoundingClientRect()
   const offset = event.clientY - top
   if (offset < height / 4) return 'before'
@@ -88,7 +95,7 @@ export default function SidebarSessionGroups({ projectId, source, sessions, canM
   onCreateSession?: (groupId: string) => Promise<string | undefined>
   creatingSession?: boolean
   runningSessions?: Record<string, boolean>
-  renderSession: (session: ChatSessionSummary, onCreateGroup: () => void) => ReactNode
+  renderSession: (session: ChatSessionSummary, onCreateGroup: () => void, touchGroups: SessionTouchGroups) => ReactNode
 }) {
   const { t } = useI18n()
   const compact = useCompactLayout()
@@ -109,6 +116,9 @@ export default function SidebarSessionGroups({ projectId, source, sessions, canM
   const [groupDrop, setGroupDrop] = useState<{ id: string; position: GroupDropPosition } | null>(null)
   const draggedGroup = useRef<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const touchGroupCancel = useRef<(() => void) | null>(null)
+  const touchSessionMove = useRef<GroupMutation | null>(null)
+  useEffect(() => () => touchGroupCancel.current?.(), [compact, projectId])
   useEffect(() => {
     const clear = () => { setDropTarget(null); setGroupDrop(null) }
     const finish = () => { draggedGroup.current = null; clear() }
@@ -194,6 +204,58 @@ export default function SidebarSessionGroups({ projectId, source, sessions, canM
     }
     return true
   }
+  const touchElement = (x: number, y: number) => document.elementsFromPoint(x, y)
+    .find(element => rootRef.current?.contains(element))
+  const clearTouchGroups = () => { touchSessionMove.current = null; setDropTarget(null) }
+  const touchGroups: SessionTouchGroups = {
+    over: (x, y, sessionId) => {
+      clearTouchGroups()
+      const element = touchElement(x, y)
+      if (!element || !canManage || busy || !loaded) return false
+      const session = sessions.find(item => item.id === sessionId)
+      if (!session || session.lifecycle_protected) return false
+      const groupId = element.closest<HTMLElement>('[data-session-group]')?.dataset.sessionGroup ?? null
+      const ungrouped = element.closest('.sidebar-session-group-ungrouped')
+      if (!groupId && !ungrouped) return false
+      const group = groups.find(item => item.id === groupId)
+      const current = groups.find(item => item.session_ids.includes(sessionId))
+      if (group?.source !== source && groupId) return false
+      if ((current?.id ?? null) === groupId) return false
+      touchSessionMove.current = { action: 'move', group_id: groupId, session_id: sessionId }
+      setDropTarget(groupId ?? 'ungrouped')
+      return true
+    },
+    drop: () => { if (touchSessionMove.current) void mutate(touchSessionMove.current) },
+    clear: clearTouchGroups,
+  }
+  const startGroupTouch = (event: ReactPointerEvent, group: ChatGroup) => {
+    if (event.pointerType !== 'touch' || !groupDragEnabled || !loaded) return
+    touchGroupCancel.current?.()
+    if (!event.isPrimary || (event.target as Element).closest('.sidebar-session-group-more')) return
+    let destination: { group: ChatGroup; position: GroupDropPosition } | null = null
+    touchGroupCancel.current = startSessionTouchGesture(event as ReactPointerEvent<HTMLElement>, {
+      onSuppressClick: () => {},
+      onMenu: (x, y) => openMenu(x, y, group),
+      onDrag: (x, y) => {
+        setMenu(null)
+        const header = touchElement(x, y)?.closest<HTMLElement>('.sidebar-session-group-header')
+        const target = groups.find(item => item.id === header?.parentElement?.dataset.sessionGroup)
+        destination = null
+        if (header && target) {
+          const position = groupDropPosition({ currentTarget: header, clientY: y })
+          if (canDropGroup(group.id, target, position)) destination = { group: target, position }
+        }
+        setGroupDrop(destination ? { id: destination.group.id, position: destination.position } : null)
+      },
+      onDrop: () => {
+        if (!destination) return
+        void mutate(destination.position === 'inside'
+          ? { action: 'move_group', group_id: group.id, parent_id: destination.group.id }
+          : { action: 'reorder', group_id: group.id, target_group_id: destination.group.id, before: destination.position === 'before' })
+      },
+      onFinish: () => { setGroupDrop(null); touchGroupCancel.current = null },
+    })
+  }
   const dropGroup = (event: DragEvent, target: ChatGroup) => {
     if (!event.dataTransfer.types.includes(GROUP_DRAG_TYPE)) { drop(event, target.id); return }
     event.preventDefault(); event.stopPropagation(); setGroupDrop(null)
@@ -226,7 +288,7 @@ export default function SidebarSessionGroups({ projectId, source, sessions, canM
   const submitGroup = () => void mutate({
     action: 'create', name: name.trim(), source, ...(dialog?.group ? { parent_id: dialog.group.id } : {}),
   })
-  const renderRow = (session: ChatSessionSummary) => renderSession(session, createGroup)
+  const renderRow = (session: ChatSessionSummary) => renderSession(session, createGroup, touchGroups)
   const pinned = sessions.filter(session => session.lifecycle_protected)
   const ordinary = sessions.filter(session => !session.lifecycle_protected)
   const visibleGroups = groups.filter(group => group.source === source)
@@ -238,7 +300,8 @@ export default function SidebarSessionGroups({ projectId, source, sessions, canM
     if (siblings) siblings.push(group)
     else childrenByParent.set(parentId, [group])
   }
-  const canDragGroup = !compact && canManage && !busy && !creatingSession && creatingGroupId === null
+  const groupDragEnabled = canManage && !busy && !creatingSession && creatingGroupId === null
+  const canDragGroup = !compact && groupDragEnabled
   const grouped = new Set(visibleGroups.flatMap(group => group.session_ids))
   const closeDialog = () => {
     if (busy) return
@@ -257,6 +320,7 @@ export default function SidebarSessionGroups({ projectId, source, sessions, canM
           if (payload && !group.session_ids.includes(payload.sessionId)) drop(event, group.id)
         }}>
         <div className="sidebar-session-group-header" data-drop-target={dropTarget === group.id}
+          onPointerDown={event => startGroupTouch(event, group)}
           draggable={canDragGroup}
           data-reorder-position={groupDrop?.id === group.id ? groupDrop.position : undefined}
           onDragStart={event => {

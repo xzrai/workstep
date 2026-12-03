@@ -250,7 +250,7 @@ async def _preference_source_authors(projects, records):
     return {source_id: author for batch in batches for source_id, author in batch.items()}
 
 
-async def list_preferences(projects, context, *, project_id, session_id, sender_id=None, self_only=False, cursor=0, limit=20):
+async def list_preferences(projects, context, *, project_id, session_id, sender_id=None, sender_name=None, self_only=False, cursor=0, limit=20):
     from services.conversation_context import active_conversation_sender
     from services.project_scope import require_catalog_project
     from services.remote_access import get_current_actor
@@ -274,13 +274,21 @@ async def list_preferences(projects, context, *, project_id, session_id, sender_
             from services.config import config_store
 
             device = await asyncio.to_thread(config_store.get, 'device', {})
-            if not isinstance(device, dict) or current_sender != device.get('device_id'):
+            from main import gateway_client
+            from services.remote_access import get_host_actor
+            host = await asyncio.to_thread(get_host_actor)
+            gateway_actor = gateway_client.current_actor if gateway_client.managed_config else None
+            host_ids = {device.get('device_id') if isinstance(device, dict) else None,
+                        host.actor_id if host else None,
+                        gateway_actor.user_id if gateway_actor else None}
+            if current_sender not in host_ids:
                 raise PermissionError("Only the host user can look up other senders' preferences")
     else:
         actor = get_current_actor()
         if actor is not None and actor.source != 'local':
             raise PermissionError('A sender lookup without a conversation requires local host access')
     display_name = sender.get('sender_name') if current_sender == sender_id else None
+    name_filter = sender_name.strip() if sender_name is not None else None
     records = []
     before_id = cursor
     while len(records) <= limit:
@@ -298,6 +306,8 @@ async def list_preferences(projects, context, *, project_id, session_id, sender_
                 continue
             owner_id = next(iter(owner_ids))
             if owner_id and (sender_id is None or owner_id == sender_id):
+                if name_filter is not None and not any((name or '').strip() == name_filter for _, name in evidence):
+                    continue
                 source_name = next((name for _, name in evidence if name), None)
                 if current_sender != sender_id and not display_name and len(records) < limit:
                     display_name = source_name
@@ -313,6 +323,7 @@ async def list_preferences(projects, context, *, project_id, session_id, sender_
     if active_conversation_sender(project_id, session_id) != sender:
         raise PermissionError('The conversation turn has changed, retry in the current turn')
     return {**({'owner': {'sender_id': sender_id, 'display_name': display_name or None}} if sender_id is not None else {}),
+            **({'matched_by': 'display_name', 'sender_name': name_filter} if name_filter is not None else {}),
             'items': items, 'has_more': has_more,
             'next_cursor': int(items[-1]['id'].split(':', 1)[1]) if has_more else None}
 

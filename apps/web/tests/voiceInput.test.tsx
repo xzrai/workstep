@@ -1,6 +1,6 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -8,8 +8,10 @@ import { useVoiceInput, VoiceprintNoticesContext } from '../src/hooks/useVoiceIn
 import { speechApi } from '../src/api/speech'
 import { captureVoice, voiceCapture, VoiceResampler, pcmBase64 } from '../src/utils/voiceCapture'
 import {TurnController} from '../src/audio/turnController'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import ChatInput from '../src/components/ChatInput'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('speech activity reaches the owner before recognition and is cleared on cancellation',async()=>{
  const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
@@ -169,117 +171,64 @@ test('mobile long press starts recording with existing text and scrolling cancel
   }
 })
 
-for (const width of [320, 390, 1023, 1440]) {
-  test(`composer previews successive paused phrases and inserts once at ${width}px`, async () => {
+for (const streaming of ['segment', 'final'] as const) for (const width of [320, 390, 1023, 1440]) {
+  test(`composer keeps punctuation context across pauses and inserts once at ${width}px (${streaming})`, async () => {
     const { window } = installDomEnvironment()
     window.happyDOM.setWindowSize({ width })
     const root = createRoot(document.body.appendChild(document.createElement('div')))
-    const changes: string[] = []
-    let sent = 0
-    const originalStatus = speechApi.status
-    speechApi.status = async () => ({ enabled: true } as Awaited<ReturnType<typeof speechApi.status>>)
-    const original = { capture: voiceCapture.start, start: speechApi.start, cancel: speechApi.cancel }
-    let turn = new TurnController()
-    let end = 0
+    const original = { ...speechApi }, capture = voiceCapture.start
+    const changes: string[] = [], requests: { final: boolean; samples: number }[] = []
     let chunk!: Parameters<typeof voiceCapture.start>[0]
-    let started = 0
-    let captures = 0
+    let started = 0, total = 0, sent = 0
     let stopped = false
-    let finishRecognition!: () => void
-    voiceCapture.start = async (callback, _signal, detectSpeech, _frameSamples, options) => {
-      assert.equal(detectSpeech, true)
-      assert.equal(options?.continuous, true)
-      captures++
-      chunk = callback
-      return { stop() { stopped = true }, flush: async () => turn.snapshot() }
-    }
-    const frames = (count: number, probability: number, level = 0) => {
-      for (let i = 0; i < count; i++) turn.frame({ end: end += 512, probability })
-      const state = turn.snapshot()
-      chunk(new Int16Array(count * 512), level, state)
-      if (state.canCommit) turn = new TurnController()
-    }
-    speechApi.start = async () => {
-      started++
-      return { id: String(started).repeat(32), sample_rate: 16000, max_seconds: 120,
-        streaming: width === 1440 ? 'segment' : 'final' }
-    }
+    speechApi.status = async () => ({ enabled: true } as Awaited<ReturnType<typeof speechApi.status>>)
+    speechApi.start = async () => ({ id: String(++started), sample_rate: 16000, max_seconds: 120, streaming, max_frame_samples: 128000 })
     speechApi.cancel = async () => ({ cancelled: true })
-    const originalAudio = speechApi.audio
-    speechApi.audio = async (id, _project, sequence, _audio, final) => {
-      assert.equal(final, true)
-      await new Promise<void>(resolve => { finishRecognition = resolve })
-      return { id, sequence, final, text: ['第一段。', '第二段。', '第三段。'][Number(id[0]) - 1] }
+    speechApi.audio = async (id, _project, sequence, audio, final) => {
+      total += atob(audio).length / 2
+      requests.push({ final, samples: total })
+      return { id, sequence, final, text: final ? '如果明天下雨，我们就取消活动，你觉得怎么样？' : streaming === 'segment' ? '如果明天下雨' : '' }
     }
+    voiceCapture.start = async callback => {
+      chunk = callback
+      return { stop() { stopped = true }, flush() {} }
+    }
+    const push = async (samples: number, paused: boolean) => act(async () => chunk(new Int16Array(samples), paused ? 0 : .3,
+      { lastVoice: total + (paused ? 0 : samples), hasSpeech: true, recentSpeech: !paused, candidate: paused, canCommit: paused }))
     try {
       const render = (value: string) => root.render(<I18nProvider><ChatInput value={value} onChange={text => {
-        changes.push(text)
-        render(text)
+        changes.push(text); render(text)
       }} onSend={() => { sent++ }} /></I18nProvider>)
       await act(async () => render(''))
-      const mobile = width <= 1023
-      if (mobile) assert.ok(document.querySelector('.voice-microphone') === null)
       const input = document.querySelector('textarea')!
-      const preview = () => document.querySelector('.voice-input-transcript')?.textContent
-      const trigger = document.querySelector<HTMLButtonElement>(mobile ? '.chat-input-send' : '.voice-microphone')!
+      const trigger = document.querySelector<HTMLButtonElement>(width <= 1023 ? '.chat-input-send' : '.voice-microphone')!
       await act(async () => trigger.click())
-      assert.ok(document.querySelector('.voice-input'))
-      assert.equal(document.querySelector('.chat-input-editor')?.getAttribute('data-voice-mode'), 'true')
-      assert.deepEqual(changes, [])
-      assert.ok(document.querySelector('textarea') === input)
-      assert.equal(input.disabled, false, 'the touch target must remain enabled')
-      assert.equal(input.readOnly, true, 'freeze editing without disabling the touch target')
-      await act(async () => frames(20, .02))
-      assert.equal(started, 0)
-      if (mobile) {
-        const meter = document.querySelector('.voice-input-waveform')
-        assert.equal(preview(), '', 'reserve the transcript area before recognition returns')
-        assert.equal(meter?.getAttribute('aria-valuenow'), '0')
-        assert.equal(meter?.hasAttribute('data-audible'), false)
-        await act(async () => frames(2, .02, .65))
-        assert.equal(meter?.getAttribute('aria-valuenow'), '0.65')
-        assert.equal(meter?.hasAttribute('data-audible'), true)
-        assert.equal(document.querySelector('.chat-input-frame')?.getAttribute('data-compact-voice'), 'true')
-      }
-      await act(async () => { frames(4, .9); frames(10, .02) })
-      if (mobile) assert.equal(document.querySelector('.voice-input-waveform')?.hasAttribute('data-audible'), false)
+      await push(19200, false)
+      await push(11200, true)
       assert.equal(started, 1)
+      assert.equal(requests.some(request => request.final), false, 'a pause must not finalize an isolated clause')
+      await push(16000, false)
+      await push(11200, true)
+      assert.equal(started, 1, 'resumed speech keeps the same ASR context')
+      assert.equal(requests.some(request => request.final), false)
       assert.equal(stopped, false)
-      assert.ok(Array.from(document.querySelectorAll('button')).some(button => button.textContent === '完成录音'))
-      await act(async () => frames(9, .02))
-      assert.equal(stopped, false)
-      // The next phrase may arrive while the preceding ASR request is pending.
-      await act(async () => { frames(4, .9); frames(20, .02) })
-      assert.equal(started, 1)
-      await act(async () => finishRecognition())
-      assert.equal(preview(), '第一段。')
-      assert.equal(input.value, '')
-      assert.equal(started, 2)
-      await act(async () => finishRecognition())
-      assert.equal(preview(), '第一段。第二段。')
-      assert.equal(input.value, '')
-      assert.deepEqual(changes, [])
       assert.equal(input.readOnly, true)
-      await act(async () => frames(4, .9))
+      assert.deepEqual(changes, [])
+      assert.equal(document.querySelector('.voice-input-transcript')?.textContent, streaming === 'segment' ? '如果明天下雨' : width <= 1023 ? '' : undefined)
+      await push(8000, false)
       await act(async () => Array.from(document.querySelectorAll('button')).find(button => button.textContent === '完成录音')!.click())
-      assert.equal(stopped, true)
-      assert.equal(input.readOnly, true)
-      assert.equal(preview(), '第一段。第二段。')
-      assert.equal(input.value, '')
-      await act(async () => finishRecognition())
-      assert.equal(input.value, '第一段。第二段。第三段。')
-      assert.deepEqual(changes, ['第一段。第二段。第三段。'])
-      assert.equal(preview(), undefined)
+      assert.equal(requests.at(-1)?.final, true)
+      assert.equal(requests.at(-1)?.samples, 65600, 'whole-recording final includes both sides of every pause')
+      assert.equal(input.value, '如果明天下雨，我们就取消活动，你觉得怎么样？')
+      assert.deepEqual(changes, ['如果明天下雨，我们就取消活动，你觉得怎么样？'])
       assert.equal(input.readOnly, false)
-      assert.equal(captures, 1)
+      assert.equal(stopped, true)
       assert.equal(sent, 0)
     } finally {
-      await act(async () => root.unmount()); await window.happyDOM.close()
-      voiceCapture.start = original.capture; speechApi.start = original.start; speechApi.cancel = original.cancel; speechApi.audio = originalAudio; speechApi.status = originalStatus
+      await act(async () => root.unmount()); Object.assign(speechApi, original); voiceCapture.start = capture; await window.happyDOM.close()
     }
   })
 }
-
 
 test('releasing during microphone permission cancels late capture and restores the editor', async () => {
   const { window } = installDomEnvironment()
@@ -1013,21 +962,22 @@ test('resuming after a short pause preserves the visible prefix and discards a l
 })
 
 
-for (const compact of [false, true]) test(`continuous dictation joins English segments with spaces (${compact})`, async()=>{
+for (const compact of [false, true]) test(`continuous dictation retains English punctuation across pauses (${compact})`, async()=>{
  const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
  const original={...speechApi},capture=voiceCapture.start
  let voice!:ReturnType<typeof useVoiceInput>,chunk!:Parameters<typeof voiceCapture.start>[0],index=0
  const inserted:string[]=[]
  speechApi.start=async()=>({id:String(index++),sample_rate:16000,streaming:'native'})
  speechApi.cancel=async()=>({cancelled:true})
- speechApi.audio=async(id,_p,sequence,_audio,final)=>({id,sequence,final,text:['Hello, world','how are you？','fine，很好'][Number(id)]})
+ speechApi.audio=async(id,_p,sequence,_audio,final)=>({id,sequence,final,text:final?'Hello, world, how are you？ Fine，很好。':'Hello, world'})
  voiceCapture.start=async callback=>{chunk=callback;return {stop(){},flush(){}}}
  function Harness(){voice=useVoiceInput({ownerKey:'join',disabled:false,compact,continuous:true,value:'',cursor:0,onInsert:text=>inserted.push(text)});return null}
  try{
   await act(async()=>root.render(<Harness/>));await act(async()=>voice.start())
   for(let i=0;i<3;i++)await act(async()=>chunk(new Int16Array(8000),.3,{lastVoice:i+1,hasSpeech:true,recentSpeech:false,candidate:true,canCommit:true}))
   await act(async()=>voice.finish())
-  assert.deepEqual(inserted,['Hello, world how are you？ fine，很好'])
+  assert.deepEqual(inserted,['Hello, world, how are you？ Fine，很好。'])
+  assert.equal(index,1)
  }finally{await act(async()=>root.unmount());Object.assign(speechApi,original);voiceCapture.start=capture;await window.happyDOM.close()}
 })
 

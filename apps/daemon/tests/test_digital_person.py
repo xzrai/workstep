@@ -293,6 +293,9 @@ def test_person_prompt_only_in_fixed_workspace_and_when_enabled(setup, monkeypat
     assert "first list the current message sender's saved preferences" in prompt
     assert "The response owner identifies the sender for every entry" in prompt
     assert "memory preferences --self --json" in prompt and "next_cursor" in prompt
+    assert 'memory preferences --sender-name' in prompt
+    assert 'memory search --person' in prompt
+    assert 'Name matches are candidates' in prompt
     assert "HARD BOUNDARY" in prompt
     assert "Answer everyday requests directly" in prompt
     assert "checking the time or weather, casual conversation, and writing poems" in prompt

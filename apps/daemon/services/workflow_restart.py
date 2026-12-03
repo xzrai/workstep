@@ -132,6 +132,8 @@ def create_restart_run(
     instance_id: str,
     project_id: str | None = None,
     reset_session_step_key: str | None = None,
+    reset_session_provider: str | None = None,
+    reset_context_sequence: int = 0,
     feedback_inputs: dict[str, dict] | None = None,
     valid_step_keys: set[str] | None = None,
     reuse_step_keys: set[str] | None = None,
@@ -278,7 +280,8 @@ def create_restart_run(
         if reset_session_step_key:
             TaskStep.update(
                 session_id=None,
-                session_provider=None,
+                session_provider=reset_session_provider,
+                context_reset_sequence=reset_context_sequence,
                 pending_handoff_json=None,
             ).where(
                 (TaskStep.task == task)

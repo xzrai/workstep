@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { installDomEnvironment } from './helpers/domEnv'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider , useLocaleStore } from '../src/i18n'
 import ChannelConversationContext from '../src/components/ChannelConversationContext'
 import { useChatListStore } from '../src/stores/chatSessionStore'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('channel context shows group name, stable ID, initiator and current sender', async () => {
   const { window } = installDomEnvironment()

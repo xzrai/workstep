@@ -30,6 +30,7 @@ export function selectTaskConversationFeed(
   const live = Object.values(liveMessages)
   const unpersistedLiveMessages = live.filter((message) => (
     isUnpersistedLiveMessage(message, persistedIds)
+    && (message.role !== 'user' || Boolean(message.content?.trim()))
   ))
   return {
     unpersistedLiveMessages,

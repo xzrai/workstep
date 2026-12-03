@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react'
 import { useI18n, type TKey } from '../i18n'
 import { isStepResumableWithMessage } from '../pages/taskDetailChat'
+import ComposerTargetTabs from './ComposerTargetTabs'
 
 interface TargetStep { key: string; label: string; color?: string }
 interface StepStatus { step_key?: string; status?: string | null; has_history?: boolean }
@@ -41,22 +41,13 @@ export default function TaskChatTargetTabs({ target, steps, stepProgress, runnin
   const resumableStatus = resumableTarget ? statusOf(resumableTarget.key) : null
 
   return <div className="task-chat-target-picker">
-    <div className="step-target-tabs">
-      <button type="button" className="task-chat-coordinator-tab"
-        onClick={() => onSelect?.('coordinator')}
-        aria-pressed={target === 'coordinator'}
-        title={t('taskDetail.coordinatorTabTitle')}>
-        {t('aiFlow.agent')}
-      </button>
-      {steps.map((step) => <button key={step.key} type="button"
-        className="task-chat-step-tab"
-        onClick={() => onSelect?.(step.key)}
-        aria-pressed={target === step.key}
-        title={t(titleKey(statusOf(step.key), runningStepKeys.includes(step.key)), { step: step.label })}
-        style={{ '--step-color': step.color || 'var(--accent)' } as CSSProperties}>
-        {step.label}
-      </button>)}
-    </div>
+    <ComposerTargetTabs selectedId={target} onSelect={onSelect} targets={[
+      { id: 'coordinator', label: t('aiFlow.agent'), title: t('taskDetail.coordinatorTabTitle'), coordinator: true },
+      ...steps.map(step => ({
+        id: step.key, label: step.label, color: step.color || 'var(--accent)',
+        title: t(titleKey(statusOf(step.key), runningStepKeys.includes(step.key)), { step: step.label }),
+      })),
+    ]} />
     {resumableTarget && resumableStatus !== 'passed' && resumableStatus !== 'skipped' &&
       <span className="task-chat-target-hint">
         {t(hintKey(resumableStatus), { step: resumableTarget.label })}

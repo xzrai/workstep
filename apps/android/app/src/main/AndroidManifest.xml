@@ -45,6 +45,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Observe the user's active WorkStep LLM reply and notify when it ends" />
         </service>
+        <service
+            android:name=".P2pKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Briefly keep the active WorkStep direct P2P tunnel alive during short app switches" />
+        </service>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

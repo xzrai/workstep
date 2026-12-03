@@ -808,7 +808,7 @@
     min-width: var(--mobile-control-message) !important;
     width: var(--mobile-control-message); height: var(--mobile-control-message); padding: 0 !important;
   }
-  .file-preview-dialog-body .btn-ghost,
+  .file-preview-dialog-body .artifact-toolbar-icon-button,
   .artifact-download-button {
     border: none !important;
     min-height: var(--mobile-control-compact) !important;

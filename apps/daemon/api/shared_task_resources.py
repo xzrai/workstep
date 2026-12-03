@@ -33,7 +33,7 @@ async def prepare_task_resource(path, method, query, body, project_id, task_id, 
             if not (method == 'GET' and tree[2] in {'branches', 'status'}
                     and metadata and project_id in metadata.get('project_ids', [])):
                 raise HTTPException(403, 'Git directory is outside the shared task')
-        if re.fullmatch(r'(?:status|branches|branches/delete|remotes|remotes/[^/]+|identity|history|changes|diff|blame|files/content|discard|commit|commit-message|switch|fetch|fetch-remote|pull|push|push-branch|merge|merge-into|advance|recoveries|recovery/preview|recovery/apply|ignore)', tree[2]):
+        if re.fullmatch(r'(?:status|branches|branches/delete|remotes|remotes/[^/]+|identity|history|changes|diff|blame|files/content|discard|commit|commit-message|switch|fetch|fetch-remote|force-sync|pull|push|push-branch|merge|merge-into|advance|recoveries|recovery/preview|recovery/apply|ignore)', tree[2]):
             return path
     if path in {'/fs/browse', '/fs/preview', '/fs/search', '/fs/mkdir', '/fs/browser-upload', '/fs/entry', '/fs/content'}:
         workspace = await TaskGitWorkspace(git_service, workflow_id).list(project.path, task_id)

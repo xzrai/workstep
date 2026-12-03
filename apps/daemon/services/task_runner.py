@@ -64,34 +64,34 @@ async def _with_engine_idle_timeout(
     session is left intact, so re-running the step resumes the same session.
     """
     while True:
+        pending_read = asyncio.ensure_future(spawn_iter.__anext__())
         try:
-            event = await asyncio.wait_for(
-                spawn_iter.__anext__(),
-                timeout=timeout_seconds,
-            )
+            done, _ = await asyncio.wait({pending_read}, timeout=timeout_seconds)
+            if not done:
+                # wait_for() lets a generator suppress cancellation and return
+                # a terminal status, which would silently turn a timeout into success.
+                pending_read.cancel()
+                try:
+                    await engine.stop()
+                except Exception:
+                    logger.exception("Engine stop failed after idle timeout")
+                await asyncio.gather(pending_read, return_exceptions=True)
+                try:
+                    await spawn_iter.aclose()
+                except Exception:
+                    logger.exception("Failed to close engine stream after idle timeout")
+                yield InternalEvent(type="error", data={"message": (
+                    f"The engine stopped after {int(timeout_seconds)} seconds without output. "
+                    "Run the step again to resume the session."
+                )})
+                return
+            event = pending_read.result()
         except StopAsyncIteration:
             return
-        except asyncio.TimeoutError:
-            try:
-                await engine.stop()
-            except Exception:
-                logger.exception("Engine stop failed after idle timeout")
-            try:
-                await spawn_iter.aclose()
-            except Exception:
-                logger.exception(
-                    "Failed to close engine stream after idle timeout"
-                )
-            yield InternalEvent(
-                type="error",
-                data={
-                    "message": (
-                        f"The engine stopped after {int(timeout_seconds)} seconds without output. "
-                        "Run the step again to resume the session."
-                    ),
-                },
-            )
-            return
+        except asyncio.CancelledError:
+            pending_read.cancel()
+            await asyncio.gather(pending_read, return_exceptions=True)
+            raise
         yield event
 
 

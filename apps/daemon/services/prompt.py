@@ -234,12 +234,10 @@ def assemble_prompt(
     if previous_outputs:
         parts.append(previous_outputs)
     if input_snapshot is not None:
-        formatted_snapshot = _format_input_snapshot(
-            input_snapshot,
-            task.cwd or artifacts_dir.parent.parent,
-        )
-        if formatted_snapshot:
-            parts.append(formatted_snapshot)
+        parts.extend(_input_snapshot_parts(
+            input_snapshot, task.cwd or artifacts_dir.parent.parent,
+            previous_context_hashes, context_hashes, force=True,
+        ))
     else:
         upstream = _collect_upstream_artifacts(
             task,
@@ -416,6 +414,25 @@ def _format_input_snapshot(snapshot: dict, base_dir: str | Path) -> str:
     return prompt_section("inputs", "\n".join(lines)) if has_input else ""
 
 
+def _input_snapshot_parts(snapshot, base_dir, previous_context_hashes, context_hashes, *, force=False):
+    formatted = _format_input_snapshot(snapshot, base_dir)
+    if context_hashes is None and not force:
+        feedback = _format_retry_feedback_inputs(snapshot, base_dir)
+        return [feedback] if feedback else []
+    digest = _context_digest(formatted)
+    if context_hashes is not None:
+        context_hashes["Inputs"] = digest
+    previous = (previous_context_hashes or {}).get("Inputs")
+    if force or previous is None:
+        return [formatted] if formatted else []
+    if previous == digest:
+        return []
+    content = _prompt_section(formatted, "Inputs")
+    return [prompt_section("updated_inputs",
+        "Current inputs replace the previous input references.\n" +
+        (content or "All previous upstream input references were cleared."))]
+
+
 def _active_output_ports(step: Step, input_snapshot: dict | None) -> list[int]:
     """Keep outputs associated with input ports active in this execution."""
     all_ports = list(range(len(step.outputs)))
@@ -489,12 +506,10 @@ def assemble_followup_prompt(
         parts.append(previous_outputs)
 
     if input_snapshot is not None:
-        feedback_inputs = _format_retry_feedback_inputs(
-            input_snapshot,
-            task.cwd or artifacts_dir.parent.parent,
-        )
-        if feedback_inputs:
-            parts.append(feedback_inputs)
+        parts.extend(_input_snapshot_parts(
+            input_snapshot, task.cwd or artifacts_dir.parent.parent,
+            previous_context_hashes, context_hashes,
+        ))
 
     if global_artifacts:
         parts.append(_format_global_artifacts(global_artifacts, task.cwd or artifacts_dir.parent.parent))
@@ -582,12 +597,10 @@ def assemble_retry_prompt(
         if previous_task != current_task:
             parts.append(_format_changed_context("Task", current_task))
 
-    feedback_inputs = _format_retry_feedback_inputs(
-        input_snapshot,
-        task.cwd or artifacts_dir.parent.parent,
-    )
-    if feedback_inputs:
-        parts.append(feedback_inputs)
+    parts.extend(_input_snapshot_parts(
+        input_snapshot, task.cwd or artifacts_dir.parent.parent,
+        previous_context_hashes, context_hashes,
+    ))
     prompt_out_dir = _relative_prompt_path(
         out_dir,
         task.cwd or artifacts_dir.parent.parent,

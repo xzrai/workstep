@@ -71,6 +71,7 @@ export interface CoordinatorConfigBarProps {
   /** Open one nested selector when invoked from a slash command. */
   autoOpenField?: 'model' | 'reasoning' | null
   stepFields?: EngineConfigField[]
+  permissionFields?: EngineConfigField[]
   stepValues?: Record<string, string>
   onStepFieldChange?: (key: string, value: string) => void
   requireCoordinator?: boolean
@@ -193,6 +194,7 @@ export default function CoordinatorConfigBar({
   variant = 'bar',
   autoOpenField = null,
   stepFields,
+  permissionFields,
   stepValues = {},
   onStepFieldChange,
   requireCoordinator = true,
@@ -383,7 +385,7 @@ export default function CoordinatorConfigBar({
               ]}
             />
           )}
-          {renderStepFields(stepFields?.filter((field) => field.key !== 'provider_id'))}
+          {renderStepFields(stepFields?.filter((field) => field.key !== 'provider_id') ?? permissionFields)}
           {showSpeed && (
             <MenuField
               label={t('coord.speed')}

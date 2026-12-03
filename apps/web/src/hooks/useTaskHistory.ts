@@ -67,11 +67,9 @@ export function useTaskHistory({ taskId, projectId, userMessageEvents,
       try {
         const pageSize = initial ? await loadMessageHistoryPageSize() : getMessageHistoryPageSize()
         if (controller.signal.aborted) return
-        const response = initial
-          ? await loadTaskHistoryWithRetry(
-            () => taskApi.history(taskId, projectId, pageSize, 0), controller.signal,
-          )
-          : await taskApi.history(taskId, projectId, pageSize, 0)
+        const response = await loadTaskHistoryWithRetry(
+          () => taskApi.history(taskId, projectId, pageSize, 0), controller.signal,
+        )
         if (controller.signal.aborted || !response) return
         const messages = response.messages || []
         if (initial) {

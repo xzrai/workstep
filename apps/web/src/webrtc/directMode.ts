@@ -44,3 +44,24 @@ export function saveDirectMode(deviceId: string, mode: DirectConnectionMode): vo
     /* ignore storage failures */
   }
 }
+
+export interface DirectPathLabels {
+  directConnected?: string
+  directConnectedIpv6?: string
+  directConnectedIpv4?: string
+  directConnectedLan?: string
+  directConnectedUdpMulti?: string
+  modes?: { udpMulti?: string }
+}
+
+/** Human-readable direct transport label (zero-dependency for bootstrap bundle). */
+export function describeDirectPath(
+  conn: { transportMode?: 'webrtc' | 'udp-multi'; addressFamily?: string; testedPath?: string },
+  labels: DirectPathLabels = {},
+): string {
+  if (conn.transportMode === 'udp-multi') return labels.directConnectedUdpMulti || labels.modes?.udpMulti || 'UDP 多端口'
+  if (conn.addressFamily === 'ipv6') return labels.directConnectedIpv6 || 'V6 直连'
+  if (conn.testedPath === 'lan') return labels.directConnectedLan || '局域网直连'
+  if (conn.addressFamily === 'ipv4') return labels.directConnectedIpv4 || 'V4 直连'
+  return labels.directConnected || '直连'
+}

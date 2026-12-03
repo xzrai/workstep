@@ -94,3 +94,15 @@ test('attributes delayed entries to the original page and records SPA navigation
   })
   assert.doesNotMatch(JSON.stringify(result), /secret-device|secret-session/)
 })
+
+test('exports distinct chat history phases on the same timeline as long tasks', () => {
+  const { recorder, observers, expire } = fixture()
+  recorder.start()
+  const phases = ['chat-history-request', 'chat-history-merge', 'chat-history-batch', 'chat-history-position', 'chat-history-first-layout']
+  phases.forEach((name, index) => recorder.mark(name, 120 + 10 * index, 10))
+  observers[0].receive({ getEntries: () => [{ startTime: 130, duration: 97 }] })
+  expire()
+  const report = JSON.parse(require('../../desktop/src/runtime-diagnostics.js').buildReport({}, recorder.snapshot().result, []))
+  assert.deepEqual(report.recording.events.filter(e => e.feature === 'message-list').map(e => e.type), phases)
+  assert.ok(report.recording.events.some(e => e.type === 'longtask' && e.at === 30))
+})

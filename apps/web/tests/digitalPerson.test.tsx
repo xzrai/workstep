@@ -1,15 +1,17 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider , useLocaleStore } from '../src/i18n'
 import { assistantApi, providerApi } from '../src/api/client'
 import { digitalPersonApi } from '../src/api/digitalPerson'
 import { DIGITAL_PERSON_CHANGED, useDigitalPerson } from '../src/components/digital-person/useDigitalPerson'
 import DigitalPersonSettings from '../src/components/digital-person/DigitalPersonSettings'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('digital person persists its profile, guards drafts, and shows native memory', async () => {
   const { window } = installDomEnvironment()

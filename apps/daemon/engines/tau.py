@@ -64,10 +64,9 @@ class TauRoundtableBudget:
         if len(body) > self.MAX_REQUEST_BYTES:
             raise RuntimeError('Roundtable model request exceeds the input limit')
         payload = json.loads(body)
-        if (not isinstance(payload, dict) or payload.get('tools') or payload.get('functions')
-                or payload.get('previous_response_id') or payload.get('conversation')
+        if (not isinstance(payload, dict) or payload.get('previous_response_id') or payload.get('conversation')
                 or payload.get('store') is not False):
-            raise RuntimeError('Roundtable requires tool-free requests with local history')
+            raise RuntimeError('Roundtable requires requests with local history')
         limit = payload.get('max_output_tokens')
         if type(limit) is not int or not 0 < limit <= self.MAX_OUTPUT_TOKENS:
             raise RuntimeError('Roundtable model request exceeds the output limit')
@@ -423,8 +422,8 @@ class TauEngine(AcpEngineBase):
                 options = dict(api_key=api_key,base_url=runtime.env['TAU_WORKSTEP_BASE_URL'],max_retries=1,
                                timeout_seconds=read_timeout, supports_images=True)
                 if budget is not None:
-                    if not kwargs.get('_disable_tools') or runtime.protocol != budget.PROTOCOL:
-                        raise ValueError('Roundtable requires a tool-free OpenAI Responses provider')
+                    if runtime.protocol != budget.PROTOCOL:
+                        raise ValueError('Roundtable requires an OpenAI Responses provider')
                     remaining = budget.remaining()
                     if not remaining:
                         raise RuntimeError('Roundtable model request budget exhausted')
@@ -484,8 +483,6 @@ class TauEngine(AcpEngineBase):
                                       tool_input=call.arguments,tool_use_id=call.id,session_id=sid)
                     return not approved, None if approved else 'Tool execution denied by WorkStep'
                 max_turns = int(values.get('max_turns', 30))
-                if budget is not None:
-                    max_turns = 1
                 if not 1 <= max_turns <= 1000:
                     raise ValueError('max_turns must be between 1 and 1000')
                 self._harness = AgentHarness(AgentHarnessConfig(provider=CheckedProvider(provider, request_timeout),model=runtime.model,

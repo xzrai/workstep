@@ -10,17 +10,19 @@ let state: EngineLoginState | null = null
 const submissions: string[] = []
 const engineId = new URLSearchParams(location.search).get('engine') || 'antigravity'
 const existingAuth = new URLSearchParams(location.search).has('authenticated')
+const completedLogin = new URLSearchParams(location.search).has('completed')
+const savedProvider = new URLSearchParams(location.search).has('saved_supplier') ? 'supplier' : ''
 engineApi.list = async () => ({ engines:[{
   id:engineId, name:engineId, installed:true, configured:true, verified:false, enabled:true,
   supports_login:true, mode:'acp', provider_protocols:[], supports_coordinator:true,
   config:{fields:[{key:'provider_id',label:'供应商',type:'select',required:false,
     placeholder:'沿用引擎本机配置',help:'',default:'',sensitive:false,confirm_values:[],
-    options:[{value:'supplier',label:'指定供应商'}]}],step_fields:[],values:{provider_id:''},secrets:{}},
+    options:[{value:'supplier',label:'指定供应商'}]}],step_fields:[],values:{provider_id:savedProvider},secrets:{}},
 } as unknown as EngineInfo] })
 engineApi.executionConfig = async () => ({ engine:'antigravity',resolved_engine:'antigravity' })
 engineApi.models = async () => ({ engine_id:engineId,models:[{id:'fixture-model',label:'Fixture model'}],default_model:'',error:null })
 engineApi.loginStatus = async () => state || (existingAuth ? {
-  id:'',phase:'idle',authenticated:true,login_method:'device_code',authorization_url:null,error:null,
+  id:completedLogin ? 'previous-login' : '',phase:completedLogin ? 'succeeded' : 'idle',authenticated:true,login_method:'device_code',authorization_url:null,error:null,
 } : null)
 engineApi.startLogin = async () => state = ['antigravity','claude','claude_agent_sdk'].includes(engineId)
   ? {id:'fixture',phase:'waiting_code',authorization_url:engineId === 'antigravity'

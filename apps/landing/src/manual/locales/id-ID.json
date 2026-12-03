@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Menggunakan obrolan meja bundar",
+        "steps": [
+          "Pilih “Percakapan baru → Meja bundar”, lalu kirim tujuan Anda. Gunakan @ untuk menyapa langsung anggota yang sudah bergabung.",
+          "Koordinator membagi tugas bila perlu. Anggota berdiskusi dan menyerahkan hasil di Pesan. Koordinator memperbarui kemajuan di papan."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Koordinator membagi tugas bila perlu. Anggota berdiskusi dan menyerahkan hasil di Pesan. Koordinator memperbarui kemajuan di papan.",
+          "caption": "Ilustrasi meja bundar"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Menggunakan obrolan meja bundar",
+          "caption": "Antarmuka demo nyata dalam bahasa Mandarin; tidak ada permintaan model yang dikirim."
+        }
+      },
+      {
         "title": "Aktifkan keterampilan dan atur percakapan",
         "steps": [
           "Buka Konfigurasi proyek saat ini → Pusat keterampilan, pindai ulang dan cari berdasarkan nama, deskripsi, atau jalur sumber.",

@@ -300,7 +300,7 @@ export default function ProcessTrace({
   onLoadDetails,
   projectId,
 }: ProcessTraceProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const compactLayout = useCompactLayout()
   const now = useMessageClock(running)
   const [open, setOpen] = useState(false)
@@ -454,7 +454,7 @@ export default function ProcessTrace({
               <MarqueeText
                 text={`${running ? t('trace.processing') : stopped ? '' : t('trace.processed')}${!running && stopped
                   ? (duration ? t('trace.stoppedAfter', { duration }) : t('trace.stopped'))
-                  : (duration ? ` ${duration}` : '')}${commandCount > 0 ? t('trace.commandCount', { count: commandCount }) : ''}`}
+                  : (duration ? `${locale.startsWith('zh') ? '' : ' '}${duration}` : '')}${commandCount > 0 ? t('trace.commandCountCompact', { count: commandCount }) : ''}`}
                 forceActive
               />
             ) : <>

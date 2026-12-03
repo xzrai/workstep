@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Het rondetafelgesprek gebruiken",
+        "steps": [
+          "Kies ‘Nieuw gesprek → Rondetafelgesprek’ en verstuur je doel. Zodra een lid is toegevoegd, kun je het met @ rechtstreeks aanspreken.",
+          "De coördinator verdeelt het werk waar nodig. Leden overleggen en leveren resultaten op in Berichten. De coördinator werkt de voortgang bij op het bord."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "De coördinator verdeelt het werk waar nodig. Leden overleggen en leveren resultaten op in Berichten. De coördinator werkt de voortgang bij op het bord.",
+          "caption": "Illustratie van het rondetafelgesprek"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Het rondetafelgesprek gebruiken",
+          "caption": "De echte Chinese demo-interface; er zijn geen modelverzoeken verzonden."
+        }
+      },
+      {
         "title": "Schakel vaardigheden in en organiseer gesprekken",
         "steps": [
           "Open Configuratie → Vaardigheidscentrum van het huidige project, scan opnieuw en zoek op naam, beschrijving of bronpad.",

@@ -171,9 +171,13 @@ class ReviewGate:
                     ts.status = "awaiting_review"
                     ts.ended_at = None
                     ts.save(only=[TaskStep.status, TaskStep.ended_at])
-                return review_run, ts.review_session_id if ts is not None else None
+                return review_run, (
+                    (ts.review_session_id, ts.review_session_engine, ts.review_session_provider)
+                    if ts is not None else (None, None, None)
+                )
 
-        review_run, review_session_id = await self._run_db(create_review)
+        review_run, saved_session = await self._run_db(create_review)
+        review_session_id = None
 
         if mode == "manual":
             # Publish a fully initialized review in one DB work unit: a later
@@ -202,6 +206,12 @@ class ReviewGate:
                     provider_id = await asyncio.to_thread(resolve_provider_id, configured_provider)
                 else:
                     provider_id = configured_provider
+                # A native session is tied to its original endpoint, even when
+                # the engine id stays the same. Unknown legacy bindings start
+                # fresh with the current review contract and execution result.
+                if (engine.supports_resume and saved_session[1] == engine_id
+                        and saved_session[2] == (provider_id or "")):
+                    review_session_id = saved_session[0]
                 if provider_id:
                     def load_usage_provider():
                         provider = config_store.get_provider(provider_id)
@@ -299,13 +309,15 @@ class ReviewGate:
         passed = bool(report.get("passed", False))
         status = "failed" if error is not None else "passed" if passed else "rejected"
         def finish_review():
-            if review_session_id or error is not None:
-                ts = TaskStep.get_or_none(
-                    (TaskStep.task == task) & (TaskStep.step_key == step.key)
-                )
-                if ts is not None:
-                    ts.review_session_id = None if error is not None else review_session_id
-                    ts.save(only=[TaskStep.review_session_id])
+            ts = TaskStep.get_or_none(
+                (TaskStep.task == task) & (TaskStep.step_key == step.key)
+            )
+            if ts is not None:
+                ts.review_session_id = None if error is not None else review_session_id
+                ts.review_session_engine = engine_id if ts.review_session_id else None
+                ts.review_session_provider = (provider_id or "") if ts.review_session_id else None
+                ts.save(only=[TaskStep.review_session_id, TaskStep.review_session_engine,
+                              TaskStep.review_session_provider])
             row = ReviewRun.get_by_id(review_run.id)
             row.response_text = response
             row.report_json = json.dumps(report, ensure_ascii=False)

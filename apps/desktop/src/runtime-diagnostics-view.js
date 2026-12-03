@@ -6,6 +6,7 @@
     frame: '慢帧', longtask: '长任务', input: '输入延迟', resource: '慢资源请求',
     'atlas-particles': '星图粒子绘制', 'atlas-markers': '星图标记更新',
     'chat-first-chunk': '发送至首个流式片段', 'chat-first-display': '首个片段至页面提交',
+    'chat-history-first-layout': '聊天面板渲染至布局回调', 'chat-history-request': '历史页请求', 'chat-history-merge': '历史消息合并', 'chat-history-batch': '分批挂载消息', 'chat-history-position': '历史滚动定位',
     'chat-stream-commit': '流式提交', 'chat-react-render': '消息 React 子树渲染', 'chat-history': '历史消息加载至提交', 'chat-follow': '消息跟随滚动',
     'markdown-queue': 'Markdown 排队', 'markdown-parse': 'Markdown Worker 解析', 'page-change': '页面切换',
   }
@@ -13,6 +14,7 @@
   window.mountWorkstepDiagnostics = function mount(root, adapter) {
     const { filterLogs, buildReport, describeContext, levels } = window.workstepRuntimeDiagnostics
     root.innerHTML = `
+      <div class="rd-version" hidden></div>
       <div class="rd-tabs" role="tablist" aria-label="诊断视图">
         <button type="button" role="tab" id="rd-logs-tab" aria-controls="rd-logs" aria-selected="true">日志</button>
         <button type="button" role="tab" id="rd-performance-tab" aria-controls="rd-performance" aria-selected="false" tabindex="-1">性能</button>
@@ -55,6 +57,7 @@
         <span class="rd-status" role="status"></span>
       </div>`
     const query = selector => root.querySelector(selector)
+    const versionBadge = query('.rd-version')
     const tabs = [...root.querySelectorAll('[role=tab]')]
     const [source, level, time, search] = root.querySelectorAll('.rd-filters input, .rd-filters select')
     const copyLogs = query('[data-action=copy-logs]')
@@ -198,6 +201,16 @@
       }
       events.append(list)
     }
+    function renderVersion(environment) {
+      const raw = typeof environment?.version === 'string' ? environment.version.trim() : ''
+      if (!raw) {
+        versionBadge.textContent = ''
+        versionBadge.hidden = true
+        return
+      }
+      versionBadge.textContent = /^\d/.test(raw) ? `v${raw}` : raw
+      versionBadge.hidden = false
+    }
     async function refresh(full = true) {
       if (disposed || (full ? readingLogs : readingStatus)) return
       const generation = logGeneration
@@ -206,6 +219,7 @@
       try {
         const update = await adapter.read(full)
         if (disposed || (full && generation !== logGeneration)) return
+        if (update.environment) renderVersion(update.environment)
         if (full) {
           state.logs = update.logs ?? []
           state.warning = update.warning

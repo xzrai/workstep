@@ -5,6 +5,7 @@ import { loadSessionPairKey, validWebRtcPairKey } from '../pairingLink'
 export function mountNativeTcpTest(root: HTMLElement, deviceId: string,
   text: { steps: Record<string, string>; connectionTest: Record<string, string> }, run = runTcpProbe) {
   const t = text.connectionTest
+  document.documentElement?.classList?.add('direct-test-active')
   root.innerHTML = `<main class="direct-test-page"><h1>直连测试</h1><form class="webrtc-pair-form"><label for="tcp-key">${t.key}</label><input id="tcp-key" class="ws-input" type="password" autocomplete="off" required><div class="webrtc-pair-footer"><button class="btn btn-primary udp" type="submit" data-mode="udp" disabled>UDP 多端口测试</button><button class="btn" type="submit" data-mode="compare" formnovalidate>UDP 映射对照</button><button class="btn" type="submit" data-mode="tcp" disabled>TCP 测试</button><button class="btn mapping" type="submit" data-mode="mapping" disabled>检测端口映射</button><button class="btn stop" type="button" disabled>${t.stop}</button><button class="btn copy" type="button" disabled>复制结果</button><a class="btn" href="?">${t.back}</a></div></form><p role="status" class="direct-test-status">${t.waiting}</p><dl class="direct-test-details"></dl></main>`
   const key = root.querySelector<HTMLInputElement>('#tcp-key')!
   const form = root.querySelector('form')!

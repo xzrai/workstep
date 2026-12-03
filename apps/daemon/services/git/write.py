@@ -42,11 +42,24 @@ def normalize_commit_message(value):
     return value
 
 
-def delete_worktree_file(root, value):
-    target = safe_file(root, value)
-    if target.is_dir() and not target.is_symlink():
-        raise GitError('Only files can be undone, not directories.')
-    target.unlink(missing_ok=True)
+def check_discard_paths(root, paths):
+    for name in paths:
+        target = safe_file(root, name)
+        if target.is_dir() and not target.is_symlink():
+            raise GitError('Only files can be undone, not directories.')
+        for parent in target.parents:
+            if parent == Path(root):
+                break
+            if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+                raise GitError('Cannot restore through a changed parent path.', 409)
+
+
+def delete_worktree_files(root, paths):
+    for value in paths:
+        target = safe_file(root, value)
+        if target.is_dir() and not target.is_symlink():
+            raise GitError('Only files can be undone, not directories.')
+        target.unlink(missing_ok=True)
 
 
 def append_gitignore(root, value):
@@ -355,24 +368,52 @@ class GitWrites:
                 await asyncio.to_thread(Path(name).unlink, missing_ok=True)
             return {'head': await self.revision(directory['path'])}
 
-    async def discard(self, id, value, snapshot):
+    async def discard(self, id, paths, snapshot, cancelled=None):
         directory = await self.directory(id)
         root = directory['path']
         async with self.locks.setdefault(directory['common_dir'], asyncio.Lock()):
             state = await self.reviewed(id, snapshot)
-            file = next((item for item in state['files'] if item['path'] == value), None)
-            if not file:
+            files = {f['path']: f for f in state['files'] if not f['untracked']}
+            for file in state['files']:
+                files.setdefault(file['path'], file)
+            if len(set(paths)) != len(paths) or any(path not in files for path in paths):
                 raise GitError('File status has changed, please refresh and try again.', 409)
-            if file['conflict'] or file['submodule']:
+            if any(files[path]['conflict'] or files[path]['submodule'] for path in paths):
                 raise GitError('Conflicting files and submodules need to be handled in local Git.', 409)
-            names = list(dict.fromkeys(name for name in (file['old_path'], file['path']) if name))
-            for name in names:
-                raw, code = await self.command(root, 'ls-tree', '--name-only', '-z', 'HEAD', '--', name, check=False)
-                if not code and raw:
-                    await self.command(root, 'restore', '--source=HEAD', '--staged', '--worktree', '--', name)
-                else:
-                    await self.command(root, 'rm', '--cached', '-f', '--ignore-unmatch', '--', name)
-                    await asyncio.to_thread(delete_worktree_file, root, name)
+            selected = set(paths)
+            rename_sources = {files[path]['old_path'] for path in paths if files[path]['old_path']
+                              and 'R' in (files[path]['index_status'], files[path]['worktree_status'])}
+            if (rename_sources & files.keys()) - selected:
+                raise GitError('The original path of a rename has separate changes. Select both paths.', 409)
+            names = selected | rename_sources
+            if any(parent.as_posix() in names for file in files for parent in Path(file).parents):
+                raise GitError('Cannot discard a directory containing other changes.', 409)
+            await asyncio.to_thread(check_discard_paths, root, names)
+            for start in range(0, len(paths), 64):
+                if cancelled and cancelled.is_set():
+                    break
+                tracked = []
+                remove = []
+                for path in paths[start:start + 64]:
+                    file = files[path]
+                    if file['untracked']:
+                        if path not in rename_sources:
+                            remove.append(path)
+                    else:
+                        if file['old_path'] and 'R' in (file['index_status'], file['worktree_status']):
+                            tracked.append(file['old_path'])
+                        tracked.append(path)
+                if tracked:
+                    pathspec = b''.join(os.fsencode(name) + b'\0' for name in tracked)
+                    if state['head']:
+                        await self.command(root, 'restore', '--source=' + state['head'], '--staged', '--worktree',
+                                           '--pathspec-from-file=-', '--pathspec-file-nul', stdin=pathspec)
+                    else:
+                        await self.command(root, 'rm', '--cached', '-f', '--pathspec-from-file=-',
+                                           '--pathspec-file-nul', stdin=pathspec)
+                        remove.extend(tracked)
+                if remove:
+                    await asyncio.to_thread(delete_worktree_files, root, remove)
             return await self.status(id)
 
     async def ignore(self, id, value, snapshot):
@@ -732,6 +773,33 @@ class GitWrites:
             await self.command(directory['path'], 'fetch', '--prune', '--no-recurse-submodules', '--', remote, timeout=120, auth=auth)
             self.fetched_at[directory['common_dir']] = time.time()
             return await self.remotes(id)
+
+    async def force_sync(self, id, branch, upstream, snapshot):
+        directory = await self.directory(id)
+        path = directory['path']
+
+        async def check_target():
+            state = await self.reviewed(id, snapshot)
+            self.require_pullable(state, branch)
+            if state['upstream'] != upstream:
+                raise GitError('Upstream changed. Refresh and review the target branch again.', 409)
+            return await self.remote_target(path, branch)
+
+        async with self.locks.setdefault(directory['common_dir'], asyncio.Lock()):
+            remote, target = await check_target()
+            raw, _ = await self.command(path, 'rev-parse', '--symbolic-full-name', '@{upstream}')
+            tracking_ref = text(raw).strip()
+            if not tracking_ref.startswith('refs/remotes/'):
+                raise GitError('A remote-tracking branch is required.', 409)
+            auth = await self.credential_for(directory, remote)
+            await self.command(path, 'fetch', '--no-tags', '--no-recurse-submodules', '--refmap=', '--',
+                               remote, f'+refs/heads/{target}:{tracking_ref}', timeout=120, auth=auth)
+            raw, _ = await self.command(path, 'rev-parse', '--verify', tracking_ref + '^{commit}')
+            if await check_target() != (remote, target):
+                raise GitError('Upstream changed. Refresh and review the target branch again.', 409)
+            await self.command(path, 'reset', '--hard', '--no-recurse-submodules', text(raw).strip(), '--', timeout=120)
+            self.fetched_at[directory['common_dir']] = time.time()
+            return await self.status(id)
 
     async def pull(self, id, branch, snapshot, remote=None, target_branch=None, set_upstream=False):
         directory = await self.directory(id)

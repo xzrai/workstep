@@ -46,6 +46,14 @@ test('user messages collapse overflow, expand and collapse again, and remeasure 
     await act(async () => toggle()!.click())
     await render('user', '另一条长消息')
     assert.equal(toggle()?.getAttribute('aria-expanded'), 'false', 'new content defaults to collapsed')
+    const report = JSON.stringify({ schemaVersion: 1, logs: Array(1300).fill({ summary: '通知', source: 'android' }) })
+    await render('user', report)
+    const rendered = () => container.querySelector('.user-message-markdown')?.textContent ?? ''
+    assert.ok(rendered().length > 0 && rendered().length < 4096 && report.startsWith(rendered()))
+    await act(async () => toggle()!.click())
+    assert.equal(rendered(), report)
+    await act(async () => toggle()!.click())
+    assert.ok(rendered().length < 4096)
     await render('assistant')
     assert.ok(toggle() === null, 'assistant messages remain fully visible')
   } finally {

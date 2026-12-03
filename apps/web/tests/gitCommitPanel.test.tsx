@@ -4,12 +4,13 @@ import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { gitApi, type GitStatus } from '../src/api/git'
 import GitChanges from '../src/components/git/GitChanges'
 
 test('file selection controls sit next to the file count', async () => {
   const { window } = installDomEnvironment()
+  useLocaleStore.setState({ locale: 'zh-CN' })
   const style = document.head.appendChild(document.createElement('style'))
   style.textContent = readFileSync(new URL('../src/components/git/git.css', import.meta.url), 'utf8')
   const container = document.body.appendChild(document.createElement('div'))
@@ -18,7 +19,8 @@ test('file selection controls sit next to the file count', async () => {
   try {
     await act(async () => root.render(<I18nProvider><GitChanges status={state} onRefresh={async () => {}} onDiff={() => {}} /></I18nProvider>))
     const toolbar = container.querySelector<HTMLElement>('.git-file-toolbar')!
-    assert.deepEqual([...toolbar.children].map(child => child.textContent?.trim()), ['文件 0', '全部折叠', '全选', '清空选择', '批量撤销文件修改'])
+    assert.deepEqual([...toolbar.children].map(child => child.textContent?.trim()), ['文件 0', '全部折叠', '全选', '清空选择', '批量撤销文件修改', '强制同步远程分支'])
+    assert.equal(toolbar.querySelector<HTMLButtonElement>('button:last-child')!.disabled, true)
     assert.equal(window.getComputedStyle(toolbar.querySelector('strong')!).marginRight, '0px')
   } finally {
     await act(async () => root.unmount())
@@ -89,6 +91,40 @@ test('AI generation uses checked files and fills the commit message', async () =
   } finally {
     await act(async () => root.unmount())
     gitApi.generateCommitMessage = original
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+
+test('force sync confirms the reviewed upstream even with no files selected', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.setState({ locale: 'zh-CN' })
+  const original = gitApi.forceSync
+  const state: GitStatus = { id: 'force', branch: 'main', upstream: 'backup/release', snapshot: 'review',
+    path: '/repo', head: 'abc', active: false, operation: null, ahead: 1, behind: 0, files: [] }
+  const calls: unknown[][] = []
+  let refreshes = 0
+  gitApi.forceSync = async (...args) => { calls.push(args); return state }
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const render = (snapshot: string) => root.render(<I18nProvider><GitChanges status={{ ...state, snapshot }}
+    onRefresh={async () => { refreshes++ }} onDiff={() => {}} /></I18nProvider>)
+  try {
+    await act(async () => render('review'))
+    const button = container.querySelector<HTMLButtonElement>('.git-file-toolbar button:last-child')!
+    await act(async () => button.click())
+    assert.match(document.querySelector('[role="dialog"]')?.textContent || '', /main.*backup\/release/)
+    await act(async () => document.querySelector<HTMLButtonElement>('.confirm-dialog-footer button')!.click())
+    assert.equal(calls.length, 0)
+    await act(async () => button.click())
+    await act(async () => render('changed'))
+    await act(async () => document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click())
+    assert.deepEqual(calls, [['force', 'main', 'backup/release', 'review']])
+    assert.equal(refreshes, 1)
+  } finally {
+    await act(async () => root.unmount())
+    gitApi.forceSync = original
     container.remove()
     await window.happyDOM.close()
   }

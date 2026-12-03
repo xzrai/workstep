@@ -1551,6 +1551,13 @@ class WorkflowRuntime:
                     heal_task_cwd(task, project)
                     parent = WorkflowRun.get_by_id(parent_run_id)
                     execution_keys = affected
+                    reset_provider = None
+                    reset_boundary = 0
+                    if reset_session:
+                        from services.step_execution_config import resolve_step_provider_id, execution_reset_sequence
+                        target = next(item for item in steps_config["steps"] if item["key"] == step_key)
+                        reset_provider = resolve_step_provider_id(target.get("engine"), target.get("config") or {})
+                        reset_boundary = execution_reset_sequence(task, step_key, step_followup)
                     task, child = create_restart_run(
                         task,
                         parent,
@@ -1560,6 +1567,8 @@ class WorkflowRuntime:
                         instance_id=self._leases.instance_id,
                         project_id=project.id,
                         reset_session_step_key=(step_key if reset_session else None),
+                        reset_session_provider=reset_provider,
+                        reset_context_sequence=reset_boundary,
                         feedback_inputs=inspected["feedback_inputs"],
                         valid_step_keys={item["key"] for item in steps_config["steps"]},
                         reuse_step_keys={item["key"] for item in steps_config["steps"] if item.get("reuseSuccess") is True},
@@ -1626,6 +1635,7 @@ class WorkflowRuntime:
                     instance_id=self._leases.instance_id,
                     current_workflow_steps=self._current_workflow_steps,
                     reset_session=reset_session,
+                    reset_followup=step_followup,
                     feedback_inputs=feedback_inputs,
                 )
 

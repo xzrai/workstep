@@ -1,14 +1,16 @@
 import {installDomEnvironment} from './helpers/domEnv'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {MemoryRouter} from 'react-router-dom'
-import {I18nProvider} from '../src/i18n'
+import {I18nProvider, useLocaleStore } from '../src/i18n'
 import {RelationshipReadout} from '../src/components/digital-person/DigitalPersonRelationship'
 import {digitalAffectApi} from '../src/api/digitalPerson'
 
 const state={person_id:'alice',name:'Alice',affinity:63,emotion:'happy',valence:35,arousal:40,updated_at:'2026-11-14T01:00:00Z',history:[{id:1,project_id:'p',session_id:'s',source_ids:['u'],kind:'chat',delta:1,before_value:62,after_value:63,emotion:'happy',reason:'一起解决了问题',at:'2026-11-14T01:00:00Z'}]}
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
+
 test('relationship shows metrics and latest change without folding or technical notes',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  try{

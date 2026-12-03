@@ -4,26 +4,37 @@ from types import SimpleNamespace
 import pytest
 
 from engines.codex_sdk import CodexSDKEngine
+from engines.core.permissions import encode_permission_selection
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("approval_mode,action", [
-    ("", "accept"), ("auto_review", "accept"), ("deny_all", "decline"),
+@pytest.mark.parametrize("approval_mode,runtime,manual,action", [
+    ("", None, False, "accept"),
+    ("", "ask", False, "accept"),
+    ("auto_review", None, False, "accept"),
+    ("auto_review", encode_permission_selection("codex_sdk", {"approval_mode": "auto_review"}), False, "accept"),
+    ("auto_review", "ask", False, "accept"),
+    ("auto_review", "read-only", False, "decline"),
+    ("deny_all", None, False, "decline"),
+    ("deny_all", "ask", False, "decline"),
+    ("unknown", "ask", True, "decline"),
 ])
-async def test_codex_empty_permission_form_obeys_approval_mode(approval_mode, action):
+async def test_codex_empty_permission_form_obeys_approval_mode(approval_mode, runtime, manual, action):
     engine = CodexSDKEngine()
+    if runtime:
+        await engine.set_permission_mode(runtime)
     queue = asyncio.Queue()
     handler = engine._build_approval_handler(
         queue, asyncio.get_running_loop(), "session", approval_mode=approval_mode,
     )
-    pending = asyncio.create_task(asyncio.to_thread(
-        handler, "mcpServer/elicitation/request", {
+    pending = asyncio.create_task(handler.async_handler(
+        "mcpServer/elicitation/request", {
             "threadId": "session", "serverName": "computer-use",
             "message": 'Allow Computer Use to use "Google Chrome"?',
             "requestedSchema": {"type": "object", "properties": {}},
         },
     ))
-    if approval_mode != "deny_all":
+    if manual:
         event = await asyncio.wait_for(queue.get(), 2)
         assert not pending.done()
         await engine.respond_interaction(event.data, {"action": action, "content": {}})
@@ -40,7 +51,7 @@ async def test_codex_empty_permission_form_obeys_approval_mode(approval_mode, ac
 async def test_codex_native_form_uses_acp_and_returns_array_answers(action):
     engine = CodexSDKEngine()
     queue = asyncio.Queue()
-    handler = engine._build_approval_handler(queue, asyncio.get_running_loop(), "session")
+    handler = engine._build_approval_handler(queue, asyncio.get_running_loop(), "session", approval_mode="auto_review")
     form = {"type": "object", "required": ["features"], "properties": {
         "features": {"type": "array", "title": "功能范围", "items": {"anyOf": [
             {"const": "web", "title": "前端"}, {"const": "daemon", "title": "后端"},
@@ -159,4 +170,4 @@ async def test_spawn_installs_effective_permission_policy(tmp_path, monkeypatch,
         "action": action, "content": {} if action == "accept" else None, "_meta": None,
     }]
     assert not any(event.type == "error" for event in events)
-    assert any(event.type == "interaction_request" for event in events) is (action == "accept")
+    assert not any(event.type == "interaction_request" for event in events)

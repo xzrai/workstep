@@ -384,7 +384,8 @@ def test_codex_maps_unknown_cli_item_to_acp_raw():
     assert event.data["raw"]["item"]["type"] == "image_generation"
 
 
-def test_codex_map_sandbox_denial_to_interaction_request():
+@pytest.mark.parametrize("output_field", ["output", "aggregated_output"])
+def test_codex_map_sandbox_denial_to_interaction_request(output_field):
     """沙箱拒绝的 command_execution 必须转成 ACP 形 interaction_request。"""
     engine = CodexEngine()
     event = engine._map_event({
@@ -393,7 +394,7 @@ def test_codex_map_sandbox_denial_to_interaction_request():
             "type": "command_execution",
             "id": "cmd1",
             "command": "touch x",
-            "output": "touch: cannot touch 'x': Operation not permitted",
+            output_field: "touch: cannot touch 'x': Operation not permitted",
             "exit_code": 1,
         },
     })

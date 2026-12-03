@@ -1,12 +1,14 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import SkinLibrary from '../src/components/SkinLibrary'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { defaultSkin } from '../src/skins/contract'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 for (const width of [320, 390, 1023, 1280]) test(`appearance cards and device preview at ${width}px`, async () => {
   const { window } = installDomEnvironment()

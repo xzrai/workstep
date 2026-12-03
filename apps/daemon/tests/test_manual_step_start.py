@@ -116,6 +116,44 @@ async def test_stop_at_manual_checkpoint_cannot_be_started(scenario):
 
 
 @pytest.mark.anyio
+async def test_cancel_task_while_only_manual_review_is_waiting(scenario):
+    s = scenario
+    await s.source_update(lambda flow: flow['nodes'][0].update(review={'mode': 'manual'}))
+    assert await s.start() == 'waiting'
+    response = await s.client.post(f'/api/task/cancel?project_id={s.pid}', json={'task_id': s.task_id})
+    assert response.status_code == 200
+    assert response.json()['cancelled'] is True
+    assert await s.idle() == 'stopped'
+    assert await s.db(lambda _p: ReviewRun.select().where(
+        (ReviewRun.task == s.task_id) & (ReviewRun.status == 'pending')).count()) == 0
+    assert await s.db(lambda _p: TaskStep.get(
+        (TaskStep.task == s.task_id) & (TaskStep.step_key == 'requirements')).status) == 'cancelled'
+    repeated = await s.client.post(f'/api/task/cancel?project_id={s.pid}', json={'task_id': s.task_id})
+    assert repeated.status_code == 200
+
+
+@pytest.mark.anyio
+async def test_followup_after_upstream_rework_injects_latest_input_paths(scenario):
+    s = scenario
+    await configure(s)
+    assert await s.start() == 'waiting'
+    assert (await start_step(s)).status_code == 200
+    assert await s.idle() == 'completed'
+    assert '/requirements/1/PRD.md' in s.script.select('develop')[-1]['prompt']
+    source = await s.client.post(f'/api/task/{s.task_id}/step/requirements/resume?project_id={s.pid}',
+                                json={'content': 'Produce a revised upstream artifact'})
+    assert source.status_code == 200, source.text
+    assert await s.idle() == 'waiting'
+    downstream = await s.client.post(f'/api/task/{s.task_id}/step/develop/resume?project_id={s.pid}',
+                                    json={'content': 'Use the updated upstream artifact'})
+    assert downstream.status_code == 200, downstream.text
+    assert await s.idle() == 'completed'
+    current = s.script.select('develop')[-1]['prompt']
+    assert '/requirements/2/PRD.md' in current, 'native followup omitted the revised upstream input path'
+    assert '/requirements/1/PRD.md' not in current
+
+
+@pytest.mark.anyio
 async def test_task_override_can_disable_automatic_start_without_changing_source(scenario):
     s = scenario
     await s.save(lambda flow: flow['nodes'][1].update(autoStart=False))

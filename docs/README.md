@@ -4,6 +4,8 @@
 - [Architecture](architecture.md) *(简体中文)* — components, storage, engine boundary, and event flow.
 - [Multi-engine architecture](multi-engine-architecture.md) *(简体中文)* — engine base classes, auto-discovery, ACP/AG-UI event boundary, capability declarations, and the engine list.
 - [Workflow engine execution](workflow-engine-execution.md) *(简体中文)* — task creation, DAG scheduling, stage prompts, reviews, artifact routing, reruns, coordinator actions, and recovery.
+- [工作流真实引擎验收](workflow-live-acceptance.md) *(简体中文)* — 可重复执行的真实 HTTP／WebSocket／模型场景、上下文校验与覆盖边界。
+- [圆桌真实 Codex 验收](roundtable-live-acceptance.md)
 - [Engine runtime management](engine-runtime-management.md) *(简体中文)* — version selection, measured package downloads, and rollback.
 - 自定义引擎： [CLI 接入流程](../apps/daemon/data/skills/workstep-cli/references/custom-engine.md)、[接口契约](../apps/daemon/data/skills/workstep-cli/references/custom-engine-contract.md)、[测试规范](../apps/daemon/data/skills/workstep-cli/references/custom-engine-testing.md)。
 - [桌面沙箱模式](desktop-sandbox.md) *(简体中文)* — Podman 下载、独立 Home、项目挂载、配置导入、模式切换与清理。

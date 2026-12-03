@@ -134,6 +134,22 @@ public final class MainActivity extends Activity {
         return safe.build() + "；加载中=" + pageLoading + "；加载错误=" + pageHadError;
     }
 
+    private void startP2pKeepAliveService() {
+        if (!P2pKeepAlivePolicy.shouldStartOnPause(
+                activeP2p != null,
+                webView != null,
+                isFinishing(),
+                isChangingConfigurations(),
+                pageHadError)) {
+            return;
+        }
+        P2pKeepAliveService.requestStart(this, P2pKeepAlivePolicy.DEFAULT_TIMEOUT_MS);
+    }
+
+    private void stopP2pKeepAliveService() {
+        P2pKeepAliveService.requestStop();
+    }
+
     private void startCompletionWatchService() {
         if (server == null || completionWatches.isEmpty()) return;
         try {
@@ -224,6 +240,7 @@ public final class MainActivity extends Activity {
     }
 
     private void clearPage() {
+        stopP2pKeepAliveService();
         p2pDownload.cancel();
         tcpProbe.cancel();
         if (udpDirect != null) udpDirect.cancel();
@@ -702,6 +719,7 @@ public final class MainActivity extends Activity {
         clearPage();
         gatewayLoginNavigation.reset();
         WebView view = new WebView(this);
+        view.setBackgroundColor(0xFFF5F5F7);
         webView = view;
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -815,6 +833,7 @@ public final class MainActivity extends Activity {
                 android.view.View errorPanel = root.findViewWithTag("connection_error");
                 if (errorPanel != null) root.removeView(errorPanel);
                 int generation = ++pageLoadGeneration;
+                showLoadingOverlay(generation);
                 source.postDelayed(() -> {
                     if (source == webView && generation == pageLoadGeneration && pageLoading) {
                         CrashReports.log(MainActivity.this, "网页主进程", "网页加载超时；路径=" + Uri.parse(url).getPath(), null);
@@ -824,9 +843,15 @@ public final class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageCommitVisible(WebView source, String url) {
+                if (source == webView) hideLoadingOverlay();
+            }
+
+            @Override
             public void onPageFinished(WebView source, String url) {
                 if (source != webView) return;
                 pageLoading = false;
+                hideLoadingOverlay();
                 String currentUrl = source.getUrl();
                 if (!WebPageRecovery.needsRootCheck(server, currentUrl)) return;
                 int generation = pageLoadGeneration;
@@ -1011,6 +1036,7 @@ public final class MainActivity extends Activity {
         String requestedPage = notificationPage(getIntent());
         if (requestedPage != null) clearNotificationPage(getIntent());
         pageLoading = true;
+        showLoadingOverlay(pageLoadGeneration);
         view.loadUrl(activeP2p != null ? LastPageUrl.p2pLaunchUrl(activeP2p,
                 getPreferences(MODE_PRIVATE).getString(P2P_PAGE_PREFIX + activeP2p.entryUrl(), null))
                 : server.pageOrRoot(requestedPage != null ? requestedPage
@@ -1215,7 +1241,7 @@ public final class MainActivity extends Activity {
                         return true;
                     });
             menu.getMenu().add(R.string.reload).setOnMenuItemClickListener(item -> {
-                if (webView != null) webView.reload();
+                reloadCurrentPage();
                 return true;
             });
             menu.getMenu().add(R.string.clear_web_cache).setOnMenuItemClickListener(item -> {
@@ -1421,9 +1447,49 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void showLoadingOverlay(int generation) {
+        hideLoadingOverlay();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setTag("page_loading_overlay");
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER);
+        panel.setPadding(dp(24), dp(24), dp(24), dp(24));
+        panel.setBackgroundColor(0xFFF5F5F7);
+        android.widget.ProgressBar spinner = new android.widget.ProgressBar(this);
+        panel.addView(spinner);
+        TextView label = new TextView(this);
+        label.setText(R.string.web_loading);
+        label.setTextColor(0xFF6E6E73);
+        label.setTextSize(14);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(0, dp(12), 0, dp(12));
+        panel.addView(label);
+        Button reloadBtn = new Button(this);
+        reloadBtn.setText(R.string.reload);
+        reloadBtn.setVisibility(View.GONE);
+        reloadBtn.setOnClickListener(v -> {
+            if (webView != null) webView.reload();
+        });
+        panel.addView(reloadBtn);
+        root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
+        showConnectionMenuOnTop();
+        panel.postDelayed(() -> {
+            if (generation == pageLoadGeneration && pageLoading && panel.getParent() == root) {
+                label.setText(R.string.web_loading_slow);
+                reloadBtn.setVisibility(View.VISIBLE);
+            }
+        }, 15000);
+    }
+
+    private void hideLoadingOverlay() {
+        android.view.View existing = root.findViewWithTag("page_loading_overlay");
+        if (existing != null) root.removeView(existing);
+    }
+
     private void showWebError(String message) {
         pageLoading = false;
         pageHadError = true;
+        hideLoadingOverlay();
         if (root.findViewWithTag("connection_error") != null) {
             showConnectionMenuOnTop();
             return;
@@ -1465,6 +1531,36 @@ public final class MainActivity extends Activity {
         panel.addView(change);
         root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         showConnectionMenuOnTop();
+    }
+
+    private void reloadCurrentPage() {
+        WebView source = webView;
+        if (source == null) return;
+        if (!WebViewReloadPolicy.shouldTrySoftReload(activeP2p != null, true, pageLoading, pageHadError)) {
+            source.reload();
+            return;
+        }
+        int loadGeneration = pageLoadGeneration;
+        final boolean[] settled = { false };
+        Runnable fallback = () -> {
+            if (settled[0] || source != webView || loadGeneration != pageLoadGeneration) return;
+            settled[0] = true;
+            CrashReports.log(this, "网页主进程", "直连页内刷新超时，回退整页重载", null);
+            source.reload();
+        };
+        source.postDelayed(fallback, WebViewReloadPolicy.SOFT_RELOAD_FALLBACK_MS);
+        source.evaluateJavascript(
+                "(()=>{const detail={handled:false};window.dispatchEvent(new CustomEvent('workstep:soft-reload',{detail}));return detail.handled===true})()",
+                handled -> {
+                    source.removeCallbacks(fallback);
+                    if (settled[0] || source != webView || loadGeneration != pageLoadGeneration) return;
+                    settled[0] = true;
+                    if ("true".equals(handled)) {
+                        CrashReports.log(this, "网页主进程", "直连页内刷新（保留直连通道）", null);
+                    } else {
+                        source.reload();
+                    }
+                });
     }
 
     private void reloadWithoutCache() {
@@ -1538,6 +1634,7 @@ public final class MainActivity extends Activity {
         runtimeDiagnostics.stop("hidden", null);
         CrashReports.log(this, "网页主进程", "进入后台；监听数量=" + completionWatches.size(), null);
         startCompletionWatchService();
+        startP2pKeepAliveService();
         activityVisible = false;
         updateKeepScreenOn();
         super.onPause();
@@ -1559,10 +1656,15 @@ public final class MainActivity extends Activity {
         updateKeepScreenOn();
         CrashReports.log(this, "网页主进程", "返回前台；监听数量=" + completionWatches.size(), null);
         stopCompletionWatchService();
+        stopP2pKeepAliveService();
         CrashReports.showIfPresent(this);
         boolean reload = foregroundRefresh.onResume(SystemClock.elapsedRealtime());
         if (webView != null) {
-            switch (WebViewResumeAction.choose(notificationPage(getIntent()) != null, pageLoading, reload)) {
+            switch (WebViewResumeAction.choose(
+                    notificationPage(getIntent()) != null,
+                    pageLoading,
+                    reload,
+                    activeP2p != null && !pageHadError)) {
                 case NOTIFICATION -> openNotificationPage(getIntent());
                 case RELOAD -> { pageLoading = true; webView.reload(); }
                 case RESUME -> webView.evaluateJavascript("window.dispatchEvent(new Event('workstep:resume'))", null);
@@ -1637,6 +1739,7 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         CrashReports.log(this, "网页主进程", "页面销毁；监听数量=" + completionWatches.size(), null);
         activityVisible = false;
+        stopP2pKeepAliveService();
         clearPage();
         apkInstaller.dispose();
         runtimeDiagnostics.destroy();

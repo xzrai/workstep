@@ -1,12 +1,14 @@
 import {installDomEnvironment} from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {I18nProvider,useLocaleStore} from '../src/i18n'
 import FaceHomePanel from '../src/components/face-recognition/FaceHomePanel'
 import DigitalPersonVisionSettings from '../src/components/face-recognition/DigitalPersonVisionSettings'
 import {faceApi} from '../src/api/faces'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('home face panel protects an unfinished enrollment and returns focus on close',async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host),old={...faceApi}

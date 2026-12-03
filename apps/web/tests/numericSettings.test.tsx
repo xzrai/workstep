@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
-import {I18nProvider} from '../src/i18n'
+import {I18nProvider,useLocaleStore} from '../src/i18n'
 import Pricing from '../src/pages/ModelPricingSettings'
 import VoiceOutputSettings from '../src/components/VoiceOutputSettings'
 import {systemSettingsApi} from '../src/api/client'
@@ -14,7 +14,7 @@ import {outputStatus} from './fixtures/speechOutput'
 function harness(){
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  const input=async(el:HTMLInputElement,value:string)=>act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')!.set!.call(el,value);el.dispatchEvent(new window.Event('input',{bubbles:true}))})
- return {host,root,input,close:async()=>{await act(async()=>root.unmount());await window.happyDOM.close()}}
+ return {host,root,input,window,close:async()=>{await act(async()=>root.unmount());await window.happyDOM.close()}}
 }
 test('exchange rate and prices allow empty drafts and reject empty or negative submission',async()=>{
  const ui=harness(),original={...systemSettingsApi}
@@ -51,4 +51,42 @@ test('speech rate and volume remain empty until retyped and do not save blank va
   }
   await act(async()=>save.click());assert.equal(submitted.rate,1.2);assert.equal(submitted.volume,.7)
  }finally{await ui.close();Object.assign(speechOutputApi,oldOutput);Object.assign(digitalPersonApi,oldPerson)}
+})
+
+test('model selection notes inherit catalog descriptions and save overrides by source without creating prices', async () => {
+ const ui = harness()
+ const original = { ...systemSettingsApi }
+ const locale = useLocaleStore.getState().locale
+ const catalog = {
+  currency: 'USD' as const, usd_to_cny_rate: 7.2, prices: [], standalone_models: [],
+  providers: [{ id: 'provider-a', name: 'Provider A', models: [{ id: 'same', label: 'Same', description: 'Batch processing' }] }],
+  engines: [{ id: 'codex_sdk', models: [{ id: 'same', label: 'Same', description: 'Complex coding' }] }],
+ }
+ let submitted: Parameters<typeof systemSettingsApi.saveModelSettings>[0] | undefined
+ systemSettingsApi.modelSettings = async () => catalog
+ systemSettingsApi.saveModelSettings = async value => { submitted = value; return { ...catalog, ...value } }
+ useLocaleStore.getState().setLocale('en-US')
+ try {
+  await act(async () => ui.root.render(<I18nProvider><Pricing /></I18nProvider>))
+  const note = ui.host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Selection note for Provider A same"]')!
+  const save = ui.host.querySelector<HTMLButtonElement>('.btn-primary')!
+  assert.equal(note.value, 'Batch processing')
+  const setNote = async (value: string) => act(async () => {
+   Object.getOwnPropertyDescriptor(ui.window.HTMLTextAreaElement.prototype, 'value')!.set!.call(note, value)
+   note.dispatchEvent(new ui.window.Event('input', { bubbles: true }))
+  })
+  await setNote('Use for test fixtures')
+  await act(async () => save.click())
+  assert.deepEqual(submitted?.notes, [{ provider_id: 'provider-a', engine_id: null, model: 'same', selection_note: 'Use for test fixtures' }])
+  assert.deepEqual(submitted?.prices, [])
+  assert.deepEqual([...ui.host.querySelectorAll('textarea')].map(field => field.value).sort(), ['Complex coding', 'Use for test fixtures'])
+  await setNote('')
+  await act(async () => save.click())
+  assert.deepEqual(submitted?.notes, [])
+  assert.equal(note.value, 'Batch processing')
+ } finally {
+  await ui.close()
+  Object.assign(systemSettingsApi, original)
+  useLocaleStore.getState().setLocale(locale)
+ }
 })

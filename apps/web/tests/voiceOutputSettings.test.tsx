@@ -1,15 +1,17 @@
 import { installDomEnvironment } from './helpers/domEnv'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import VoiceOutputSettings from '../src/components/VoiceOutputSettings'
 import { digitalPersonApi } from '../src/api/digitalPerson'
 import { outputConfigured, speechOutputApi, type OutputSettings } from '../src/api/speechOutput'
 import { outputStatus, qwenOutputModels } from './fixtures/speechOutput'
 import { voiceCapture } from '../src/utils/voiceCapture'
 import { SpeechOutputPlayer } from '../src/utils/speechOutput'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('reference recording uploads PCM WAV and preserves the sample transcript when hidden', async () => {
   const { window } = installDomEnvironment()

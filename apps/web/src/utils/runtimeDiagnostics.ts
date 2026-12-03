@@ -1,4 +1,5 @@
 export type RuntimeMark = 'chat-first-chunk' | 'chat-first-display' | 'chat-stream-commit' |
+  'chat-history-request' | 'chat-history-merge' | 'chat-history-batch' | 'chat-history-position' | 'chat-history-first-layout' |
   'chat-history' | 'chat-react-render' | 'chat-follow' | 'markdown-queue' | 'markdown-parse'
 
 interface CaptureStatus { recording: boolean; result: object | null }

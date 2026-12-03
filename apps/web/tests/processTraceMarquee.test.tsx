@@ -4,7 +4,7 @@ import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import ProcessTrace from '../src/components/ProcessTrace'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { readFileSync } from 'node:fs'
 
 for (const { width, overflow, reduced } of [
@@ -71,6 +71,30 @@ for (const { width, overflow, reduced } of [
       else delete (prototype as any).scrollWidth
       if (clientDescriptor) Object.defineProperty(prototype, 'clientWidth', clientDescriptor)
       else delete (prototype as any).clientWidth
+      container.remove()
+      await window.happyDOM.close()
+    }
+  })
+}
+
+for (const width of [320, 390, 1023, 1280]) {
+  test(`command count uses a shorter mobile label at ${width}px`, async () => {
+    const { window } = installDomEnvironment()
+    window.happyDOM.setWindowSize({ width })
+    const previousLocale = useLocaleStore.getState().locale
+    useLocaleStore.getState().setLocale('zh-CN')
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(container)
+    try {
+      await act(async () => root.render(<I18nProvider><ProcessTrace
+        events={[]} compact detailsAvailable eventSummary={{ tool_count: 140 }}
+        startedAt="2026-12-02T11:55:08Z" endedAt="2026-12-02T12:19:05Z"
+      /></I18nProvider>))
+      assert.equal(container.querySelector('.process-trace-status')?.textContent,
+        width <= 1023 ? '耗时23分57秒,140条命令' : '耗时 23分57秒, 执行 140 条命令')
+    } finally {
+      await act(async () => root.unmount())
+      useLocaleStore.getState().setLocale(previousLocale)
       container.remove()
       await window.happyDOM.close()
     }

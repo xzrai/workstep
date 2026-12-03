@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from services.config import config_store
+from services.model_settings_catalog import ModelSettingsCatalog
 from services.project_scope import assert_within_projects_root
 
 router = APIRouter(prefix="/api/system-settings")
@@ -28,10 +29,23 @@ class SystemSettingsRequest(BaseModel):
     git_scan_depth: int | None = Field(default=None, strict=True, ge=0, le=9007199254740991)
 
 
-class ModelPriceRequest(BaseModel):
+class ModelSourceRequest(BaseModel):
     provider_id: str | None = Field(default=None, max_length=200)
     engine_id: str | None = Field(default=None, max_length=200)
     model: str = Field(min_length=1, max_length=300)
+
+    def source_key(self) -> tuple[str | None, str | None, str]:
+        provider_id = (self.provider_id or "").strip() or None
+        engine_id = (self.engine_id or "").strip() or None
+        if provider_id and engine_id:
+            raise HTTPException(status_code=400, detail="The model cannot belong to both the supplier and the execution engine")
+        model = self.model.strip()
+        if not model:
+            raise HTTPException(status_code=400, detail="Model name cannot be empty")
+        return provider_id, engine_id, model
+
+
+class ModelPriceRequest(ModelSourceRequest):
     model_type: Literal["chat", "reasoning", "embedding", "rerank", "image", "audio"] = "chat"
     supports_multimodal: bool = False
     input_price: float = Field(ge=0)
@@ -39,60 +53,43 @@ class ModelPriceRequest(BaseModel):
     cache_price: float = Field(ge=0)
 
 
+class ModelNoteRequest(ModelSourceRequest):
+    selection_note: str = Field(max_length=240)
+
+
 class ModelPricingRequest(BaseModel):
     currency: Literal["USD", "CNY"] = "USD"
     usd_to_cny_rate: float = Field(default=7.2, gt=0)
     prices: list[ModelPriceRequest] = Field(default_factory=list)
+    notes: list[ModelNoteRequest] | None = None
 
 
 def _model_pricing_response(pricing: dict) -> dict:
+    catalog = ModelSettingsCatalog(config_store, pricing)
+
+    def project_models(models):
+        return [{key: model[key] for key in ("id", "label", "description")} for model in models]
+
     providers = []
     for provider in config_store.get_providers():
         if not provider.get("enabled", True):
             continue
-        cached = config_store.get_provider_models(str(provider.get("id") or ""))
-        models = []
-        for item in cached.get("models", []):
-            if not isinstance(item, dict) or not str(item.get("id") or "").strip():
-                continue
-            models.append({
-                "id": str(item["id"]),
-                "label": str(item.get("label") or item["id"]),
-                "description": str(item.get("description") or ""),
-            })
+        provider_id = str(provider.get("id") or "")
         providers.append({
-            "id": str(provider.get("id") or ""),
-            "name": str(provider.get("name") or provider.get("id") or ""),
-            "models": models,
+            "id": provider_id,
+            "name": str(provider.get("name") or provider_id),
+            "models": project_models(catalog.provider_models(provider_id, provider)),
         })
     engine_defaults = config_store.get("engine_default_models", {})
     if not isinstance(engine_defaults, dict):
         engine_defaults = {}
     engine_caches = config_store.get_engine_model_caches()
-    engines = []
-    for engine_id in sorted(set(engine_caches) | set(engine_defaults)):
-        cached = engine_caches.get(engine_id, {})
-        models = []
-        for item in cached.get("models", []):
-            if not isinstance(item, dict) or not str(item.get("id") or "").strip():
-                continue
-            models.append({
-                "id": str(item["id"]),
-                "label": str(item.get("label") or item["id"]),
-                "description": str(item.get("description") or ""),
-            })
-        default_model = engine_defaults.get(engine_id)
-        if (
-            isinstance(default_model, str)
-            and default_model.strip()
-            and all(item["id"] != default_model.strip() for item in models)
-        ):
-            models.append({
-                "id": default_model.strip(),
-                "label": default_model.strip(),
-                "description": "",
-            })
-        engines.append({"id": engine_id, "models": models})
+    engines = [
+        {"id": engine_id, "models": project_models(
+            catalog.engine_models(engine_id, default_model=engine_defaults.get(engine_id)),
+        )}
+        for engine_id in sorted(set(engine_caches) | set(engine_defaults))
+    ]
     standalone_models = sorted({
         value.strip()
         for value in engine_defaults.values()
@@ -209,14 +206,7 @@ async def set_model_settings(req: ModelPricingRequest):
     prices = []
     seen: set[tuple[str | None, str | None, str]] = set()
     for item in req.prices:
-        provider_id = item.provider_id.strip() if item.provider_id else None
-        engine_id = item.engine_id.strip() if item.engine_id else None
-        if provider_id and engine_id:
-            raise HTTPException(status_code=400, detail="The model cannot belong to both the supplier and the execution engine")
-        model = item.model.strip()
-        if not model:
-            raise HTTPException(status_code=400, detail="Model name cannot be empty")
-        key = (provider_id, engine_id, model)
+        provider_id, engine_id, model = key = item.source_key()
         if key in seen:
             raise HTTPException(status_code=400, detail="The supplier and model combination cannot be duplicated")
         seen.add(key)
@@ -235,8 +225,20 @@ async def set_model_settings(req: ModelPricingRequest):
         "usd_to_cny_rate": float(req.usd_to_cny_rate),
         "prices": prices,
     }
+    if req.notes is not None:
+        notes = []
+        seen.clear()
+        for item in req.notes:
+            provider_id, engine_id, model = key = item.source_key()
+            if key in seen:
+                raise HTTPException(status_code=400, detail="The model note source cannot be duplicated")
+            seen.add(key)
+            if note := item.selection_note.strip():
+                notes.append({"provider_id": provider_id, "engine_id": engine_id,
+                              "model": model, "selection_note": note})
+        pricing["notes"] = notes
+
     def save() -> dict:
-        config_store.set_model_pricing(pricing)
-        return _model_pricing_response(pricing)
+        return _model_pricing_response(config_store.set_model_pricing(pricing))
 
     return await asyncio.to_thread(save)

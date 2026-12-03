@@ -373,6 +373,11 @@ export const providerApi = {
   list: async (projectId = '') => request<ProviderListResult>(
     await workspaceCatalogPath('/provider/list', projectId),
   ),
+  setManagedEnabled: (providerId: string, enabled: boolean) =>
+    request<{ enabled: boolean }>(`/provider/${encodeURIComponent(providerId)}/enabled`, {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
   save: (input: ProviderSaveInput) =>
     request<ProviderSaveResult>('/provider', {
       method: 'POST',
@@ -468,7 +473,12 @@ export async function fetchEngineModels(
   return request
 }
 
-export function invalidateEngineModels(engineId: string): void {
+export function invalidateEngineModels(engineId?: string): void {
+  if (!engineId) {
+    engineModelRequests.clear()
+    engineModelsCache.clear()
+    return
+  }
   for (const key of engineModelRequests.keys()) {
     if (key.startsWith(`${engineId}::`)) engineModelRequests.delete(key)
   }

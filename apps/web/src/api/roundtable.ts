@@ -8,6 +8,9 @@ export interface RoundtableMember {
   role: string
   prompt: string
   version: number
+  enabled?: boolean
+  has_spoken?: boolean
+  can_delete?: boolean
   engine?: string
   model?: string | null
   fast_model?: string | null
@@ -15,6 +18,7 @@ export interface RoundtableMember {
   thinking_effort?: string | null
   service_tier?: string | null
   provider_id?: string | null
+  permission_mode?: string | null
 }
 
 export interface RoundtableMessage extends Omit<AssistantChatMessage, 'status'> {
@@ -36,6 +40,9 @@ export interface RoundtableAssignment {
   agent_id: string
   task: string
   round_id?: string
+  work_key?: string
+  cancelled?: boolean
+  resolved_by_reassignment?: boolean
   issue?: { round_id: string; reason: 'dependency' | 'timeout' | 'failed' | 'interrupted' | 'lookup_limit' | 'no_reply' }
 }
 
@@ -47,9 +54,10 @@ export interface RoundtableSnapshot {
   resume_from_round_id?: string | null
   last_finished_round_id?: string | null
   active_round_id?: string | null
+  active_round_ids?: string[]
   active_message?: RoundtableMessage | null
   active_messages?: RoundtableMessage[]
-  active_stage?: 'host' | 'member' | 'summary' | null
+  active_stage?: 'host' | 'member' | 'summary' | 'intervention' | null
   active_agent_id?: string | null
   members: RoundtableMember[]
   latest_message_by_member?: Record<string, string>
@@ -102,16 +110,23 @@ export const roundtableApi = {
     change<{ task_id: string }>(sessionId, projectId, `/plans/${encodeURIComponent(planId)}/handoff`, { workflow_id: workflowId }),
   send: (
     sessionId: string, projectId: string,
-    payload: { content: string; target_agent_id?: string; pending_for_message_id?: string } | { draft_id: string } | { draft_ids: string[]; target_agent_id: string },
+    payload: { content: string; target_agent_id?: string; immediate: true; reset_session?: boolean } | { draft_id: string } | { draft_ids: string[]; target_agent_id: string },
     key: string,
   ) => change<{ round_id: string; message_id: string } | { draft_id: string; pending_for_message_id: string }>(sessionId, projectId, '/messages', payload, 'POST', key),
-  stop: (sessionId: string, projectId: string) => change(sessionId, projectId, '/stop'),
+  stop: (sessionId: string, projectId: string, messageId: string) =>
+    change(sessionId, projectId, '/stop', { message_id: messageId }),
   resume: (sessionId: string, projectId: string, fromRoundId?: string | null) =>
     change(sessionId, projectId, '/resume', { from_round_id: fromRoundId }),
   updateMember: (
     sessionId: string, projectId: string, member: RoundtableMember,
-    patch: Partial<Pick<RoundtableMember, 'engine' | 'prompt' | 'model' | 'provider_id' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier'>>,
+    patch: Partial<Pick<RoundtableMember, 'name' | 'enabled' | 'engine' | 'prompt' | 'model' | 'provider_id' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier' | 'permission_mode'>>,
   ) => change(sessionId, projectId, `/members/${encodeURIComponent(member.id)}`, { ...patch, version: member.version }, 'PATCH'),
+  createMember: (sessionId: string, projectId: string, input: {
+    name: string; prompt: string; engine: string; model?: string | null; provider_id?: string | null;
+    fast_model?: string | null; vision_model?: string | null; thinking_effort?: string | null; service_tier?: string | null;
+  }) => change<RoundtableSnapshot>(sessionId, projectId, '/members', input),
+  deleteMember: (sessionId: string, projectId: string, memberId: string) =>
+    request<RoundtableSnapshot>(route(sessionId, projectId, `/members/${encodeURIComponent(memberId)}`), { method: 'DELETE' }),
   reset: (sessionId: string, projectId: string, member?: RoundtableMember) =>
     change(sessionId, projectId, '/reset', member ? { agent_id: member.id, version: member.version } : {}),
   editDraft: (sessionId: string, projectId: string, id: string, content: string) =>

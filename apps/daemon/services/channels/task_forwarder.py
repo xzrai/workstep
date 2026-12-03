@@ -243,6 +243,12 @@ class ChannelTaskForwarder:
         bound = any((b['bot_id'], b['group_id'], b['project_id'], b['task_id']) == (bot_id, group_id, project_id, task_id) for b in data['groups'])
         origin = self._origins.get(state.key)
         original = origin[0] if origin and (origin[0].bot_id, origin[0].conversation_id) == (bot_id, group_id) else None
+        if original and original.conversation_type == "group" and group_id in bot.get("unlinked_groups", []):
+            return None
+        if not bound and original and original.conversation_type == 'group' and any(
+            b['bot_id'] == bot_id and b['group_id'] == group_id for b in data['groups']
+        ):
+            return None
         if not bound and not (original and (bot.get('default_project_id'), bot.get('default_task_id')) == (project_id, task_id)):
             return None
         recipient = original or IncomingMessage(bot_id, uuid.uuid5(uuid.NAMESPACE_URL, ':'.join(state.key) + ':' + bot_id + ':' + group_id).hex,
@@ -257,11 +263,14 @@ class ChannelTaskForwarder:
             return message.content if message else state.text
         return await self._projects.run_db(state.key[0], read)
 
-    async def _send(self, adapter, recipient, project_id, text, *, full_text=None, file_links=None):
+    async def _send(self, adapter, recipient, state, text, *, full_text=None, file_links=None):
         from services.channels.file_links import ChannelFileLinks
+        project_id = state.key[0]
         file_links = file_links or ChannelFileLinks(self._projects.get_project_by_id(project_id))
         if not isinstance(adapter, ChannelAdapter):
-            await adapter.send_text(recipient, await file_links.convert(text))
+            converted = await file_links.convert(text)
+            if await self._recipient(state, recipient.bot_id, recipient.conversation_id):
+                await adapter.send_text(recipient, converted)
             return
         outgoing = OutgoingMessage(text=text)
         if full_text:
@@ -271,13 +280,16 @@ class ChannelTaskForwarder:
             outgoing = replace(outgoing, text=text.replace(full_text, prepared.text, 1), attachments=prepared.attachments)
         else:
             outgoing = replace(outgoing, text=await file_links.convert(text))
-        await adapter.send(recipient, outgoing)
+        if await self._recipient(state, recipient.bot_id, recipient.conversation_id):
+            await adapter.send(recipient, outgoing)
 
     async def _progress(self, adapter, recipient, state, text, file_links):
+        async def update(converted):
+            if await self._recipient(state, recipient.bot_id, recipient.conversation_id):
+                await adapter.update_reply(recipient, converted)
+
         try:
-            await asyncio.wait_for(file_links.send_progress(
-                lambda converted: adapter.update_reply(recipient, converted), text,
-            ), 5)
+            await asyncio.wait_for(file_links.send_progress(update, text), 5)
             return True
         except Exception:
             logger.warning('Task channel progress failed; latest body will retry %s', state.key, exc_info=True)
@@ -343,14 +355,14 @@ class ChannelTaskForwarder:
                                 await asyncio.wait_for(wake.wait(), retry_interval - (asyncio.get_running_loop().time() - last_sent))
                             except TimeoutError:
                                 break
+                if state.status and state.previous_delivery is not None:
+                    await asyncio.shield(state.previous_delivery)
                 destination = await self._recipient(state, bot_id, group_id)
                 if destination is None:
                     return
                 adapter, recipient = destination
                 self._reply_status(adapter, recipient, state, title)
                 if state.status:
-                    if state.previous_delivery is not None:
-                        await asyncio.shield(state.previous_delivery)
                     if state.status not in {'succeeded', 'completed', 'stopped', 'cancelled'}:
                         notice = prefix + failure_notice(AssistantReplyError(state.error), 'execution', task=True)
                         delivered = await send_failure_notice(adapter, recipient, notice)
@@ -360,7 +372,7 @@ class ChannelTaskForwarder:
                     text = await self._final_text(state)
                     if not text and state.status in {'stopped', 'cancelled'}:
                         text = '已中止'
-                    await asyncio.wait_for(self._send(adapter, recipient, state.key[0], prefix + text, full_text=text, file_links=file_links), 30)
+                    await asyncio.wait_for(self._send(adapter, recipient, state, prefix + text, full_text=text, file_links=file_links), 30)
                     return
                 text = state.text
                 revision = state.revision
@@ -379,6 +391,8 @@ class ChannelTaskForwarder:
             logger.exception('Failed to forward task message %s to %s/%s', state.key, bot_id, group_id)
             stage = 'delivery' if state.status else 'processing'
             notice = prefix + failure_notice(exc, stage, task=True)
+            if await self._recipient(state, bot_id, group_id) is None:
+                return
             delivered = await send_failure_notice(adapter, recipient, notice) if recipient is not None else False
             await self._report_failure(state, bot_id, group_id, stage, notice, delivered)
         finally:

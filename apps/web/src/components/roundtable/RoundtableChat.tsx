@@ -13,11 +13,13 @@ import { useUserSettingsStore } from '../../stores/userSettingsStore'
 import { displayUserSender } from '../../utils/actorDisplay'
 import { publishEngineCatalog, useCoordinatorEngines } from '../../stores/engineAvailabilityStore'
 import { randomUuid } from '../../utils/uuid'
+import { encodePermissionSelection, permissionSelection } from '../../utils/enginePermissions'
 import { applyAssistantQuickPrompt } from '../../utils/taskQuickPrompts.js'
 import AssistantChatPanel, { type AssistantChatPanelProps } from '../AssistantChatPanel'
 import Button from '../Button'
 import ChatSessionLinkButton from '../ChatSessionLinkButton'
 import ChatSessionRenameDialog from '../ChatSessionRenameDialog'
+import ComposerTargetTabs from '../ComposerTargetTabs'
 import ConfirmDialog from '../ConfirmDialog'
 import Icon from '../Icon'
 import PendingMessageInserts from '../PendingMessageInserts'
@@ -28,8 +30,10 @@ import RoundtableBoard from './RoundtableBoard'
 import RoundtableAvatar, { roundtableRole } from './RoundtableAvatar'
 import RoundtableHistoryAside from './RoundtableHistoryAside'
 import RoundtableMemberDialog from './RoundtableMemberDialog'
+import RoundtableCreateMemberDialog from './RoundtableCreateMemberDialog'
 import RoundtableMessageRow from './RoundtableMessageRow'
 import RoundtablePlanDialog from './RoundtablePlanDialog'
+import RoundtableWelcome from './RoundtableWelcome'
 import { orderRoundtableMessages } from './roundtableMessageOrder'
 import { useRoundtable, useRoundtableMessages } from './useRoundtable'
 import './RoundtableChat.css'
@@ -75,7 +79,9 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const [configReopenSignal, setConfigReopenSignal] = useState(0)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [memberId, setMemberId] = useState('')
+  const [addingMember, setAddingMember] = useState(false)
   const [reset, setReset] = useState<RoundtableMember | 'all' | null>(null)
+  const [resetRecipient, setResetRecipient] = useState<string | null>(null)
   const [plan, setPlan] = useState<RoundtableEntry | null>(null)
   const [rename, setRename] = useState(false)
   const [busy, setBusy] = useState('')
@@ -88,12 +94,13 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const members = snapshot?.members ?? []
   const host = members.find(member => member.role === 'host')
   const participants = members.filter(member => member.id !== host?.id)
-  const selected = participants.find(member => member.id === recipientId)
+  const enabledHost = host?.enabled === false ? undefined : host
+  const enabledParticipants = participants.filter(member => member.enabled !== false)
+  const selected = enabledParticipants.find(member => member.id === recipientId)
+    ?? (!enabledHost ? enabledParticipants[0] : undefined)
   const isMemberRecipient = Boolean(selected)
   const available = useMemo(() => engines.map(engine => ({
     ...engine,
-    supports_coordinator: engine.id === 'tau' || Boolean(engine.permission_modes?.includes('read-only')
-      && engine.permission_modes.includes('workspace-write')),
     provider_protocols: engine.id === 'tau' && !isMemberRecipient ? ['openai_responses'] : engine.provider_protocols,
   })), [engines, isMemberRecipient])
   const liveMessages = useMemo(() => snapshot?.active_messages ?? (snapshot?.active_message ? [snapshot.active_message] : []),
@@ -108,8 +115,8 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         history.push({ ...live, status: 'running', author_id: live.agent_id || live.author_id })
       }
     }
-    return orderRoundtableMessages(history)
-  }, [messages, host?.id, liveMessages])
+    return orderRoundtableMessages(history, snapshot?.members)
+  }, [messages, host?.id, liveMessages, snapshot?.members])
   const latestMessageByMember = useMemo(() => {
     const index = new Map<string, string>()
     for (const message of messages) {
@@ -126,21 +133,43 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     return index
   }, [messages, host?.id, snapshot?.latest_message_by_member, liveMessages])
   const member = members.find(person => person.id === memberId)
-  const configuredMember = selected ?? host
+  const configuredMember = selected ?? enabledHost
   const configuredEngine = configuredMember?.engine ?? 'tau'
+  const configuredPermission = configuredMember?.permission_mode ?? ''
+  const permissionOptions = available.find(engine => engine.id === configuredEngine)?.permission_config_options ?? []
+  const permissionFields = permissionOptions.map(field => ({
+    key: field.id, label: field.name, category: 'mode',
+    type: field.type === 'boolean' ? 'checkbox' as const : 'select' as const,
+    options: field.options?.filter(option => option.value).map(option => ({ value: option.value, label: option.name })) ?? null,
+    placeholder: '', help: field.description ?? '', default: field.currentValue, required: false, sensitive: false, confirm_values: [],
+  }))
+  const savedPermissions = permissionSelection(configuredEngine, configuredPermission)
+  const permissionValues = Object.fromEntries(permissionOptions.flatMap(field => {
+    const value = savedPermissions?.[field.id] ?? field.options?.find(option => option.value === configuredPermission)?.value
+    return value === undefined ? [] : [[field.id, String(value)]]
+  }))
   const defaultOption = available.find(item => item.id === defaultEngine && item.supports_coordinator && item.enabled !== false && item.configured && item.verified)
   const configDisabled = !canConfigure || !configuredMember || !available.length || !!busy || !!snapshot?.archived
   const saveOptions = (patch: Parameters<typeof roundtableApi.updateMember>[3]) => {
     if (!configDisabled && configuredMember) void updateMember(configuredMember, patch)
   }
   const loadMessageEvents = useChatMessageEvents(sessionId, projectId, useRoundtableMessages.getState)
-  const explicitRecipientId = members.find(person => person.id === recipientId)?.id
+  const explicitRecipientId = selected?.id
   const running = !!snapshot?.active_round_id || Boolean(!snapshot?.paused && snapshot?.rounds.some(round => round.status === 'queued'))
-  const pendingTargetMessageId = snapshot?.active_round_id && !snapshot.paused
-    ? liveMessages.find(message => message.agent_id === configuredMember?.id)?.id : undefined
+  const resetOnSend = canConfigure && !!configuredMember && resetRecipient === configuredMember.id
+  const resetUnavailable = running || Boolean(snapshot?.rounds.some(round => round.status === 'queued')) || !!busy
+  const showWelcome = view === 'history' && canChat && snapshot && !snapshot.archived && !readError &&
+    !running && !snapshot.topic && !snapshot.rounds.length && !messageHistory.length
+  const pendingTargetMessageId = !snapshot?.paused
+    ? liveMessages.find(message => (message.agent_id ?? message.author_id) === configuredMember?.id)?.id : undefined
+  const stopAction = pendingTargetMessageId ? `stop:${pendingTargetMessageId}` : ''
+  const stopping = !!stopAction && busy === stopAction
+  const stopSelected = canChat && !snapshot?.archived && pendingTargetMessageId
+    ? () => void mutate(stopAction, () => roundtableApi.stop(sessionId, projectId, pendingTargetMessageId)) : undefined
   const draftItems = (snapshot?.drafts ?? [])
     .filter(draft => (draft.target_agent_id ?? host?.id) === configuredMember?.id)
-    .map(draft => ({ ...draft, statusLabel: draft.delivery_unconfirmed ? t('roundtable.deliveryUnconfirmed') : undefined }))
+    .map(draft => ({ ...draft, statusLabel: draft.processing ? t('roundtable.deliverySending')
+      : draft.delivery_unconfirmed ? t('roundtable.deliveryUnconfirmed') : undefined }))
   const screenTitle = title || snapshot?.title || t('chatSession.title')
 
   useEffect(() => {
@@ -184,6 +213,8 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       const message = reason instanceof ApiError ? reason.rawMessage : ''
       if (message === 'Roundtable active message changed' || message === 'Roundtable draft selection changed') setError(t('roundtable.executionChanged'))
       else if (message === 'Roundtable engine does not support live insertion') setError(t('roundtable.liveInsertUnavailable'))
+      else if (message === 'Roundtable member has spoken') setError(t('roundtable.memberHasSpoken'))
+      else if (message === 'Roundtable member is in use') setError(t('roundtable.memberInUse'))
       else setError(reason instanceof Error ? reason.message : t('roundtable.actionFailed'))
       return false
     } finally {
@@ -221,19 +252,23 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     mutate('member', () => roundtableApi.updateMember(sessionId, projectId, target, patch))
 
   const send = async (contentOverride?: string, draftId?: string) => {
-    if (pending.current || !canChat || snapshot?.archived || !snapshot) return false
+    if (pending.current || !canChat || snapshot?.archived || !snapshot || !configuredMember) return false
     const entered = input
     const content = (contentOverride ?? entered).trim()
     if (!content && !draftId) return false
+    const shouldReset = !draftId && resetOnSend
+    if (shouldReset && resetUnavailable) return false
     const payload = draftId ? { draft_id: draftId } : {
-      content, target_agent_id: explicitRecipientId, pending_for_message_id: pendingTargetMessageId,
+      content, target_agent_id: explicitRecipientId, immediate: true as const,
+      ...(shouldReset ? { reset_session: true } : {}),
     }
-    const fingerprint = JSON.stringify([sessionId, configuredMember?.id, draftId, content])
+    const fingerprint = JSON.stringify([sessionId, payload])
     if (retry.current.payload !== fingerprint) retry.current = { payload: fingerprint, key: draftId || randomUuid() }
     const key = retry.current.key
     const sent = await mutate('send', () => roundtableApi.send(sessionId, projectId, payload, key))
     if (sent) {
       retry.current = { payload: '', key: '' }
+      if (shouldReset) setResetRecipient(current => current === configuredMember.id ? null : current)
       if (!draftId && content === entered.trim()) setInput(current => current === entered ? '' : current)
     }
     return sent
@@ -271,13 +306,14 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     activateMemberComposer(id)
     setConfigReopenSignal(signal => signal + 1)
   }
+  const placeholder = pendingTargetMessageId ? t('roundtable.livePlaceholder')
+    : showWelcome && !selected ? t('roundtable.welcomePlaceholder') : t('roundtable.placeholder')
   const copy = useMemo(() => ({
     emptyIntro: '', thinking: t('bubble.thinking'), me: t('roundtable.me'), meInitials: t('roundtable.me'),
     agent: t('roundtable.coordinator'), agentInitials: <Icon name="bot" />,
-    placeholder: pendingTargetMessageId ? t('taskDetail.coordinatorProcessing') : t('roundtable.placeholder'), fullPrompt: t('aiFlow.fullPrompt'), closePrompt: t('aiFlow.closePrompt'),
-  }), [t, pendingTargetMessageId])
+    placeholder, fullPrompt: t('aiFlow.fullPrompt'), closePrompt: t('aiFlow.closePrompt'),
+  }), [t, placeholder])
 
-  const queued = snapshot?.rounds.filter(round => round.status === 'queued').length ?? 0
   const result = snapshot?.rounds.find(round => round.id === (snapshot.resume_from_round_id ?? snapshot.last_finished_round_id))
     ?? snapshot?.rounds.at(-1)
   const errorLabels: Record<string, string> = {
@@ -287,13 +323,19 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     roundtable_engine: t('roundtable.actionFailed'),
     roundtable_result: t('roundtable.partialResult'),
     roundtable_budget: t('roundtable.budgetReached'),
+    roundtable_member_disabled: t('roundtable.disabled'),
   }
-  const failedAssignments = result?.status === 'partial' ? (snapshot?.topic?.assignments ?? []).flatMap(assignment => {
-    if (!assignment.issue || assignment.issue.round_id !== result.id) return []
+  const roundIssues = result?.status === 'partial' ? (snapshot?.topic?.assignments ?? [])
+    .filter(assignment => assignment.issue?.round_id === result.id) : []
+  const unresolvedIssues = roundIssues.filter(assignment =>
+    !assignment.resolved_by_reassignment || assignment.issue?.reason !== 'interrupted')
+  const failedAssignments = unresolvedIssues.flatMap(assignment => {
+    if (!assignment.issue) return []
     const person = members.find(candidate => candidate.id === assignment.agent_id)
     return person ? [`${person.name} · ${t(`roundtable.assignmentIssue.${assignment.issue.reason}`)}`] : []
-  }) : []
-  const resultError = !running && result && (result.error || result.status === 'partial')
+  })
+  const isUnresolvedPartial = result?.status === 'partial' && (!roundIssues.length || unresolvedIssues.length > 0)
+  const resultError = !running && result && (result.error || isUnresolvedPartial)
     ? [result.error ? errorLabels[result.error] ?? result.error : t('roundtable.partialResult'), ...failedAssignments].join(' · ')
     : ''
   const targetByMessage = new Map(snapshot?.rounds.map(round => [round.message_id, round]))
@@ -344,8 +386,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
           {snapshot && (snapshot.paused || snapshot.resume_from_round_id) && !running && canChat && !snapshot.archived && <Button size="sm" aria-label={t('roundtable.resume')} loading={busy === 'resume'}
             onClick={() => void mutate('resume', () => roundtableApi.resume(sessionId, projectId, snapshot.resume_from_round_id))}>
             <Icon name="play" /><span className="roundtable-toolbar-text">{t('roundtable.resume')}</span></Button>}
-          {running && canChat && <Button size="sm" aria-label={t('roundtable.stop')} loading={busy === 'stop'}
-            onClick={() => void mutate('stop', () => roundtableApi.stop(sessionId, projectId))}>
+          {stopSelected && <Button size="sm" aria-label={t('roundtable.stop')} loading={stopping} onClick={stopSelected}>
             <Icon name="square" /><span className="roundtable-toolbar-text">{t('roundtable.stop')}</span></Button>}
           {currentPlan && <Button size="sm" variant="ghost" className="roundtable-toolbar-subtle" aria-label={t('roundtable.plan')} onClick={() => setPlan({ ...currentPlan, kind: 'plan' })}>
             <Icon name="file" /><span>{t('roundtable.plan')}</span>
@@ -378,8 +419,12 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         activeAgentIds={activeAgentIds} coordinator={copy.agent}
         board={view === 'history' && snapshot?.topic ? <RoundtableBoard {...boardProps} /> : undefined}
         latestMessageByMember={latestMessageByMember} onLocate={locate}
+        onAdd={canConfigure && host && !snapshot?.archived && members.length < 12 && !busy ? () => setAddingMember(true) : undefined}
         onSettings={setMemberId} />}
-      afterMessages={view === 'history' && !snapshot && !readError ? <div className="roundtable-history-end">
+      afterMessages={showWelcome ? <RoundtableWelcome disabled={busy === 'send'} onPick={prompt => {
+        onInputChange(applyAssistantQuickPrompt(input, prompt))
+        composerInputRef.current?.focus()
+      }} /> : view === 'history' && !snapshot && !readError ? <div className="roundtable-history-end">
         <div className="roundtable-loading" role="status"><Spinner />{t('roundtable.loading')}</div>
       </div> : undefined}
       historyLayout="task"
@@ -410,10 +455,11 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       readOnly={readOnly || !!snapshot?.archived}
       memberDrafts
       running={running}
-      stopping={busy === 'stop'}
+      composerRunning={!!pendingTargetMessageId}
+      stopping={stopping}
       hideHeaderStatus
       allowSendWhileRunning
-      composerDisabled={!canChat || !snapshot || !!snapshot.archived || busy === 'send'}
+      composerDisabled={!canChat || !snapshot || !configuredMember || !!snapshot.archived || busy === 'send' || (resetOnSend && resetUnavailable)}
       messages={messageHistory}
       onLoadOlderHistory={loadOlderHistory}
       input={input}
@@ -425,14 +471,21 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       onSendContent={(content) => send(content)}
       onInputChange={onInputChange}
       composerInputRef={composerInputRef}
-      onStop={() => void mutate('stop', () => roundtableApi.stop(sessionId, projectId))}
+      onStop={stopSelected}
       inputMentions={{
-        options: members.map(person => ({
+        options: members.filter(person => person.enabled !== false).map(person => ({
           id: person.id, label: person.role === 'host' ? copy.agent : person.name,
           icon: <RoundtableAvatar role={person.role} name={person.name} compact />,
         })),
-        menuLabel: t('roundtable.recipients'), buttonLabel: t('roundtable.mention'), onSelect: setRecipientId,
+        menuLabel: t('roundtable.recipients'), onSelect: setRecipientId,
       }}
+      resetStep={canConfigure && configuredMember && !snapshot?.archived ? {
+        active: resetOnSend,
+        disabled: !resetOnSend && resetUnavailable,
+        label: t('chatInput.resetSession'),
+        title: isMemberRecipient ? t('roundtable.resetMember') : t('chatInput.resetSessionTitle'),
+        onChange: active => setResetRecipient(active ? configuredMember.id : null),
+      } : undefined}
       config={{
         projectId, engines: available, engine: configuredEngine, defaultEngine: defaultOption?.id || configuredEngine,
         error: configuredEngine === 'tau' && !isMemberRecipient && available.some(engine => engine.id === 'tau')
@@ -443,6 +496,15 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         thinkingEffort: configuredMember?.thinking_effort ?? '', serviceTier: configuredMember?.service_tier ?? '',
         providers: projectProviders, disabled: configDisabled, reopenSignal: configReopenSignal,
         allowDefault: Boolean(defaultOption), requireCoordinator: true, saving: busy === 'member',
+        permissionFields, stepValues: permissionValues,
+        onStepFieldChange: (key, value) => {
+          const values: Record<string, string | boolean> = {}
+          for (const field of permissionOptions) {
+            const next = field.id === key ? value : permissionValues[field.id]
+            if (next !== undefined && next !== '') values[field.id] = field.type === 'boolean' ? next === 'true' : next
+          }
+          saveOptions({ permission_mode: Object.keys(values).length ? encodePermissionSelection(configuredEngine, values) : null })
+        },
         onEngineChange: value => {
           const engine = value || defaultOption?.id
           if (engine && engine !== configuredEngine) saveOptions({ engine })
@@ -454,22 +516,20 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         onThinkingEffortChange: value => saveOptions({ thinking_effort: value || null }),
         onServiceTierChange: value => saveOptions({ service_tier: value || null }),
         onReset: configDisabled ? undefined : () => saveOptions({ engine: defaultOption?.id || configuredEngine, provider_id: null,
-          model: null, fast_model: null, vision_model: null, thinking_effort: null, service_tier: null }),
+          model: null, fast_model: null, vision_model: null, thinking_effort: null, service_tier: null, permission_mode: null }),
       }}
-      composerStatus={queued > 0 ? <div className="roundtable-muted" role="status">{t('roundtable.queued', { count: queued })}</div> : undefined}
       composerTargets={
-        <div className="roundtable-composer-heading">
-          <div className="roundtable-recipients" role="group" aria-label={t('roundtable.recipients')}>
-            <Button size="sm" type="button" data-role="host" aria-pressed={!selected} onClick={() => setRecipientId('')}>
-              {host && activeAgentIds.has(host.id) && <Spinner />}
-              {copy.agent}
-            </Button>
-            {participants.map(person => <Button key={person.id} size="sm" type="button" data-role={roundtableRole(person.role, person.name)}
-              aria-pressed={person.id === selected?.id} onClick={() => setRecipientId(person.id)}>
-              {activeAgentIds.has(person.id) && <Spinner />}
-              {person.name}
-            </Button>)}
-          </div>
+        <div className="task-chat-target-picker">
+          <ComposerTargetTabs className="roundtable-recipients" label={t('roundtable.recipients')}
+            selectedId={selected?.id ?? ''} onSelect={setRecipientId} targets={[
+              ...(enabledHost ? [{
+                id: '', label: copy.agent, coordinator: true, status: host && activeAgentIds.has(host.id) && <Spinner />,
+              }] : []),
+              ...enabledParticipants.map(person => ({
+                id: person.id, label: person.name, title: person.name, role: roundtableRole(person.role, person.name),
+                color: 'var(--roundtable-role-color, var(--accent))', status: activeAgentIds.has(person.id) && <Spinner />,
+              })),
+            ]} />
         </div>
       }
       composerOverlay={<PendingMessageInserts projectId={projectId} items={draftItems}
@@ -497,9 +557,14 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     />
 
     {canRunActions && !snapshot?.archived && <ProjectActionMessages state={actions} />}
+    {addingMember && canConfigure && host && !snapshot?.archived && <RoundtableCreateMemberDialog
+      projectId={projectId} sessionId={sessionId} defaults={host} memberNames={members.map(member => member.name)} engines={engines} providers={projectProviders}
+      onClose={() => setAddingMember(false)} onCreated={async id => { await refresh(); setAddingMember(false); setRecipientId(id) }} />}
     {member && <RoundtableMemberDialog key={member.id} projectId={projectId} member={member.role === 'host' ? { ...member, name: copy.agent } : member} canConfigure={canConfigure && !snapshot?.archived}
-      saving={busy === 'member'} onSave={(target, prompt) => updateMember(target, { prompt })}
-      onMention={canChat && !snapshot?.archived && busy !== 'send' ? () => mentionMember(member.id) : undefined}
+      otherNames={members.filter(person => person.id !== member.id).map(person => person.name)}
+      saving={busy === 'member'} onSave={(target, patch) => updateMember(target, patch)}
+      onDelete={canConfigure && !snapshot?.archived && member.can_delete ? () => mutate('member', () => roundtableApi.deleteMember(sessionId, projectId, member.id)) : undefined}
+      onMention={member.enabled !== false && canChat && !snapshot?.archived && busy !== 'send' ? () => mentionMember(member.id) : undefined}
       onModelSettings={canChat && canConfigure && !snapshot?.archived ? () => configureMember(member.id) : undefined}
       modelSettingsDisabled={!available.length || !!busy}
       onClose={() => setMemberId('')} onReset={setReset} />}

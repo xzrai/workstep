@@ -34,7 +34,7 @@
   - `.btn-ghost` 在消息区域（`.chat-message-row`、`.process-trace-thinking-copy`、`.llm-tool-call`）内必须去掉 border、强制 `min-height/min-width: 24px`，避免 ghost 边框在小按钮上显得过大。
   - 思考中 / 运行中的消息（`[data-thinking]`、`.message-footer--running`）隐藏复制正文／分叉等操作按钮，消息 ID 和已捕获的提示词入口保持可用；已完成消息的操作按钮始终可见（移动端无 hover，不依赖 `opacity: 0 → hover: opacity: 1`）。
   - 新增消息区域内的可交互按钮时，必须加 `chat-message-action` class 以复用移动端样式规则；新增类似的小尺寸图标按钮容器须在 `mobile.css` 的 ghost 按钮选择器中补充覆盖。
-- **i18n**：新增文案先写 `zh-CN.ts`；其他词典可暂用中文占位，但键集合必须一致且非空（由 `apps/web/tests/i18n.test.ts` 校验）。
+- **i18n**：新增文案先写 `zh-CN.ts`；其他词典可暂用中文占位，但键集合必须一致且非空（由 `apps/web/tests/i18n.test.ts` 校验）。设置及共享设置控件已补齐内置语言，不得重新引入中文占位；新增或修改词条须通过 `settingsTranslations.test.ts`，并保持插值参数、接口路径及命令标识不变。依赖固定文案的行为测试须显式选择对应语言，不依赖中文回退或运行环境默认值。
 - **禁止重复 API 请求**：同一组件内多个 `useEffect` 不得对同一 API 发起可重叠的请求。具体规则：
   - 新增 `useEffect` 触发 API 调用前，检查同一组件（及父级 Layout 等）是否已有 effect 在相同或更大依赖集上调用同一接口。若有重叠，合并为单一 effect 或移除冗余。
   - effect 依赖数组中只放**真正影响该请求结果**的变量。例如：加载助手配置的请求结果不随 `sessionParam` 变化，则不应把 `sessionParam` 放入该 effect 的 deps。

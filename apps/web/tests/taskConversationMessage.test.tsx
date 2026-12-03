@@ -80,6 +80,12 @@ test('a coordinator step instruction uses the coordinator identity and assistant
     assert.match(container.textContent || '', /按要求执行构建/)
     assert.match(container.querySelector('.chat-message-avatar-anchor [aria-label]')?.getAttribute('aria-label') || '', /协调|Coordinator/)
     assert.ok(container.querySelector('.robot-avatar') === null, 'task coordinator identity stays unchanged')
+    const header = container.querySelector('.task-dispatch-header')!
+    assert.ok(header, 'coordinator instructions have a single metadata row')
+    assert.match(header.querySelector('.task-dispatch-header-identity')?.textContent || '', /(?:协调|Coordinator).*@Build/)
+    assert.match(header.querySelector('.task-dispatch-header-time')?.textContent || '', /\d{2}:\d{2}:\d{2}/)
+    assert.equal(header.querySelector('.task-message-target-tag')?.textContent, '@Build')
+    assert.doesNotMatch(header.textContent || '', /按要求执行构建/)
   } finally {
     await act(async () => root.unmount())
     container.remove()

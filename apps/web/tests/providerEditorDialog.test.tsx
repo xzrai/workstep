@@ -1,10 +1,10 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { providerApi, type ProviderInfo, type ProviderTypeMeta } from '../src/api/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import ProviderEditorDialog from '../src/components/ProviderEditorDialog'
 
 const provider = {
@@ -12,6 +12,8 @@ const provider = {
   protocols: ['openai_responses'], base_url: 'https://example.test',
   protocol_base_urls: { openai_responses: 'https://example.test' }, has_key: true,
 } as ProviderInfo
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('copy loads the secret, validates the draft, and saves a new provider', async () => {
   const { window } = installDomEnvironment()
@@ -111,7 +113,7 @@ test('closing an edited provider draft requires discard confirmation', async () 
     assert.ok(protocolCheckbox)
     await act(async () => protocolCheckbox.click())
     const cancel = Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
-      .find((button) => button.textContent?.includes('Cancel'))
+      .find((button) => button.textContent?.includes('取消'))
     assert.ok(cancel)
     await act(async () => cancel.click())
     assert.equal(closed, 0)

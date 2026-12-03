@@ -1,12 +1,14 @@
 import {installDomEnvironment} from './helpers/domEnv'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
-import {I18nProvider} from '../src/i18n'
+import {I18nProvider, useLocaleStore } from '../src/i18n'
 import {digitalPersonApi} from '../src/api/digitalPerson'
 import ReflectionSwitch from '../src/components/digital-person/ReflectionSwitch'
 import {DIGITAL_PERSON_CHANGED} from '../src/components/digital-person/useDigitalPerson'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('reflection switch uses confirmed state, handles failure and synchronizes external changes',async()=>{
  installDomEnvironment()

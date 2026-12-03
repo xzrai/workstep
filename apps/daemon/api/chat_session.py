@@ -165,11 +165,13 @@ def _enforce_project_scope(project_id: str | None) -> None:
 
 
 async def _enforce_roundtable_edit(project_id: str, session_id: str):
-    from models import ChatSession
+    from agent_assistants.roundtable_store import is_roundtable_session
 
-    if await _run_db(project_id, lambda: ChatSession.select().where(
-        (ChatSession.id == session_id) & (ChatSession.kind == "roundtable"),
-    ).exists()):
+    try:
+        is_roundtable = await _run_db(project_id, lambda: is_roundtable_session(project_id, session_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=_error_status(exc), detail=str(exc)) from exc
+    if is_roundtable:
         from api.roundtable import check_project
         await check_project(project_id, edit=True)
 

@@ -120,6 +120,19 @@ final class ClientPolicyTests {
         XCTAssertFalse(ClientPolicy.shouldReload(backgroundSeconds: 299, openingNotification: false))
         XCTAssertTrue(ClientPolicy.shouldReload(backgroundSeconds: 300, openingNotification: false))
         XCTAssertFalse(ClientPolicy.shouldReload(backgroundSeconds: 600, openingNotification: true))
+        XCTAssertFalse(ClientPolicy.shouldReload(backgroundSeconds: 600, openingNotification: false, isP2pReady: true))
+        XCTAssertTrue(ClientPolicy.shouldReload(backgroundSeconds: 600, openingNotification: false, isP2pReady: false))
+
+        XCTAssertTrue(ClientPolicy.shouldTrySoftReload(isP2p: true, hasWebView: true, isCheckingPage: false, isStatusVisible: false))
+        XCTAssertFalse(ClientPolicy.shouldTrySoftReload(isP2p: false, hasWebView: true, isCheckingPage: false, isStatusVisible: false))
+        XCTAssertFalse(ClientPolicy.shouldTrySoftReload(isP2p: true, hasWebView: false, isCheckingPage: false, isStatusVisible: false))
+        XCTAssertFalse(ClientPolicy.shouldTrySoftReload(isP2p: true, hasWebView: true, isCheckingPage: true, isStatusVisible: false))
+        XCTAssertFalse(ClientPolicy.shouldTrySoftReload(isP2p: true, hasWebView: true, isCheckingPage: false, isStatusVisible: true))
+
+        XCTAssertTrue(ClientPolicy.shouldBeginBackgroundTask(isP2p: true, isPageReady: true))
+        XCTAssertFalse(ClientPolicy.shouldBeginBackgroundTask(isP2p: false, isPageReady: true))
+        XCTAssertFalse(ClientPolicy.shouldBeginBackgroundTask(isP2p: true, isPageReady: false))
+
         var ledger = NotificationLedger(keys: [], limit: 2)
         XCTAssertTrue(ledger.take("a")); XCTAssertFalse(ledger.take("a"))
         XCTAssertTrue(ledger.take("b")); XCTAssertTrue(ledger.take("c"))

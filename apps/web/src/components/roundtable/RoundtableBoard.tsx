@@ -27,8 +27,14 @@ export default function RoundtableBoard({ topic, members, question, projectId, o
     </div>}
   </section>
 
-  const hostIds = new Set(members.filter(member => member.role === 'host').map(member => member.id))
-  const isCoordinatorEntry = (entry: RoundtableEntry) => !entry.agent_id || hostIds.has(entry.agent_id)
+  const membersById = new Map(members.map(member => [member.id, member]))
+  const assignments = (topic.assignments ?? []).flatMap(assignment => {
+    const member = membersById.get(assignment.agent_id)
+    if (!member || assignment.cancelled || !assignment.task?.trim()) return []
+    return [{ name: member.name, task: assignment.task,
+      key: JSON.stringify([assignment.round_id, assignment.agent_id, assignment.work_key]) }]
+  })
+  const isCoordinatorEntry = (entry: RoundtableEntry) => !entry.agent_id || membersById.get(entry.agent_id)?.role === 'host'
   const conclusion = topic.entries.filter(entry => entry.kind === 'conclusion' && isCoordinatorEntry(entry))
   const plan = topic.plan ?? topic.entries.find(entry => entry.kind === 'plan')
   const sources = (entry: RoundtableEntry) => entry.source_ids?.length ? <div className="roundtable-source-links">
@@ -43,6 +49,15 @@ export default function RoundtableBoard({ topic, members, question, projectId, o
     </header>
     {(topic.board || topic.summary) && <section className="roundtable-board-shared" aria-label={t('roundtable.board')}>
       <MarkdownMessage projectId={projectId} content={topic.board || topic.summary || ''} />
+    </section>}
+    {assignments.length > 0 && <section className="roundtable-board-section">
+      <h3>{t('roundtable.assignments')}</h3>
+      <ul className="roundtable-board-assignments" role="list">
+        {assignments.map(({ key, name, task }) => <li key={key}>
+          <strong>{name}</strong>
+          <MarkdownMessage projectId={projectId} content={task} />
+        </li>)}
+      </ul>
     </section>}
     {evidenceKinds.map(kind => {
       const entries = topic.entries.filter(entry => entry.kind === kind && isCoordinatorEntry(entry))

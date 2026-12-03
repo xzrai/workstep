@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Utiliser la conversation en table ronde",
+        "steps": [
+          "Choisissez « Nouvelle conversation → Table ronde », puis envoyez votre objectif. Mentionnez directement un membre avec @ une fois qu’il a rejoint la table.",
+          "La coordination répartit le travail selon les besoins. Les membres échangent et livrent leurs résultats dans Messages. La coordination met à jour le tableau de suivi."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "La coordination répartit le travail selon les besoins. Les membres échangent et livrent leurs résultats dans Messages. La coordination met à jour le tableau de suivi.",
+          "caption": "Illustration de la table ronde"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Utiliser la conversation en table ronde",
+          "caption": "Interface réelle de démonstration en chinois ; aucune requête au modèle n’a été envoyée."
+        }
+      },
+      {
         "title": "Activer des compétences et ranger les sessions",
         "steps": [
           "Ouvrez Configuration du projet → Centre des compétences, rescanez et cherchez nom, description ou chemin source.",

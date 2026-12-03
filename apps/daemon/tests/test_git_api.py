@@ -757,7 +757,7 @@ async def test_discard_and_ignore_single_files_with_review_tokens(client, layout
     assert '/ignore \\[literal]\\*.txt' in (repo / '.gitignore').read_text()
 
 
-async def test_selected_discards_chain_snapshots_and_preserve_unselected_index(client, layout):
+async def test_selected_discards_share_snapshot_and_preserve_unselected_index(client, layout):
     http, _ = client
     _, repo, _ = layout
     id = await payment_id(http)
@@ -771,18 +771,71 @@ async def test_selected_discards_chain_snapshots_and_preserve_unselected_index(c
     git(repo, 'add', new_file.name)
     untouched_index = git(repo, 'show', ':two.txt')
     state = (await http.get(url + '/status')).json()
-    first = await http.post(url + '/discard', json={'path': 'one.txt', 'snapshot': state['snapshot']})
-    assert first.status_code == 200, first.text
-    assert (repo / 'one.txt').read_text() == 'original\n'
-    stale = await http.post(url + '/discard', json={'path': new_file.name, 'snapshot': state['snapshot']})
-    assert stale.status_code == 409
-    assert new_file.read_text() == 'selected new content\n'
-    second = await http.post(url + '/discard', json={'path': new_file.name, 'snapshot': first.json()['snapshot']})
+    body = {'paths': ['one.txt', new_file.name], 'snapshot': state['snapshot']}
+    invalid = await http.post(url + '/discard', json={**body, 'paths': ['one.txt', 'missing']})
+    assert invalid.status_code == 409
+    assert (repo / 'one.txt').read_text() == 'selected change\n'
+    second = await http.post(url + '/discard', json=body)
     assert second.status_code == 200, second.text
+    stale = await http.post(url + '/discard', json=body)
+    assert stale.status_code == 409
+    assert (repo / 'one.txt').read_text() == 'original\n'
     assert not new_file.exists()
     assert (repo / 'two.txt').read_text() == 'unselected working change\n'
     assert git(repo, 'show', ':two.txt') == untouched_index
     assert [file['path'] for file in second.json()['files']] == ['two.txt']
+
+
+async def test_batch_discard_rename_with_recreated_source(client, layout):
+    http, _ = client
+    _, repo, _ = layout
+    url = f'/api/git/worktrees/{await payment_id(http)}'
+    git(repo, 'mv', 'one.txt', 'renamed')
+    (repo / 'one.txt').write_text('new content')
+    snapshot = (await http.get(url + '/status')).json()['snapshot']
+    async def discard(paths):
+        return await http.post(url + '/discard', json={'paths': paths, 'snapshot': snapshot})
+    assert (await discard(['renamed'])).status_code == 409
+    assert (repo / 'one.txt').read_text() == 'new content'
+    response = await discard(['renamed', 'one.txt'])
+    assert response.status_code == 200, response.text
+    assert response.json()['files'] == []
+    assert (repo / 'one.txt').read_text() == 'original\n'
+
+
+async def test_cancel_large_discard_stops_after_active_batch(client, layout, monkeypatch):
+    http, service = client
+    _, repo, _ = layout
+    url = f'/api/git/worktrees/{await payment_id(http)}/discard'
+    paths = [f'new-{i}.txt' for i in range(2806)]
+    for path in paths:
+        (repo / path).touch()
+    git(repo, 'add', '.')
+    snapshot = (await http.get(url.replace('/discard', '/status'))).json()['snapshot']
+    started, release = asyncio.Event(), asyncio.Event()
+    command = service.command
+
+    async def paused_command(root, *args, **kwargs):
+        if args[0] == 'restore':
+            started.set()
+            await release.wait()
+        return await command(root, *args, **kwargs)
+
+    monkeypatch.setattr(service, 'command', paused_command)
+    pending = asyncio.create_task(http.post(url, json={
+        'paths': paths, 'snapshot': snapshot, 'operation_id': 'selected',
+    }))
+    try:
+        await asyncio.wait_for(started.wait(), 15)
+        response = await http.post(url, json={'cancel_operation_id': 'selected'})
+        assert response.status_code == 200
+    finally:
+        release.set()
+    result = await pending
+    assert result.status_code == 200, result.text
+    remaining = {file['path'] for file in result.json()['files']}
+    assert remaining == set(paths[64:])
+    assert {p.name for p in repo.glob('new-*.txt')} == remaining
 
 
 async def test_save_file_content_uses_reviewed_snapshot_and_preserves_mode(client, layout):
@@ -1349,6 +1402,7 @@ async def test_remote_git_catalog_exposes_project_operations_and_denies_global_s
     assert '/api/git/projects/{project_id}/repositories' in paths
     assert '/api/git/worktrees/{id}/status' in paths
     assert '/api/git/worktrees/{id}/commit' in paths
+    assert '/api/git/worktrees/{id}/force-sync' in paths
     assert '/api/git/scans' not in paths
     assert '/api/git/repositories' not in paths
     assert not any('/credentials' in path or path.endswith('/identity/global') for path in paths)
@@ -2145,6 +2199,58 @@ async def test_explicit_pull_uses_selected_remote_branch_and_can_set_upstream(cl
     assert response.status_code == 200, response.text
     assert (repo / 'remote-release.txt').read_text() == 'remote release\n'
     assert git(repo, 'rev-parse', '--abbrev-ref', '@{upstream}') == 'backup/release'
+
+
+@pytest.mark.parametrize('outcome', ['sync', 'stale', 'deleted', 'edit_during_fetch', 'upstream_changed', 'active'])
+async def test_force_sync_uses_fresh_upstream_and_reviewed_worktree(client, layout, tmp_path, monkeypatch, outcome):
+    http, service = client
+    _, repo, _ = layout
+    remote = tmp_path / 'remote.git'
+    git(tmp_path, 'init', '--bare', str(remote))
+    git(repo, 'remote', 'add', 'backup', str(remote))
+    git(repo, 'push', '-u', 'backup', 'main:release')
+    peer = tmp_path / 'peer'
+    git(tmp_path, 'clone', '-b', 'release', str(remote), str(peer))
+    (peer / 'one.txt').write_text('remote version')
+    git(peer, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-am', 'remote update')
+    git(peer, 'push')
+    git(repo, 'commit', '--allow-empty', '-m', 'local only')
+    before = git(repo, 'rev-parse', 'HEAD')
+    (repo / 'one.txt').write_text('staged')
+    git(repo, 'add', 'one.txt')
+    (repo / 'one.txt').write_text('unstaged')
+    (repo / 'untracked').touch()
+    url = f'/api/git/worktrees/{await payment_id(http)}'
+    state = (await http.get(url + '/status')).json()
+    body = {key: state[key] for key in ('branch', 'upstream', 'snapshot')}
+    if outcome == 'deleted':
+        git(peer, 'push', 'origin', '--delete', 'release')
+    elif outcome == 'stale':
+        (repo / 'two.txt').write_text('new edit')
+    elif outcome == 'active':
+        service.active_provider = lambda _: True
+    elif outcome == 'upstream_changed':
+        git(repo, 'branch', '--unset-upstream')
+    elif outcome == 'edit_during_fetch':
+        command = service.command
+        async def edit_after_fetch(root, *args, **kwargs):
+            result = await command(root, *args, **kwargs)
+            if args[0] == 'fetch':
+                (repo / 'two.txt').write_text('new edit')
+            return result
+        monkeypatch.setattr(service, 'command', edit_after_fetch)
+    response = await http.post(url + '/force-sync', json=body)
+    if outcome == 'sync':
+        assert response.status_code == 200, response.text
+        assert git(repo, 'rev-parse', 'HEAD') == git(peer, 'rev-parse', 'HEAD')
+        assert (repo / 'one.txt').read_text() == 'remote version'
+        assert not git(repo, 'diff', '--cached', '--name-only')
+        assert (repo / 'untracked').exists()
+    else:
+        assert response.status_code in (400, 409)
+        assert git(repo, 'rev-parse', 'HEAD') == before
+        assert (repo / 'one.txt').read_text() == 'unstaged'
+        assert git(repo, 'show', ':one.txt') == 'staged'
 
 
 async def test_pull_preserves_dirty_files_and_refuses_active_diverged_and_missing_upstream(client, layout, tmp_path):

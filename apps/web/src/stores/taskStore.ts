@@ -453,15 +453,6 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     }
 
     set((s) => {
-      if (isUserMessageEvent && event.actor?.type !== 'coordinator') {
-        // Ordinary user messages render from persisted history. Coordinator
-        // instructions also keep a live bubble with their persisted identity;
-        // the history merge deduplicates it by message id on refresh.
-        const prevEvents = s.events[taskId] || []
-        return {
-          events: { ...s.events, [taskId]: appendCappedEvent(prevEvents, timedEvent) },
-        }
-      }
       if (isCustom(event, CUSTOM.availableCommandsUpdate)) {
         const scope = `${event.channel || 'execution'}:${event.step_key || ''}`
         return {
@@ -506,7 +497,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
               : undefined,
           content: '',
           events: [],
-          status: 'running',
+          status: isUserMessageEvent ? 'succeeded' : 'running',
           engine: event.engine,
           model: event.model,
           prompt: event.type === 'TEXT_MESSAGE_START'

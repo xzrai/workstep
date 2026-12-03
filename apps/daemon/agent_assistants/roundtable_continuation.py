@@ -14,6 +14,8 @@ def unfinished_work(state):
     }
     work = []
     for assignment in topic["assignments"]:
+        if assignment.get("cancelled"):
+            continue
         agent_id = assignment["agent_id"]
         member_name = state["members"][agent_id]["name"]
         work_key = assignment.get("work_key") or member_name
@@ -29,16 +31,17 @@ def unfinished_work(state):
             "depends_on": needs if needs is not None else [item["name"] for item in work],
             "reply": {"name": work_key, "content": entry["content"],
                       "kind": entry["kind"], "source_ids": [], "reference": {
-                          "name": state["members"][agent_id]["name"], "agent_id": agent_id, "message_id": entry["id"],
+                          "name": state["members"][agent_id]["name"], "agent_id": agent_id,
+                          "message_id": entry.get("result_message_id", entry["id"]),
                       }} if entry else None,
         })
-    return work if topic.get("pending_summary_round_id") or any(item["reply"] is None for item in work) else []
+    return work if topic.get("summary_requests") or any(item["reply"] is None for item in work) else []
 
 
 def pending_direct_work(state):
     work = state.get("direct_work")
     if work and work["topic_id"] == state["topic_id"] and any(
-        assignment["reply"] is None for assignment in work["assignments"]
+        assignment["reply"] is None and not assignment.get("cancelled") for assignment in work["assignments"]
     ):
         return work
     return None

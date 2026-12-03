@@ -18,7 +18,7 @@ export const useGitWorkspaceEditable = () => useContext(GitApiContext).workspace
 export const useGitActionAllowed = () => {
   const { readOnly, allowedActions, permissionCheck } = useContext(GitApiContext)
   return (action: string) => {
-    const permission = ['fetch', 'fetchRemote', 'pull', 'push', 'pushBranch', 'advance'].includes(action) ? 'git.remote'
+    const permission = ['fetch', 'fetchRemote', 'forceSync', 'pull', 'push', 'pushBranch', 'advance'].includes(action) ? 'git.remote'
       : action === 'saveFile' ? 'file.edit' : action === 'deleteWorktree' ? 'git.workspace' : action === 'config' ? 'git.config' : 'git.write'
     return !readOnly && (!allowedActions || allowedActions.includes(action)) && (!permissionCheck || permissionCheck(permission))
   }

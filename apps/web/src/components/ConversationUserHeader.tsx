@@ -11,14 +11,24 @@ export function ConversationTargetTag({ label, title, tone }: {
   </span>
 }
 
-export default function ConversationUserHeader({ sender, authorName, ownMessage, timestamp, locale, target }: {
+export default function ConversationUserHeader({ sender, authorName, ownMessage, timestamp, locale, target, coordinatorDispatch = false }: {
   sender: string
   authorName?: string | null
   ownMessage: boolean
   timestamp: DateTimeValue
   locale: string
   target: Parameters<typeof ConversationTargetTag>[0]
+  coordinatorDispatch?: boolean
 }) {
+  if (coordinatorDispatch) {
+    return <div className="task-dispatch-header">
+      <div className="task-dispatch-header-identity">
+        <span className="task-dispatch-header-sender">{sender}</span>
+        <ConversationTargetTag {...target} />
+      </div>
+      <span className="task-dispatch-header-time">{formatConversationDateTime(timestamp, Date.now(), locale)}</span>
+    </div>
+  }
   return <>
     <ConversationTargetTag {...target} />
     <MarqueeText text={ownMessage ? authorName?.trim() || sender : sender}

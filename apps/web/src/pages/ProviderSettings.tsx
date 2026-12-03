@@ -141,16 +141,20 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
     setTogglingId(provider.id)
     setError('')
     try {
-      await providerApi.save({
-        id: provider.id,
-        name: provider.name,
-        type: provider.type,
-        protocols: provider.protocols?.length ? provider.protocols : [provider.protocol],
-        protocol: provider.protocol,
-        base_url: provider.base_url,
-        protocol_base_urls: provider.protocol_base_urls,
-        enabled: !provider.enabled,
-      })
+      if (provider.managed) {
+        await providerApi.setManagedEnabled(provider.id, !provider.enabled)
+      } else {
+        await providerApi.save({
+          id: provider.id,
+          name: provider.name,
+          type: provider.type,
+          protocols: provider.protocols?.length ? provider.protocols : [provider.protocol],
+          protocol: provider.protocol,
+          base_url: provider.base_url,
+          protocol_base_urls: provider.protocol_base_urls,
+          enabled: !provider.enabled,
+        })
+      }
       await refresh()
       onChanged?.()
     } catch (reason) {
@@ -414,8 +418,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                     >
                       {t('providerSettings.test')}
                     </Button>
-                    {!provider.managed && <>
-                    <Button
+                    {!provider.managed && <Button
                       variant="ghost"
                       className="provider-settings-action provider-settings-action--wide"
                       disabled={modelsLoadingId !== null}
@@ -426,7 +429,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       {modelCount !== undefined && !modelsLoadingId && (
                         <span className="provider-settings-model-count">{modelCount}</span>
                       )}
-                    </Button>
+                    </Button>}
                     <span className="provider-settings-toggle" title={t('providerSettings.enabledHint')}>
                       <button
                         type="button"
@@ -442,6 +445,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       </button>
                       {togglingId === provider.id && <Spinner />}
                     </span>
+                    {!provider.managed && <>
                     <Button
                       variant="ghost"
                       className="provider-settings-action"

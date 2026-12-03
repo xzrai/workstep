@@ -9,6 +9,71 @@ from tests.test_api_contracts import api_context
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("later_status,scope,expected,reason", [
+    ("passed", None, "completed", None),
+    ("pending", None, "waiting", "manual_continue"),
+    ("pending", ["do"], "completed", None),
+    ("cancelled", None, "stopped", "user_stop"),
+])
+async def test_stopped_execution_set_complete_reconciles_task_state(
+    api_context, later_status, scope, expected, reason,
+):
+    import main
+    from models import Message, StepRun, Task, TaskStep, WorkflowRun
+    from models.fields import utc_now
+    from services.artifact_rounds import step_round_dir
+
+    client, tmp_path = api_context
+    directory = tmp_path / "stopped-completion"
+    directory.mkdir()
+    pid = (await client.post("/api/project/init",json={"path":str(directory)})).json()["id"]
+    workflow = (await client.post(f"/api/workflow/create?project_id={pid}",json={
+        "name":"StoppedCompletion","steps":{"nodes":[
+            {"id":key,"type":key,"title":key} for key in ("do","later")
+        ],"connections":[{"from":"do","to":"later"}]},
+    })).json()
+    tid = (await client.post(f"/api/task/create?project_id={pid}",json={
+        "title":"Stopped output acceptance","workflow_id":workflow["id"],"auto_start":False,
+    })).json()["id"]
+    now = utc_now()
+    def prepare(project):
+        run = WorkflowRun.create(id="stopped-run",task=tid,status="stopped",workflow_schema_version=1,
+            started_at=now,ended_at=now,routing_state_json=json.dumps({"execution_scope":scope}) if scope else None)
+        Task.update(status="stopped",status_reason="user_stop",active_workflow_run_id=run.id).where(Task.id==tid).execute()
+        TaskStep.update(status="cancelled").where((TaskStep.task==tid)&(TaskStep.step_key=="do")).execute()
+        TaskStep.update(status=later_status).where((TaskStep.task==tid)&(TaskStep.step_key=="later")).execute()
+        attempt = StepRun.create(id="stopped-attempt",run=run,step_key="do",attempt=1,
+            artifact_round=1,status="failed",started_at=now,ended_at=now)
+        Message.create(id="stopped-message",task=tid,step_key="do",channel="execution",role="assistant",
+            sequence=1,position=1,run_status="cancelled",step_run_id=attempt.id,created_at=now)
+        path = step_round_dir(project.workstep_dir/"artifacts",workflow["id"],tid,"do",1)
+        path.mkdir(parents=True,exist_ok=True)
+        (path/"result.md").write_text("Existing accepted result")
+    await main.project_manager.run_db(pid,prepare)
+    bus = main.workflow_runtime._event_bus
+    queue = bus.subscribe()
+    try:
+        response = await client.post(f"/api/task/{tid}/messages/stopped-message/set-complete?project_id={pid}",
+            json={"artifact_round":1,"schedule_downstream":False})
+        assert response.status_code==200,response.text
+        assert response.json()["resumed"] is False
+        snapshot = (await client.get(f"/api/task/{tid}?project_id={pid}")).json()
+        assert (snapshot["status"],snapshot["status_reason"])==(expected,reason)
+        assert next(s for s in snapshot["steps"] if s["step_key"]=="do")["status"]=="passed"
+        assert next(s for s in snapshot["steps"] if s["step_key"]=="later")["status"]==later_status
+        listing = (await client.get(f"/api/task/list?project_id={pid}")).json()["tasks"]
+        assert next(t for t in listing if t["id"]==tid)["status"]==expected
+        events=[]
+        while not queue.empty(): events.append(queue.get_nowait())
+        assert any(e.get("status")==expected or e.get("value",{}).get("status")==expected for e in events)
+        if expected=="completed":
+            assert any(e.get("name")=="workstep.task_updated" for e in events)
+        assert tid not in main.workflow_runtime._runners
+    finally:
+        bus.unsubscribe(queue)
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("decision,later_status,completed", [
     ("complete-task", "pending", True),
     ("set-complete", "passed", True),

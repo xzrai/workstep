@@ -447,6 +447,7 @@ export default function TaskConversationMessage({
               header={
                 isUser ? (
                   <ConversationUserHeader
+                    coordinatorDispatch={isCoordinatorDispatch}
                     sender={sender}
                     authorName={msg.author_name}
                     ownMessage={sender === t('aiFlow.me')}

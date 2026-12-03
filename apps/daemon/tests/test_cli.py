@@ -279,6 +279,8 @@ def test_parser_resolves_subcommands():
 
     args = parser.parse_args(["engine", "list"])
     assert (args.command, args.subcommand) == ("engine", "list")
+    args = parser.parse_args(["engine", "tested-models", "--project", "p1"])
+    assert (args.subcommand, args.project_id) == ("tested-models", "p1")
 
 
 @pytest.mark.anyio
@@ -441,6 +443,20 @@ def test_parser_requires_subcommand():
         parser.parse_args(["project"])
 
 
+def test_engine_tested_models_prints_full_model_descriptions(capsys):
+    choice = {"engine": "codex", "model": "gpt-tested", "provider_id": "provider-a",
+              "provider_name": "Provider A", "description": "Complex coding and planning"}
+
+    async def handler(request):
+        assert request.url.path == "/api/engine/tested-models"
+        assert request.url.params["project_id"] == "p1"
+        return httpx.Response(200, json={"items": [choice]})
+
+    client = WorkstepClient(transport=httpx.MockTransport(handler))
+    assert main(["engine", "tested-models", "--project", "p1", "--json"], client=client) == 0
+    assert json.loads(capsys.readouterr().out) == {"items": [choice]}
+
+
 @pytest.mark.anyio
 async def test_dispatch_maps_commands_to_tools():
     calls = []
@@ -476,6 +492,8 @@ async def test_dispatch_maps_commands_to_tools():
 
     await dispatch(parser.parse_args(["engine", "list"]), client)
     assert calls[-1] == ("GET", "/api/engine/list", {})
+    await dispatch(parser.parse_args(["engine", "tested-models", "--project", "p1"]), client)
+    assert calls[-1] == ("GET", "/api/engine/tested-models", {"project_id": "p1"})
 
     await dispatch(parser.parse_args(["workflow", "list", "--project", "p1"]), client)
     assert calls[-1] == ("GET", "/api/workflow/list", {"project_id": "p1"})

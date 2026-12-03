@@ -42,7 +42,7 @@ export function ProductIntro() {
   const copy = productIntroCopy[lang]
   const chinese = getProductIntroMedia(lang).language === 'zh'
   return <section className="product-intro container" id="intro-video" aria-labelledby="product-intro-title">
-    <div className="product-intro-heading"><h2 className="section-title" id="product-intro-title">{copy.title}</h2><p className="section-lede">{copy.description}</p></div>
+    <div className="product-intro-heading"><h2 className="section-title" id="product-intro-title">{copy.title}</h2></div>
     <ProductIntroVideo locale={lang} errorLabel={t('walkthrough.loadError')} retryLabel={t('walkthrough.retry')} />
     <p className="product-intro-language" lang={chinese ? 'zh' : 'en'}>{chinese ? '中文配音 · 中文字幕' : 'English voiceover · English subtitles'}</p>
   </section>

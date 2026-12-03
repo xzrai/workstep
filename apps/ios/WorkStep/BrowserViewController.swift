@@ -19,6 +19,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var urlObservation: NSKeyValueObservation?
     private var navigationDeadline: DispatchWorkItem?
     private var renderCheck: DispatchWorkItem?
+    private var softReloadFallback: DispatchWorkItem?
+    private var softReloadGeneration = 0
+    private var p2pBackgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var backgroundAt: Date?
     private var openingNotification = false
     private var pendingNotification: URL?
@@ -70,7 +73,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         statusPanel.layoutMargins = UIEdgeInsets(top: 24, left: 24, bottom: 24, right: 24)
         statusPanel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.numberOfLines = 0; statusLabel.textAlignment = .center; statusLabel.font = .preferredFont(forTextStyle: .body)
-        retry.setTitle("重试", for: .normal); retry.addTarget(self, action: #selector(reload), for: .touchUpInside)
+        retry.setTitle("重试", for: .normal); retry.addTarget(self, action: #selector(hardReload), for: .touchUpInside)
         let devices = UIButton(type: .system); devices.setTitle("返回设备列表", for: .normal)
         devices.addTarget(self, action: #selector(openDevices), for: .touchUpInside)
         let logs = UIButton(type: .system); logs.setTitle("查看日志", for: .normal); logs.addTarget(self, action: #selector(showDiagnostics), for: .touchUpInside)
@@ -144,7 +147,42 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         setup.onDeleteActive = { [weak self] in self?.disconnect() }
         present(UINavigationController(rootViewController: setup), animated: true)
     }
+    deinit {
+        let task = p2pBackgroundTask
+        if task != .invalid {
+            DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(task) }
+        }
+    }
+
+    private func beginP2pBackgroundTask() {
+        let ready = webView != nil && statusPanel.isHidden && !checkingPage
+        guard ClientPolicy.shouldBeginBackgroundTask(isP2p: activeP2p != nil, isPageReady: ready) else { return }
+        endP2pBackgroundTask()
+        let task = UIApplication.shared.beginBackgroundTask(withName: "workstep-p2p-keepalive") { [weak self] in
+            DispatchQueue.main.async { self?.endP2pBackgroundTask() }
+        }
+        if task != .invalid {
+            p2pBackgroundTask = task
+            diagnostics.record("短时后台保活已启动")
+        }
+    }
+
+    private func endP2pBackgroundTask() {
+        guard p2pBackgroundTask != .invalid else { return }
+        let task = p2pBackgroundTask
+        p2pBackgroundTask = .invalid
+        UIApplication.shared.endBackgroundTask(task)
+    }
+
+    private func cancelSoftReload() {
+        softReloadGeneration &+= 1
+        softReloadFallback?.cancel()
+        softReloadFallback = nil
+    }
+
     private func disconnect() {
+        endP2pBackgroundTask()
+        cancelSoftReload()
         nativeDirect.cancel()
         directResources.cancel()
         invalidateMedia()
@@ -161,6 +199,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         setStatus("连接你的 WorkStep 服务", loading: false)
     }
     private func connect(_ server: ServerAddress, p2p: P2pConnection? = nil) {
+        endP2pBackgroundTask()
+        cancelSoftReload()
         nativeDirect.cancel()
         directResources.cancel()
         invalidateMedia()
@@ -221,6 +261,41 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if let url = parts.url { webView?.load(URLRequest(url: url)) }
     }
     @objc private func reload() {
+        guard server != nil else { showSetup(); return }
+        guard let web = webView,
+              ClientPolicy.shouldTrySoftReload(
+                isP2p: activeP2p != nil,
+                hasWebView: true,
+                isCheckingPage: checkingPage,
+                isStatusVisible: !statusPanel.isHidden
+              ) else {
+            hardReload()
+            return
+        }
+        cancelSoftReload()
+        let generation = softReloadGeneration
+        let fallback = DispatchWorkItem { [weak self, weak web] in
+            guard let self, self.softReloadGeneration == generation, let web, web === self.webView else { return }
+            self.softReloadFallback = nil
+            self.diagnostics.record("直连页内刷新超时，回退整页重载")
+            self.hardReload()
+        }
+        softReloadFallback = fallback
+        DispatchQueue.main.asyncAfter(deadline: .now() + ClientPolicy.softReloadFallbackSeconds, execute: fallback)
+        let script = "(()=>{const detail={handled:false};window.dispatchEvent(new CustomEvent('workstep:soft-reload',{detail}));return detail.handled===true})()"
+        web.evaluateJavaScript(script) { [weak self, weak web] result, _ in
+            guard let self, self.softReloadGeneration == generation, let web, web === self.webView else { return }
+            self.softReloadFallback?.cancel()
+            self.softReloadFallback = nil
+            if result as? Bool == true {
+                self.diagnostics.record("直连页内刷新（保留直连通道）")
+            } else {
+                self.hardReload()
+            }
+        }
+    }
+    @objc private func hardReload() {
+        cancelSoftReload()
         guard let server else { showSetup(); return }
         recoveredCrash = false
         if let activeP2p { webView?.load(URLRequest(url: activeP2p.pairingURL)) }
@@ -234,7 +309,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
     private func clearCache() {
         let types: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
-        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) { [weak self] in self?.reload() }
+        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) { [weak self] in self?.hardReload() }
     }
     @objc private func showDiagnostics() {
         let controller = DiagnosticsViewController(diagnostics: diagnostics)
@@ -255,12 +330,22 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         webView?.setCameraCaptureState(.none, completionHandler: nil)
         webView?.setMicrophoneCaptureState(.none, completionHandler: nil)
     }
-    func enteredBackground() { backgroundAt = Date(); invalidateMedia() }
+    func enteredBackground() {
+        backgroundAt = Date()
+        invalidateMedia()
+        beginP2pBackgroundTask()
+    }
     func becameActive() {
+        endP2pBackgroundTask()
         guard let backgroundAt else { return }
         self.backgroundAt = nil
         if openingNotification { return }
-        if ClientPolicy.shouldReload(backgroundSeconds: Date().timeIntervalSince(backgroundAt), openingNotification: false) { reload() }
+        let p2pReady = activeP2p != nil && statusPanel.isHidden && !checkingPage
+        if ClientPolicy.shouldReload(
+            backgroundSeconds: Date().timeIntervalSince(backgroundAt),
+            openingNotification: false,
+            isP2pReady: p2pReady
+        ) { hardReload() }
         else { webView?.evaluateJavaScript("window.dispatchEvent(new Event('workstep:resume'))") }
     }
     private func openNotification(_ url: URL) {
@@ -282,6 +367,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === self.webView else { return }
+        cancelSoftReload()
         invalidateMedia()
         nativeDirect.cancel()
         directResources.cancel()

@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Korzystanie z rozmowy przy okrągłym stole",
+        "steps": [
+          "Wybierz „Nowa rozmowa → Okrągły stół” i wyślij swój cel. Uczestnika, który już dołączył, możesz wywołać przez @.",
+          "Koordynator rozdziela zadania w razie potrzeby. Uczestnicy omawiają pracę i przekazują wyniki w wiadomościach, a koordynator aktualizuje postępy na tablicy."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Koordynator rozdziela zadania w razie potrzeby. Uczestnicy omawiają pracę i przekazują wyniki w wiadomościach, a koordynator aktualizuje postępy na tablicy.",
+          "caption": "Ilustracja okrągłego stołu"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Korzystanie z rozmowy przy okrągłym stole",
+          "caption": "Rzeczywisty interfejs demonstracyjny po chińsku; nie wysłano żądań do modelu."
+        }
+      },
+      {
         "title": "Włącz umiejętności i organizuj rozmowy",
         "steps": [
           "Otwórz konfigurację → Centrum umiejętności bieżącego projektu, przeskanuj ponownie i wyszukaj według nazwy, opisu lub ścieżki źródłowej.",

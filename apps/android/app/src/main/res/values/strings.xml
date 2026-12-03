@@ -26,6 +26,8 @@
     <string name="test_notification">发送测试通知</string>
     <string name="web_cache_cleared">网页缓存已清除</string>
     <string name="retry">重试</string>
+    <string name="web_loading">Loading…</string>
+    <string name="web_loading_slow">Taking longer than expected. You can wait or reload.</string>
     <string name="web_timeout">The page took too long to load. Reload it.</string>
     <string name="web_render_failed">Could not display the page. Reload it.</string>
     <string name="web_load_failed">Could not load the page: %1$s</string>
@@ -47,4 +49,7 @@
     <string name="invalid_server_address">Enter a valid HTTP or HTTPS server address</string>
     <string name="server_connection_failed">Could not connect: %1$s</string>
     <string name="runtime_diagnostics">运行诊断</string>
+    <string name="p2p_keepalive_channel">Direct connection keep-alive</string>
+    <string name="p2p_keepalive_title">WorkStep keeping direct connection</string>
+    <string name="p2p_keepalive_body">Maintains P2P tunnel during brief app switches; stops automatically after 3 min</string>
 </resources>

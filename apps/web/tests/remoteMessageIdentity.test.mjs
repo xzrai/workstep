@@ -5,6 +5,8 @@ import test from 'node:test'
 const bubbleSource = fs.readFileSync(new URL('../src/components/ChatMessageBubble.tsx', import.meta.url), 'utf8')
 const taskDetailSource = fs.readFileSync(new URL('../src/components/TaskConversationMessage.tsx', import.meta.url), 'utf8')
 const assistantSource = fs.readFileSync(new URL('../src/components/AssistantChatPanel.tsx', import.meta.url), 'utf8')
+const userHeaderSource = fs.readFileSync(new URL('../src/components/ConversationUserHeader.tsx', import.meta.url), 'utf8')
+const mobileStyles = fs.readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8')
 const styles = fs.readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
 
 test('remote user avatars expose identity without a native tooltip', () => {
@@ -30,16 +32,20 @@ test('remote user avatars expose identity without a native tooltip', () => {
 })
 
 test('hovering a user message row scrolls an overflowing sender name', () => {
-  assert.match(taskDetailSource, /<MarqueeText text=\{sender\} className="user-sender-marquee" \/>/g)
+  assert.match(taskDetailSource, /<ConversationUserHeader[\s\S]*sender=\{sender\}/)
+  assert.match(userHeaderSource, /<MarqueeText[\s\S]*user-sender-marquee/)
   assert.match(assistantSource, /<MarqueeText text=\{userSender\} className="user-sender-marquee" \/>/)
   assert.match(styles, /\.chat-message-row:hover \.ws-marquee\.user-sender-marquee\.is-overflowing \.ws-marquee__inner/)
 })
 
-test('own user messages hide the sender label but keep the timestamp', () => {
+test('own task-message senders stay mobile-only while shared headers retain the timestamp', () => {
   assert.match(
-    taskDetailSource,
-    /sender !== t\('aiFlow\.me'\) && \(\s*<MarqueeText text=\{sender\} className="user-sender-marquee" \/>/,
+    userHeaderSource,
+    /className=\{`user-sender-marquee\$\{ownMessage \? ' chat-message-sender-mobile' : ''\}`\}/,
   )
+  assert.match(styles, /\.chat-message-sender-mobile\s*\{\s*display: none/)
+  assert.match(mobileStyles, /\.chat-message-row \.chat-message-sender-mobile\s*\{\s*display: block/)
+  assert.match(userHeaderSource, /formatConversationDateTime\(timestamp, Date\.now\(\), locale\)/)
   assert.match(
     assistantSource,
     /userSender !== copy\.me && \(\s*<MarqueeText text=\{userSender\} className="user-sender-marquee" \/>/,

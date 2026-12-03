@@ -661,9 +661,11 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
 }
 .step-target-tabs {
   display: flex; gap: 2px; padding: 2px; border-radius: 8px;
+  min-width: 0; max-width: 100%; overflow-x: auto; white-space: nowrap;
   background: var(--bg-soft, rgba(128,128,128,0.08));
   border: 1px solid var(--border-soft);
 }
+.step-target-tabs > button { flex: 0 0 auto; }
 .task-chat-coordinator-tab {
   padding: 4px 10px; border-radius: 6px;
   font-size: calc(11px * var(--font-scale)); font-weight: 600;
@@ -760,6 +762,18 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
 .task-message-artifact-round { margin-left: 6px; color: var(--muted); }
 .task-message-artifact-open { font-size: calc(11px * var(--font-scale)); color: var(--accent); }
 .task-conversation-message { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.task-dispatch-header {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2);
+  min-width: 0; font-size: var(--text-caption); color: var(--text-tertiary);
+}
+.task-dispatch-header-identity {
+  display: flex; align-items: baseline; gap: var(--space-2); min-width: 0;
+}
+.task-dispatch-header-sender { flex-shrink: 0; color: var(--text-secondary); }
+.task-dispatch-header-identity .task-message-target-tag {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.task-dispatch-header-time { flex-shrink: 0; margin-left: auto; white-space: nowrap; }
 .task-message-lost-session { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .task-message-lost-session-hint { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .task-message-target-tag {
@@ -4903,6 +4917,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .chat-input-toolbar-scroll {
   display: contents;
 }
+.chat-quick-bolt {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--meta); font-size: calc(14px * var(--font-scale));
+}
+.chat-quick-bolt:hover { background: transparent; color: var(--meta); }
 .chat-input-context {
   position: relative;
   display: inline-flex;

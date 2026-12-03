@@ -14,7 +14,6 @@ describe('localized product introduction', () => {
     expect(media.poster).toContain(chinese ? 'workstep-intro-zh' : 'workstep-intro-en')
     expect(media.captions).toContain(chinese ? 'workstep-intro-zh' : 'workstep-intro-en')
     expect(productIntroCopy[locale].title).toBeTruthy()
-    expect(productIntroCopy[locale].description).toBeTruthy()
   })
 
   it.each(['zh-CN', 'zh-TW', 'en-US', 'ja-JP'] as const)('renders only a poster and play button before user interaction for %s', locale => {

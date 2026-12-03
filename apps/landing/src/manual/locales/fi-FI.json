@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Pyöreän pöydän keskustelun käyttäminen",
+        "steps": [
+          "Valitse ”Uusi keskustelu → Pyöreä pöytä” ja lähetä tavoitteesi. Voit puhutella liittynyttä jäsentä suoraan @-maininnalla.",
+          "Koordinaattori jakaa työt tarpeen mukaan. Jäsenet keskustelevat ja toimittavat tulokset viesteissä. Koordinaattori päivittää etenemisen taululle."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Koordinaattori jakaa työt tarpeen mukaan. Jäsenet keskustelevat ja toimittavat tulokset viesteissä. Koordinaattori päivittää etenemisen taululle.",
+          "caption": "Pyöreän pöydän kuvitus"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Pyöreän pöydän keskustelun käyttäminen",
+          "caption": "Todellinen kiinankielinen esittelynäkymä; mallille ei lähetetty pyyntöjä."
+        }
+      },
+      {
         "title": "Ota taidot käyttöön ja järjestä keskusteluja",
         "steps": [
           "Avaa nykyisen projektin Asetukset → Osaamiskeskus, skannaa uudelleen ja hae nimen, kuvauksen tai lähdepolun perusteella.",

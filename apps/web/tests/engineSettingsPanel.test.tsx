@@ -207,9 +207,13 @@ test('provider drafts replace model options and ignore late responses', async ()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const originals = { list: engineApi.list, executionConfig: engineApi.executionConfig, models: engineApi.models,
-    loginStatus: engineApi.loginStatus }
+    loginStatus: engineApi.loginStatus, test: engineApi.test }
+  let tested: unknown
   const loginReads: string[] = []
-  engineApi.loginStatus = async id => { loginReads.push(id); return null }
+  engineApi.loginStatus = async id => { loginReads.push(id); return {
+    id: 'previous-login', phase: 'succeeded', authorization_url: null, error: null,
+    authenticated: true, login_method: 'device_code',
+  } }
   const calls: unknown[] = []
   let finishSlow!: (result: EngineModelsResult) => void
   const result = (provider: string): EngineModelsResult => ({
@@ -229,7 +233,11 @@ test('provider drafts replace model options and ignore late responses', async ()
       step_fields: [], values: { provider_id: 'saved' }, secrets: {},
     },
   } as EngineInfo
-  engineApi.list = async () => ({ engines: [item] })
+  engineApi.list = async () => ({ engines: [structuredClone(item)] })
+  engineApi.test = async (id, input) => {
+    tested = input
+    return {engine_id:id,success:true,message:'ok',duration_ms:1,engine:structuredClone(item)}
+  }
   engineApi.executionConfig = async () => ({ engine: '' })
   engineApi.models = async (_engine, provider = '', refresh = false) => {
     calls.push([provider, refresh])
@@ -264,6 +272,7 @@ test('provider drafts replace model options and ignore late responses', async ()
     assert.ok(options().includes('new-model'))
     assert.ok(!options().includes('slow-model'))
     await choose('')
+    assert.equal(container.querySelector<HTMLSelectElement>('#engine-config-codex-provider_id')!.value, '', 'completed login must not reset the supplier draft')
     assert.ok(options().includes('native-model'))
     assert.equal(container.querySelectorAll('.engine-login-control').length, 1)
     const login = container.querySelector('.engine-login-control')!
@@ -271,6 +280,9 @@ test('provider drafts replace model options and ignore late responses', async ()
     assert.equal(login.querySelector('.engine-login-title') === null, true)
     assert.equal(login.querySelector('.engine-login-status') === null, true)
     assert.deepEqual(loginReads, ['codex'])
+    await act(async () => container.querySelector<HTMLButtonElement>('.engine-settings-test-button')!.click())
+    assert.equal((tested as {values: Record<string,string>}).values.provider_id, '')
+    assert.equal(container.querySelector<HTMLSelectElement>('#engine-config-codex-provider_id')!.value, '', 'test result must not replace the unsaved supplier')
     await choose('saved')
     assert.ok(options().includes('saved-model'))
     assert.equal(container.querySelector('.engine-login-control') === null, true)

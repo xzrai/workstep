@@ -4,7 +4,7 @@ import asyncio
 from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Query
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from schemas.base import BaseSchema
 from services.remote_access import UserIdentityRequired, has_project_edit_scope, require_user_actor
@@ -25,9 +25,15 @@ class MessageRequest(ProjectRequest):
     draft_id: str | None = None
     draft_ids: list[str] | None = Field(default=None, min_length=1, max_length=32)
     pending_for_message_id: str | None = Field(default=None, min_length=1, max_length=128)
+    immediate: bool = False
+    reset_session: bool = False
 
     @model_validator(mode="after")
     def require_content_or_draft(self):
+        if self.reset_session and (not self.immediate or not self.content or self.draft_id or self.draft_ids or self.pending_for_message_id):
+            raise ValueError("Reset requires a new roundtable message")
+        if self.immediate and (not self.content or self.draft_id or self.draft_ids or self.pending_for_message_id):
+            raise ValueError("Immediate delivery requires a new message")
         if self.draft_ids and (self.content or self.draft_id or self.pending_for_message_id or not self.target_agent_id):
             raise ValueError("Choose drafts and their recipient")
         if self.pending_for_message_id and self.draft_id:
@@ -35,6 +41,10 @@ class MessageRequest(ProjectRequest):
         if not self.content and not self.draft_id and not self.draft_ids:
             raise ValueError("Roundtable message content or draft is required")
         return self
+
+
+class StopRequest(ProjectRequest):
+    message_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class ResumeRequest(ProjectRequest):
@@ -52,16 +62,50 @@ class DraftBatchRequest(ProjectRequest):
     ids: list[str] = Field(min_length=1, max_length=32)
 
 
-class MemberRequest(ProjectRequest):
-    version: int = Field(ge=0)
+class MemberSettings(ProjectRequest):
+    enabled: bool = True
     engine: str = Field(default="", min_length=1, max_length=128)
-    prompt: str | None = Field(default=None, max_length=1000)
+    role: str | None = Field(default=None, min_length=1, max_length=80)
+    prompt: str | None = Field(default=None, max_length=200_000)
     model: str | None = Field(default=None, max_length=200)
     fast_model: str | None = Field(default=None, max_length=200)
     vision_model: str | None = Field(default=None, max_length=200)
     thinking_effort: str | None = Field(default=None, max_length=64)
     service_tier: str | None = Field(default=None, max_length=64)
     provider_id: str | None = Field(default=None, max_length=100)
+    permission_mode: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("role")
+    @classmethod
+    def nonblank_role(cls, value):
+        if value is None:
+            return None
+        if not value.strip():
+            raise ValueError("Member role is required")
+        return value.strip()
+
+
+class MemberRequest(MemberSettings):
+    version: int = Field(ge=0)
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+
+    @field_validator("name")
+    @classmethod
+    def nonblank_name(cls, value):
+        if not value or not value.strip():
+            raise ValueError("Member name is required")
+        return value.strip()
+
+
+class CreateMemberRequest(MemberSettings):
+    name: str = Field(min_length=1, max_length=40)
+
+    @field_validator("name")
+    @classmethod
+    def nonblank_name(cls, value):
+        if not value.strip():
+            raise ValueError("Member name is required")
+        return value.strip()
 
 
 class ResetRequest(ProjectRequest):
@@ -104,8 +148,9 @@ async def _do(method, project_id, session_id, *args, edit=False, **kwargs):
         message = str(exc)
         code = 404 if "not found" in message else 409 if (
             "version changed" in message or "archived" in message
+            or message in {"Roundtable member has spoken", "Roundtable member is in use", "Roundtable coordinator cannot be deleted"}
             or message in {"Roundtable active message changed", "Roundtable draft selection changed", "Roundtable insert is being processed",
-                           "Roundtable engine does not support live insertion"}
+                           "Roundtable engine does not support live insertion", "Roundtable must be idle to reset before sending"}
         ) else 400
         raise HTTPException(code, message) from exc
 
@@ -122,6 +167,7 @@ async def send_message(session_id: str, req: MessageRequest,
     return await _do(
         "submit", req.project_id, session_id, idempotency_key, req.content, req.target_agent_id,
         req.draft_id, actor.user_name, req.pending_for_message_id, draft_ids=req.draft_ids, edit=True,
+        immediate=req.immediate, reset_session=req.reset_session,
     )
 
 
@@ -146,8 +192,8 @@ async def delete_draft(session_id: str, draft_id: str, project_id: str = Query(.
 
 
 @router.post("/stop")
-async def stop(session_id: str, req: ProjectRequest):
-    return await _do("stop", req.project_id, session_id, edit=True)
+async def stop(session_id: str, req: StopRequest):
+    return await _do("stop", req.project_id, session_id, req.message_id, edit=True)
 
 
 @router.post("/resume")
@@ -161,6 +207,17 @@ async def configure(session_id: str, agent_id: str, req: MemberRequest):
     if "prompt" in changes:
         changes["prompt"] = changes["prompt"] or ""
     return await _do("configure", req.project_id, session_id, agent_id, req.version, changes, edit=True)
+
+
+@router.post("/members")
+async def create_member(session_id: str, req: CreateMemberRequest):
+    changes = req.model_dump(exclude={"name", "project_id"}, exclude_unset=True)
+    return await _do("create_member", req.project_id, session_id, req.name, changes, edit=True)
+
+
+@router.delete("/members/{agent_id}")
+async def delete_member(session_id: str, agent_id: str, project_id: str = Query(...)):
+    return await _do("delete_member", project_id, session_id, agent_id, edit=True)
 
 
 @router.post("/reset")

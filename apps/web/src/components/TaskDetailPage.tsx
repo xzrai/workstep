@@ -1,5 +1,5 @@
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { resolveTaskArtifactFileLink } from '../utils/taskArtifactFileLinks'
 import type { TaskWorkflowConfiguration } from '../api/taskWorkflow'
 import { useI18n } from '../i18n'
@@ -87,14 +87,16 @@ export default function TaskDetailPage({
   const { t } = useI18n()
   const { can } = useGatewayProjectPermissions(viewProps.projectId)
   const artifacts = viewProps.artifacts
+  const artifactsRef = useRef(artifacts)
+  artifactsRef.current = artifacts
   const readFilePreview = readCapabilities.filePreview
   const filePreview = useMemo(() => ({
     ...readFilePreview,
     resolvePath: (path: string) => {
-      const resolved = resolveTaskArtifactFileLink(path, artifacts)
+      const resolved = resolveTaskArtifactFileLink(path, artifactsRef.current)
       return readFilePreview.resolvePath?.(resolved) ?? resolved
     },
-  }), [readFilePreview, artifacts])
+  }), [readFilePreview])
   viewProps = { ...viewProps,
     actionEnabled: (viewProps.chatEnabled ?? true) && can('action.run'),
     chatEnabled: (viewProps.chatEnabled ?? true) && can('task.chat'),

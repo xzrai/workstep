@@ -904,11 +904,12 @@ test('does not render a live message again after history contains it', () => {
   assert.equal(isUnpersistedLiveMessage({ id: 'message-2' }, persistedIds), true)
 })
 
-test('marks live-inserted user messages as user so they never render as execution bubbles', () => {
-  // 引擎只发 live_message 确认，store 把该事件对应消息标记为 user；
-  // 左侧执行消息渲染应将其排除，避免插入消息出现第二个流式气泡。
+test('shows live user text while excluding delivery-only acknowledgements', () => {
   assert.equal(isVisibleLiveExecutionMessage({
     id: 'mid-1', channel: 'execution', role: 'user', content: '插入内容', status: 'running',
+  }), true)
+  assert.equal(isVisibleLiveExecutionMessage({
+    id: 'mid-1', channel: 'execution', role: 'user', content: '', status: 'delivered',
   }), false)
   assert.equal(isVisibleLiveExecutionMessage({
     id: 'mid-1', channel: 'execution', role: 'assistant', content: '', status: 'running',

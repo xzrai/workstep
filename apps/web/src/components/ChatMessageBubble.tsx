@@ -323,14 +323,14 @@ export default function ChatMessageBubble({
               minWidth: 0, maxWidth: '100%', overflow: 'hidden',
             }}>
               {isUser ? (
-                <UserMessageContent content={content}>
+                <UserMessageContent content={content}>{visibleText => (
                   <MarkdownMessage
-                    content={content}
+                    content={visibleText}
                     projectId={projectId}
                     className="user-message-markdown"
                     plainText
                   />
-                </UserMessageContent>
+                )}</UserMessageContent>
               ) : (
                 <>
                   <MessageTimeline

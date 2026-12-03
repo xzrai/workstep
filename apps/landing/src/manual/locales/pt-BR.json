@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Usar a conversa de mesa redonda",
+        "steps": [
+          "Escolha “Nova conversa → Mesa redonda” e envie seu objetivo. Use @ para chamar diretamente um membro que já entrou.",
+          "A coordenação distribui o trabalho quando necessário. Os membros discutem e entregam resultados em Mensagens, e a coordenação atualiza o progresso no quadro."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "A coordenação distribui o trabalho quando necessário. Os membros discutem e entregam resultados em Mensagens, e a coordenação atualiza o progresso no quadro.",
+          "caption": "Ilustração da mesa redonda"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Usar a conversa de mesa redonda",
+          "caption": "Interface real de demonstração em chinês; nenhuma solicitação ao modelo foi enviada."
+        }
+      },
+      {
         "title": "Habilite habilidades e organize conversas",
         "steps": [
           "Abra Configuração → Centro de habilidades do projeto atual, verifique novamente e pesquise por nome, descrição ou caminho de origem.",

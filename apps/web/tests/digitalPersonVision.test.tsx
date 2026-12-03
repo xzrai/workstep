@@ -1,12 +1,14 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider , useLocaleStore } from '../src/i18n'
 import ChatInput from '../src/components/ChatInput'
 import DigitalPersonCamera, { DigitalPersonCameraToggle } from '../src/components/digital-person/DigitalPersonCamera'
 import { fsApi } from '../src/api/client'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('the dock camera keeps its icon while opening and only selects after the preview starts', async context => {
   const { window } = installDomEnvironment(), host = document.body.appendChild(document.createElement('div')), root = createRoot(host)

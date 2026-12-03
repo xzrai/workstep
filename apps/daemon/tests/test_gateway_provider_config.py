@@ -141,6 +141,64 @@ def test_managed_provider_apply_is_atomic_scoped_and_idempotent(tmp_path, monkey
 
 
 @pytest.mark.asyncio
+async def test_host_can_toggle_managed_provider_across_sync(tmp_path, monkeypatch):
+    import threading
+    from services.remote_access import ActorSnapshot, actor_context
+
+    monkeypatch.setattr(config_module, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config_module, "CONFIG_FILE", tmp_path / "config.json")
+    store = config_module.ConfigStore()
+    store.set_managed_gateway_id("gateway", provider_guard=lambda _: True)
+    desired = [{"id": "distributed", "name": "Distributed", "type": "custom",
+                "protocols": ["openai_responses"], "api_key": "fixture-key", "models": ["m"],
+                "protocol_base_urls": {"openai_responses": "https://api.example.test"}}]
+    def sync(revision, user="u"):
+        return store.apply_managed_providers("gateway", revision, desired,
+                                             user_id=user, default_provider_id="distributed")
+
+    sync(1)
+    monkeypatch.setattr("api.provider.config_store", store)
+    app = FastAPI()
+    app.include_router(provider_router)
+    url = "/api/provider/distributed/enabled"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as client:
+        actor = ActorSnapshot("worker", "Worker", "device", "Device", "managed",
+                              project_id="visible", access_level="edit")
+        with actor_context(actor):
+            assert (await client.post(url, json={"enabled": False})).status_code == 403
+        entered, release = threading.Event(), threading.Event()
+        save = store._save
+
+        def slow_save():
+            entered.set()
+            release.wait(2)
+            save()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "_save", slow_save)
+            pending = asyncio.create_task(client.post(url, json={"enabled": False}))
+            try:
+                assert await asyncio.to_thread(entered.wait, 1)
+                await asyncio.wait_for(asyncio.sleep(.01), timeout=.2)
+                assert not pending.done()
+            finally:
+                release.set()
+                response = await pending
+        assert response.json() == {"enabled": False}
+        assert sync(1) is False
+        sync(2)
+        store.invalidate()
+        assert store.get_provider("distributed")["enabled"] is False
+        assert store.get_managed_default_provider() == ""
+        assert (await client.post(url, json={"enabled": True})).json() == {"enabled": True}
+        assert store.get_managed_default_provider() == "distributed"
+        assert store.get_provider("distributed")["api_key"] == "fixture-key"
+        await client.post(url, json={"enabled": False})
+        sync(3, "other")
+        assert store.get_provider("distributed")["enabled"] is True
+
+
+@pytest.mark.asyncio
 async def test_managed_provider_tests_survive_reload_without_changing_bundle(tmp_path, monkeypatch):
     import threading
     from services.remote_access import ActorSnapshot, actor_context

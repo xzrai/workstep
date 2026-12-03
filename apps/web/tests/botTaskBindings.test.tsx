@@ -1,11 +1,13 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider , useLocaleStore } from '../src/i18n'
 import BotTaskBindings from '../src/components/BotTaskBindings'
 import { channelBotApi } from '../src/api/channelBots'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 for (const count of [undefined, 0, 100]) test(`task binding dialog handles ${count ?? 'unavailable'} bindings without expanding the card`, async () => {
   const { window } = installDomEnvironment()

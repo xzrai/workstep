@@ -183,8 +183,8 @@ async def test_heartbeat_reuses_its_generation_for_unsettled_relationships(runti
     from services import digital_person_affect as affect
     from models.chat_session import ChatMessage
     current,project,_=runtime
-    sid=(await current.main_session())['id']
-    from tests.memory_turn_fixture import create_completed_user
+    from tests.memory_turn_fixture import create_completed_user, reflection_source_session
+    sid=await reflection_source_session(current)
     await current.projects.run_db(project.id,lambda _:create_completed_user(id='unsettled',session=sid,role='user',author_id='alice',author_name='Alice',content='感谢你一直陪我完成这些工作',status='completed',created_at=utc_now()-timedelta(minutes=2)))
     calls=[]
     async def invoke(*args,**kwargs):

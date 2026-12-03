@@ -1,15 +1,17 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { digitalMemoryApi, type MemoryViewItem } from '../src/api/digitalPerson'
 import DigitalPersonMemory from '../src/components/digital-person/DigitalPersonMemory'
 
 const source={id:'memory:1',project_id:'p',project_name:'演示项目',source_time:'2026-11-12T10:00:00Z',source_kind:'chat' as const,role:'user'}
 const rows:MemoryViewItem[]=[{id:'knowledge:1',summary:'只通知最终结果',kind:'preference',outcome:'stated',state:'active',interpretation:true,time:source.source_time,time_is_source:true,entities:[{kind:'person',name:'小舟',aliases:[]}],relations:[],sources:[source]},
 {id:'memory:2',summary:'校验失败记录',kind:'event',outcome:'unknown',state:'source',interpretation:false,time:'2026-11-13T10:00:00Z',time_is_source:true,entities:[],relations:[],sources:[{...source,id:'memory:2',source_kind:'task'}]}]
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('memory requests omit an unselected project so the Gateway accepts the default and category views',async()=>{
  const {window}=installDomEnvironment()

@@ -25,6 +25,7 @@ from services.config import (
     config_store,
 )
 from services import providers as provider_service
+from services.model_settings_catalog import ModelSettingsCatalog, UNKNOWN_DESCRIPTION
 from services import engine_runtime
 from services.engine_actions import probe_engine
 from services.project import project_manager
@@ -128,6 +129,20 @@ async def list_engines(project_id: str = ""):
     scoped = require_catalog_project(project_id)
     engines = await asyncio.to_thread(_engine_summaries)
     return {"engines": workspace_engine_catalog(engines) if scoped else engines}
+
+
+@router.get("/tested-models")
+async def tested_member_models(project_id: str):
+    """Model choices with saved notes and tested engine/provider connections."""
+    from services.roundtable_model_options import list_options
+
+    require_catalog_project(project_id)
+    def read():
+        project = project_manager.get_project_by_id(project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return list_options(project)
+    return {"items": await asyncio.to_thread(read)}
 
 
 class EngineVisibilityRequest(BaseModel):
@@ -552,6 +567,7 @@ async def list_engine_models(
             "error": "Engine not installed or currently unavailable",
         }
     fetched_at = None
+    provider_catalog = None
     try:
         project = project_manager.get_project_by_id(project_id.strip()) if project_id.strip() else None
         models_kwargs: dict = {"cwd": str(project.path) if project else str(Path.cwd())}
@@ -619,9 +635,32 @@ async def list_engine_models(
     except Exception as exc:
         models = []
         error = "Failed to load the model list" if scoped else (str(exc) or "Failed to load the model list")
+
+    def describe_models():
+        settings = ModelSettingsCatalog(config_store, config_store.get_model_pricing())
+        if provider_catalog:
+            effective_provider, protocol = provider_catalog
+            provider = config_store.get_provider(effective_provider) or {}
+            descriptions = {
+                item["id"]: None if item["description"] == UNKNOWN_DESCRIPTION else item["description"]
+                for item in settings.provider_models(
+                    effective_provider, provider, protocol=protocol,
+                )
+            }
+            return [
+                {**model.to_dict(), "description": descriptions.get(model.id, model.description)}
+                for model in models
+            ]
+        return [
+            {**model.to_dict(), "description": settings.description(
+                model.id, model.description, engine_id=engine_id, fallback=None,
+            )}
+            for model in models
+        ]
+
     return {
         "engine_id": engine_id,
-        "models": [model.to_dict() for model in models],
+        "models": await asyncio.to_thread(describe_models) if models else [],
         "default_model": await asyncio.to_thread(
             config_store.get_engine_default_model, engine_id
         ),

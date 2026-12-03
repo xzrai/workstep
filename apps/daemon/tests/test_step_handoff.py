@@ -59,6 +59,118 @@ class RuntimeFakeEngine(AcpEngineBase):
         return {}
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("has_parent", [False, True])
+@pytest.mark.parametrize("configured_provider", ["provider-selected", ""])
+async def test_explicit_reset_rebinds_nondefault_provider_and_reinjects_context(tmp_path, monkeypatch, has_parent, configured_provider):
+    import main
+    import api.task as task_api
+    calls = []
+    resolving = threading.Event()
+
+    class Engine(RuntimeFakeEngine):
+        ENGINE_ID = "reset-provider-test"
+        supports_resume = True
+
+        def resolve_provider_id(self, provider_id=None):
+            resolving.set()
+            time.sleep(0.1)
+            return provider_id or "provider-default"
+
+        async def spawn(self, prompt, cwd, **kwargs):
+            calls.append((prompt, kwargs.get("session_id")))
+            yield InternalEvent(type="session_started", data={"session_id": "new-reset-session"})
+            yield InternalEvent(type="agent_message_chunk", data={"content": {"text": "reset-complete"}})
+
+    monkeypatch.setitem(ENGINE_REGISTRY, Engine.ENGINE_ID, Engine)
+    db = init_db(str(tmp_path / "reset.db"))
+    project = SimpleNamespace(id="reset-project", path=tmp_path, workstep_dir=tmp_path / ".workstep",
+        steps={"nodes": [{"id": 1, "type": "verify", "engine": Engine.ENGINE_ID,
+            "prompt": "StageToken=stage-value", "config": {"provider_id": configured_provider},
+            "review": {"mode": "skip"}}]})
+    executor = ProjectDatabaseExecutor(db, project.id)
+
+    class Manager:
+        async def run_db(self, pid, operation):
+            assert pid == project.id
+            return await executor.run(lambda: operation(project))
+        def activate_project_by_id(self, _pid):
+            return nullcontext(project)
+
+    def setup(_project):
+        now = utc_now()
+        task = Task.create(id="reset-task", title="TaskToken=task-value", cwd=str(tmp_path),
+                           engine=Engine.ENGINE_ID, status="completed", created_at=now, updated_at=now)
+        TaskStep.create(task=task, step_key="verify", engine=Engine.ENGINE_ID, status="passed",
+                        session_id="old-session", session_provider="provider-selected")
+        Message.create(id="old-reply", task=task, channel="execution", step_key="verify",
+                       role="assistant", content="old private context", engine=Engine.ENGINE_ID,
+                       run_status="succeeded", sequence=1, position=1, created_at=now)
+        from services.step_execution_config import prepare_execution_handoff
+        legacy_step = TaskStep.get(TaskStep.task == task)
+        prepare_execution_handoff(project, task, legacy_step,
+            {"engine": Engine.ENGINE_ID, "config": {"provider_id": "provider-selected"}},
+            {"engine": Engine.ENGINE_ID, "config": {"provider_id": "provider-previous-target"}})
+        if has_parent:
+            run = WorkflowRun.create(id="parent", task=task, status="succeeded", workflow_schema_version=1,
+                                     started_at=now, ended_at=now)
+            StepRun.create(id="old-step", run=run, step_key="verify", attempt=1, status="succeeded", started_at=now)
+            task.active_workflow_run_id = run.id
+            task.save()
+        return task
+
+    manager, bus = Manager(), EventBus()
+    runtime = WorkflowRuntime(bus, manager)
+    task = await manager.run_db(project.id, setup)
+    monkeypatch.setattr(main, "workflow_runtime", runtime)
+    monkeypatch.setattr(task_api, "_project", lambda _pid: project)
+    async def scoped(_pid, _task):
+        pass
+    monkeypatch.setattr(task_api, "_require_scoped_task", scoped)
+    app = FastAPI()
+    app.include_router(task_api.router)
+    try:
+        with actor_context(ActorSnapshot(actor_id="tester", user_name="Tester", device_id="test", device_name="Test", source="browser")):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                request = asyncio.create_task(client.post(f"/api/task/{task.id}/step/verify/resume",
+                    params={"project_id": project.id}, json={"content": "Reset the conversation", "reset_step": True}))
+                assert await asyncio.to_thread(resolving.wait, 2)
+                started = time.monotonic()
+                await asyncio.sleep(0.01)
+                assert time.monotonic() - started < 0.08
+                response = await request
+                assert response.status_code == 200, response.text
+                for _ in range(300):
+                    state = await manager.run_db(project.id, lambda _: TaskStep.get(TaskStep.task == task))
+                    if task.id not in runtime._runners and state.status in {"passed", "failed"}:
+                        break
+                    await asyncio.sleep(0.01)
+                assert state.status == "passed", state.error
+                assert state.session_id == "new-reset-session"
+                assert state.session_provider == (configured_provider or "provider-default")
+                assert calls[0][1] is None
+                assert "StageToken=stage-value" in calls[0][0]
+                assert "TaskToken=task-value" in calls[0][0]
+                assert "workstep_context_handoff" not in calls[0][0]
+                def later_handoff(_project):
+                    from services.step_execution_config import prepare_execution_handoff
+                    current_task = Task.get_by_id(task.id)
+                    current_step = TaskStep.get(TaskStep.task == task)
+                    prepare_execution_handoff(project, current_task, current_step,
+                        {"engine": Engine.ENGINE_ID, "config": {"provider_id": state.session_provider}},
+                        {"engine": Engine.ENGINE_ID, "config": {"provider_id": "provider-next"}})
+                    metadata = json.loads(current_step.pending_handoff_json)
+                    return (project.workstep_dir / metadata["relative_path"]).read_text()
+                handoff = await manager.run_db(project.id, later_handoff)
+                assert "old private context" not in handoff, "later handoff resurrected explicitly reset context"
+                assert "Reset the conversation" in handoff and "reset-complete" in handoff
+    finally:
+        await runtime.shutdown()
+        await bus.close()
+        executor.close()
+        db.close()
+
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("prepare_first", [False, True])

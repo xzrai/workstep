@@ -118,6 +118,7 @@ describe('builtin language selection', () => {
           expect(section.steps).toHaveLength(source.sections[i].steps.length)
           expect(section.tips?.length).toBe(source.sections[i].tips?.length)
           expect(section.screenshot?.id).toBe(source.sections[i].screenshot?.id)
+          expect(section.illustration?.id).toBe(source.sections[i].illustration?.id)
           for (const [j, text] of [...section.steps, ...section.tips ?? []].entries()) {
             const sourceText = [...source.sections[i].steps, ...source.sections[i].tips ?? []][j]
             for (const token of sourceText.match(/\{[a-zA-Z_][a-zA-Z_0-9]*\}|\b[a-z][a-z0-9]*(?:[._:][a-z0-9_]+)+\b|WORKSTEP_ACTION_INPUT|App ID|App Secret|OpenID/g) ?? []) expect(text).toContain(token)

@@ -208,3 +208,15 @@ test('back link invokes SPA callback without page reload and aborts running test
     assert.equal(aborted, 1)
   } finally { await window.happyDOM.close() }
 })
+
+test('toggles direct-test-active scroll class on mount and cleanup so expanded rows remain scrollable', async () => {
+  const { document, window } = installDomEnvironment()
+  try {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const cleanup = mountDirectTestPage(root, 'device', zhCN.webrtcP2p)
+    assert.equal(document.documentElement.classList.contains('direct-test-active'), true)
+    cleanup()
+    assert.equal(document.documentElement.classList.contains('direct-test-active'), false)
+  } finally { await window.happyDOM.close() }
+})

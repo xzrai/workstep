@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import type { RoundtableSnapshot } from '../../api/roundtable'
+import { engineLabel } from '../../engineMeta'
 import { useI18n } from '../../i18n'
 import Button from '../Button'
+import Icon from '../Icon'
 import Spinner from '../Spinner'
-import RoundtableAvatar from './RoundtableAvatar'
+import RoundtableAvatar, { roundtableRoleDescription } from './RoundtableAvatar'
 import RoundtableSeatMenu, { type RoundtableSeatMenuTarget } from './RoundtableSeatMenu'
 
 const WIDTH_KEY = 'workstep:roundtable-aside-width'
@@ -11,6 +13,11 @@ const MIN_WIDTH = 256
 const MAX_WIDTH = 560
 const MESSAGE_MIN_WIDTH = 360
 const DIVIDER_WIDTH = 8
+const DEFAULT_BOARD_SHARE = 50
+const MIN_BOARD_SHARE = 15
+const MAX_BOARD_SHARE = 85
+
+const clampBoardShare = (share: number) => Math.min(MAX_BOARD_SHARE, Math.max(MIN_BOARD_SHARE, share))
 
 function saveAsideWidth(width: number | null) {
   try {
@@ -20,7 +27,7 @@ function saveAsideWidth(width: number | null) {
 }
 
 export default function RoundtableHistoryAside({
-  id, expanded, members, activeAgentIds, coordinator, board, latestMessageByMember, onLocate, onSettings,
+  id, expanded, members, activeAgentIds, coordinator, board, latestMessageByMember, onLocate, onSettings, onAdd,
 }: {
   id: string
   expanded: boolean
@@ -31,8 +38,13 @@ export default function RoundtableHistoryAside({
   latestMessageByMember: ReadonlyMap<string, string>
   onLocate: (id: string) => void
   onSettings: (memberId: string) => void
+  onAdd?: () => void
 }) {
   const { t } = useI18n()
+  const settingsLabel = t('nav.settings')
+  const resizeBoardLabel = t('roundtable.resizeBoard')
+  const [boardShare, setBoardShare] = useState(DEFAULT_BOARD_SHARE)
+  const boardDrag = useRef<{ id: number; startY: number; share: number; height: number } | null>(null)
   const [selectedId, setSelectedId] = useState<string>()
   const [seatMenu, setSeatMenu] = useState<RoundtableSeatMenuTarget | null>(null)
   const press = useRef<{ trigger: HTMLButtonElement; pointerId: number; x: number; y: number; timer: number } | null>(null)
@@ -47,7 +59,32 @@ export default function RoundtableHistoryAside({
   const [paneWidth, setPaneWidth] = useState(0)
   const aside = useRef<HTMLElement>(null)
   const drag = useRef<{ id: number; startX: number; startWidth: number; width: number; direction: number } | null>(null)
-  const ring = useRef<HTMLDivElement>(null)
+  const orderedMembers = [
+    ...members.filter(member => member.role === 'host'),
+    ...members.filter(member => member.role !== 'host'),
+  ]
+  const memberIds = orderedMembers.map(member => member.id).join('\u001f')
+  const [visibleMembers, setVisibleMembers] = useState<Array<{ member: RoundtableSnapshot['members'][number]; phase: 'stable' | 'enter' | 'exit' }>>(
+    () => orderedMembers.map(member => ({ member, phase: 'stable' })),
+  )
+  useEffect(() => {
+    const incoming = new Set(orderedMembers.map(member => member.id))
+    setVisibleMembers(current => {
+      const previous = new Map(current.map(item => [item.member.id, item]))
+      return [
+        ...orderedMembers.map(member => ({ member,
+          phase: !previous.has(member.id) || previous.get(member.id)?.phase === 'exit' ? 'enter' as const : previous.get(member.id)!.phase })),
+        ...current.filter(item => !incoming.has(item.member.id)).map(item => ({ ...item, phase: 'exit' as const })),
+      ]
+    })
+  }, [memberIds])
+  useEffect(() => {
+    if (!visibleMembers.some(item => item.phase !== 'stable')) return
+    const delay = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 220
+    const timer = window.setTimeout(() => setVisibleMembers(current => current
+      .filter(item => item.phase !== 'exit').map(item => ({ ...item, phase: 'stable' }))), delay)
+    return () => window.clearTimeout(timer)
+  }, [visibleMembers])
   const label = (member: RoundtableSnapshot['members'][number]) => member.role === 'host' ? coordinator : member.name
   const menuMember = seatMenu && members.find(member => member.id === seatMenu.id)
   const maxWidth = paneWidth ? Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, paneWidth - MESSAGE_MIN_WIDTH - DIVIDER_WIDTH)) : MAX_WIDTH
@@ -111,79 +148,69 @@ export default function RoundtableHistoryAside({
     }
   }
 
-  const positions = useMemo(() => Array.from({ length: members.length }, (_, i) => {
-    // Space upright name tags by their horizontal or vertical clearance in each
-    // octant. This leaves a little extra room for seats beside the diagonals.
-    const octants = 8 * i / members.length
-    const octant = Math.floor(octants)
-    const t = octants - octant
-    const diagonal = Math.PI / 4
-    const offset = octant % 2 === 0 ? Math.asin(t * Math.SQRT1_2)
-      : diagonal - Math.asin((1 - t) * Math.SQRT1_2)
-    const angle = octant * diagonal + offset
-    return { x: Math.sin(angle), y: -Math.cos(angle) }
-  }), [members.length])
-
-  // Each seat keeps its natural label width. Grow the circle until adjacent
-  // upright buttons have a gap, including when a name wraps or fonts change.
-  useLayoutEffect(() => {
-    const element = ring.current
-    if (!element) return
-    const seats = Array.from(element.querySelectorAll<HTMLDivElement>('.roundtable-seat-group'))
-    function measure() {
-      if (!element || !element.clientWidth || !seats.length) return
-      const boxes = seats.map((seat, i) => ({ ...positions[i], w: seat.offsetWidth, h: seat.offsetHeight }))
-      const gap = seats.length > 8 ? 2 : 4
-      let radius = Math.max(68, seats.length * 9)
-      for (const [i, a] of boxes.entries()) {
-        for (const b of boxes.slice(i + 1)) {
-          const horizontal = ((a.w + b.w) / 2 + gap) / Math.abs(a.x - b.x)
-          const vertical = ((a.h + b.h) / 2 + gap) / Math.abs(a.y - b.y)
-          radius = Math.max(radius, Math.min(horizontal, vertical))
-        }
-      }
-      radius = Math.ceil(radius)
-      const extentX = Math.max(...boxes.map(b => Math.abs(b.x) * radius + b.w / 2))
-      const clearance = boxes.map(b => Math.hypot(
-        Math.max(0, Math.abs(b.x) * radius - b.w / 2), Math.max(0, Math.abs(b.y) * radius - b.h / 2),
-      ))
-      const tableRadius = Math.max(28, Math.min(...clearance) - 2)
-      const top = Math.max(tableRadius, ...boxes.map(b => -b.y * radius + b.h / 2))
-      const bottom = Math.max(tableRadius, ...boxes.map(b => b.y * radius + b.h / 2))
-      element.style.setProperty('--ring-radius', radius + 'px')
-      element.style.setProperty('--ring-width', Math.ceil(2 * extentX + 4) + 'px')
-      element.style.setProperty('--ring-height', Math.ceil(top + bottom + 4) + 'px')
-      element.style.setProperty('--ring-center-y', Math.ceil(top + 2) + 'px')
-      element.style.setProperty('--table-diameter', 2 * tableRadius + 'px')
-    }
-    measure()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    seats.forEach(seat => observer?.observe(seat))
-    if (element.parentElement) observer?.observe(element.parentElement)
-    return () => observer?.disconnect()
-  }, [members, positions])
-
   const select = (memberId: string) => {
     setSelectedId(memberId)
     const messageId = latestMessageByMember.get(memberId)
     if (messageId) onLocate(messageId)
   }
 
+  const startBoardResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || boardDrag.current) return
+    const divider = event.currentTarget
+    const height = (divider.previousElementSibling?.clientHeight ?? 0) + (divider.nextElementSibling?.clientHeight ?? 0)
+    if (!height) return
+    event.preventDefault()
+    divider.setPointerCapture(event.pointerId)
+    boardDrag.current = { id: event.pointerId, startY: event.clientY, height, share: boardShare }
+  }
+
+  const finishBoardResize = (event: PointerEvent<HTMLDivElement>) => {
+    if (boardDrag.current?.id === event.pointerId) boardDrag.current = null
+  }
+
   return <><aside ref={aside} id={id} className="roundtable-history-aside" data-expanded={expanded}
-    aria-label={t('roundtable.members')} style={{ '--roundtable-aside-width': `${width}px` } as CSSProperties}>
-    <section className="roundtable-seating-section" data-many={members.length > 6}>
-      <div className="roundtable-seating">
-        <div ref={ring} className="roundtable-seat-map">
-          <div className="roundtable-seat-table">
-            <div className="roundtable-seat-count"><strong>{members.length}</strong><h3>{t('roundtable.members')}</h3></div>
-          </div>
-          {members.map((member, index) => {
-            const { x, y } = positions[index]
-            const position = { '--seat-x': x, '--seat-y': y } as CSSProperties
-            const name = label(member)
-            return <div key={member.id} className="roundtable-seat-group" style={position}>
-              <Button size="sm" variant="ghost" className="roundtable-seat"
-                aria-label={name} title={name} aria-haspopup="menu" aria-expanded={seatMenu?.id === member.id}
+    aria-label={t('roundtable.members')} style={{ '--roundtable-aside-width': `${width}px`,
+      '--roundtable-board-track': `${boardShare}fr`, '--roundtable-members-track': `${100 - boardShare}fr`,
+    } as CSSProperties}>
+    {board && <>
+      <div id={`${id}-board`} className="roundtable-aside-board">{board}</div>
+      <div className="roundtable-board-divider" role="separator" tabIndex={0} aria-orientation="horizontal"
+        aria-label={resizeBoardLabel} title={resizeBoardLabel} aria-controls={`${id}-board`}
+        aria-valuemin={MIN_BOARD_SHARE} aria-valuemax={MAX_BOARD_SHARE} aria-valuenow={Math.round(boardShare)}
+        onPointerDown={startBoardResize}
+        onPointerMove={event => {
+          const current = boardDrag.current
+          if (!current || current.id !== event.pointerId) return
+          setBoardShare(clampBoardShare(current.share + (event.clientY - current.startY) / current.height * 100))
+        }}
+        onPointerUp={finishBoardResize} onPointerCancel={finishBoardResize} onLostPointerCapture={finishBoardResize}
+        onDoubleClick={() => setBoardShare(DEFAULT_BOARD_SHARE)}
+        onKeyDown={event => {
+          if (event.key === 'Home') setBoardShare(DEFAULT_BOARD_SHARE)
+          else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            const step = event.key === 'ArrowDown' ? 5 : -5
+            setBoardShare(share => clampBoardShare(share + step))
+          } else return
+          event.preventDefault()
+        }} />
+    </>}
+    <section className="roundtable-member-section" aria-labelledby={`${id}-members`}>
+      <div className="roundtable-member-section-heading"><h3 id={`${id}-members`}>
+        {t('roundtable.members')}{' '}<span className="roundtable-member-count">{members.length}</span>
+      </h3>{onAdd && <Button size="sm" variant="ghost" onClick={onAdd}><Icon name="plus" />{t('roundtable.addMember')}</Button>}</div>
+      <ul className="roundtable-member-list" role="list">
+        {visibleMembers.map(item => {
+          const member = orderedMembers.find(candidate => candidate.id === item.member.id) ?? item.member
+          const name = label(member)
+          const note = roundtableRoleDescription(member.role, member.name) ?? member.prompt.trim()
+          const engine = engineLabel(member.engine ?? 'tau', t)
+          const model = member.model || t('chatInput.defaultModel')
+          const detailsId = `${id}-member-${member.id}`
+          return <li key={member.id} className="roundtable-member-branch" data-member-id={member.id}
+            data-phase={item.phase} data-enabled={member.enabled !== false}>
+            <div className="roundtable-member-item">
+              <Button size="sm" variant="ghost" className="roundtable-member-row"
+                aria-label={name} aria-describedby={detailsId} aria-haspopup="menu" aria-expanded={seatMenu?.id === member.id}
                 aria-pressed={member.id === selectedId}
                 onPointerDown={event => startPress(event, member.id)}
                 onPointerMove={event => {
@@ -209,18 +236,35 @@ export default function RoundtableHistoryAside({
                   }
                   select(member.id)
                 }}>
-                <span className="roundtable-seat-avatar">
+                <span className="roundtable-member-avatar">
                   <RoundtableAvatar role={member.role} name={member.name} compact />
-                  {activeAgentIds?.has(member.id) && <span className="roundtable-seat-progress"><Spinner size="100%" /></span>}
+                  {activeAgentIds?.has(member.id) && <span className="roundtable-member-progress"><Spinner size="100%" /></span>}
                 </span>
-                <span className="roundtable-seat-name">{name}</span>
+                <span className="roundtable-member-content">
+                  <span className="roundtable-member-heading">
+                    <span className="roundtable-member-name" title={name}>{name}</span>
+                    {member.enabled === false && <span className="roundtable-member-disabled">{t('roundtable.disabled')}</span>}
+                  </span>
+                  <span id={detailsId} className="roundtable-member-details">
+                    {note && <span className="roundtable-member-note" title={note}>{note}</span>}
+                    <span className="roundtable-member-config" title={`${engine} · ${model}`}>
+                      <span className="roundtable-member-engine">{engine}</span>
+                      <span aria-hidden="true"> · </span>
+                      <span className="roundtable-member-model">{model}</span>
+                    </span>
+                  </span>
+                </span>
+              </Button>
+              <Button size="sm" variant="ghost" className="roundtable-member-settings"
+                aria-label={`${name} · ${settingsLabel}`} title={settingsLabel} aria-haspopup="dialog"
+                onClick={() => onSettings(member.id)}>
+                <Icon name="settings" />
               </Button>
             </div>
-          })}
-        </div>
-      </div>
+          </li>
+        })}
+      </ul>
     </section>
-    {board && <div className="roundtable-aside-board">{board}</div>}
   </aside>
     {seatMenu && menuMember && <RoundtableSeatMenu target={seatMenu} name={label(menuMember)} onClose={closeSeatMenu} onSettings={onSettings} />}
     <div className="roundtable-aside-divider" role="separator" tabIndex={0}

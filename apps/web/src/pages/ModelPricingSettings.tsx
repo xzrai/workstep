@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState } from 'react'
 import Button from '../components/Button'
 import Input from '../components/Input'
 import Select from '../components/Select'
+import Textarea from '../components/Textarea'
 import {
+  invalidateEngineModels,
   systemSettingsApi,
   type ModelSetting,
   type ModelSettings,
@@ -18,12 +20,13 @@ interface CatalogModel {
   sourceId: string | null
   group: string
   model: string
+  description: string
 }
 
 const priceKey = (row: Pick<CatalogModel, 'sourceType' | 'sourceId' | 'model'>) =>
   `${row.sourceType}\u0000${row.sourceId || ''}\u0000${row.model}`
 
-const priceKeyFromSetting = (item: ModelSetting) => priceKey({
+const keyFromSetting = (item: Pick<ModelSetting, 'provider_id' | 'engine_id' | 'model'>) => priceKey({
   sourceType: item.provider_id ? 'provider' : item.engine_id ? 'engine' : 'custom',
   sourceId: item.provider_id || item.engine_id,
   model: item.model,
@@ -86,6 +89,7 @@ export default function ModelSettingsPage() {
             sourceId: provider.id,
             group: provider.name,
             model: model.id,
+            description: model.description ?? '',
           })),
         )
         const engineRows = pricing.engines.flatMap((engine) =>
@@ -94,6 +98,7 @@ export default function ModelSettingsPage() {
             sourceId: engine.id,
             group: engine.id,
             model: model.id,
+            description: model.description ?? '',
           })),
         )
         if (cancelled) return
@@ -116,27 +121,47 @@ export default function ModelSettingsPage() {
   const rows = useMemo(() => {
     const byKey = new Map<string, CatalogModel>()
     for (const item of catalog) byKey.set(priceKey(item), item)
-    for (const item of settings.prices) {
+    for (const item of [...settings.prices, ...(settings.notes ?? [])]) {
       if (item.provider_id && !enabledProviderIds.has(item.provider_id)) continue
-      const key = priceKeyFromSetting(item)
+      const key = keyFromSetting(item)
       if (!byKey.has(key)) {
         byKey.set(key, {
           sourceType: item.provider_id ? 'provider' : item.engine_id ? 'engine' : 'custom',
           sourceId: item.provider_id || item.engine_id,
-          group: item.provider_id || item.engine_id || t('settings.pricingStandalone'),
+          group: settings.providers.find(provider => provider.id === item.provider_id)?.name
+            || item.provider_id || item.engine_id || t('settings.pricingStandalone'),
           model: item.model,
+          description: '',
         })
       }
     }
     return Array.from(byKey.values()).sort((a, b) =>
       a.group.localeCompare(b.group) || a.model.localeCompare(b.model)
     )
-  }, [catalog, enabledProviderIds, settings.prices, t])
+  }, [catalog, enabledProviderIds, settings.prices, settings.notes, settings.providers, t])
 
   const prices = useMemo(
-    () => new Map(settings.prices.map((item) => [priceKeyFromSetting(item), item])),
+    () => new Map(settings.prices.map((item) => [keyFromSetting(item), item])),
     [settings.prices],
   )
+  const notes = useMemo(
+    () => new Map((settings.notes ?? []).map((item) => [keyFromSetting(item), item.selection_note])),
+    [settings.notes],
+  )
+
+  const updateNote = (row: CatalogModel, selectionNote: string) => {
+    const note = {
+      provider_id: row.sourceType === 'provider' ? row.sourceId : null,
+      engine_id: row.sourceType === 'engine' ? row.sourceId : null,
+      model: row.model,
+      selection_note: selectionNote,
+    }
+    setSettings(current => ({
+      ...current,
+      notes: [...(current.notes ?? []).filter(item => keyFromSetting(item) !== priceKey(row)), note],
+    }))
+    setSaved(false)
+  }
 
   const filteredRows = useMemo(() => {
     const query = filterQuery.trim().toLocaleLowerCase()
@@ -210,6 +235,7 @@ export default function ModelSettingsPage() {
       const { providers: _providers, engines: _engines, standalone_models: _standaloneModels, ...config } = settings
       const result = await systemSettingsApi.saveModelSettings({
         ...config,
+        notes: settings.notes?.filter(item => item.selection_note.trim()),
         prices: settings.prices.filter((item) =>
           (!item.provider_id || enabledProviderIds.has(item.provider_id))
           && (
@@ -218,6 +244,7 @@ export default function ModelSettingsPage() {
           )
         ),
       })
+      invalidateEngineModels()
       setSettings(result)
       setSaved(true)
     } catch (reason) {
@@ -314,7 +341,7 @@ export default function ModelSettingsPage() {
                 />
               </th>
               <th style={{ textAlign: 'left' }}>{t('settings.pricingSource')}</th>
-              <th style={{ textAlign: 'left' }}>{t('statistics.model')}</th>
+              <th className="model-pricing-model">{t('statistics.model')} · {t('settings.modelSelectionNote')}</th>
               <th style={{ textAlign: 'left' }}>{t('settings.pricingModelType')}</th>
               <th>{t('settings.pricingMultimodal')}</th>
               <th>{t('settings.pricingInput')}</th>
@@ -344,15 +371,27 @@ export default function ModelSettingsPage() {
                       })}
                     />
                   </td>
-                  <td style={{ textAlign: 'left' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <td className="model-pricing-source">
+                    <span className="model-pricing-source-label">
                       <span style={{ padding: '2px 7px', borderRadius: 999, background: 'var(--surface)', color: 'var(--meta)', fontSize: 'calc(10px * var(--font-scale))' }}>
                         {t(row.sourceType === 'provider' ? 'settings.pricingSourceProvider' : row.sourceType === 'engine' ? 'settings.pricingSourceEngine' : 'settings.pricingSourceCustom')}
                       </span>
                       <span>{sourceName}</span>
                     </span>
                   </td>
-                  <td style={{ textAlign: 'left', fontFamily: 'var(--font-mono)', fontSize: 'calc(11px * var(--font-scale))' }}>{row.model}</td>
+                  <td className="model-pricing-model">
+                    <span className="model-pricing-model-id">{row.model}</span>
+                    <Textarea
+                      className="model-pricing-model-note"
+                      aria-label={t('settings.modelSelectionNoteFor', { source: sourceName, model: row.model })}
+                      placeholder={t('settings.modelSelectionNote')}
+                      value={notes.get(priceKey(row)) ?? row.description}
+                      rows={2}
+                      maxLength={240}
+                      disabled={saving}
+                      onChange={event => updateNote(row, event.target.value)}
+                    />
+                  </td>
                   <td style={{ textAlign: 'left' }}>
                     <Select
                       value={price.model_type}

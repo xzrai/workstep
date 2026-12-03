@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Použití konverzace u kulatého stolu",
+        "steps": [
+          "Zvolte „Nová konverzace → Kulatý stůl“ a odešlete svůj cíl. Připojeného člena můžete oslovit přímo pomocí @.",
+          "Koordinátor podle potřeby rozdělí práci. Členové diskutují a předávají výsledky ve Zprávách. Koordinátor aktualizuje postup na tabuli."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Koordinátor podle potřeby rozdělí práci. Členové diskutují a předávají výsledky ve Zprávách. Koordinátor aktualizuje postup na tabuli.",
+          "caption": "Ilustrace kulatého stolu"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Použití konverzace u kulatého stolu",
+          "caption": "Skutečné ukázkové rozhraní v čínštině; modelu nebyly odeslány žádné požadavky."
+        }
+      },
+      {
         "title": "Umožněte dovednosti a organizujte konverzace",
         "steps": [
           "Otevřete aktuální projekt Konfigurace → Centrum dovedností, znovu naskenujte a vyhledejte podle názvu, popisu nebo zdrojové cesty.",

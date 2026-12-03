@@ -1,6 +1,6 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -20,6 +20,8 @@ const groups: ProviderProtocolModels[] = [
     { id: 'response-only', label: '' },
   ] },
 ]
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('saved model details stack above the settings overlay regardless of stylesheet order', async () => {
   const { window } = installDomEnvironment()

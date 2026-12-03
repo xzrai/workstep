@@ -1866,10 +1866,10 @@ async def test_terminated_manual_review_can_be_set_complete_only_with_artifact(
             "passed" if schedule_downstream else "pending"
         )
         assert WorkflowRun.get_by_id(first.id).status == (
-            "succeeded" if schedule_downstream else "stopped"
+            "succeeded" if schedule_downstream else "paused"
         )
         assert Task.get_by_id(task.id).status == (
-            "completed" if schedule_downstream else "stopped"
+            "completed" if schedule_downstream else "waiting"
         )
         assert len(calls) == (2 if schedule_downstream else 1)
     finally:

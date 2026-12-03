@@ -45,6 +45,7 @@ export interface ModelPricingSettings {
   currency: 'USD' | 'CNY'
   usd_to_cny_rate: number
   prices: ModelPrice[]
+  notes?: Array<Pick<ModelPrice, 'provider_id' | 'engine_id' | 'model'> & { selection_note: string }>
   providers: {
     id: string
     name: string

@@ -219,9 +219,31 @@ async def test_preferences_list_is_complete_paginated_and_host_scoped(runtime, m
             assert [(item['owner']['sender_id'], item['summary']) for item in all_items] == [
                 ('sender-b', '另一位用户的偏好'), *(('sender-a', summary) for summary in summaries[::-1]),
             ]
+            named_args = {**args, 'sender_name': ' 小林 ', 'limit': 2}
+            reading.clear()
+            resume.clear()
+            task = asyncio.create_task(client.post('/api/memory/preferences', json=named_args))
+            try:
+                assert await asyncio.to_thread(reading.wait, 1)
+                assert not task.done()
+            finally:
+                resume.set()
+            named = (await task).json()
+            assert named['matched_by'] == 'display_name'
+            assert 'owner' not in named
+            rest = (await client.post('/api/memory/preferences', json={
+                **named_args, 'cursor': named['next_cursor'],
+            })).json()
+            assert named['items'] + rest['items'] == all_items
+            assert rest['has_more'] is False
+            assert (await client.post('/api/memory/preferences', json={**args, 'sender_name': '小'})).json()['items'] == []
+            for invalid in ({'sender_name': ' '}, {'sender_name': '小林', 'self_only': True},
+                            {'sender_name': '小林', 'sender_id': 'sender-a'}):
+                assert (await client.post('/api/memory/preferences', json={**args, **invalid})).status_code == 422
             with actor_context(ActorSnapshot('u', 'user', 'd', 'device', 'managed',
                                              project_id=project.id, access_level='edit')):
                 assert (await client.post('/api/memory/preferences', json=args)).status_code == 403
+                assert (await client.post('/api/memory/preferences', json=named_args)).status_code == 403
         with conversation_context(project.id, sid, message_id='turn-b', sender_id='sender-b'):
             result = (await client.post('/api/memory/preferences', json=self_args)).json()
             assert result['owner'] == {'sender_id': 'sender-b', 'display_name': None}
@@ -229,6 +251,24 @@ async def test_preferences_list_is_complete_paginated_and_host_scoped(runtime, m
             other = await client.post('/api/memory/preferences', json={**args, 'sender_id': 'sender-a'})
             assert other.status_code == 403
             assert (await client.post('/api/memory/preferences', json=args)).status_code == 403
+            assert (await client.post('/api/memory/preferences', json={**args, 'sender_name': '小林'})).status_code == 403
+        from types import SimpleNamespace
+        import main
+        monkeypatch.setattr(main.gateway_client, 'managed_config', SimpleNamespace())
+        monkeypatch.setattr(main.gateway_client, 'current_actor', SimpleNamespace(user_id='gateway-owner'))
+        with conversation_context(project.id, sid, message_id='gateway-turn', sender_id='gateway-owner', sender_name='小林'):
+            assert (await client.post('/api/memory/preferences', json=self_args)).json()['items'] == []
+            response = await client.post('/api/memory/preferences', json={**args, 'sender_name': '小林'})
+            assert response.status_code == 200, response.text
+            assert response.json()['items'] == all_items
+        from services import remote_access
+        monkeypatch.setattr(remote_access, 'get_host_actor', lambda: ActorSnapshot(
+            'local-development', '小林', 'sender-a', 'host', 'local'))
+        with conversation_context(project.id, sid, message_id='direct-turn', sender_id='local-development', sender_name='小林'):
+            assert (await client.post('/api/memory/preferences', json=self_args)).json()['items'] == []
+            response = await client.post('/api/memory/preferences', json={**args, 'sender_name': '小林'})
+            assert response.status_code == 200, response.text
+            assert response.json()['items'] == all_items
         local = await client.post('/api/memory/preferences', json={'sender_id': 'sender-b'})
         assert local.status_code == 200
         assert local.json()['owner']['sender_id'] == 'sender-b'

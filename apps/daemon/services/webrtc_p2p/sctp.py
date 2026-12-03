@@ -30,16 +30,18 @@ DCEP_DATA_CHANNEL_OPEN = 0x03
 MAX_SCTP_USER_PAYLOAD = 1100
 DEFAULT_ARWND = 256 * 1024
 DEFAULT_STREAMS = 65535
-INITIAL_RTO = 0.35
+INITIAL_RTO = 0.25
+MIN_RTO = 0.08
 MAX_RTO = 2.0
+FAST_RETRANSMIT_THRESHOLD = 3
 DEFAULT_HEARTBEAT_INTERVAL = 10.0
 BULK_INFLIGHT_LIMIT = 256
 CONTROL_INFLIGHT_LIMIT = 512
 
 
-def _make_crc32c_table() -> tuple[int, ...]:
+def _make_crc32c_tables() -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
     poly = 0x82F63B78
-    table = []
+    t0 = []
     for i in range(256):
         crc = i
         for _ in range(8):
@@ -47,19 +49,45 @@ def _make_crc32c_table() -> tuple[int, ...]:
                 crc = (crc >> 1) ^ poly
             else:
                 crc >>= 1
-        table.append(crc)
-    return tuple(table)
+        t0.append(crc)
+    t0_t = tuple(t0)
+    t1_t = tuple(t0_t[t0_t[i] & 0xFF] ^ (t0_t[i] >> 8) for i in range(256))
+    t2_t = tuple(t0_t[t1_t[i] & 0xFF] ^ (t1_t[i] >> 8) for i in range(256))
+    t3_t = tuple(t0_t[t2_t[i] & 0xFF] ^ (t2_t[i] >> 8) for i in range(256))
+    return t0_t, t1_t, t2_t, t3_t
 
 
-_CRC32C_TABLE = _make_crc32c_table()
+_CRC32C_T0, _CRC32C_T1, _CRC32C_T2, _CRC32C_T3 = _make_crc32c_tables()
+_CRC32C_TABLE = _CRC32C_T0
 
 
-def crc32c(data: bytes) -> int:
+def _crc32c_python(data: bytes) -> int:
     crc = 0xFFFFFFFF
-    table = _CRC32C_TABLE
-    for byte in data:
-        crc = table[(crc ^ byte) & 0xFF] ^ (crc >> 8)
+    t0, t1, t2, t3 = _CRC32C_T0, _CRC32C_T1, _CRC32C_T2, _CRC32C_T3
+    n = len(data)
+    n4 = n & ~3
+    if n4:
+        for (word,) in struct.iter_unpack("<I", memoryview(data)[:n4]):
+            v = crc ^ word
+            crc = t3[v & 0xFF] ^ t2[(v >> 8) & 0xFF] ^ t1[(v >> 16) & 0xFF] ^ t0[(v >> 24) & 0xFF]
+    for byte in data[n4:]:
+        crc = t0[(crc ^ byte) & 0xFF] ^ (crc >> 8)
     return crc ^ 0xFFFFFFFF
+
+
+try:
+    import google_crc32c as _google_crc32c  # type: ignore[import-not-found]
+
+    def crc32c(data: bytes) -> int:
+        return int(_google_crc32c.value(data))
+except ImportError:
+    try:
+        import crc32c as _native_crc32c  # type: ignore[import-not-found]
+
+        def crc32c(data: bytes) -> int:
+            return int(_native_crc32c.crc32c(data))
+    except ImportError:
+        crc32c = _crc32c_python
 
 
 class ChunkType(enum.IntEnum):
@@ -120,10 +148,14 @@ class _InflightChunk:
     sent_at: float
     rto: float
     retries: int = 0
+    miss_count: int = 0
+    encoded: bytes | None = None
 
     def encode(self) -> bytes:
-        body = struct.pack("!IHHI", self.tsn, self.stream_id, self.ssn, self.ppid) + self.payload
-        return _build_chunk(ChunkType.DATA, self.flags, body)
+        if self.encoded is None:
+            body = struct.pack("!IHHI", self.tsn, self.stream_id, self.ssn, self.ppid) + self.payload
+            self.encoded = _build_chunk(ChunkType.DATA, self.flags, body)
+        return self.encoded
 
 
 class SctpAssociation:
@@ -162,6 +194,7 @@ class SctpAssociation:
         self._inflight_space = asyncio.Event()
         self._inflight_space.set()
         self._remote_arwnd = DEFAULT_ARWND
+        self._srtt: float | None = None
         self._retransmit_task: asyncio.Task | None = None
         self._last_tx_at = time.monotonic()
 
@@ -227,8 +260,17 @@ class SctpAssociation:
         if self._retransmit_task is None:
             self._retransmit_task = asyncio.create_task(self._retransmit_loop())
 
+    def _effective_bulk_limit(self) -> int:
+        arwnd_chunks = max(16, self._remote_arwnd // MAX_SCTP_USER_PAYLOAD)
+        return min(BULK_INFLIGHT_LIMIT, arwnd_chunks)
+
+    def _current_rto(self) -> float:
+        if self._srtt is None:
+            return INITIAL_RTO
+        return max(MIN_RTO, min(MAX_RTO, self._srtt * 4.0))
+
     async def _retransmit_loop(self) -> None:
-        tick = min(0.1, max(0.02, self._heartbeat_interval / 2)) if self._heartbeat_interval > 0 else 0.1
+        tick = min(0.04, max(0.02, self._heartbeat_interval / 2)) if self._heartbeat_interval > 0 else 0.04
         try:
             while not self._closed:
                 await asyncio.sleep(tick)
@@ -240,8 +282,9 @@ class SctpAssociation:
                             chunk.sent_at = now
                             chunk.rto = min(MAX_RTO, chunk.rto * 1.5)
                             chunk.retries += 1
+                            chunk.miss_count = 0
                             resend.append(chunk)
-                for chunk in resend[:16]:
+                for chunk in resend[:32]:
                     await self._send_chunks(self._remote_tag, [chunk.encode()])
                 if (
                     self.established
@@ -348,6 +391,9 @@ class SctpAssociation:
                 cum_ack, arwnd, num_gaps, _num_dups = struct.unpack("!IIHH", body[:12])
                 self._remote_arwnd = arwnd
                 acked_tsns: list[int] = []
+                highest_acked = cum_ack
+                fast_resend: list[_InflightChunk] = []
+                now = time.monotonic()
                 async with self._send_lock:
                     for tsn in list(self._inflight):
                         if _tsn_le(tsn, cum_ack):
@@ -358,12 +404,29 @@ class SctpAssociation:
                             break
                         g_start, g_end = struct.unpack("!HH", body[gap_offset : gap_offset + 4])
                         gap_offset += 4
+                        gap_end_tsn = (cum_ack + g_end) & 0xFFFFFFFF
+                        if _tsn_gt(gap_end_tsn, highest_acked):
+                            highest_acked = gap_end_tsn
                         for offset_val in range(g_start, g_end + 1):
                             acked_tsns.append((cum_ack + offset_val) & 0xFFFFFFFF)
                     for tsn in acked_tsns:
-                        self._inflight.pop(tsn, None)
-                    if len(self._inflight) <= BULK_INFLIGHT_LIMIT:
+                        acked = self._inflight.pop(tsn, None)
+                        if acked is not None and acked.retries == 0:
+                            sample = max(0.001, now - acked.sent_at)
+                            self._srtt = sample if self._srtt is None else (0.875 * self._srtt + 0.125 * sample)
+                    if num_gaps > 0 and self._inflight:
+                        for tsn, chunk in self._inflight.items():
+                            if _tsn_gt(highest_acked, tsn):
+                                chunk.miss_count += 1
+                                if chunk.miss_count >= FAST_RETRANSMIT_THRESHOLD and len(fast_resend) < 8:
+                                    chunk.miss_count = 0
+                                    chunk.sent_at = now
+                                    chunk.retries += 1
+                                    fast_resend.append(chunk)
+                    if len(self._inflight) <= self._effective_bulk_limit():
                         self._inflight_space.set()
+                for chunk in fast_resend:
+                    await self._send_chunks(self._remote_tag, [chunk.encode()])
 
             elif ctype == ChunkType.DATA:
                 if len(body) < 12:
@@ -527,11 +590,25 @@ class SctpAssociation:
         if not data:
             slices = [b""]
 
-        encoded_chunks: list[bytes] = []
+        # Single-chunk control messages (e.g. p2p.pong, window_update) bypass bulk backpressure
+        # up to CONTROL_INFLIGHT_LIMIT so heartbeats and flow-control never starve behind downloads.
+        is_control = len(slices) == 1
+        if not is_control:
+            while len(self._inflight) >= self._effective_bulk_limit() and not self._closed:
+                self._inflight_space.clear()
+                try:
+                    await asyncio.wait_for(self._inflight_space.wait(), timeout=0.04)
+                except asyncio.TimeoutError:
+                    pass
+            if self._closed:
+                raise ConnectionError("SCTP association is closed")
+
+        chunks_to_send: list[_InflightChunk] = []
         async with self._send_lock:
             ssn = self._outbound_ssn.get(stream_id, 0)
             self._outbound_ssn[stream_id] = (ssn + 1) & 0xFFFF
             now = time.monotonic()
+            rto = self._current_rto()
             total = len(slices)
             for idx, part in enumerate(slices):
                 flags = 0
@@ -549,24 +626,25 @@ class SctpAssociation:
                     flags=flags,
                     payload=part,
                     sent_at=now,
-                    rto=INITIAL_RTO,
+                    rto=rto,
                 )
                 self._inflight[tsn] = chunk
-                encoded_chunks.append(chunk.encode())
-            if len(self._inflight) > BULK_INFLIGHT_LIMIT:
+                chunks_to_send.append(chunk)
+            if len(self._inflight) > self._effective_bulk_limit():
                 self._inflight_space.clear()
 
-        # Single-chunk control messages (e.g. p2p.pong, window_update) bypass bulk backpressure
-        # up to CONTROL_INFLIGHT_LIMIT so heartbeats and flow-control never starve behind downloads.
-        limit = CONTROL_INFLIGHT_LIMIT if len(encoded_chunks) == 1 else BULK_INFLIGHT_LIMIT
-        for chunk_bytes in encoded_chunks:
+        for chunk in chunks_to_send:
+            limit = CONTROL_INFLIGHT_LIMIT if is_control else max(self._effective_bulk_limit(), len(chunks_to_send))
             while len(self._inflight) > limit and not self._closed:
                 self._inflight_space.clear()
                 try:
-                    await asyncio.wait_for(self._inflight_space.wait(), timeout=0.05)
+                    await asyncio.wait_for(self._inflight_space.wait(), timeout=0.04)
                 except asyncio.TimeoutError:
                     pass
-            await self._send_chunks(self._remote_tag, [chunk_bytes])
+            if self._closed:
+                break
+            chunk.sent_at = time.monotonic()
+            await self._send_chunks(self._remote_tag, [chunk.encode()])
 
     async def close(self) -> None:
         if self._closed:

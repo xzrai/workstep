@@ -4,6 +4,7 @@ import asyncio
 import json
 import sqlite3
 import stat
+import threading
 import time
 
 import httpx
@@ -36,6 +37,7 @@ class MemoryEngineConfigStore:
         self.providers: list[dict] = []
         self.provider_models: dict[str, dict] = {}
         self.engine_models: dict[str, dict] = {}
+        self.model_notes: list[dict] = []
         self.pydantic_ai_config = {
             "provider_id": "", "model": "", "mcp_servers": [], "sandbox": "workspace-write",
         }
@@ -66,6 +68,9 @@ class MemoryEngineConfigStore:
         }
 
     # --- providers ---
+
+    def get_model_pricing(self):
+        return {"notes": self.model_notes}
 
     def get_providers(self):
         return [dict(item) for item in self.providers]
@@ -1038,6 +1043,10 @@ async def test_antigravity_models_can_refresh_cache_and_select_default(engine_cl
     from engines.antigravity import AntigravityEngine
     client, store = engine_client
     engine_id = "antigravity"
+    store.model_notes = [
+        {"engine_id": engine_id, "model": "gemini-fixture", "selection_note": "适合日常多文件开发。"},
+        {"engine_id": "codex_sdk", "model": "gemini-fixture", "selection_note": "Other engine note"},
+    ]
     instance = AntigravityEngine()
     calls = []
     async def models(cwd):
@@ -1050,11 +1059,31 @@ async def test_antigravity_models_can_refresh_cache_and_select_default(engine_cl
     assert refreshed.status_code == 200
     assert refreshed.json()["error"] is None
     assert refreshed.json()["models"][0]["id"] == "gemini-fixture"
+    assert refreshed.json()["models"][0]["description"] == "适合日常多文件开发。"
+    assert store.get_engine_models(engine_id)["models"][0]["description"] is None
     saved = await client.put(f"/api/engine/{engine_id}/default-model", json={"model":"gemini-fixture"})
     assert saved.json()["saved"]
     cached = await client.get(f"/api/engine/{engine_id}/models")
     assert cached.json()["default_model"] == "gemini-fixture"
     assert len(calls) == 1
+
+    entered, release = threading.Event(), threading.Event()
+    read_notes = store.get_model_pricing
+
+    def slow_notes():
+        entered.set()
+        release.wait(2)
+        return read_notes()
+
+    monkeypatch.setattr(store, "get_model_pricing", slow_notes)
+    pending = asyncio.create_task(client.get(f"/api/engine/{engine_id}/models"))
+    try:
+        assert await asyncio.to_thread(entered.wait, 1)
+        assert not pending.done()
+        assert (await asyncio.wait_for(client.get("/api/health"), timeout=0.3)).status_code == 200
+    finally:
+        release.set()
+    assert (await pending).json()["models"][0]["description"] == "适合日常多文件开发。"
 
 
 @pytest.mark.anyio
@@ -1209,6 +1238,10 @@ async def test_compatible_engine_models_use_provider_cache(engine_client, monkey
         [{"id": "gpt-gateway", "label": "GPT Gateway", "description": None}],
         "2026-08-20T00:00:00+00:00",
     )
+    store.model_notes = [
+        {"engine_id": "codex", "model": "gpt-gateway", "selection_note": "Native engine note"},
+        {"provider_id": provider["id"], "model": "gpt-gateway", "selection_note": "Provider model note"},
+    ]
     from engines.codex import CodexEngine
 
     monkeypatch.setattr(engine_api, "create_engine", lambda _engine_id: CodexEngine())
@@ -1225,7 +1258,7 @@ async def test_compatible_engine_models_use_provider_cache(engine_client, monkey
 
     assert result["error"] is None
     assert result["models"] == [
-        {"id": "gpt-gateway", "label": "GPT Gateway", "description": None}
+        {"id": "gpt-gateway", "label": "GPT Gateway", "description": "Provider model note"}
     ]
     assert result["fetched_at"] == "2026-08-20T00:00:00+00:00"
 

@@ -104,14 +104,11 @@ async def fetch_models(
             continue
         model_id = item["id"]
         label = item.get("display_name") or item.get("name") or model_id
+        description = item.get("description")
         models[model_id] = EngineModel(
             id=model_id,
             label=str(label),
-            description=(
-                str(item["owned_by"])
-                if item.get("owned_by") is not None
-                else None
-            ),
+            description=(description.strip() or None) if isinstance(description, str) else None,
         )
     return sorted(models.values(), key=lambda item: item.label.lower())
 
@@ -182,6 +179,10 @@ def require_managed_model(provider: dict, model: str) -> None:
                     'api_key', 'models', 'protocol_base_urls', 'protocols', 'base_url',
                 ))):
             raise ValueError('The selected supplier\'s authorization has expired. Please reselect the supplier.')
+        if not current.get("enabled", True):
+            raise ValueError("The selected supplier is disabled")
+    if provider.get("managed") and not provider.get("enabled", True):
+        raise ValueError("The selected supplier is disabled")
     if provider.get("managed") and model not in provider.get("models", []):
         raise ValueError("The selected model is not authorized by the platform vendor")
 

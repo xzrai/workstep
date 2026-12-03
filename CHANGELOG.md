@@ -4,6 +4,19 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 
 ## Unreleased
 
+## 1.0.28
+
+- Add roundtable conversations with per-member engine, provider and model selection, ordered replies, history, continuation and plan handoff.
+- Improve workflow execution, manual checkpoints, review recovery, stopped-step completion and task history consistency.
+- Add draft engine/model verification and refresh native Codex runtime model evidence without substituting catalog defaults.
+- Improve direct WebRTC and native mobile connectivity, encrypted transport recovery, heartbeat scheduling and bounded resource transfers.
+- Add Android foreground connection preservation and safer WebView resume and reload behavior.
+- Improve task and conversation message rendering, history loading, mobile keyboard handling, sidebar groups and artifact previews.
+- Add explicit Git force-sync controls while retaining project scope, confirmation and working-tree safeguards.
+- Refine provider settings, model pricing, native login, speech playback, diagnostics and localized settings controls.
+- Update all supported manual languages and introduce roundtable guidance; retain explicitly recorded screenshot and device-acceptance gaps.
+- Publish unsigned desktop installers and an unsigned Android APK. Sign the APK yourself before installation and retain the same signing key for upgrades. Android retains its independent application version.
+
 ## 1.0.27
 
 - Add direct WebRTC remote access with connectivity checks, host-key QR pairing, scoped authorization and reconnection status.

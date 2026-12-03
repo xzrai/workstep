@@ -39,7 +39,45 @@ export interface WebRtcConnectionHandle {
   waitClosed: Promise<string>
 }
 
-export async function fetchWebRtcDeviceConfig(deviceId: string, signal?: AbortSignal): Promise<WebRtcConfigSummary> {
+export interface WebRtcPairResponse {
+  session_id: string
+  session_token: string
+  p2p_ticket: string
+  device_name: string
+  stun_urls: string[]
+}
+
+const WEBRTC_CONFIG_CACHE_TTL_MS = 5 * 60 * 1000
+const webrtcConfigCache = new Map<string, { config: WebRtcConfigSummary; cachedAt: number }>()
+
+function getCachedWebRtcDeviceConfig(deviceId: string): WebRtcConfigSummary | null {
+  const entry = webrtcConfigCache.get(deviceId)
+  if (!entry) return null
+  if (Date.now() - entry.cachedAt >= WEBRTC_CONFIG_CACHE_TTL_MS) {
+    webrtcConfigCache.delete(deviceId)
+    return null
+  }
+  if (!entry.config.online || !entry.config.pair_key_salt) {
+    webrtcConfigCache.delete(deviceId)
+    return null
+  }
+  return entry.config
+}
+
+export function invalidateWebRtcDeviceConfigCache(deviceId?: string): void {
+  if (deviceId) webrtcConfigCache.delete(deviceId)
+  else webrtcConfigCache.clear()
+}
+
+export async function fetchWebRtcDeviceConfig(
+  deviceId: string,
+  signal?: AbortSignal,
+  options?: { useCache?: boolean },
+): Promise<WebRtcConfigSummary> {
+  if (options?.useCache) {
+    const cached = getCachedWebRtcDeviceConfig(deviceId)
+    if (cached) return cached
+  }
   const response = await fetch(`/api/webrtc/config?device_id=${encodeURIComponent(deviceId)}`, {
     credentials: 'same-origin',
     signal,
@@ -47,7 +85,62 @@ export async function fetchWebRtcDeviceConfig(deviceId: string, signal?: AbortSi
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`)
   }
-  return await response.json() as WebRtcConfigSummary
+  const config = await response.json() as WebRtcConfigSummary
+  if (config.online && config.pair_key_salt) {
+    webrtcConfigCache.set(deviceId, { config, cachedAt: Date.now() })
+  } else {
+    webrtcConfigCache.delete(deviceId)
+  }
+  return config
+}
+
+async function computePairProof(salt: string, pairKey: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${pairKey}`))
+  return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('')
+}
+
+export async function pairWebRtcDevice(options: {
+  deviceId: string
+  pairKey: string
+  signal?: AbortSignal
+  onDeviceConfig?: (config: WebRtcConfigSummary) => void
+  onPairingStart?: () => void
+}): Promise<WebRtcPairResponse> {
+  const { deviceId, pairKey, signal, onDeviceConfig, onPairingStart } = options
+  const cachedBefore = getCachedWebRtcDeviceConfig(deviceId)
+  let config = cachedBefore ?? await fetchWebRtcDeviceConfig(deviceId, signal)
+  let usedCachedConfig = cachedBefore !== null
+  onDeviceConfig?.(config)
+  if (!config.pair_key_salt) throw new Error('Device pairing configuration unavailable')
+
+  onPairingStart?.()
+  const submitPair = async (salt: string) => {
+    const proof = await computePairProof(salt, pairKey)
+    return await fetch('/api/webrtc/pair', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: deviceId, pair_proof: proof }),
+      signal,
+    })
+  }
+
+  let pairResponse = await submitPair(config.pair_key_salt)
+  if (!pairResponse.ok) {
+    invalidateWebRtcDeviceConfigCache(deviceId)
+    if (usedCachedConfig && pairResponse.status === 403) {
+      usedCachedConfig = false
+      config = await fetchWebRtcDeviceConfig(deviceId, signal)
+      onDeviceConfig?.(config)
+      if (!config.pair_key_salt) throw new Error('Device pairing configuration unavailable')
+      pairResponse = await submitPair(config.pair_key_salt)
+    }
+  }
+  if (!pairResponse.ok) {
+    const errBody = await pairResponse.json().catch(() => ({}))
+    throw new Error(String((errBody as { detail?: string }).detail || `Pairing failed (${pairResponse.status})`))
+  }
+  return await pairResponse.json() as WebRtcPairResponse
 }
 
 export async function connectWebRtcDirect(options: {
@@ -73,30 +166,13 @@ export async function connectWebRtcDirect(options: {
   const diagnostics = new ConnectionDiagnostics(signalingUrl, options.onDiagnostics, onStage)
   diagnostics.advance('configuration')
   const earlyFailure = (error: unknown): never => { const snapshot = diagnostics.snapshot(); diagnostics.stop(); throw new WebRtcConnectionError(error instanceof Error ? error.message : String(error), snapshot) }
-  const config = await fetchWebRtcDeviceConfig(deviceId, signal).catch(earlyFailure)
-  onDeviceConfig?.(config)
-  if (!config.pair_key_salt) earlyFailure(new Error('Device pairing configuration unavailable'))
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${config.pair_key_salt}:${pairKey}`))
-  const proof = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('')
-  diagnostics.advance('pairing')
-  const pairResponse = await fetch('/api/webrtc/pair', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ device_id: deviceId, pair_proof: proof }),
+  const pairData = await pairWebRtcDevice({
+    deviceId,
+    pairKey,
     signal,
+    onDeviceConfig,
+    onPairingStart: () => diagnostics.advance('pairing'),
   }).catch(earlyFailure)
-  if (!pairResponse.ok) {
-    const errBody = await pairResponse.json().catch(() => ({}))
-    earlyFailure(new Error(String((errBody as { detail?: string }).detail || `Pairing failed (${pairResponse.status})`)))
-  }
-  const pairData = await pairResponse.json().catch(earlyFailure) as {
-    session_id: string
-    session_token: string
-    p2p_ticket: string
-    device_name: string
-    stun_urls: string[]
-  }
 
   // Strictly forbid TURN servers; pure STUN + host direct candidates only.
   const stunUrls = testPath === 'lan' ? [] : (pairData.stun_urls || []).filter((url) => url.toLowerCase().startsWith('stun:'))

@@ -1,14 +1,16 @@
 import {installDomEnvironment} from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
-import {I18nProvider} from '../src/i18n'
+import {I18nProvider, useLocaleStore } from '../src/i18n'
 import {digitalRuntimeApi} from '../src/api/digitalPerson'
 import DigitalPersonFeedback from '../src/components/digital-person/DigitalPersonFeedback'
 import DigitalPersonCompanion from '../src/components/digital-person/DigitalPersonCompanion'
 import MessageResponseFooter from '../src/components/MessageResponseFooter'
 const profile={enabled:true,name:'小研',role:'研发伙伴',personality:'直接',duties:'研发',avatar:'robot' as const,greeting:'你好'}
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
+
 test('feedback uses accessible icons in shared footer and toggles without duplicate submission',async()=>{
  const {window}=installDomEnvironment(),el=document.body.appendChild(document.createElement('div')),root=createRoot(el)
  const old=digitalRuntimeApi.feedback;const votes:number[]=[]

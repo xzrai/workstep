@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { installDomEnvironment } from './helpers/domEnv'
-import { I18nProvider } from '../src/i18n/index.tsx'
+import { I18nProvider , useLocaleStore } from '../src/i18n/index.tsx'
 import GatewayConnectionStatus from '../src/components/GatewayConnectionStatus.tsx'
 import GatewayPlatformSettings from '../src/pages/GatewayPlatformSettings.tsx'
 import { useGatewayConnectionStore } from '../src/stores/gatewayConnectionStore.ts'
 import { useGatewaySessionStore } from '../src/stores/gatewaySessionStore'
 import { useWebSocketConnectionStore } from '../src/stores/webSocketConnectionStore'
 import { useUserSettingsStore } from '../src/stores/userSettingsStore'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('disconnecting an offline gateway reloads the name editability', async () => {
   const { window } = installDomEnvironment()

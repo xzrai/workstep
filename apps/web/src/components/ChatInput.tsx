@@ -119,6 +119,7 @@ export interface ChatInputEngineConfig {
   onServiceTierChange?: (value: string) => void
   /** Step mode exposes the selected engine's non-sensitive workflow fields. */
   stepFields?: EngineConfigField[]
+  permissionFields?: EngineConfigField[]
   stepValues?: Record<string, string>
   onStepFieldChange?: (key: string, value: string) => boolean | void
   requireCoordinator?: boolean
@@ -220,6 +221,7 @@ export interface ChatInputWorkflowSkill {
 
 export interface ChatInputProps {
   externalVoiceActive?: boolean
+  voicePermission?: 'task.edit' | 'session.chat'
   connectorsEnabled?: boolean
   workflowSkill?: ChatInputWorkflowSkill
   roleBinding?: ChatInputRoleBinding
@@ -298,6 +300,7 @@ function ChatInput({
   availableCommands,
   placeholder,
   externalVoiceActive = false,
+  voicePermission = 'task.edit',
   disabled = false,
   running = false,
   allowSendWhileRunning = false,
@@ -382,7 +385,7 @@ function ChatInput({
   const attachInputRef = useRef<HTMLInputElement>(null)
   const attachFileInputRef = useRef<HTMLInputElement>(null)
   const valueRef = useChatInputDraft({ sessionId, taskId, value, onChange })
-  const voicePermitted = can('task.edit') && (typeof window === 'undefined' || !window.location.pathname.startsWith('/share/'))
+  const voicePermitted = can(voicePermission) && (typeof window === 'undefined' || !window.location.pathname.startsWith('/share/'))
   const voiceAllowed = useSpeechEnabled(projectId || imageAttach?.projectId || '', voicePermitted) && !externalVoiceActive
   const voiceDisabled = disabled || stopping || (running && !allowSendWhileRunning) || !voiceAllowed
   const voice = useVoiceInput({
@@ -807,6 +810,49 @@ function ChatInput({
     }
     handleKeyDown(event)
   }
+
+  const prioritizePermissions = isCompact && Boolean(resetStep)
+  const permissionControl = permission && showPermissions && (
+    <>
+      <button
+        ref={permissionButtonRef}
+        type="button"
+        className="chat-input-pill"
+        data-kind="permission"
+        data-open={permissionMenu.anchor != null}
+        data-selected={Boolean(permission.value)}
+        disabled={permission.disabled}
+        onClick={() => { setPermissionField(null); permissionMenu.anchor ? permissionMenu.close() : permissionMenu.openFrom(permissionButtonRef.current) }}
+        aria-expanded={permissionMenu.anchor != null}
+        title={t('chatSession.permissionLabel')}
+      >
+        <Icon name="shield" size={12} strokeWidth={1.8} color={permission.value ? 'var(--accent)' : 'var(--meta)'} />
+        <span>
+          {permissionLabel}
+        </span>
+        <Icon name="chevron-down" size={9} strokeWidth={2.5} className="chat-input-pill-chevron" />
+      </button>
+      {permissionMenu.anchor && (
+        <FloatingMenu
+          anchor={permissionMenu.anchor}
+          triggerRef={permissionButtonRef}
+          options={permissionOptions}
+          value={permission.value}
+          icon="shield"
+          side="top"
+          width={216}
+          title={permissionField ? nativeMenu?.title : t('chatSession.permissionTitle')}
+          searchable={false}
+          onSelect={(mode) => {
+            if (mode.startsWith(PERMISSION_FIELD)) setPermissionField(mode.slice(PERMISSION_FIELD.length))
+            else if (mode === PERMISSION_BACK) setPermissionField(null)
+            else permission.onChange(mode)
+          }}
+          onClose={permissionMenu.close}
+        />
+      )}
+    </>
+  )
 
   return (
     <div className="chat-input-root">
@@ -1276,6 +1322,7 @@ function ChatInput({
               <span>{resetStep.label ?? t('chatInput.resetStep')}</span>
             </button>
           )}
+          {prioritizePermissions && permissionControl}
           {workflowSkill && (workflowSkill.active || workflowSkill.loading) && <button
             type="button" className="chat-input-pill" data-kind="workflow-skill" data-active={workflowSkill.active}
             disabled={workflowSkill.disabled} title={t('chatInput.removeWorkflowSkill')}
@@ -1373,6 +1420,7 @@ function ChatInput({
                       hint={config.hint}
                       engineTitle={config.engineTitle}
                       stepFields={config.stepFields}
+                      permissionFields={config.permissionFields}
                       serviceTier={config.serviceTier}
                       onServiceTierChange={config.onServiceTierChange}
                       stepValues={config.stepValues}
@@ -1396,47 +1444,7 @@ function ChatInput({
               )}
             </div>
           )}
-          {permission && showPermissions && (
-            <>
-              <button
-                ref={permissionButtonRef}
-                type="button"
-                className="chat-input-pill"
-                data-kind="permission"
-                data-open={permissionMenu.anchor != null}
-                data-selected={Boolean(permission.value)}
-                disabled={permission.disabled}
-                onClick={() => { setPermissionField(null); permissionMenu.anchor ? permissionMenu.close() : permissionMenu.openFrom(permissionButtonRef.current) }}
-                aria-expanded={permissionMenu.anchor != null}
-                title={t('chatSession.permissionLabel')}
-              >
-                <Icon name="shield" size={12} strokeWidth={1.8} color={permission.value ? 'var(--accent)' : 'var(--meta)'} />
-                <span>
-                  {permissionLabel}
-                </span>
-                <Icon name="chevron-down" size={9} strokeWidth={2.5} className="chat-input-pill-chevron" />
-              </button>
-              {permissionMenu.anchor && (
-                <FloatingMenu
-                  anchor={permissionMenu.anchor}
-                  triggerRef={permissionButtonRef}
-                  options={permissionOptions}
-                  value={permission.value}
-                  icon="shield"
-                  side="top"
-                  width={216}
-                  title={permissionField ? nativeMenu?.title : t('chatSession.permissionTitle')}
-                  searchable={false}
-                  onSelect={(mode) => {
-                    if (mode.startsWith(PERMISSION_FIELD)) setPermissionField(mode.slice(PERMISSION_FIELD.length))
-                    else if (mode === PERMISSION_BACK) setPermissionField(null)
-                    else permission.onChange(mode)
-                  }}
-                  onClose={permissionMenu.close}
-                />
-              )}
-            </>
-          )}
+          {!prioritizePermissions && permissionControl}
             {enhance && value.trim() && (
               enhance.enhancing ? (
                 <span

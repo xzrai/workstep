@@ -80,6 +80,7 @@ def test_registry_defines_expected_tool_set():
         "workstep_add_task_worktree",
         "workstep_list_engines",
         "workstep_list_engine_models",
+        "workstep_list_tested_member_models",
         "workstep_list_delegation_combinations",
         "workstep_verify_delegation_combination",
         "workstep_skin_list",

@@ -1,6 +1,7 @@
 """Typed memory lookup through the real CLI/query/storage path."""
 import asyncio
 import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -12,9 +13,10 @@ from tests.test_digital_person_runtime import runtime
 
 
 async def setup(current, project):
+    event_time=datetime.now(timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0).isoformat()
     def seed():
         knowledge.ensure_schema()
-        mid=next(iter(index.capture(project.id,'s','dim-source','local','user','原始职责说明','2026-11-01T00:00:00+00:00').values()))
+        mid=next(iter(index.capture(project.id,'s','dim-source','local','user','原始职责说明',event_time).values()))
         entities=[{'kind':kind,'name':name,'aliases':aliases} for kind,name,aliases in [
             ('person','小林',['Lin']),('person','小舟',[]),('object','发布清单',[]),
             ('object','任务',[]),('place','杭州',[]),('event','版本发布',[]),('time','十一月',[])]]
@@ -26,7 +28,7 @@ async def setup(current, project):
             ('小林旁观，小舟负责执行任务。',[
                 {'from':'小舟','relation':'负责执行','to':'任务'}])]:
             values.append(dict(summary=summary,kind='fact',outcome='stated',source_ids=[f'memory:{mid}'],
-                entities=entities,relations=relations,event_time='2026-11-01T00:00:00+00:00'))
+                entities=entities,relations=relations,event_time=event_time))
         assert knowledge.store_extraction({'memories':values},index.candidates('local'),strict=True)==2
     await asyncio.to_thread(seed)
     return await query.create_context(current.projects,'local',project_ids=[project.id])

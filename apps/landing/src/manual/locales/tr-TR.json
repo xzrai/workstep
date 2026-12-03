@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Yuvarlak masa sohbetini kullanma",
+        "steps": [
+          "“Yeni sohbet → Yuvarlak masa” yolunu seçin ve hedefinizi gönderin. Katılmış bir üyeye @ ile doğrudan seslenebilirsiniz.",
+          "Koordinatör gerektiğinde iş dağıtır. Üyeler mesajlarda tartışır ve sonuçları paylaşır. Koordinatör ilerlemeyi panoda günceller."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Koordinatör gerektiğinde iş dağıtır. Üyeler mesajlarda tartışır ve sonuçları paylaşır. Koordinatör ilerlemeyi panoda günceller.",
+          "caption": "Yuvarlak masa çizimi"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Yuvarlak masa sohbetini kullanma",
+          "caption": "Gerçek Çince demo arayüzü; modele hiçbir istek gönderilmedi."
+        }
+      },
+      {
         "title": "Becerileri etkinleştirin ve konuşmaları düzenleyin",
         "steps": [
           "Mevcut projenin Yapılandırma → Beceri merkezini açın, yeniden tarayın ve ada, açıklamaya veya kaynak yoluna göre arayın.",

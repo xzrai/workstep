@@ -6,7 +6,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import ChatPage from '../src/pages/ChatPage'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { assistantApi, chatSessionApi, engineApi, providerApi } from '../src/api/client'
 import { useChatListStore, useChatSessionStore } from '../src/stores/chatSessionStore'
 import { useProjectStore } from '../src/stores/projectStore'
@@ -162,6 +162,7 @@ async function renderChat(container: HTMLElement): Promise<Root> {
 }
 
 test('plan mode stays in the current session and resets when switching or creating sessions', async () => {
+  useLocaleStore.setState({ locale: 'zh-CN' })
   const window = new Window({ url: 'http://localhost/' })
   Object.assign(globalThis, {
     window, document: window.document, navigator: window.navigator,
@@ -199,6 +200,9 @@ test('plan mode stays in the current session and resets when switching or creati
     const createButton = [...container.querySelectorAll('button')].find(button => ['新建对话', 'New conversation'].includes(button.title))!
     assert.ok(createButton)
     await act(async () => createButton.click())
+    const ordinary = document.querySelector<HTMLButtonElement>('.roundtable-create-choices button[aria-label="普通对话"]')
+    assert.ok(ordinary)
+    await act(async () => ordinary.click())
     assert.ok(useChatListStore.getState().sessionsByProject[project.id]?.some(session => session.id === 'session-new'))
     assert.equal(planButton().getAttribute('aria-pressed'), 'false')
   } finally {

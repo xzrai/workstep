@@ -61,7 +61,7 @@ function registerSandboxIpc({ ipcMain, dialog, shell, clipboard, manager, window
       try { await restart() } catch (error) { await manager.save(previous); throw error }
     },
     switchImage: async image => {
-      await idle()
+      if (manager.busy) throw new Error('Sandbox operation in progress, please try again later')
       const available = await manager.dockerImages()
       if (available.error) throw new Error(available.error)
       const selected = available.images.find(item => item.id === image)

@@ -96,7 +96,7 @@ export interface AssistantChatMessage {
   target_agent_id?: string | null
   target_user_name?: string | null
   round_id?: string | null
-  assignments?: Array<{ name: string; task: string }>
+  assignments?: Array<{ name: string; task: string; agent_id?: string }>
   dispatch?: { agent_id: string | null; name: string; message_id?: string | null; task: string }
   references?: Array<{ agent_id: string | null; name: string; message_id: string }>
   author_username?: string

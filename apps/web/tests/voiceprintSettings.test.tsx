@@ -1,14 +1,16 @@
 import { installDomEnvironment } from './helpers/domEnv'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import VoiceprintSettings from '../src/components/VoiceprintSettings'
 import { voiceprintApi, type VoiceprintStatus } from '../src/api/voiceprint'
 import { voiceCapture } from '../src/utils/voiceCapture'
 
 const initial: VoiceprintStatus = {available:true,runtime_available:true,enrolled:false,enabled:false,scope:'calls',model_bytes:28281165,source:'https://example.com/model',install:{stage:'idle',downloaded_bytes:0,total_bytes:28281165,error:''}}
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('voiceprint enrollment, test, scope and deletion own their audio and saved state', async()=>{
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)

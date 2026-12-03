@@ -1,5 +1,18 @@
 ## Engines
 
+For roundtable member selection, use the project-scoped tested catalog. It returns
+models with a saved selection note in Model Settings, from enabled engines and
+providers whose settings connection tests passed.
+This catalog does not require a separate project delegation probe:
+
+```bash
+workstep engine tested-models --project <project_id> --json
+```
+
+An empty result means no eligible tested combination has a saved selection note. The native operation is
+`workstep_list_tested_member_models` with `project_id`. Do not use entries from
+disabled or untested engines/providers as tested choices.
+
 ```bash
 uv run --no-sync --directory "$WORKSTEP_DAEMON_DIR" python -m cli engine list --json
 ```

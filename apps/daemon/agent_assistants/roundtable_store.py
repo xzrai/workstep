@@ -21,6 +21,13 @@ MAX_MESSAGES = 300
 MODEL_OPTIONS = ("model", "fast_model", "vision_model", "thinking_effort", "service_tier")
 
 
+def is_roundtable_session(project_id, session_id):
+    return ChatSession.select().where(
+        (ChatSession.id == session_id) & (ChatSession.project_id == project_id)
+        & (ChatSession.kind == "roundtable"),
+    ).exists()
+
+
 def load(project_id, session_id, *, write=False):
     session = ChatSession.get_or_none(
         (ChatSession.id == session_id) & (ChatSession.project_id == project_id)
@@ -43,9 +50,26 @@ def put(row, state):
 def member(agent_id, name, role, *, engine="tau", provider_id=None, **options):
     return {
         "id": agent_id, "name": name, "role": role, "engine": engine,
-        "prompt": "", "provider_id": provider_id, **{key: options.get(key) for key in MODEL_OPTIONS},
+        "prompt": "", "enabled": True, "provider_id": provider_id, **{key: options.get(key) for key in MODEL_OPTIONS},
         "version": 0, "generation": 0,
     }
+
+
+def invalidate_member(member):
+    member["generation"] += 1
+    for field in ("_native_id", "_native_provider", "_native_calls", "_native_topic", "_native_stage",
+                  "_native_profile", "_native_board", "_native_baseline", "_native_compacted",
+                  "_short", "_short_topic", "_active_config", "_deferred_round_id"):
+        member.pop(field, None)
+
+
+def member_in_use(state, agent_id):
+    topic = state["topics"].get(state["topic_id"]) or {}
+    work = [topic, state.get("direct_work") or {}, *state.get("side_rounds", {}).values()]
+    return any(item.get("agent_id") == agent_id and not item.get("cancelled")
+               for source in work for item in source.get("assignments", [])) or any(
+        item.get("target_agent_id") == agent_id for item in state["drafts"]
+    )
 
 
 def relations(details):
@@ -205,12 +229,29 @@ def round_data(turn):
     }
 
 
+def active_round_ids(state):
+    rounds = [round_id for round_id, work in state.get("side_rounds", {}).items() if work["status"] == "running"]
+    return ([state["active_round_id"]] if state["active_round_id"] else []) + rounds
+
+
 def draft_processing(state, draft):
     return bool(draft.get("processing") and
-                draft.get("live_round_id", draft.get("pending_round_id")) == state["active_round_id"])
+                draft.get("live_round_id", draft.get("pending_round_id")) in active_round_ids(state))
+
+
+def finish_side_delivery(state, draft, delivered):
+    round_id = draft.pop("side_delivery_round_id", None)
+    if round_id is None:
+        return
+    state["side_rounds"].pop(round_id, None)
+    RoundtableRound.update(status="succeeded" if delivered else "partial").where(
+        RoundtableRound.id == round_id,
+    ).execute()
 
 
 def resume_round_id(session_id, state):
+    if active_round_ids(state):
+        return None
     if state["paused"] and not state["active_round_id"] and "direct_work" not in state:
         # Older states did not checkpoint direct work. Retry only a stopped
         # direct request whose original member has no committed reply.
@@ -225,7 +266,17 @@ def resume_round_id(session_id, state):
             ).exists()
             if not answered:
                 return latest.id
-    return resume_source(state)
+    return resume_source(state) or next((
+        round_id for round_id, work in state.get("side_rounds", {}).items()
+        if work["status"] in {"stopped", "interrupted", "partial", "failed"}
+    ), None)
+
+
+def record_adjusted_reply(topic, round_id, work_key, reply):
+    for item in (topic or {}).get("adjusted_assignments", []):
+        if item["round_id"] == round_id and item["work_key"] == work_key:
+            item["reply"] = reply
+            return
 
 
 def snapshot(project_id, session_id):
@@ -274,19 +325,41 @@ def snapshot(project_id, session_id):
                  .group_by(ChatMessage.author_id).tuples())
         latest_message_by_member.update(older)
     topic = state["topics"].get(state["topic_id"])
+    if topic and topic.get("adjusted_assignments"):
+        topic = dict(topic)
+        adjusted = topic.pop("adjusted_assignments")
+        completed_replacements = {tuple(item["replacement_for"]) for item in adjusted
+                                  if item.get("replacement_for") and item.get("reply") and not item.get("cancelled")}
+        assignments = []
+        for item in (*topic.get("assignments", []), *adjusted):
+            assignment = {key: value for key, value in item.items() if key not in {"reply", "replacement_for"}}
+            member = state["members"].get(item.get("agent_id"), {})
+            label = item.get("work_key") or member.get("name")
+            if item.get("cancelled") and (item.get("round_id"), label) in completed_replacements:
+                assignment["resolved_by_reassignment"] = True
+            assignments.append(assignment)
+        topic["assignments"] = assignments
     return {
         "session_id": session_id, "title": roundtable_title(session) or DEFAULT_SESSION_TITLE,
         "archived": session.archived, "version": row.version, "resume_from_round_id": resume_round_id(session_id, state),
         "last_finished_round_id": state.get("last_finished_round_id"),
-        "paused": state["paused"], "active_round_id": state["active_round_id"],
+        "paused": state["paused"], "active_round_id": next(iter(active_round_ids(state)), None),
+        "active_round_ids": active_round_ids(state),
         "members": [
-            {key: item.get(key) for key in ("id", "name", "role", "engine", "prompt", *MODEL_OPTIONS, "provider_id", "version")}
+            {**{key: item.get(key) for key in ("id", "name", "role", "engine", "prompt", *MODEL_OPTIONS, "provider_id",
+                                               "permission_mode", "version")},
+             "enabled": item.get("enabled", True),
+             "has_spoken": item["id"] in latest_message_by_member,
+             "can_delete": item["id"] != HOST and item["id"] not in latest_message_by_member
+                 and not member_in_use(state, item["id"])
+                 and not any(turn["target_agent_id"] == item["id"] and turn["status"] in {"queued", "running"} for turn in turns)}
             for item in state["members"].values()
         ],
         "latest_message_by_member": latest_message_by_member,
         "topic": topic, "rounds": turns, "messages": messages,
         "drafts": [{**{key: value for key, value in item.items()
-                       if key not in {"batch_content", "batch_key", "live_group_id", "live_round_id"}},
+                       if key not in {"batch_content", "batch_key", "live_group_id", "live_round_id",
+                                      "side_delivery_round_id", "source"}},
                     "processing": draft_processing(state, item)} for item in state["drafts"]],
     }
 
@@ -296,7 +369,7 @@ def guard_lifecycle(row, *, archive=False):
         return
     record = RoundtableState.get_by_id(row.id)
     state = json.loads(record.state_json)
-    if state["active_round_id"]:
+    if active_round_ids(state):
         raise ValueError("Roundtable session is running")
     if archive:
         state["paused"] = True
@@ -323,7 +396,11 @@ def recover(_project):
                 draft.pop("live_round_id", None)
                 draft.pop("batch_content", None)
                 draft["delivery_unconfirmed"] = True
-            if unconfirmed or state["active_round_id"] or RoundtableRound.select().where(
+                finish_side_delivery(state, draft, False)
+            deferred = [member for member in state["members"].values() if member.get("_deferred_round_id")]
+            for member in deferred:
+                invalidate_member(member)
+            if unconfirmed or deferred or active_round_ids(state) or RoundtableRound.select().where(
                 (RoundtableRound.session == row.session_id) & (RoundtableRound.status == "queued")
             ).exists():
                 RoundtableRound.update(status="interrupted").where(
@@ -332,6 +409,9 @@ def recover(_project):
                 if active_round_id := state["active_round_id"]:
                     state["last_finished_round_id"] = active_round_id
                 state["active_round_id"] = None
+                for work in state.get("side_rounds", {}).values():
+                    if work["status"] == "running":
+                        work["status"] = "interrupted"
                 state["paused"] = True
                 put(row, state)
 

@@ -82,7 +82,7 @@ def stop_manual_wait(project, task_id, *, instance_id, action):
     with db_proxy.atomic('IMMEDIATE'):
         task = Task.get_or_none(Task.id == task_id)
         if task is None or task.status != 'waiting' or not TaskStep.select().where(
-            (TaskStep.task == task) & TaskStep.status.in_(['awaiting_start', 'ready'])
+            (TaskStep.task == task) & TaskStep.status.in_(['awaiting_start', 'ready', 'awaiting_review'])
         ).exists():
             return False
         run = WorkflowRun.get_or_none((WorkflowRun.id == task.active_workflow_run_id) & (WorkflowRun.task == task))

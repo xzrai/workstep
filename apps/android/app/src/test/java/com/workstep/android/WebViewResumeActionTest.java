@@ -16,4 +16,11 @@ public class WebViewResumeActionTest {
         assertEquals(WebViewResumeAction.RELOAD, WebViewResumeAction.choose(false, false, true));
         assertEquals(WebViewResumeAction.RESUME, WebViewResumeAction.choose(false, false, false));
     }
+
+    @Test
+    public void p2pDirectSessionResumesInsteadOfReloadingAfterIdleBackground() {
+        assertEquals(WebViewResumeAction.RESUME, WebViewResumeAction.choose(false, false, true, true));
+        assertEquals(WebViewResumeAction.WAIT, WebViewResumeAction.choose(false, true, true, true));
+        assertEquals(WebViewResumeAction.NOTIFICATION, WebViewResumeAction.choose(true, false, true, true));
+    }
 }

@@ -4,6 +4,36 @@ import test from 'node:test'
 import { taskApi, type Task } from '../src/api/client'
 import { useProjectStore } from '../src/stores/projectStore'
 import { useTaskStore } from '../src/stores/taskStore'
+import { buildTaskConversationTimeline } from '../src/components/taskConversationFeed'
+
+for (const channel of ['coordinator', 'execution', 'review']) {
+  test(`remote ${channel} user text stays visible before history refresh succeeds`, () => {
+    const state = useTaskStore.getState()
+    useTaskStore.setState({ liveMessages: {}, userMessageEvents: {} })
+    const build = (historyMessages: any[] = []) => buildTaskConversationTimeline({
+      historyMessages, liveMessages: useTaskStore.getState().liveMessages.task || {},
+      actionRuns: [], coordinatorRunning: false, actionTitle: title => title,
+    }).orderedMessages
+    try {
+      useTaskStore.getState().handleWsEvent({ type: 'TEXT_MESSAGE_START',
+        task_id: 'task', messageId: 'user', channel, role: 'user',
+        content: '为什么信息没有填写', created_at: '2026-12-02T09:12:38Z',
+        actor: { id: 'channel-user', name: '远端用户', type: 'user' } })
+      useTaskStore.getState().handleWsEvent({ type: 'TEXT_MESSAGE_START',
+        task_id: 'task', messageId: 'reply', channel, role: 'assistant',
+        content: '正在检查', created_at: '2026-12-02T09:12:39Z' })
+      assert.deepEqual(build().map(message => message.id), ['user', 'reply'])
+      assert.equal(build()[0].content, '为什么信息没有填写')
+      assert.equal(build()[0].author_name, '远端用户')
+      const recovered = build([{ id: 'user', channel, role: 'user', sequence: 1,
+        content: '为什么信息没有填写', run_status: 'succeeded' }])
+      assert.equal(recovered.filter(message => message.id === 'user').length, 1)
+      useTaskStore.getState().handleWsEvent({ type: 'TEXT_MESSAGE_CHUNK', task_id: 'task',
+        messageId: 'ack-only', channel, role: 'user', delta: '', status: 'delivered' })
+      assert.equal(build().some(message => message.id === 'ack-only'), false)
+    } finally { useTaskStore.setState(state) }
+  })
+}
 
 test('task metadata notifications refresh only the changed task from its project', async () => {
   const original = taskApi.get

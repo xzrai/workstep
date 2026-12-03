@@ -949,6 +949,51 @@ async def test_bot_list_exposes_task_bindings_and_unbinds_without_blocking_healt
         assert [row["group_id"] for row in remaining] == ["group-b"]
 
 
+@pytest.mark.parametrize("default_target", ["project", "task"])
+async def test_unlinked_group_stays_silent_until_rebound(bots, default_target):
+    manager, first, second, submissions, chats, adapters = bots
+    bot = await manager.create_bot(dict(platform="wecom", name="助手", app_id="unlink", secret="secret",
+        enabled=True, default_target_type=default_target, default_project_id=first.id,
+        default_task_id="task-1" if default_target == "task" else ""))
+    adapter = adapters[bot["id"]]
+    await manager.bind_group(first.id, "task-1", bot["id"], "room")
+    await manager.unbind_group(first.id, "task-1", bot["id"], "room")
+    await adapter.on_message(IncomingMessage(bot["id"], "ignored", "group", "room", "user", "你好"))
+    assert not submissions and not chats and not adapter.sent
+    await manager.bind_group(second.id, "task-2", bot["id"], "room")
+    await adapter.on_message(IncomingMessage(bot["id"], "accepted", "group", "room", "user", "你好"))
+    assert [row[1] for row in submissions] == ["task-2"]
+    assert len(adapter.sent) == 1
+
+
+async def test_unlink_during_task_submission_suppresses_failure_and_controls(bots):
+    from unittest.mock import AsyncMock
+    manager, first, _, _, _, adapters = bots
+    bot = await manager.create_bot(dict(platform="wecom", name="助手", app_id="active-unlink",
+        secret="secret", enabled=True, default_project_id=first.id))
+    await manager.bind_group(first.id, "task-1", bot["id"], "room")
+    adapter = adapters[bot["id"]]
+    adapter.send_card = AsyncMock()
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def submit(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        await manager._event_bus.publish(dict(type="TEXT_MESSAGE_END", project_id=first.id,
+            task_id="task-1", channel="coordinator", messageId="answer", status="failed"))
+        return SimpleNamespace(assistant_message_id="answer")
+
+    manager._coordinator.submit_message = submit
+    pending = asyncio.create_task(adapter.on_message(
+        IncomingMessage(bot["id"], "active", "group", "room", "user", "你好")))
+    await asyncio.wait_for(entered.wait(), 2)
+    await manager.unbind_group(first.id, "task-1", bot["id"], "room")
+    release.set()
+    await asyncio.wait_for(pending, 2)
+    adapter.send_card.assert_not_awaited()
+    assert not adapter.sent
+
+
 @pytest.mark.parametrize('mode', ['silent', 'sent', 'failed', 'offline'])
 async def test_unbind_notice_only_for_removed_group(bots, monkeypatch, mode):
     from unittest.mock import AsyncMock

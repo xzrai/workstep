@@ -7,6 +7,38 @@ import { taskApi } from '../src/api/client'
 import { useTaskHistory } from '../src/hooks/useTaskHistory'
 import { buildTaskConversationTimeline } from '../src/components/taskConversationFeed'
 
+test('a failed remote history refresh retries without another message or reconnect', async () => {
+  const { window } = installDomEnvironment()
+  const original = taskApi.history
+  let requests = 0
+  taskApi.history = async () => {
+    requests += 1
+    if (requests === 2) throw new Error('Remote connection interrupted')
+    return { messages: requests === 1 ? [] : [{ id: 'remote-user', sequence: 1,
+      role: 'user', channel: 'coordinator', content: '用户原文' }] } as any
+  }
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  function Harness({ signal }: { signal: number }) {
+    const history = useTaskHistory({ taskId: 'task', projectId: 'project', userMessageEvents: signal,
+      reviewEventSignal: '', chatScrollRef: useRef(null), shouldFollowMessagesRef: useRef(true),
+      lastProgrammaticScrollTopRef: useRef(0) })
+    return <div>{history.historyMessages.map(message => message.content).join('')}</div>
+  }
+  try {
+    await act(async () => root.render(<Harness signal={0} />))
+    await act(async () => root.render(<Harness signal={1} />))
+    await act(async () => { await new Promise(resolve => window.setTimeout(resolve, 1700)) })
+    assert.equal(requests, 3)
+    assert.equal(container.textContent, '用户原文')
+  } finally {
+    taskApi.history = original
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
 test('task history loads once, pages older messages, and coalesces refresh signals', async () => {
   const { window } = installDomEnvironment()
   const original = taskApi.history

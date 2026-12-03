@@ -53,3 +53,17 @@ test('missing, forward and cross-round dispatches retain their record order', ()
   ]
   assert.deepEqual(orderRoundtableMessages(history).map(item => item.id), ['01', '02', '03', '04'])
 })
+
+test('a completed live reply follows the new mention and keeps its original dispatch link', () => {
+  const history = [
+    message('01', { author_id: 'host', assignments: [{ name: 'A', agent_id: 'A', task: 'Build' }] }),
+    message('02', { author_id: 'B', assignments: [{ name: 'A', agent_id: 'A', task: 'Add tests' }] }),
+    message('03'),
+    message('04', { author_id: 'A',
+      dispatch: { agent_id: 'host', name: '协调', message_id: '01', task: 'Build' },
+      references: [{ agent_id: 'B', name: 'B', message_id: '02' }] }),
+  ]
+  const ordered = orderRoundtableMessages(history)
+  assert.deepEqual(ordered.map(item => item.id), ['01', '02', '04', '03'])
+  assert.equal(ordered[2].dispatch?.message_id, '01')
+})

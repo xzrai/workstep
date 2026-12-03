@@ -774,7 +774,7 @@ Codex CLI 的执行中插入消息（`live_message_queue`）不写入进程，�
 
 ### 7.2 执行中交互
 
-WorkStep 后台通过 `core/interaction_policy.py` 和 `AcpEngineBase.request_interaction` 兜底处理授权。适配器读取全局配置并合并本次 `config_overrides` 后，调用 `configure_interaction_policy(effective_config)`；不得只读取全局默认值。助手通过共用 `run_engine_turn` 传入的显式 `permission_mode` 优先，尤其 `ask` 必须覆盖引擎默认自动审批。Codex SDK 的默认/`auto_review`、Codex CLI 的 `full-auto`/`never`、Claude/Qoder 的 `auto`/`bypassPermissions`、OpenCode 的 `allow` 映射为后台自动确认；明确拒绝模式返回拒绝。未识别或局部授权模式不推断为全部允许。原生 ACP 客户端使用实际生效的权限模式，并复用相同空表单判断。
+WorkStep 后台通过 `core/interaction_policy.py` 和 `AcpEngineBase.request_interaction` 兜底处理授权。适配器读取全局配置并合并本次 `config_overrides` 后，调用 `configure_interaction_policy(effective_config)`；不得只读取全局默认值。助手通过共用 `run_engine_turn` 传入的显式 `permission_mode` 优先，具体覆盖语义由引擎适配器决定。Codex SDK 使用默认自动审批或显式选择 `auto_review` 时自动同意 MCP 无字段确认，任务、步骤或会话的通用 `ask` 也沿用该引擎设置，命令与文件审批仍由原生审查处理。Codex CLI 的 `full-auto`/`never`、Claude/Qoder 的 `auto`/`bypassPermissions`、OpenCode 的 `allow` 映射为后台自动确认；明确拒绝模式返回拒绝。未识别或局部授权模式不推断为全部允许。原生 ACP 客户端使用实际生效的权限模式，并复用相同空表单判断。
 
 自动处理仅适用于工具权限请求和无字段、无额外约束的确认表单；选择账号、文本/多选问题、URL 登录交互仍交给用户。自动响应在创建人工等待前直接返回，不伪造用户回答，也不保存为永久授权。没有原生交互回调的引擎不能仅靠此机制新增审批能力。
 

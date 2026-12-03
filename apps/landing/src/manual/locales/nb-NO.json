@@ -979,6 +979,23 @@
         }
       },
       {
+        "title": "Bruk rundbordssamtalen",
+        "steps": [
+          "Velg «Ny samtale → Rundbordssamtale» og send målet ditt. Bruk @ for å henvende deg direkte til et medlem som har blitt med.",
+          "Koordinatoren fordeler arbeidet etter behov. Medlemmene diskuterer og leverer resultater i Meldinger. Koordinatoren oppdaterer fremdriften på tavla."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Koordinatoren fordeler arbeidet etter behov. Medlemmene diskuterer og leverer resultater i Meldinger. Koordinatoren oppdaterer fremdriften på tavla.",
+          "caption": "Illustrasjon av rundbordssamtalen"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Bruk rundbordssamtalen",
+          "caption": "Det faktiske demogrensesnittet på kinesisk; ingen modellforespørsler ble sendt."
+        }
+      },
+      {
         "title": "Aktiver ferdigheter og organiser samtaler",
         "steps": [
           "Åpne det gjeldende prosjektets Konfigurasjon → Ferdighetssenter, skann på nytt og søk etter navn, beskrivelse eller kildesti.",

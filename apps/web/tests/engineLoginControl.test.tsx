@@ -14,11 +14,13 @@ for (const engineId of ['codex', 'codex_sdk']) test(`${engineId} labels native a
   const root = createRoot(container)
   const original = engineApi.loginStatus
   let authenticated = true
-  engineApi.loginStatus = async () => ({ id: '', phase: 'idle', authenticated, login_method: 'device_code', authorization_url: null, error: null })
-  const render = (active: boolean) => root.render(<I18nProvider><EngineLoginControl engineId={engineId} active={active} onAuthenticated={() => {}} /></I18nProvider>)
+  let changes = 0
+  engineApi.loginStatus = async () => ({ id: 'previous-login', phase: 'succeeded', authenticated, login_method: 'device_code', authorization_url: null, error: null })
+  const render = (active: boolean) => root.render(<I18nProvider><EngineLoginControl engineId={engineId} active={active} onAuthenticated={() => { changes++ }} /></I18nProvider>)
   try {
     await act(async () => render(true))
     assert.equal(container.querySelector('button')?.textContent, '重新登录')
+    assert.equal(changes, 0, 'reading a completed login must not refresh the settings form')
     authenticated = false
     await act(async () => render(false))
     await act(async () => render(true))

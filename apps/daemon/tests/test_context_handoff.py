@@ -73,3 +73,16 @@ def test_full_handoff_rejects_silently_truncated_history():
         assert 'smart handover' in str(exc)
     else:
         raise AssertionError("oversized full history must be rejected")
+
+
+def test_shared_handoff_keeps_visible_message_participants(tmp_path):
+    message = {"id": "reply", "role": "assistant", "content": "Please review the implementation.",
+               "author_name": "Developer", "agent_id": "dev", "target_agent_id": "qa", "prompt": "private rules"}
+    package = compile_handoff([message], "smart", source_session_id="source")
+    assert package["messages"][0]["author_name"] == "Developer"
+    assert "prompt" not in package["messages"][0]
+    metadata = append_handoff_log(tmp_path, "source", [message], source_engine="codex", target_engine="claude", mode="smart")
+    rows = [json.loads(line) for line in (tmp_path / metadata["relative_path"]).read_text().splitlines()]
+    recorded = next(row for row in rows if row["type"] == "message")
+    assert recorded["agent_id"] == "dev" and recorded["target_agent_id"] == "qa"
+    assert "private rules" not in json.dumps(rows)

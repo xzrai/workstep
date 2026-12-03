@@ -27,8 +27,8 @@ from workstep_gateway_protocol.webrtc import (
 
 logger = logging.getLogger(__name__)
 
-STREAM_CHUNK_BYTES = 16384
-CREDIT_WINDOW = 32
+STREAM_CHUNK_BYTES = 32768
+CREDIT_WINDOW = 48
 UPLOAD_WINDOW = 24
 MAX_STREAMS = 128
 

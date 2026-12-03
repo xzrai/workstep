@@ -148,6 +148,9 @@
 .layout-session-row[data-selected="true"], .layout-session-row[data-active="true"], .layout-session-row[data-drop-target="true"] { color: var(--accent); background: var(--accent-light); }
 .layout-session-row[data-hub-session="true"] > .ws-marquee { color: var(--text-primary); }
 .layout-session-row[data-dragging="true"] { opacity: 0.4; }
+.layout-session-row[data-touch-drop-position="before"] { box-shadow: 0 -2px 0 var(--accent); }
+.layout-session-row[data-touch-drop-position="after"] { box-shadow: 0 2px 0 var(--accent); }
+.layout-session-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .layout-session-row[data-selected="true"], .layout-session-row[data-drop-target="true"] { outline: 1px solid var(--accent); }
 .layout-session-checkbox { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; }
 .layout-session-checkbox[data-selected="true"] { border: 1.5px solid var(--accent); background: var(--accent); }
