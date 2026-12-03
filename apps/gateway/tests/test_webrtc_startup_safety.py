@@ -1,7 +1,6 @@
 """Optional TCP diagnostics must not prevent Gateway startup or existing UDP."""
 import socket
 import struct
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,16 +25,21 @@ def test_occupied_diagnostic_port_keeps_gateway_healthy_after_restart(tmp_path, 
         if occupied_transport == "tcp":
             occupied.listen()
         port = occupied.getsockname()[1]
-        root = Path(__file__).resolve().parents[3]
+        workspace = tmp_path / "workspace-web"
+        bootstrap = workspace / "rtc-bootstrap"
+        bootstrap.mkdir(parents=True)
+        (bootstrap / "index.html").write_text("<html>Startup check</html>", encoding="utf-8")
         for _round in range(2):
             settings = GatewaySettings(data_dir=tmp_path / "gateway", stun_host="127.0.0.1", stun_port=port, stun_urls=[],
-                workspace_web_dist=root / "apps/web/dist-gateway-share")
+                workspace_web_dist=workspace)
             app = create_app(settings)
             with TestClient(app, base_url="http://127.0.0.1") as client:
                 assert client.get("/api/health").status_code == 200
                 config = client.get("/api/webrtc/config").json()
                 assert config["tcp_stun"] is None
-                assert client.get("/p2p/startup-check/?direct_test=1").status_code == 200
+                page = client.get("/p2p/startup-check/?direct_test=1")
+                assert page.status_code == 200
+                assert "Startup check" in page.text
                 if occupied_transport == "tcp":
                     assert config["stun_urls"] == [f"stun:127.0.0.1:{port}"]
                     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
