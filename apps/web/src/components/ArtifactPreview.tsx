@@ -159,9 +159,10 @@ export default function ArtifactPreview({
   const [preview, setPreview] = useState<FilePreview | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
+  const [mediaBlobFallback, setMediaBlobFallback] = useState(false)
   const mediaPath = preview?.content_type === 'application/pdf' || preview?.type === 'audio' || preview?.type === 'video'
     ? (taskFilePreview ? taskFilePreview.rawUrl(view.path) : fsApi.previewFileUrl(view.path, projectId)) : ''
-  const directMedia = useDirectResource(mediaPath, {stream: preview?.type === 'audio' || preview?.type === 'video'})
+  const directMedia = useDirectResource(mediaPath, {stream: (preview?.type === 'audio' || preview?.type === 'video') && !mediaBlobFallback})
 
   // Reset the view when the artifact changes.
   useEffect(() => {
@@ -171,7 +172,8 @@ export default function ArtifactPreview({
   useEffect(() => {
     setShowMarkdownSource(false)
     setDownloadError('')
-  }, [path])
+    setMediaBlobFallback(false)
+  }, [path, view.path])
 
   // Load the file preview.
   useEffect(() => {
@@ -355,14 +357,19 @@ export default function ArtifactPreview({
   ) : null
 
   if (type === 'video' || type === 'audio') {
+    const handleMediaError = () => {
+      if (directWorkspace && !mediaBlobFallback && (file_size ?? 0) <= 20 * 1024 * 1024) {
+        setMediaBlobFallback(true)
+      }
+    }
     return (
       <div className={`artifact-media-preview artifact-${type}-preview`}>
         {fileHeader(name || filenameFromPath(view.path), <>{downloadButton}{openWindowButton}</>)}
         {type === 'video' ? (
-          <video className="artifact-video-player" src={directWorkspace ? directMedia : rawUrl} controls playsInline preload="metadata" />
+          <video className="artifact-video-player" src={directWorkspace ? directMedia : rawUrl} controls playsInline preload="metadata" onError={handleMediaError} />
         ) : (
           <div className="artifact-audio-content">
-            <audio className="artifact-audio-player" src={directWorkspace ? directMedia : rawUrl} controls preload="metadata" />
+            <audio className="artifact-audio-player" src={directWorkspace ? directMedia : rawUrl} controls preload="metadata" onError={handleMediaError} />
           </div>
         )}
         {fileFooter(content_type, file_size)}

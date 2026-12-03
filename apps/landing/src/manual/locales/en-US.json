@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "The workspace and chat composer with the starry skin applied",
-          "caption": "The demonstration workspace with 星际 · 静谧星海 applied. The blank conversation has not sent any messages, and scripts are off. Background credit: ESO/S. Brunier · AI-blended adaptation."
+          "alt": "Workbench and chat input with the light appearance applied",
+          "caption": "Real workbench with the light demo appearance applied; the empty conversation has not been sent."
         }
       },
       {
         "title": "Create skins and languages through chat",
         "steps": [
-          "With host management permission, click Chat about appearance, choose an available engine in the chat configuration menu, then send a request such as “Use 星际 · 静谧星海 as a base, keep its starry background, and use an upward arrow for Send.” Suggestions and prefilled prompts are not sent automatically; there is no skin format version to choose.",
+          "With host management permission, click Chat about appearance, choose an available engine in the chat configuration menu, then send a request such as “Use the default white appearance as a base, keep a light background, and use an upward arrow for Send.” Suggestions and prefilled prompts are not sent automatically; there is no skin format version to choose.",
           "Chat is on the left and editing with preview is on the right; use tabs on phones. Adjust the name, colors, fonts, sizes, send icon or layout and click Save adjustments to update the same draft. Changes are also saved before sending, and the package reloads after generation. Editing is disabled while running; reload first on a version conflict. Check PC / phone chat samples in the studio; after saving to the skin library, also check task board and workflow samples.",
           "For a language pack, ask in the same chat, for example: Add Spanish while preserving appearance. Switch the right side to Language. It loads after generation; use Read and validate to check its directory, coverage, missing strings and examples.",
           "For skins, click Save appearance and preview; for languages, Install and preview. Confirm or cancel in the preview bar. Saving to the library does not confirm personal application. Export ZIP to reuse, and inspect replacement prompts for same-ID imports or updates."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Chat and editing/preview areas in appearance creation",
-          "caption": "The actual creation window after reading the starry skin package, with adjustments and a PC preview on the right. The request on the left has not been sent; no model was called."
+          "caption": "Real appearance studio with a light draft and PC preview; the request has not been sent and no model was called."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "The script switch and extension entries for a custom skin",
-          "caption": "The starry skin script switch, Export ZIP, Preview and Apply controls. Scripts are off; extension execution and shutdown results still need screenshots."
+          "caption": "Light custom skin with Export ZIP, Preview and Apply controls; this demo package has no script. Extension execution and deactivation results are not shown."
         }
       },
       {

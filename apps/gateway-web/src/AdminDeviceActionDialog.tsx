@@ -18,8 +18,8 @@ export type DeviceAction = 'approve' | 'enable' | 'disable' | 'revoke' | 'delete
 
 const actionLabel: Record<DeviceAction, string> = { approve: '批准', enable: '重新启用', disable: '停用', revoke: '撤销', delete: '彻底删除' }
 
-export function AdminDeviceActionDialog({ device, action, csrf, onComplete, onClose }: {
-  device: AdminDevice; action: DeviceAction; csrf: string
+export function AdminDeviceActionDialog({ device, action, csrf, onComplete, onClose, registrationId }: {
+  device: Pick<AdminDevice, 'id' | 'name'> & Partial<AdminDevice>; registrationId?: string; action: DeviceAction; csrf: string
   onComplete: () => void; onClose: () => void
 }) {
   const { password, setPassword, passwordRequired, passwordReady } = useStepUpPassword()
@@ -34,7 +34,10 @@ export function AdminDeviceActionDialog({ device, action, csrf, onComplete, onCl
       const step = await confirmStepUp(csrf, password, passwordRequired)
       if (!step.ok) throw new Error('Password verification failed.')
       const endpoint = action === 'delete' ? '' : `/${action === 'enable' ? 'approve' : action}`
-      const response = await fetch(`/api/admin/devices/${encodeURIComponent(device.id)}${endpoint}`, {
+      const url = registrationId
+        ? `/api/admin/webrtc-registrations/${encodeURIComponent(registrationId)}/approve`
+        : `/api/admin/devices/${encodeURIComponent(device.id)}${endpoint}`
+      const response = await fetch(url, {
         method: action === 'delete' ? 'DELETE' : 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf },
       })
       if (!response.ok) throw new Error(`${actionLabel[action]} device failed.`)

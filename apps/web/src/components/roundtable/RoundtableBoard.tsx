@@ -6,13 +6,13 @@ import MarkdownMessage from '../MarkdownMessage'
 
 const evidenceKinds = ['fact', 'assumption', 'decision'] as const
 
-export default function RoundtableBoard({ topic, members, question, projectId, onLocate, onPlan, onExample }: {
+export default function RoundtableBoard({ topic, members, question, projectId, onLocate, onCreateTask, onExample }: {
   topic: RoundtableSnapshot['topic']
   members: RoundtableSnapshot['members']
   question?: string
   projectId: string
   onLocate: (id: string) => void
-  onPlan: (plan: RoundtableEntry) => void
+  onCreateTask?: () => void
   onExample?: (content: string) => void
 }) {
   const { t } = useI18n()
@@ -36,7 +36,6 @@ export default function RoundtableBoard({ topic, members, question, projectId, o
   })
   const isCoordinatorEntry = (entry: RoundtableEntry) => !entry.agent_id || membersById.get(entry.agent_id)?.role === 'host'
   const conclusion = topic.entries.filter(entry => entry.kind === 'conclusion' && isCoordinatorEntry(entry))
-  const plan = topic.plan ?? topic.entries.find(entry => entry.kind === 'plan')
   const sources = (entry: RoundtableEntry) => entry.source_ids?.length ? <div className="roundtable-source-links">
     {entry.source_ids.map((id, index) => <Button key={id} variant="ghost" size="sm" onClick={() => onLocate(id)}
       title={id}>{t('roundtable.viewSource')}{entry.source_ids!.length > 1 ? ` ${index + 1}` : ''}<Icon name="arrow-right" /></Button>)}
@@ -69,15 +68,15 @@ export default function RoundtableBoard({ topic, members, question, projectId, o
         </article>)}</div>
       </section>
     })}
-    {((topic.summary && topic.summary !== topic.board) || conclusion.length > 0 || plan) && <section className="roundtable-board-result">
+    {((topic.summary && topic.summary !== topic.board) || conclusion.length > 0) && <section className="roundtable-board-result">
       <div className="roundtable-result-copy">
         <h3>{t('roundtable.conclusion')}</h3>
         {topic.summary && topic.summary !== topic.board && <MarkdownMessage projectId={projectId} content={topic.summary} />}
         {conclusion.map(entry => <div key={entry.id}><MarkdownMessage projectId={projectId} content={entry.content} />{sources(entry)}</div>)}
       </div>
-      {plan && <Button size="sm" onClick={() => onPlan({ ...plan, kind: 'plan' })}>
-        <Icon name="file" />{t('roundtable.viewPlan')}<Icon name="arrow-right" />
-      </Button>}
     </section>}
+    {onCreateTask && <div><Button size="sm" onClick={onCreateTask}>
+      <Icon name="plus" />{t('taskList.createTask')}
+    </Button></div>}
   </section>
 }

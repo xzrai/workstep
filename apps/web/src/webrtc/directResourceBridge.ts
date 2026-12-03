@@ -35,7 +35,11 @@ export async function serveDirectResource(
     if (request.range) headers.set('Range', request.range)
     const response = await fetchResource(request.path, {headers, signal:abort.signal})
     if (closed) { void response.body?.cancel(); return }
-    const responseHeaders = Array.from(response.headers).filter(([name]) => !['content-encoding','content-length'].includes(name.toLowerCase()))
+    const hasEncoding = response.headers.has('content-encoding')
+    const responseHeaders = Array.from(response.headers).filter(([name]) => {
+      const lower = name.toLowerCase()
+      return lower !== 'content-encoding' && (!hasEncoding || lower !== 'content-length')
+    })
     // An installed older worker can remain in control while its update activates.
     if (!request.streaming) {
       const body = await response.arrayBuffer()

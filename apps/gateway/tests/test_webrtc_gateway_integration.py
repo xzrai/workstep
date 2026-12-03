@@ -234,6 +234,28 @@ def test_gateway_webrtc_requires_pair_key_for_every_account_and_preserves_admin_
         unbound_priv, unbound_pem, _ = _ed25519_pair()
         bound_priv, bound_pem, _ = _ed25519_pair()
 
+        # Manual approval survives failed registration and is reachable in device management.
+        def register_unbound():
+            with client.websocket_connect("/ws/webrtc/device") as ws:
+                nonce = ws.receive_json()["nonce"]
+                ws.send_json(_sign_webrtc_register(unbound_priv, unbound_pem, nonce, "dev-unbound", "k-unbound"))
+                return ws.receive_json()
+
+        assert register_unbound()["code"] == "approval_pending"
+        assert client.put("/api/admin/device-approval-policy", headers={"X-CSRF-Token": owner_csrf},
+                          json={"mode": "automatic"}).status_code == 200
+        assert register_unbound()["code"] == "approval_pending"
+        assert not client.get("/api/webrtc/config", params={"device_id": "dev-unbound"}).json()["online"]
+        pending, = client.get("/api/admin/devices?status=pending").json()["webrtc_pending"]
+        assert pending["device_id"] == "dev-unbound"
+        assert client.post(f"/api/admin/webrtc-registrations/{pending['id']}/approve",
+                           headers={"X-CSRF-Token": owner_csrf}).status_code == 204
+
+        with client.websocket_connect("/ws/webrtc/device") as ws:
+            nonce = ws.receive_json()["nonce"]
+            ws.send_json(_sign_webrtc_register(other_priv, other_pem, nonce, "dev-unbound", "other-key"))
+            assert ws.receive_json()["code"] == "device_conflict"
+
         with (
             client.websocket_connect("/ws/webrtc/device") as unbound_ws,
             client.websocket_connect("/ws/webrtc/device") as bound_ws,
@@ -381,6 +403,8 @@ def test_gateway_multi_stun_admin_config_propagates_to_pair_and_offer(tmp_path):
     app = create_app(settings)
     with TestClient(app, base_url="https://gateway.test") as client:
         owner_csrf, _alice_id = _setup_owner_and_member(client)
+        assert client.put("/api/admin/device-approval-policy", headers={"X-CSRF-Token": owner_csrf},
+                          json={"mode": "automatic"}).status_code == 200
         updated = client.put(
             "/api/admin/webrtc-stun",
             headers={"X-CSRF-Token": owner_csrf},

@@ -1,3 +1,4 @@
+import { AuthLanguage } from './authLanguage'
 import { PlatformDocumentTitle } from './PlatformDocumentTitle'
 import { UserInvitationPage } from './UserInvitationPage'
 import { PasswordConfirmationRequired } from './PasswordConfirmation'
@@ -39,7 +40,8 @@ export function App({ deviceHost = typeof window !== 'undefined' && window.locat
   const location = useLocation()
   if (deviceHost) return <main><h1>WorkStep 远程项目</h1><p role="alert">请从平台重新打开远程项目。</p></main>
   if (location.pathname.startsWith('/share/')) return <><PlatformDocumentTitle /><Routes><Route path="/share/:token" element={<PublicSharePage />} /></Routes></>
-  return <><PlatformDocumentTitle /><GatewayPortalApp /></>
+  const language = location.pathname === '/auth' && typeof navigator !== 'undefined' && !navigator.language.toLowerCase().startsWith('zh') ? 'en' : 'zh'
+  return <AuthLanguage.Provider value={language}><PlatformDocumentTitle /><GatewayPortalApp /></AuthLanguage.Provider>
 }
 
 function GatewayPortalApp() {

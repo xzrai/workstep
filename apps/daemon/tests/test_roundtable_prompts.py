@@ -594,3 +594,251 @@ async def test_compacted_turn_clears_persisted_baseline_and_reinjects_system_pro
     assert calls[-1]["session_id"] == "compact-native-1"
     assert calls[-1]["each_turn"] is False
     assert calls[-1]["materials"] is None
+
+
+@pytest.mark.anyio
+async def test_redundant_follow_up_to_scheduled_downstream_is_skipped_and_coordinator_alias_triggers_summary(
+    roundtable_api, monkeypatch,
+):
+    import main
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
+    member_calls = []
+    summary_seen = []
+
+    async def model(_project, _session, member, instruction, materials, _budget, stage):
+        if stage == "host":
+            return {
+                "action": "discuss",
+                "topic": "四步协作",
+                "content": "按依赖依次推进并在最后汇总。",
+                "board": "目标：四步协作。",
+                "assignments": [
+                    {"name": "需求设计", "role": "requirements", "task": "输出规格"},
+                    {"name": "编码实现", "role": "coding", "task": "按规格实现", "depends_on": ["需求设计"]},
+                    {"name": "独立验证", "role": "qa", "task": "验证实现", "depends_on": ["编码实现"]},
+                    {"name": "交付说明", "role": "docs", "task": "整理说明并请协调汇总", "depends_on": ["独立验证"]},
+                ],
+            }
+        if stage == "summary":
+            summary_seen.append([item["content"] for item in materials["dependencies"]])
+            return {"content": "已收到四份成果并汇总完成。", "board": "目标：四步协作。已完成。"}
+
+        member_calls.append(member["name"])
+        by_name = {item["name"]: item["id"] for item in materials["available_members"]}
+        if member["name"] == "需求设计":
+            # Redundant @ to already-scheduled downstream members must NOT create duplicate runs.
+            return {
+                "content": "规格已完成。",
+                "summary": "规格完成",
+                "follow_ups": [
+                    {"target_agent_id": by_name["编码实现"], "task": "请开始实现"},
+                    {"target_agent_id": by_name["独立验证"], "task": "实现后请验证"},
+                ],
+            }
+        if member["name"] == "编码实现":
+            return {
+                "content": "代码已完成。",
+                "summary": "代码完成",
+                "follow_ups": [{"target_agent_id": by_name["独立验证"], "task": "请运行测试"}],
+            }
+        if member["name"] == "独立验证":
+            return {"content": "测试全部通过。", "summary": "测试通过"}
+        # Model mistakenly emits literal "coordinator_id" instead of "host" for summary request.
+        return {
+            "content": "交付说明已完成。",
+            "summary": "说明完成",
+            "follow_ups": [
+                {"target_agent_id": "coordinator_id", "task": "总结四份产物和测试结果", "summarize": True},
+            ],
+        }
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    state = await _send_and_wait(client, project, session, "按四阶段协作并汇总", "four-stage-dedup")
+
+    # Each scheduled member executes exactly once (no duplicate downstream tasks).
+    assert member_calls == ["需求设计", "编码实现", "独立验证", "交付说明"]
+    # Coordinator summary was triggered and received all four deliverables.
+    assert len(summary_seen) == 1
+    assert set(summary_seen[0]) == {"规格完成", "代码完成", "测试通过", "说明完成"}
+    assert any(m["content"] == "已收到四份成果并汇总完成。" for m in state["messages"])
+    # Redundant mentions to already-scheduled downstream are not attached as duplicate assignments,
+    # while the normalized coordinator summary mention points to host.
+    req_msg = next(m for m in state["messages"] if m["content"] == "规格已完成。")
+    assert not req_msg.get("assignments")
+    docs_msg = next(m for m in state["messages"] if m["content"] == "交付说明已完成。")
+    assert docs_msg["assignments"] == [{"agent_id": "host", "name": "主持人", "task": "总结四份产物和测试结果"}]
+
+
+@pytest.mark.anyio
+async def test_member_or_disabled_member_id_with_summarize_true_never_redirects_to_host(
+    roundtable_api, monkeypatch,
+):
+    import main
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
+    worker = successful(await client.post(f"{route(session)}/members", json={
+        "project_id": project.id, "name": "发起员",
+    }))["members"][-1]
+    enabled_peer = successful(await client.post(f"{route(session)}/members", json={
+        "project_id": project.id, "name": "复核员",
+    }))["members"][-1]
+    disabled_peer = successful(await client.post(f"{route(session)}/members", json={
+        "project_id": project.id, "name": "停用员",
+    }))["members"][-1]
+    successful(await client.patch(f"{route(session)}/members/{disabled_peer['id']}", json={
+        "project_id": project.id, "version": disabled_peer["version"], "enabled": False,
+    }))
+
+    stages = []
+    member_runs = []
+
+    async def model(_project, _session, member, instruction, materials, _budget, stage):
+        stages.append((stage, member["id"]))
+        if stage == "host":
+            return {
+                "action": "discuss", "topic": "边界验证", "content": "请发起员执行。",
+                "board": "目标：边界验证。",
+                "assignments": [{"name": "发起员", "role": "participant", "task": "检查路由"}],
+            }
+        if stage == "summary":
+            pytest.fail("Non-host member ID with summarize=true must never trigger coordinator summary")
+        member_runs.append(member["id"])
+        if member["id"] == worker["id"]:
+            return {
+                "content": "尝试点名普通成员与停用成员并带 summarize。",
+                "follow_ups": [
+                    {"target_agent_id": enabled_peer["id"], "task": "请复核", "summarize": True},
+                    {"target_agent_id": disabled_peer["id"], "task": "不该送达", "summarize": True},
+                ],
+            }
+        return {"content": "复核员已完成复核。"}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    state = await _send_and_wait(client, project, session, "测试误带 summarize 的成员点名", "summarize-guard")
+
+    assert member_runs == [worker["id"], enabled_peer["id"]]
+    assert all(stage != "summary" for stage, _ in stages)
+    worker_msg = next(m for m in state["messages"] if m["content"] == "尝试点名普通成员与停用成员并带 summarize。")
+    assert worker_msg["assignments"] == [{"agent_id": enabled_peer["id"], "name": "复核员", "task": "请复核"}]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("legacy_entry_without_report", [False, True], ids=["new-entry", "legacy-db-hydrate"])
+async def test_resumed_downstream_receives_full_upstream_report_not_just_summary(
+    roundtable_api, monkeypatch, legacy_entry_without_report,
+):
+    import main
+    from agent_assistants import roundtable_store as store
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
+    downstream_attempts = 0
+    seen_dependencies = []
+
+    async def model(_project, _session, member, instruction, materials, _budget, stage):
+        nonlocal downstream_attempts
+        if stage == "host":
+            return {
+                "action": "discuss", "topic": "流中断续跑", "content": "先上游后下游。",
+                "board": "目标：流中断续跑。",
+                "assignments": [
+                    {"name": "上游", "role": "producer", "task": "交付回执"},
+                    {"name": "下游", "role": "verifier", "task": "核验上游回执", "depends_on": ["上游"]},
+                ],
+            }
+        if member["name"] == "上游":
+            return {"content": "PRE-21d625e5", "summary": "已交付上游回执。"}
+        downstream_attempts += 1
+        seen_dependencies.append(materials["dependencies"])
+        if downstream_attempts == 1:
+            raise RuntimeError("stream disconnected before completion")
+        return {"content": "已核验 PRE-21d625e5。"}
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    await send(client, project, session, "执行上下游验收", "stream-reset-resume")
+    partial = await wait_for_round(client, project, session, "partial")
+    assert partial["resume_from_round_id"] is not None
+
+    if legacy_entry_without_report:
+        # Simulate an older persisted DB whose topic entry only stored summary content.
+        def strip_report(_session, state):
+            for entry in state["topics"][state["topic_id"]]["entries"]:
+                entry.pop("report", None)
+        await main.project_manager.run_db(project.id, lambda _: store.update(project.id, session, strip_report))
+
+    resumed = successful(await client.post(f"{route(session)}/resume", json={
+        "project_id": project.id, "from_round_id": partial["resume_from_round_id"],
+    }))
+    assert resumed["paused"] is False
+    async with asyncio.timeout(5):
+        while True:
+            done = await snapshot(client, project, session)
+            if done["rounds"][-1]["status"] not in {"queued", "running"}:
+                break
+            await asyncio.sleep(0.01)
+    assert done["rounds"][-1]["status"] == "succeeded", done["rounds"]
+    assert downstream_attempts == 2
+    resumed_dep = seen_dependencies[-1][0]
+    assert resumed_dep["content"] == "已交付上游回执。"
+    assert resumed_dep.get("report") == "PRE-21d625e5"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error_text,expected_code", [
+    ("Quota exceeded. Check your plan and billing details.", "roundtable_provider_balance"),
+    ("HTTP 429 insufficient_quota: You exceeded your current quota.", "roundtable_provider_balance"),
+    ("HTTP 402 Payment Required", "roundtable_provider_balance"),
+    ("HTTP 429 Too Many Requests: rate limit exceeded", "roundtable_rate_limit"),
+])
+async def test_quota_exhaustion_is_classified_as_provider_balance_not_generic_engine_error(
+    roundtable_api, monkeypatch, error_text, expected_code,
+):
+    import main
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
+
+    async def failing_host(*_args, **_kwargs):
+        raise RuntimeError(error_text)
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", failing_host)
+    await send(client, project, session, "测试额度错误分类", f"quota-{expected_code}")
+    failed = await wait_for_round(client, project, session, "failed")
+    assert failed["rounds"][-1]["error"] == expected_code
+
+
+@pytest.mark.anyio
+async def test_member_quota_exhaustion_surfaces_provider_balance_error_on_partial_round(
+    roundtable_api, monkeypatch,
+):
+    import main
+
+    client, project, _ = roundtable_api
+    session = successful(await client.post(CHAT, json={
+        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+    }))["id"]
+
+    async def model(_project, _session, member, _instruction, _materials, _budget, stage):
+        if stage == "host":
+            return {
+                "action": "discuss", "topic": "成员额度", "content": "派给成员。",
+                "board": "目标：成员额度。",
+                "assignments": [{"name": "开发", "role": "engineering", "task": "执行"}],
+            }
+        raise RuntimeError("Quota exceeded. Check your plan and billing details.")
+
+    monkeypatch.setattr(main.roundtable_module, "_model_turn", model)
+    await send(client, project, session, "触发成员额度耗尽", "member-quota")
+    partial = await wait_for_round(client, project, session, "partial")
+    assert partial["rounds"][-1]["error"] == "roundtable_provider_balance"

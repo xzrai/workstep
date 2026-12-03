@@ -8,6 +8,8 @@ export interface RoundtableMember {
   role: string
   prompt: string
   version: number
+  avatar_shape?: string
+  avatar_color?: string
   enabled?: boolean
   has_spoken?: boolean
   can_delete?: boolean
@@ -76,13 +78,6 @@ export interface RoundtableSnapshot {
   drafts: Array<{ id: string; content: string; target_agent_id?: string | null; pending_round_id?: string; processing?: boolean; delivery_unconfirmed?: boolean }>
 }
 
-export interface RoundtablePlan {
-  id: string
-  title: string
-  content: string
-  status: 'current' | 'stale'
-}
-
 export function supportsRoundtable(projectId: string) {
   const project = useProjectStore.getState().projects.find(item => item.id === projectId)
   return Boolean(project && project.type !== 'remote')
@@ -104,10 +99,8 @@ export const roundtableApi = {
   get: (sessionId: string, projectId: string) => request<RoundtableSnapshot>(route(sessionId, projectId)),
   getMessage: (sessionId: string, projectId: string, messageId: string) =>
     request<RoundtableMessage>(`/chat-sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}?project_id=${encodeURIComponent(projectId)}`),
-  getPlan: (sessionId: string, projectId: string, planId: string) =>
-    request<RoundtablePlan>(route(sessionId, projectId, `/plans/${encodeURIComponent(planId)}`)),
-  handoffPlan: (sessionId: string, projectId: string, planId: string, workflowId: string) =>
-    change<{ task_id: string }>(sessionId, projectId, `/plans/${encodeURIComponent(planId)}/handoff`, { workflow_id: workflowId }),
+  handoffBoard: (sessionId: string, projectId: string, topicId: string, workflowId: string, board: string) =>
+    change<{ task_id: string }>(sessionId, projectId, `/board/${encodeURIComponent(topicId)}/handoff`, { workflow_id: workflowId, board }),
   send: (
     sessionId: string, projectId: string,
     payload: { content: string; target_agent_id?: string; immediate: true; reset_session?: boolean } | { draft_id: string } | { draft_ids: string[]; target_agent_id: string },
@@ -119,10 +112,10 @@ export const roundtableApi = {
     change(sessionId, projectId, '/resume', { from_round_id: fromRoundId }),
   updateMember: (
     sessionId: string, projectId: string, member: RoundtableMember,
-    patch: Partial<Pick<RoundtableMember, 'name' | 'enabled' | 'engine' | 'prompt' | 'model' | 'provider_id' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier' | 'permission_mode'>>,
+    patch: Partial<Pick<RoundtableMember, 'avatar_shape' | 'avatar_color' | 'name' | 'enabled' | 'engine' | 'prompt' | 'model' | 'provider_id' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier' | 'permission_mode'>>,
   ) => change(sessionId, projectId, `/members/${encodeURIComponent(member.id)}`, { ...patch, version: member.version }, 'PATCH'),
   createMember: (sessionId: string, projectId: string, input: {
-    name: string; prompt: string; engine: string; model?: string | null; provider_id?: string | null;
+    avatar_shape?: string; avatar_color?: string; name: string; prompt: string; engine: string; model?: string | null; provider_id?: string | null;
     fast_model?: string | null; vision_model?: string | null; thinking_effort?: string | null; service_tier?: string | null;
   }) => change<RoundtableSnapshot>(sessionId, projectId, '/members', input),
   deleteMember: (sessionId: string, projectId: string, memberId: string) =>

@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Arbeitsbereich und Chat-Eingabe nach tatsächlicher Anwendung des Sternenhimmel-Skins",
-          "caption": "Demo-Arbeitsbereich mit tatsächlich angewendetem Skin „星际 · 静谧星海“. Die Unterhaltung ist leer, es wurde nichts gesendet und Skripte sind ausgeschaltet. Bildnachweis des Hintergrunds: ESO/S. Brunier · mit AI kombinierte Bearbeitung."
+          "alt": "Arbeitsbereich und Chat-Eingabe mit angewendetem hellem Erscheinungsbild",
+          "caption": "Tatsächlicher Arbeitsbereich mit angewendetem hellem Demo-Erscheinungsbild; die leere Unterhaltung wurde nicht gesendet."
         }
       },
       {
         "title": "Skins und Sprachen im Chat erstellen",
         "steps": [
-          "Mit Host-Verwaltungsrechten klicken Sie auf „Über Änderungen am Erscheinungsbild sprechen“, wählen im Konfigurationsmenü des Chats eine verfügbare Engine und senden Ihren Wunsch, etwa „Verwende „星际 · 静谧星海“ als Grundlage, behalte den Sternenhintergrund bei und nutze einen Aufwärtspfeil für die Sendeschaltfläche“. Vorschläge und vorausgefüllte Anweisungen werden nicht automatisch gesendet. Eine Skin-Formatversion müssen Sie nicht auswählen.",
+          "Mit Host-Verwaltungsrechten klicken Sie auf „Über Änderungen am Erscheinungsbild sprechen“, wählen im Konfigurationsmenü des Chats eine verfügbare Engine und senden Ihren Wunsch, etwa „Verwende „das standardmäßige weiße Erscheinungsbild“ als Grundlage, behalte einen hellen Hintergrund bei und nutze einen Aufwärtspfeil für die Sendeschaltfläche“. Vorschläge und vorausgefüllte Anweisungen werden nicht automatisch gesendet. Eine Skin-Formatversion müssen Sie nicht auswählen.",
           "Links befindet sich der Chat, rechts Bearbeitung und Vorschau; auf dem Smartphone wechseln Sie über Registerkarten. Passen Sie Name, Farben, Schriftart, Größe, Sendeicon oder Layout an und klicken Sie auf „Anpassungen speichern“, um denselben Entwurf zu aktualisieren. Vor dem Senden wird auch automatisch gespeichert; nach der Generierung wird das Paket neu eingelesen. Während der Ausführung ist die Bearbeitung gesperrt; lesen Sie bei Versionskonflikten zuerst neu ein. Prüfen Sie im Erstellungsfenster die Chat-Beispiele für Desktop und Smartphone. Nach dem Speichern in der Skin-Bibliothek können Sie zusätzlich Aufgabenboard- und Workflow-Beispiele prüfen.",
           "Fordern Sie im selben Chat ein Sprachpaket an, etwa Spanisch hinzufügen, Aussehen behalten, und wählen rechts Sprache. Nach Erzeugung wird automatisch gelesen; Lesen und validieren prüft bei Bedarf Paketordner, Abdeckung, fehlende Texte und Beispiele.",
           "Für Skins Aussehen speichern und Vorschau anzeigen, für Sprache Installieren und Vorschau anzeigen wählen und in der Vorschauleiste bestätigen oder abbrechen. Bibliotheksspeicherung ist keine persönliche Anwendung. Exportieren Sie ZIP zur Wiederverwendung; prüfen Sie vor gleichnamigem Import/Update die Ersetzung."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Chat-, Editor- und Vorschaubereich des Designfensters",
-          "caption": "Das tatsächliche Erstellungsfenster nach dem Einlesen des Sternenhimmel-Pakets, rechts mit Anpassungen und Desktop-Vorschau. Die Anforderung links wurde noch nicht gesendet; es gab keinen Modellaufruf."
+          "caption": "Tatsächlicher Gestaltungsdialog mit hellem Entwurf sowie Anpassungen und PC-Vorschau rechts; die Anfrage links wurde nicht gesendet und kein Modell aufgerufen."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Schalter zum Ausführen von Skin-Skripten und Einstiege zu Erweiterungsfunktionen",
-          "caption": "Skriptschalter des Sternenhimmel-Skins sowie Einstiege für ZIP-Export, Vorschau und Anwenden. Die Skripte sind derzeit ausgeschaltet; Aufnahmen laufender Erweiterungen und des Ergebnisses ihrer Deaktivierung fehlen noch."
+          "caption": "ZIP-Export, Vorschau und Anwenden eines hellen benutzerdefinierten Skins; dieses Demo-Paket enthält kein Skript. Ausführung und Deaktivierung von Erweiterungen sind nicht dargestellt."
         }
       },
       {

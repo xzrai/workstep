@@ -68,6 +68,31 @@
 }
 
 @media (max-width: 1023px) {
+  .roundtable-chat .task-chat-history-scroll:has(.roundtable-welcome) {
+    padding: 0;
+  }
+
+  .roundtable-welcome {
+    margin: 0 auto;
+    padding: var(--space-3) 0;
+  }
+
+  .roundtable-welcome-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+    gap: var(--space-2);
+  }
+
+  .roundtable-welcome-copy { display: contents; }
+  .roundtable-welcome-copy h2 { margin: 0; }
+  .roundtable-welcome-art { width: min(100%, 236px, 29dvh); }
+  .roundtable-welcome-starters {
+    order: 1;
+    justify-self: center;
+    width: min(76%, 440px);
+    gap: var(--space-3);
+    margin: 0;
+  }
   .roundtable-welcome-starter.btn { min-height: var(--mobile-control-regular); }
 }
 

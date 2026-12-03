@@ -1,3 +1,5 @@
+import RoundtableShapeAvatar from './RoundtableShapeAvatar'
+import type { MemberAppearance } from './roundtableAvatars'
 import Icon from '../Icon'
 
 const roles = {
@@ -41,7 +43,8 @@ export function roundtableRole(role?: string, name?: string): keyof typeof roles
     ?? specialties.find(([, pattern]) => pattern.test(key))?.[0] ?? 'member'
 }
 
-export default function RoundtableAvatar({ role, name, initials, compact = false }: {
+export default function RoundtableAvatar({ role, name, initials, appearance, compact = false }: {
+  appearance?: MemberAppearance
   role?: string
   name?: string
   initials?: string
@@ -49,6 +52,6 @@ export default function RoundtableAvatar({ role, name, initials, compact = false
 }) {
   const key = roundtableRole(role, name)
   return <span className={compact ? 'roundtable-role-avatar' : 'roundtable-message-avatar'} data-role={key} aria-hidden="true">
-    {initials || <Icon name={roles[key]} />}
+    {appearance ? <RoundtableShapeAvatar appearance={appearance} /> : initials || <Icon name={roles[key]} />}
   </span>
 }

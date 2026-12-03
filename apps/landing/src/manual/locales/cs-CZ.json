@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Pracovní prostředí a vstup konverzace po skutečném použití hvězdného vzhledu",
-          "caption": "Demonstrační prostředí se skutečně použitým vzhledem „星际 · 静谧星海“. Konverzace je prázdná, nic nebylo odesláno a skripty jsou vypnuté. Autorství pozadí: ESO/S. Brunier · kombinovaná úprava s využitím AI."
+          "alt": "Pracovní plocha a vstup chatu s použitým světlým vzhledem",
+          "caption": "Skutečná pracovní plocha s použitým světlým ukázkovým vzhledem; prázdná konverzace nebyla odeslána."
         }
       },
       {
         "title": "Vytvářejte vzhledy a jazyky prostřednictvím chatu",
         "steps": [
-          "S oprávněním správce hostitele klikněte na „Probrat změnu vzhledu“, v nabídce konfigurace chatu vyberte dostupný engine a odešlete požadavek, například „Použij jako základ vzhled „星际 · 静谧星海“, zachovej hvězdné pozadí a pro tlačítko odeslání použij šipku nahoru“. Návrhy ani předvyplněné pokyny se neodesílají automaticky; verzi formátu vzhledu vybírat nemusíte.",
+          "S oprávněním správce hostitele klikněte na „Probrat změnu vzhledu“, v nabídce konfigurace chatu vyberte dostupný engine a odešlete požadavek, například „Použij jako základ vzhled „výchozí bílý vzhled“, zachovej světlé pozadí a pro tlačítko odeslání použij šipku nahoru“. Návrhy ani předvyplněné pokyny se neodesílají automaticky; verzi formátu vzhledu vybírat nemusíte.",
           "Vlevo je chat, vpravo editor a náhled; na telefonu přepínejte karty. Upravte název, barvy, písmo, velikost, ikonu odeslání nebo rozložení a klikněte na „Uložit úpravy“, čímž zapíšete změny do stejného konceptu. Ukládá se také automaticky před odesláním a po dokončení generování se balíček znovu načte. Během běhu nelze upravovat; při konfliktu verzí nejprve načtěte znovu. V okně tvorby zkontrolujte ukázky chatu pro počítač a telefon. Po uložení do knihovny vzhledů lze zkontrolovat také ukázky nástěnky úkolů a pracovního postupu.",
           "Pro jazykový balíček se zeptejte ve stejném chatu, například: Přidejte španělštinu při zachování vzhledu. Přepněte pravou stranu na Jazyk. Načte se po generaci; pomocí Číst a ověřovat zkontrolujte jeho adresář, pokrytí, chybějící řetězce a příklady.",
           "Pro vzhledy klepněte na Uložit vzhled a náhled; pro jazyky, Instalace a náhled. Potvrďte nebo zrušte na panelu náhledu. Uložení do knihovny nepotvrzuje osobní přihlášku. Exportujte ZIP, abyste je mohli znovu použít, a zkontrolujte výzvy k výměně, zda neobsahují importy nebo aktualizace stejného ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Chat a oblasti úprav/náhledu při vytváření vzhledu",
-          "caption": "Skutečné okno tvorby po načtení balíčku hvězdného vzhledu, s úpravami a náhledem pro počítač vpravo. Požadavek vlevo dosud nebyl odeslán a model nebyl volán."
+          "caption": "Skutečné okno tvorby se světlým návrhem, úpravami a náhledem PC vpravo; požadavek vlevo nebyl odeslán a model nebyl volán."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Přepínač spouštění skriptů vlastního vzhledu a vstupy k rozšířeným funkcím",
-          "caption": "Přepínač skriptů hvězdného vzhledu a ovládání exportu ZIP, náhledu a použití. Skripty jsou nyní vypnuté; snímky běžících rozšíření a výsledku jejich vypnutí ještě chybějí."
+          "caption": "Export ZIP, náhled a použití světlého vlastního vzhledu; tento ukázkový balíček neobsahuje skript. Výsledky spuštění a deaktivace rozšíření nejsou zobrazeny."
         }
       },
       {

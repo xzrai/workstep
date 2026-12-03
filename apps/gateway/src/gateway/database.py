@@ -19,7 +19,7 @@ from gateway.config import GatewaySettings
 from gateway.models import PlatformSetting
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
-HEAD_REVISION = "0053_reusable_invitation_links"
+HEAD_REVISION = "0054_webrtc_registration"
 
 
 def safe_database_location(url: str) -> tuple[str, str]:

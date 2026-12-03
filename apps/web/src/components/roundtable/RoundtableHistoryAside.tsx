@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import type { RoundtableSnapshot } from '../../api/roundtable'
+import { thinkingEffortLabel } from '../../utils/thinkingEffort'
 import { engineLabel } from '../../engineMeta'
 import { useI18n } from '../../i18n'
 import Button from '../Button'
@@ -205,6 +206,7 @@ export default function RoundtableHistoryAside({
           const note = roundtableRoleDescription(member.role, member.name) ?? member.prompt.trim()
           const engine = engineLabel(member.engine ?? 'tau', t)
           const model = member.model || t('chatInput.defaultModel')
+          const effort = member.thinking_effort ? thinkingEffortLabel(member.thinking_effort, t) : t('coord.thinkingEffortDefault')
           const detailsId = `${id}-member-${member.id}`
           return <li key={member.id} className="roundtable-member-branch" data-member-id={member.id}
             data-phase={item.phase} data-enabled={member.enabled !== false}>
@@ -237,7 +239,7 @@ export default function RoundtableHistoryAside({
                   select(member.id)
                 }}>
                 <span className="roundtable-member-avatar">
-                  <RoundtableAvatar role={member.role} name={member.name} compact />
+                  <RoundtableAvatar appearance={member} role={member.role} name={member.name} compact />
                   {activeAgentIds?.has(member.id) && <span className="roundtable-member-progress"><Spinner size="100%" /></span>}
                 </span>
                 <span className="roundtable-member-content">
@@ -247,10 +249,12 @@ export default function RoundtableHistoryAside({
                   </span>
                   <span id={detailsId} className="roundtable-member-details">
                     {note && <span className="roundtable-member-note" title={note}>{note}</span>}
-                    <span className="roundtable-member-config" title={`${engine} · ${model}`}>
+                    <span className="roundtable-member-config" title={`${engine} · ${model} · ${effort}`}>
                       <span className="roundtable-member-engine">{engine}</span>
                       <span aria-hidden="true"> · </span>
                       <span className="roundtable-member-model">{model}</span>
+                      <span aria-hidden="true"> · </span>
+                      <span>{effort}</span>
                     </span>
                   </span>
                 </span>

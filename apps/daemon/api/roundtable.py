@@ -1,5 +1,7 @@
 """Project roundtable API."""
 
+from agent_assistants.roundtable_avatars import AvatarShape, AvatarColor
+
 import asyncio
 from typing import Literal
 
@@ -63,6 +65,8 @@ class DraftBatchRequest(ProjectRequest):
 
 
 class MemberSettings(ProjectRequest):
+    avatar_shape: AvatarShape | None = None
+    avatar_color: AvatarColor | None = None
     enabled: bool = True
     engine: str = Field(default="", min_length=1, max_length=128)
     role: str | None = Field(default=None, min_length=1, max_length=80)
@@ -115,6 +119,10 @@ class ResetRequest(ProjectRequest):
 
 class HandoffRequest(ProjectRequest):
     workflow_id: str = Field(min_length=1, max_length=100)
+
+
+class BoardHandoffRequest(HandoffRequest):
+    board: str = Field(min_length=1)
 
 
 def _module():
@@ -239,6 +247,15 @@ async def get_plan(session_id: str, plan_id: str, project_id: str = Query(...)):
 
 @router.post("/plans/{plan_id}/handoff")
 async def handoff_plan(session_id: str, plan_id: str, req: HandoffRequest):
+    return await _handoff(session_id, plan_id, req)
+
+
+@router.post("/board/{topic_id}/handoff")
+async def handoff_board(session_id: str, topic_id: str, req: BoardHandoffRequest):
+    return await _handoff(session_id, topic_id, req, board=req.board)
+
+
+async def _handoff(session_id: str, source_id: str, req: HandoffRequest, *, board: str | None = None):
     from agent_assistants.roundtable_handoff import PlanUnavailable, handoff
     from main import event_bus, project_manager, task_service
     from services.workflow_definition import WorkflowValidationError
@@ -247,7 +264,7 @@ async def handoff_plan(session_id: str, plan_id: str, req: HandoffRequest):
     if task_service is None:
         raise HTTPException(503, "Task service is unavailable")
     try:
-        return await handoff(project_manager, task_service, event_bus, req.project_id, session_id, plan_id, req.workflow_id)
+        return await handoff(project_manager, task_service, event_bus, req.project_id, session_id, source_id, req.workflow_id, board=board)
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
     except PlanUnavailable as exc:

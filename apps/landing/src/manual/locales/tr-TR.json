@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Yıldızlı gökyüzü teması gerçekten uygulandıktan sonraki çalışma alanı ve sohbet giriş bölümü",
-          "caption": "«星际 · 静谧星海» temasının gerçekten uygulandığı demo çalışma alanı; sohbet boş, mesaj gönderilmedi ve betikler kapalı. Arka plan atfı: ESO/S. Brunier · yapay zekâ ile görüntü birleştirme yoluyla uyarlama."
+          "alt": "Açık renkli görünüm uygulanmış çalışma alanı ve sohbet girişi",
+          "caption": "Açık renkli demo görünümü uygulanmış gerçek çalışma alanı; boş sohbet gönderilmedi."
         }
       },
       {
         "title": "Sohbet aracılığıyla görünümler ve diller oluşturun",
         "steps": [
-          "Ana makine yönetim izniyle «Görünümü nasıl değiştireceğimizi konuşalım» seçeneğine tıklayın, sohbet yapılandırma menüsünden kullanılabilir bir motor seçin ve örneğin ««星际 · 静谧星海» temasını temel al, yıldızlı gökyüzü arka planını koru ve gönder düğmesinde yukarı ok kullan» isteğini gönderin. Öneriler ve önceden doldurulmuş istemler otomatik gönderilmez; tema biçimi sürümü seçmeniz gerekmez.",
+          "Ana makine yönetim izniyle «Görünümü nasıl değiştireceğimizi konuşalım» seçeneğine tıklayın, sohbet yapılandırma menüsünden kullanılabilir bir motor seçin ve örneğin ««varsayılan beyaz görünümü» temasını temel al, açık renkli arka planı koru ve gönder düğmesinde yukarı ok kullan» isteğini gönderin. Öneriler ve önceden doldurulmuş istemler otomatik gönderilmez; tema biçimi sürümü seçmeniz gerekmez.",
           "Solda sohbet, sağda düzenleme ve önizleme bulunur; telefonda sekmelerle geçiş yapılır. Adı, renkleri, yazı tipini, boyutunu, gönder simgesini veya düzeni ayarlayıp «İnce ayarları kaydet» ile aynı taslağı güncelleyin. Göndermeden önce de otomatik kaydedilir ve üretim bitince yeniden okunur. Çalışırken düzenleme yapılamaz; sürüm çakışmasında önce taslağı yeniden okuyun. Oluşturma penceresinde bilgisayar ve telefon sohbet örneklerini kontrol edin; tema kitaplığına kaydettikten sonra görev panosu ve iş akışı örneklerini de inceleyebilirsiniz.",
           "Bir dil paketi için aynı sohbette şunu sorun: Görünümü korurken İspanyolca ekleyin. Sağ tarafı Dil olarak değiştirin. Nesilden sonra yüklenir; Dizinini, kapsamını, eksik dizeleri ve örnekleri kontrol etmek için Okuma ve doğrulamayı kullanın.",
           "Dış görünümler için Görünümü ve önizlemeyi kaydet'i tıklayın; diller için Kurulum ve önizleme. Önizleme çubuğunda onaylayın veya iptal edin. Kütüphaneye kaydedilmesi kişisel başvuruyu onaylamaz. Yeniden kullanmak için ZIP'yu dışa aktarın ve aynı kimlikli içe aktarmalar veya güncellemeler için değiştirme istemlerini inceleyin."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Görünüm oluşturmada sohbet ve düzenleme/önizleme alanları",
-          "caption": "Yıldızlı gökyüzü tema paketi okunduktan sonraki gerçek oluşturma penceresi; sağda ince ayarlar ve bilgisayar önizlemesi bulunuyor. Soldaki istek henüz gönderilmedi ve model çağrılmadı."
+          "caption": "Açık renkli taslak, sağda ince ayarlar ve PC önizlemesi bulunan gerçek oluşturma penceresi; soldaki istek gönderilmedi ve model çağrılmadı."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Özel temanın betik çalıştırma anahtarı ve uzantı girişleri",
-          "caption": "Yıldızlı gökyüzü temasının betik anahtarı, ZIP dışa aktarma, önizleme ve uygulama girişleri. Betikler şu anda kapalı; uzantıların çalışmasını ve devre dışı bırakma sonucunu gösteren görüntüler hâlâ eksik."
+          "caption": "Açık renkli özel temanın ZIP dışa aktarma, önizleme ve uygulama girişleri; bu demo paketi betik içermez. Uzantı çalıştırma ve devre dışı bırakma sonuçları gösterilmez."
         }
       },
       {

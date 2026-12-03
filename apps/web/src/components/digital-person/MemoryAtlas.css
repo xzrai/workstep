@@ -198,3 +198,37 @@
   .digital-home--atlas .digital-home-caption-frame{padding-block-start:calc(var(--mobile-control-touch) + var(--space-3))}
   .digital-home--atlas:has(.digital-home-caption-frame>.atlas-detail) .atlas-camera{visibility:hidden;pointer-events:none}
 }
+
+/* The star field follows the active skin; the original night palette stays intact. */
+:root[data-skin-scheme="light"] .digital-home.digital-home--atlas{
+  --home-canvas:var(--bg);--home-ink:var(--text-primary);--home-muted:var(--text-muted);
+  --home-accent:var(--accent);--home-activity-highlight:var(--accent-light);
+  background:var(--home-canvas);
+}
+:root[data-skin-scheme="light"] .digital-home--atlas:not(.digital-home--chat) .digital-home-main{background:var(--bg)}
+:root[data-skin-scheme="light"] .memory-atlas{background:var(--bg);color:var(--text-primary)}
+:root[data-skin-scheme="light"] .atlas-backdrop{
+  --atlas-backdrop-star:var(--text-tertiary);--atlas-backdrop-warm:var(--accent);
+  opacity:.35;
+}
+:root[data-skin-scheme="light"] .memory-atlas .atlas-star{color:var(--text-muted)}
+:root[data-skin-scheme="light"] .memory-atlas .atlas-star[data-kind="event"]{color:var(--text-secondary)}
+:root[data-skin-scheme="light"] .memory-atlas .atlas-star[data-kind="preference"]{color:var(--danger)}
+:root[data-skin-scheme="light"] .memory-atlas .atlas-star[data-kind="experience"]{color:var(--success)}
+:root[data-skin-scheme="light"] .memory-atlas .atlas-star[data-kind="fact"]{color:var(--accent)}
+:root[data-skin-scheme="light"] .memory-atlas .atlas-star:focus-visible{outline-color:var(--accent)}
+:root[data-skin-scheme="light"] .atlas-star i{background:radial-gradient(circle,currentColor 0%,currentColor 62%,transparent 75%)}
+:root[data-skin-scheme="light"] .atlas-star[aria-pressed="true"]::after{border-color:var(--accent)}
+:root[data-skin-scheme="light"] .atlas-link-core{stroke:var(--accent)}
+:root[data-skin-scheme="light"] .atlas-link-halo{stroke:var(--accent)}
+:root[data-skin-scheme="light"] .atlas-star[data-linked]::after,
+:root[data-skin-scheme="light"] .atlas-star i.atlas-ignition{background:var(--accent);color:var(--accent);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 40%,transparent)}
+:root[data-skin-scheme="light"] .atlas-camera .btn,
+:root[data-skin-scheme="light"] .atlas-detail,
+:root[data-skin-scheme="light"] .atlas-controls>span{background:var(--surface);color:var(--text-primary);border-color:var(--border)}
+:root[data-skin-scheme="light"] .atlas-camera .btn:hover,
+:root[data-skin-scheme="light"] .atlas-detail .atlas-preview-close:hover{background:var(--accent-light);color:var(--accent)}
+:root[data-skin-scheme="light"] .atlas-preview-header{border-color:var(--border-soft)}
+:root[data-skin-scheme="light"] .atlas-detail :is(.atlas-preview-action,.atlas-preview-close){color:var(--text-accent)}
+:root[data-skin-scheme="light"] .digital-home--atlas .digital-home-header{border-color:var(--border-soft)}
+:root[data-skin-scheme="light"] .digital-home--atlas .digital-home-voice-dock{--bg:var(--home-canvas);--surface:var(--accent-light)}

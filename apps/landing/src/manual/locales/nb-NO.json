@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Arbeidsområde og chatfelt med stjernehimmeltemaet tatt i bruk",
-          "caption": "Demoarbeidsområde med «星际 · 静谧星海» tatt i bruk; samtalen er tom, ingen meldinger er sendt, og skriptene er slått av. Bakgrunnskreditering: ESO/S. Brunier · bearbeidet med KI-basert sammensmelting."
+          "alt": "Arbeidsområde og chatfelt med det lyse utseendet tatt i bruk",
+          "caption": "Det faktiske arbeidsområdet med det lyse demoutseendet tatt i bruk; den tomme samtalen er ikke sendt."
         }
       },
       {
         "title": "Lag skinn og språk gjennom chat",
         "steps": [
-          "Med administratortilgang til verten klikker du på «La oss snakke om utseendet», velger en tilgjengelig motor i chatens konfigurasjonsmeny og sender ønsket, for eksempel «Bruk «星际 · 静谧星海» som utgangspunkt, behold stjernehimmelbakgrunnen og bruk en pil opp på sendeknappen». Forslag og forhåndsutfylte instruksjoner sendes ikke automatisk. Du trenger ikke velge temaformatversjon.",
+          "Med administratortilgang til verten klikker du på «La oss snakke om utseendet», velger en tilgjengelig motor i chatens konfigurasjonsmeny og sender ønsket, for eksempel «Bruk «det hvite standardutseendet» som utgangspunkt, behold en lys bakgrunn og bruk en pil opp på sendeknappen». Forslag og forhåndsutfylte instruksjoner sendes ikke automatisk. Du trenger ikke velge temaformatversjon.",
           "Chatten er til venstre, redigering og forhåndsvisning til høyre; på telefon bytter du med faner. Juster navn, farger, skrifttype, skriftstørrelse, sendeikon eller oppsett og velg «Lagre justeringer» for å skrive til samme utkast. Det lagres også automatisk før sending og leses på nytt etter generering. Redigering er sperret under kjøring; ved versjonskonflikt leser du inn utkastet på nytt først. I opprettingsvinduet kontrollerer du chat-eksemplene for PC og telefon; etter lagring i temabiblioteket kan du også kontrollere eksemplene for oppgavetavle og arbeidsflyt.",
           "For en språkpakke, spør i samme chat, for eksempel: Legg til spansk mens du bevarer utseendet. Bytt høyre side til Språk. Den laster etter generasjon; bruk Les og valider for å sjekke katalogen, dekningen, manglende strenger og eksempler.",
           "For skall, klikk Lagre utseende og forhåndsvisning; for språk, Installer og forhåndsvis. Bekreft eller avbryt i forhåndsvisningslinjen. Lagring i biblioteket bekrefter ikke personlig søknad. Eksporter ZIP for å gjenbruke, og inspiser erstatningsmeldinger for import eller oppdateringer med samme ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Chat og redigering/forhåndsvisningsområder i oppretting av utseende",
-          "caption": "Det faktiske opprettingsvinduet etter innlesing av stjernehimmeltemaets pakke, med justeringer og PC-forhåndsvisning til høyre. Ønsket til venstre er ikke sendt, og ingen modell er kalt."
+          "caption": "Det faktiske utformingsvinduet med et lyst utkast, justeringer og PC-forhåndsvisning til høyre; forespørselen til venstre er ikke sendt, og ingen modell er kalt."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Bryter for skript i et egendefinert tema og innganger til utvidelser",
-          "caption": "Skriptbryter, ZIP-eksport, forhåndsvisning og bruk av stjernehimmeltemaet. Skriptene er slått av; bilder av utvidelser som kjører og resultatet etter deaktivering mangler fortsatt."
+          "caption": "ZIP-eksport, forhåndsvisning og bruk av et lyst egendefinert tema; denne demopakken inneholder ikke skript. Resultater fra kjøring og deaktivering av utvidelser vises ikke."
         }
       },
       {

@@ -1,3 +1,5 @@
+import { pickRoundtableStarters } from '../src/components/roundtable/roundtableStarters'
+import { zhCN } from '../src/i18n/locales/zh-CN'
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -15,6 +17,16 @@ import { useUserSettingsStore } from '../src/stores/userSettingsStore'
 import type { RoundtableSnapshot } from '../src/api/roundtable'
 import { refreshRoundtable } from '../src/components/roundtable/useRoundtable'
 import { useSidebarSessionActions } from '../src/hooks/useSidebarSessionActions'
+
+test('roundtable starters sample three distinct entries from the built-in catalog', () => {
+  const seen = new Set<string>()
+  for (let slot = 0; slot < 1000; slot++) {
+    const picks = pickRoundtableStarters(() => slot / 1000)
+    assert.equal(new Set(picks.map(item => item.title)).size, 3)
+    seen.add(picks[0].title)
+  }
+  assert.ok(seen.size > 30)
+})
 
 test('a new roundtable offers editable starter prompts until the first message arrives', async () => {
   const { window } = installDomEnvironment()
@@ -39,14 +51,21 @@ test('a new roundtable offers editable starter prompts until the first message a
       <RoundtableChat sessionId={sessionId} projectId="fixture" />
     </I18nProvider></MemoryRouter>))
     const starters = container.querySelectorAll<HTMLButtonElement>('.roundtable-welcome-starter')
-    assert.deepEqual([...starters].map(button => button.textContent), ['做一份计划', '改一处代码', '比较两种方案'])
+    const titles = [...starters].map(button => button.textContent)
+    assert.equal(new Set(titles).size, 3)
+    const catalog = Object.entries(zhCN.roundtable)
+    const promptFor = (title: string | null) => {
+      const key = catalog.find(([, value]) => value === title)?.[0]
+      return catalog.find(([name]) => name === key + 'Prompt')?.[1]
+    }
     const input = container.querySelector<HTMLTextAreaElement>('textarea')!
     await act(async () => starters[0].click())
     const first = input.value
-    assert.match(first, /验收清单/)
+    assert.equal(first, promptFor(titles[0]))
     await act(async () => starters[1].click())
     assert.ok(input.value.startsWith(first + '\n'))
-    assert.match(input.value, /清空按钮/)
+    assert.equal(input.value, first + '\n' + promptFor(titles[1]))
+    assert.deepEqual([...container.querySelectorAll('.roundtable-welcome-starter')].map(button => button.textContent), titles)
     assert.equal(document.activeElement === input, true)
     assert.equal(sends.length, 0)
     snapshot.messages = [{ id: 'first-message', role: 'user', content: '请先列出实施步骤。' }]
@@ -618,7 +637,7 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.doesNotMatch(container.querySelector('.roundtable-board-panel')?.textContent ?? '', /保留历史/)
     await act(async () => button('消息').click())
     assert.equal(button('消息').getAttribute('aria-selected'), 'true')
-    assert.equal(container.querySelector('[data-message-id="opinion"] .chat-message-avatar-anchor')?.textContent, '研发')
+    assert.equal(container.querySelector('[data-message-id="opinion"] svg.robot-avatar--shape')?.getAttribute('data-state'), 'done')
     assert.equal(container.querySelector('[data-message-id="request"] .task-message-target-tag')?.textContent, '@研发')
     assert.equal(container.querySelector('[data-message-id="opinion"] .task-message-target-tag')?.textContent, '@我')
     const reply = container.querySelector('[data-message-id="opinion"]')!
@@ -815,7 +834,7 @@ test('roundtable deep link uses its own history and routes host, member and pend
 
     await act(async () => window.happyDOM.setWindowSize({ width: 390, height: 844 }))
     assert.equal(request.querySelector('.chat-message-avatar')?.textContent, '陈晨')
-    assert.equal(container.querySelector('[data-message-id="stopped"] .chat-message-avatar')?.textContent, '协调')
+    assert.equal(container.querySelector('[data-message-id="stopped"] svg.robot-avatar--shape')?.getAttribute('data-state'), 'stopped')
   } finally {
     await act(async () => root.unmount())
     globalThis.fetch = originalFetch
@@ -828,11 +847,13 @@ test('roundtable deep link uses its own history and routes host, member and pend
 
 test('member list keeps the coordinator first and shows each member’s configuration', async () => {
   const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const people = Array.from({ length: 12 }, (_, i) => ({
     id: String(i), name: `成员 ${i}`, role: i === 0 ? 'host' : '核对客户端接口', prompt: '', version: 0,
     engine: i === 1 ? 'codex' : undefined, model: i === 1 ? 'client-model' : undefined,
+    thinking_effort: i === 1 ? 'high' : undefined,
   }))
   try {
     for (const count of [1, 5, 8, 12, 3]) {
@@ -845,11 +866,12 @@ test('member list keeps the coordinator first and shows each member’s configur
       assert.deepEqual(rows.map(row => row.querySelector('.roundtable-member-name')?.textContent),
         ['协调', ...members.filter(person => person.role !== 'host').map(person => person.name)])
       assert.equal(rows[0].querySelector('.roundtable-member-model')?.textContent, '默认')
+      assert.match(rows[0].querySelector('.roundtable-member-config')!.textContent!, / · 默认$/)
       if (count > 1) {
         const configured = rows.at(-1)!
         assert.equal(configured.querySelector('.roundtable-member-note')?.textContent, '核对客户端接口')
         assert.match(configured.querySelector('.roundtable-member-engine')?.textContent ?? '', /Codex/)
-        assert.equal(configured.querySelector('.roundtable-member-model')?.textContent, 'client-model')
+        assert.match(configured.querySelector('.roundtable-member-config')!.textContent!, /client-model · 高$/)
       }
     }
   } finally {

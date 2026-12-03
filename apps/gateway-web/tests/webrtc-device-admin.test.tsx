@@ -41,6 +41,7 @@ test('DeviceAdminPage renders WebRTC registered devices table and details withou
             webrtc_p2p_path: '/p2p/rtc-bound-1/',
           },
         ],
+        webrtc_pending: [{ id: "request-1", device_id: "rtc-new", name: "New Laptop" }],
         webrtc_devices: [
           {
             device_id: 'rtc-bound-1',
@@ -80,8 +81,14 @@ test('DeviceAdminPage renders WebRTC registered devices table and details withou
   assert.ok(await within(section).findByText('Home Linux'))
   assert.ok(within(section).getByText('203.0.113.10'))
   assert.ok(within(section).getByText('/p2p/rtc-signal-2/'))
-  assert.ok(within(section).getByText('仅信令注册'))
+  assert.equal(within(section).getAllByText('仅信令注册').length, 2)
   assert.equal(within(section).getAllByText('需输入本机配对密钥').length, 2)
+
+  const pending = within(section).getByRole('row', { name: /New Laptop/ })
+  assert.ok(within(pending).getByText('待审批'))
+  fireEvent.click(within(pending).getByRole('button', { name: '批准' }))
+  assert.ok(screen.getByRole('dialog', { name: '批准设备' }))
+  fireEvent.click(screen.getByRole('button', { name: '取消' }))
 
   // Managed device row indicates WebRTC P2P online status too.
   assert.ok(screen.getByText('WebRTC P2P 在线'))

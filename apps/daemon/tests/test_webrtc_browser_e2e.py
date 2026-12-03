@@ -1202,6 +1202,10 @@ async def test_gateway_chromium_direct_webrtc_key_required_and_admin_e2e(tmp_pat
                     )
                 ).status_code == 204
 
+            # Admit the additional signaling-only fixture registered below.
+            assert (await gw_client.put("/api/admin/device-approval-policy",
+                headers={"X-CSRF-Token": csrf}, json={"mode": "automatic"})).status_code == 200
+
             ident_dir = cfg_dir / "gateway-identities"
             ident_dir.mkdir(parents=True, exist_ok=True)
             ident_name = "platform-" + hashlib.sha256(f"{gateway_id}:{gw_fingerprint}".encode()).hexdigest() + ".json"

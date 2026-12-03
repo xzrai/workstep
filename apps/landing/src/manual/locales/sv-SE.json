@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Arbetsyta och chattens inmatningsfält med stjärnhimmeltemat tillämpat",
-          "caption": "Demoarbetsyta med «星际 · 静谧星海» tillämpat; samtalet är tomt, inga meddelanden har skickats och skripten är avstängda. Bakgrundens upphov: ESO/S. Brunier · bearbetning med AI-baserad sammansmältning."
+          "alt": "Arbetsyta och chattfält med det ljusa utseendet tillämpat",
+          "caption": "Den faktiska arbetsytan med det ljusa demoutseendet tillämpat; den tomma konversationen har inte skickats."
         }
       },
       {
         "title": "Skapa skal och språk via chatt",
         "steps": [
-          "Med administratörsbehörighet för värden klickar du på «Prata om att ändra utseendet», väljer en tillgänglig motor i chattens konfigurationsmeny och skickar önskemålet, till exempel «Utgå från «星际 · 静谧星海», behåll stjärnhimlen som bakgrund och använd en uppåtpil på skicka-knappen». Förslag och förifyllda instruktioner skickas inte automatiskt; du behöver inte välja version av temaformatet.",
+          "Med administratörsbehörighet för värden klickar du på «Prata om att ändra utseendet», väljer en tillgänglig motor i chattens konfigurationsmeny och skickar önskemålet, till exempel «Utgå från «det vita standardutseendet», behåll en ljus bakgrund och använd en uppåtpil på skicka-knappen». Förslag och förifyllda instruktioner skickas inte automatiskt; du behöver inte välja version av temaformatet.",
           "Chatten finns till vänster, redigering och förhandsgranskning till höger; på telefon växlar du med flikar. Justera namn, färger, teckensnitt, storlek, skicka-ikon eller layout och välj «Spara justeringar» för att uppdatera samma utkast. Det sparas också automatiskt före sändning och läses in på nytt efter generering. Redigering är låst under körning; vid versionskonflikt läser du först in utkastet igen. I designfönstret kontrollerar du chattexemplen för dator och telefon; efter att ha sparat i temabiblioteket kan du också kontrollera exemplen för uppgiftstavla och arbetsflöde.",
           "För ett språkpaket, fråga i samma chatt, till exempel: Lägg till spanska samtidigt som du behåller utseendet. Byt höger sida till Språk. Den laddar efter generation; använd Läs och validera för att kontrollera dess katalog, täckning, saknade strängar och exempel.",
           "För skal, klicka på Spara utseende och förhandsgranska; för språk, Installera och förhandsgranska. Bekräfta eller avbryt i förhandsgranskningsfältet. Att spara till biblioteket bekräftar inte personlig ansökan. Exportera ZIP för återanvändning och inspektera ersättningsuppmaningar för importer eller uppdateringar med samma ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Chatta och redigera/förhandsgranska områden i framträdande",
-          "caption": "Det riktiga designfönstret efter inläsning av stjärnhimmeltemats paket, med justeringar och datorförhandsgranskning till höger. Önskemålet till vänster har inte skickats och ingen modell har anropats."
+          "caption": "Det faktiska designfönstret med ett ljust utkast, justeringar och PC-förhandsvisning till höger; begäran till vänster har inte skickats och ingen modell har anropats."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Skriptreglage för ett eget tema och ingångar till tillägg",
-          "caption": "Skriptreglage, ZIP-export, förhandsgranskning och tillämpning av stjärnhimmeltemat. Skripten är avstängda; bilder av tillägg som körs och resultatet efter avstängning saknas fortfarande."
+          "caption": "ZIP-export, förhandsvisning och tillämpning av ett ljust anpassat tema; demopaketet innehåller inget skript. Resultat av att köra eller inaktivera tillägg visas inte."
         }
       },
       {

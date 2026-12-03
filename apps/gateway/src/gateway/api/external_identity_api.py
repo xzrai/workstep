@@ -19,13 +19,13 @@ async def create_source(request: Request, body: SourceInput):
 
 
 @router.get("/admin/identity-sources")
-async def list_sources(request: Request, q: str = Query('', max_length=128),
-                       provider: Literal['dingtalk', 'wecom', 'feishu', 'lark'] | None = None,
+async def list_sources(request: Request, directory_only: bool = False, q: str = Query('', max_length=128),
+                       provider: Literal['dingtalk', 'wecom', 'feishu', 'lark', 'github', 'google'] | None = None,
                        status: Literal['enabled', 'disabled'] | None = None,
                        sort: Literal['created_at', 'tenant_id'] = 'created_at',
                        direction: Literal['asc', 'desc'] = 'desc',
                        page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100)):
-    return await invoke(_handle_list_sources, request=request, q=q, provider=provider, status=status, sort=sort, direction=direction, page=page, page_size=page_size)
+    return await invoke(_handle_list_sources, request=request, directory_only=directory_only, q=q, provider=provider, status=status, sort=sort, direction=direction, page=page, page_size=page_size)
 
 
 @router.post("/admin/identity-sources/{source_id}/sync")
@@ -59,8 +59,8 @@ async def identity_sources(request: Request):
 
 
 @router.post("/auth/external/{source_id}/bind/start")
-async def external_bind_start(request: Request, source_id: str):
-    return await invoke(_handle_external_bind_start, request=request, source_id=source_id)
+async def external_bind_start(request: Request, source_id: str, return_to_account: bool = False):
+    return await invoke(_handle_external_bind_start, request=request, source_id=source_id, return_to_account=return_to_account)
 
 
 @router.get("/auth/external/{source_id}/callback")

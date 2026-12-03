@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Työtila ja keskustelun syöttöalue tähtitaivaan ulkoasun todellisen käyttöönoton jälkeen",
-          "caption": "Esittelytyötila, jossa ”星际 · 静谧星海” on todella käytössä. Keskustelu on tyhjä, mitään ei ole lähetetty ja komentosarjat ovat pois käytöstä. Taustakuvan tekijätieto: ESO/S. Brunier · AI-avusteinen yhdistelmämuokkaus."
+          "alt": "Työtila ja keskustelun syöttökenttä vaalean ulkoasun käyttöönoton jälkeen",
+          "caption": "Todellinen työtila, jossa vaalea esittelyulkoasu on käytössä; tyhjää keskustelua ei ole lähetetty."
         }
       },
       {
         "title": "Luo skinejä ja kieliä chatin kautta",
         "steps": [
-          "Kun sinulla on isäntälaitteen hallintaoikeudet, valitse ”Keskustellaan ulkoasun muuttamisesta”, valitse käytettävissä oleva moottori keskustelun asetusvalikosta ja lähetä pyyntö, esimerkiksi ”Käytä pohjana ulkoasua ”星际 · 静谧星海”, säilytä tähtitaustakuva ja valitse lähetyspainikkeeksi ylöspäin osoittava nuoli”. Ehdotuksia tai valmiiksi täytettyjä ohjeita ei lähetetä automaattisesti, eikä ulkoasun tiedostomuodon versiota tarvitse valita.",
+          "Kun sinulla on isäntälaitteen hallintaoikeudet, valitse ”Keskustellaan ulkoasun muuttamisesta”, valitse käytettävissä oleva moottori keskustelun asetusvalikosta ja lähetä pyyntö, esimerkiksi ”Käytä pohjana ulkoasua ”oletusarvoista valkoista ulkoasua”, säilytä vaalea tausta ja valitse lähetyspainikkeeksi ylöspäin osoittava nuoli”. Ehdotuksia tai valmiiksi täytettyjä ohjeita ei lähetetä automaattisesti, eikä ulkoasun tiedostomuodon versiota tarvitse valita.",
           "Keskustelu on vasemmalla ja muokkaus sekä esikatselu oikealla; puhelimessa vaihdetaan välilehtiä. Säädä nimeä, värejä, fonttia, kokoa, lähetyskuvaketta tai asettelua ja kirjoita samaan luonnokseen valitsemalla ”Tallenna säädöt”. Muutokset tallennetaan myös automaattisesti ennen lähetystä, ja paketti luetaan uudelleen luonnin päätyttyä. Muokkaus on estetty suorituksen aikana; versioristiriidassa lue ensin uudelleen. Tarkista luonti-ikkunassa tietokoneen ja puhelimen keskusteluesimerkit. Ulkoasukirjastoon tallentamisen jälkeen voit tarkistaa myös tehtävätaulun ja työnkulun esimerkit.",
           "Kielipakettia varten kysy samassa chatissa, esimerkiksi: Lisää espanjaa ulkonäköä säilyttäen. Vaihda oikea puoli kohtaan Kieli. Se latautuu sukupolven jälkeen; Käytä Lue ja vahvista tarkistaaksesi sen hakemiston, kattavuuden, puuttuvat merkkijonot ja esimerkit.",
           "Valitse skineille Tallenna ulkoasu ja esikatselu. kielille, Asenna ja esikatsele. Vahvista tai peruuta esikatselupalkissa. Kirjastoon tallentaminen ei vahvista henkilökohtaista hakemusta. Vie ZIP uudelleenkäyttöä varten ja tarkista saman tunnuksen tuonnin tai päivityksen korvaavat kehotteet."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Keskustelu- ja muokkaus-/esikatselualueet ulkoasun luomisessa",
-          "caption": "Todellinen luonti-ikkuna tähtitaivaan ulkoasupaketin lukemisen jälkeen, oikealla säädöt ja tietokone-esikatselu. Vasemmalla olevaa pyyntöä ei ole lähetetty eikä mallia ole kutsuttu."
+          "caption": "Todellinen muokkausikkuna, jossa on vaalea luonnos sekä säädöt ja PC-esikatselu oikealla; vasemman puolen pyyntöä ei ole lähetetty eikä mallia kutsuttu."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Mukautetun ulkoasun komentosarjakytkin ja laajennustoimintojen avauskohdat",
-          "caption": "Tähtitaivaan ulkoasun komentosarjakytkin sekä ZIP-viennin, esikatselun ja käyttöönoton avauskohdat. Komentosarjat ovat nyt pois käytöstä; kuvat toimivista laajennuksista ja käytöstäpoiston tuloksesta puuttuvat vielä."
+          "caption": "Vaalean mukautetun ulkoasun ZIP-vienti, esikatselu ja käyttöönotto; tämä esittelypaketti ei sisällä komentosarjaa. Laajennusten suoritus- ja käytöstäpoistotuloksia ei näytetä."
         }
       },
       {

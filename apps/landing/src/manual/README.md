@@ -1,5 +1,11 @@
 # 操作手册维护与截图记录
 
+2026-12-03 手册白色配色统一：逐图盘点全部 109 张正式截图，重采并替换其中 32 张深色工作台、星空皮肤或深色预览，保留原本合格的 77 张。固定使用 8777 模拟项目和隔离浏览器身份，真实恢复默认白色皮肤；外观制作通过真实 UI 保存浅色示例包，未发送模型请求。正式图片只作 PNG→JPEG 格式转换，未变色、拼接或注入界面样式。皮肤示例及相应 5 处说明同步全部 26 语言，更新源文指纹；截图白色要求进入 landing/AGENTS.md 与 docs/manual-demo.md。
+
+记忆星图原有背景与文字硬编码深色，实际组件现按浅色皮肤使用白底、深色文字及语义色星点／连线，深色皮肤沿用原效果；背景星点在切换皮肤时重绘。已检查桌面浅色、手机浅色及深色回归，5 个针对性用例通过。星图演示为空目录，不新增记忆、不调用模型；数字中枢临时启用后恢复停用，主动思考与主动联系保持关闭。其余图片仍展示原功能真实入口或未发送草稿；定时执行图使用既有成功日志，本次未新建定时规则或执行任务，未连接企业平台、授权摄像头／麦克风或调用系统日历同步。历史验收边界继续保留。
+
+本轮验证：官网 427 项测试、构建、lint、差异格式检查通过；manual:check 为 27 章、109/109 张图。已实际核对构建后中文 1440px 外观章节及日文 390px 自定义引擎章节的新图片。所有本次浏览器和 8777 演示进程已关闭；未提交、推送或发布。临时采图与只读复查产物位于 tmp/manual-white-2026-12-03/。
+
 「项目对话与技能 → 使用圆桌对话」收录圆桌功能示意图、固定 8777 演示环境的真实首页截图及各语言说明。截图仅展示空白圆桌的成员列表、消息／看板入口和输入区，未发送消息或调用模型；成员配置在未保存表单中另行检查，讨论、交付与计划派发结果截图仍待补。
 
 2026-12-02 follow-up source checkpoint: include roundtable ordering/member controls, direct-connection recovery/heartbeats/bootstrap caching, numeric concurrency controls and settings translations/layout. Focused checks pass 70 Web tests, 85 daemon tests (one conditional skip) and five signaling/startup tests; Web and gateway-share builds and website build/manual static checks pass. Updated manual instructions, translations and fixed-8777 screenshots for the revised roundtable, pairing and concurrency controls remain gaps, alongside the earlier entries. This source submission does not establish full-suite, native-package or real-network acceptance; no demo service or model was started.
@@ -402,3 +408,10 @@ Web regression passed 1,688 tests and its production build passed. This is behav
 本批未启动日常服务或运行模型采图。静态检查为 25 章、66/78 张截图：十二项缺文件已登记，另有 task-mobile-controls 旧图待更新。保留真实旧图并明确适用版本，不以效果图或旧布局冒充新增功能；手册尚未全部完成。
 
 2026-11-04 website delivery review: introduction and walkthrough videos now show their posters without attaching media URLs on initial load. Playback attaches the URL only after a user clicks play; the walkthrough no longer starts merely by entering the viewport. This changes website playback only, with no application operation steps or manual chapter translations affected. Website validation passed 336 tests and the production build. `manual:check` remains 25 chapters and 66/79 screenshots, returning nonzero for the 13 existing registered gaps; this delivery does not claim manual completion.
+
+### 2026-12-03 本批合并核对
+
+- 本批包含圆桌成员头像选择、从共享看板创建手动任务、GitHub／Google 登录与账号绑定、WebRTC 设备登记审批，以及直连测试页多语言；对应实现与行为测试入口已更新到 Code Map。
+- 手册缺口：上述新增操作的完整步骤、字段示例、结果状态及 26 种译文尚未集中补齐；圆桌旧方案入口已改为看板创建任务，后续补图应使用新入口。现有圆桌概览不能视为已覆盖这些操作。
+- 截图缺口：需要在固定 8777 演示环境补采成员外观、看板创建任务、社交登录／绑定、设备审批和直连语言状态的浅色真实截图；临时隔离组件截图只用于界面检查，不纳入正式手册。已有浅色手册截图与译文更新保留，本批不宣称手册完整覆盖所有新增能力。
+- 界面核对范围：复核已有圆桌成员编辑窄屏、社交登录／账号窄屏和官网日文窄屏实际渲染记录；其余设备审批、直连多语言状态和看板任务结果的完整响应式验收仍缺。

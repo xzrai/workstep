@@ -20,6 +20,7 @@ from gateway.services.identity import COOKIE_NAME, IdentityService, public_user
 
 from gateway.services.identity_api import _check_csrf
 
+from gateway.services.webrtc_registration import pending_registrations
 from gateway.models import ClientRelease, User, Device
 
 from gateway.services.management_scope import device_manager
@@ -178,6 +179,8 @@ async def list_devices(call: GatewayCall, status: Literal["pending", "active", "
                   (await session.scalars(select(User).where(User.id.in_(
                       {device.owner_user_id for device in devices if device.owner_user_id})))).all()}
         from gateway.services.webrtc_auth import resolve_webrtc_admin_devices
+        pending = await pending_registrations(session, q.strip()) if (
+            allowed is None and status in (None, "pending") and not health) else []
         webrtc_devices, fp_to_hub = await resolve_webrtc_admin_devices(
             session,
             call.webrtc_hub,
@@ -207,7 +210,7 @@ async def list_devices(call: GatewayCall, status: Literal["pending", "active", "
             'webrtc_online': bool(hub_match and device.status == 'active'),
             'webrtc_p2p_path': f"/p2p/{hub_match['device_id']}/" if hub_match else None,
         })
-    return {"devices": result, "webrtc_devices": webrtc_devices, "total": total, "page": page, "page_size": page_size}
+    return {"devices": result, "webrtc_devices": webrtc_devices, "webrtc_pending": pending, "total": total, "page": page, "page_size": page_size}
 
 
 async def disable_device(call: GatewayCall, device_id: str):

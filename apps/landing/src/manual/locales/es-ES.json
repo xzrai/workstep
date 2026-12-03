@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Espacio de trabajo y entrada del chat tras aplicar realmente el tema estrellado",
-          "caption": "Espacio de demostración con «星际 · 静谧星海» realmente aplicado. La conversación está vacía, no se ha enviado nada y los scripts están desactivados. Crédito del fondo: ESO/S. Brunier · adaptación por fusión con inteligencia artificial (AI)."
+          "alt": "Espacio de trabajo y campo de chat con la apariencia clara aplicada",
+          "caption": "Espacio de trabajo real con la apariencia clara de demostración aplicada; la conversación vacía no se ha enviado."
         }
       },
       {
         "title": "Crea máscaras e idiomas a través del chat.",
         "steps": [
-          "Con permisos de administración del anfitrión, pulse «Hablemos de cambiar la apariencia», elija un motor disponible en el menú de configuración del chat y envíe su petición, por ejemplo: «Usa «星际 · 静谧星海» como base, conserva el fondo estrellado y utiliza una flecha hacia arriba en el botón de envío». Las sugerencias y las instrucciones predefinidas no se envían automáticamente; no tiene que elegir una versión del formato del tema.",
+          "Con permisos de administración del anfitrión, pulse «Hablemos de cambiar la apariencia», elija un motor disponible en el menú de configuración del chat y envíe su petición, por ejemplo: «Usa «la apariencia blanca predeterminada» como base, mantén un fondo claro y utiliza una flecha hacia arriba en el botón de envío». Las sugerencias y las instrucciones predefinidas no se envían automáticamente; no tiene que elegir una versión del formato del tema.",
           "El chat está a la izquierda y la edición y vista previa a la derecha; en el móvil cambie de pestaña. Ajuste nombre, colores, fuente, tamaño, icono de envío o disposición y pulse «Guardar ajustes» para escribir en el mismo borrador. También se guarda automáticamente antes de enviar y se vuelve a leer al terminar la generación. No se puede editar durante la ejecución; ante conflictos de versión, vuelva a leer primero. Compruebe los ejemplos de chat para ordenador y móvil en la ventana de creación. Tras guardar en la biblioteca de temas, también puede revisar ejemplos del tablero de tareas y del flujo.",
           "Para un paquete de idiomas, pregunta en el mismo chat, por ejemplo: Agrega español conservando la apariencia. Switch the right side to Language. It loads after generation; use Leer y validar para verificar su directorio, cobertura, cadenas faltantes y ejemplos.",
           "For skins, click Save appearance and preview; for languages, Install and preview. Confirm or cancel in the preview bar. Guardar en la biblioteca no confirma la solicitud personal. Exporte ZIP para reutilizarlo e inspeccione los mensajes de reemplazo para importaciones o actualizaciones del mismo ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Áreas de chat y edición/vista previa en la creación de apariencias",
-          "caption": "Ventana real de creación tras leer el paquete del tema estrellado, con ajustes y vista previa para ordenador a la derecha. La petición de la izquierda aún no se ha enviado y no se ha llamado al modelo."
+          "caption": "Ventana de creación real con un borrador claro, ajustes y vista previa de PC a la derecha; la solicitud de la izquierda no se ha enviado ni se ha llamado a ningún modelo."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Interruptor de scripts del tema personalizado y accesos a funciones de extensión",
-          "caption": "Interruptor de scripts del tema estrellado y accesos a exportar ZIP, previsualizar y aplicar. Los scripts están desactivados; aún faltan capturas de las extensiones en ejecución y del resultado de desactivarlas."
+          "caption": "Exportación ZIP, vista previa y aplicación de un tema claro personalizado; este paquete de demostración no contiene scripts. No se muestran resultados de ejecución ni de desactivación de extensiones."
         }
       },
       {

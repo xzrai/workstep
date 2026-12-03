@@ -100,7 +100,6 @@ class ModelResult(BaseModel):
     follow_ups: list[FollowUp] = Field(default_factory=list, max_length=4)
     finding_kind: Literal["suggestion", "unverified"] = "suggestion"
     verified_findings: list[VerifiedFinding] = Field(default_factory=list, max_length=6)
-    plan: str | None = Field(default=None, max_length=3000)
 
 
 RULES = """Deliver the requested result. Write in the user's language. Return exactly one JSON object without a preamble or code fence.
@@ -119,7 +118,7 @@ STAGES = {
     "host": """Mode host:
 Use action clarify with a question for incomplete goals, answer for a direct reply,
 or discuss with a topic and one to four assignments. If the user explicitly changes the goal during clarification, set replace_clarification. Name dependencies by assigned member name.
-Give members concrete deliverables and assign parallel work on separate files when possible. If the user requests a coordinator synthesis, instruct one member to explicitly mention the coordinator and request the synthesis with summarize=true after delivering its work.
+Give members concrete deliverables and assign parallel work on separate files when possible. If the user requests a coordinator synthesis, instruct one member to explicitly mention "host" (the coordinator) and request the synthesis with summarize=true after delivering its work.
 When unfinished_assignments are supplied and the user wants progress on them, use action resume
 with a short public reply. The scheduler will dispatch the remaining work. For a status-only question,
 answer directly. Respect a request to hold, stop, or change the subject. An acknowledgement that keeps the agreed scope should resume outstanding work.
@@ -149,7 +148,7 @@ If essential evidence is missing, return lookup with one locator and omit conten
 After a lookup, use the supplied evidence to complete the result without requesting the same source again.
 Use a continuation cursor only if a later page is essential. In source_ids use only IDs from evidence, evidence_refs,
 or dependencies.source_ids. A board entry ID identifies a message and is not an evidence ID.
-Use finding_kind unverified for missing or inconclusive evidence. Put every actionable mention in follow_ups and keep content for the report. A result without a follow-up is a conclusion. If the assignment asks you to notify the coordinator after delivery, add that follow_up even when content must contain only a short receipt. Mention coordinator_id to request a decision or review. Set summarize=true only when asking the coordinator to synthesize the round after assignments finish. Give each request an available member ID or coordinator_id and a specific task. Track roster changes via member_changes on resumed turns. List dependencies by target member ID within the same batch only. Coordinator requests have no dependencies.""",
+Use finding_kind unverified for missing or inconclusive evidence. Put every actionable mention in follow_ups and keep content for the report. A result without a follow-up is a conclusion. Do not add a follow_up for a member that already has a pending assignment depending on your work in roundtable_board; the scheduler automatically starts scheduled downstream assignments with your result. Use follow_ups only for additional unscheduled handoffs or coordinator requests. If the assignment asks you to notify the coordinator after delivery, add that follow_up even when content must contain only a short receipt. Use "host" (not the word "coordinator_id") as target_agent_id to mention the coordinator for a decision or review. Set target_agent_id to "host" and summarize=true only when asking the coordinator to synthesize the round after assignments finish. Give each request an available member ID or "host" and a specific task. Track roster changes via member_changes on resumed turns. List dependencies by target member ID within the same batch only. Coordinator requests have no dependencies.""",
     "summary": """Mode summary:
 Use content for your conclusion. Keep disagreements and unverified facts visible. Use plain language in public text without protocol field names.
 Update board with the shared goal, verified progress, and unresolved work. Synthesize member reports; do not copy their messages into the board.
@@ -164,8 +163,7 @@ Do not claim independent verification of member reports unless supplied source e
 Omit action and answer_evidence. Use only source_details IDs in source_ids and verified_findings.
 Only this mode may populate verified_findings, up to six findings. Omit it when excerpts are insufficient.
 Confirm a claim only when supported by a supplied source excerpt. Include the exact supporting quote of
-8 to 160 characters and explain how it supports the claim.
-Set plan only when discussing a concrete plan the user could hand off. Include key assumptions.""",
+8 to 160 characters and explain how it supports the claim.""",
 }
 
 
@@ -676,7 +674,6 @@ _COORDINATOR_RESULT_FIELDS = {
     "cancel_assignments": ["exact active assignment ID (intervention adjust only)"],
     "assignments": [{"name": "role display name", "role": "specialty", "task": "work instruction", "depends_on": ["member name"], "engine": "optional tested engine ID (omit to inherit coordinator engine/model)", "model": "optional tested model ID", "provider_id": "optional tested provider ID or empty string"}],
     "source_ids": ["supplied source_details ID (summary)"],
-    "plan": "optional implementation plan (summary)",
     "verified_findings": [{"claim": "fact", "source_id": "supplied source_details ID", "quote": "exact excerpt (8-160 chars)", "explanation": "how it supports the claim"}],
 }
 
@@ -685,7 +682,7 @@ _MEMBER_RESULT_FIELDS = {
     "summary": "short progress entry",
     "source_ids": ["evidence ID from evidence, evidence_refs, or dependencies.source_ids"],
     "lookup": {"path|query|cursor|message_id": "one read locator when essential evidence is missing"},
-    "follow_ups": [{"target_agent_id": "available member ID or coordinator_id", "task": "specific follow-up", "depends_on": ["target member ID in this batch"], "summarize": "true only for an explicit end-of-round synthesis by the coordinator"}],
+    "follow_ups": [{"target_agent_id": 'available member ID or "host" (coordinator)', "task": "specific follow-up", "depends_on": ["target member ID in this batch"], "summarize": 'true only when target_agent_id is "host" for an explicit end-of-round synthesis by the coordinator'}],
     "finding_kind": "suggestion|unverified",
 }
 

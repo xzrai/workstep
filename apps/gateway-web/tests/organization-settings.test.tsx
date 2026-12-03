@@ -236,3 +236,24 @@ test('application list switches enabled status directly and disables synchroniza
  await waitFor(()=>assert.equal(control.getAttribute('aria-checked'), 'true'))
  assert.equal(writes, 2)
 })
+
+test('social applications use stable callback URLs and login-only configuration', async () => {
+ for (const [provider, label] of [['github','GitHub'], ['google','Google']]) {
+  let saved: Record<string, unknown> | undefined
+  globalThis.fetch = async (_input, init) => {
+   if (init?.method === 'POST') saved = JSON.parse(String(init.body))
+   return Response.json({sources:[]})
+  }
+  render(<OrganizationSyncSettings csrf="csrf" platformAddress="https://gateway.workstep.me"/>)
+  fireEvent.click(await screen.findByRole('button', {name:`添加${label}应用`}))
+  const dialog = within(screen.getByRole('dialog', {name:`${label}应用配置`}))
+  assert.equal((dialog.getByLabelText('登录回调地址') as HTMLInputElement).value, `https://gateway.workstep.me/api/auth/external/${provider}/callback`)
+  assert.ok(dialog.queryByLabelText('启用组织同步') === null)
+  fireEvent.change(dialog.getByLabelText('Client ID'), {target:{value:'client'}})
+  fireEvent.change(dialog.getByLabelText('应用 Secret'), {target:{value:'secret'}})
+  fireEvent.click(dialog.getByRole('button', {name:'保存配置'}))
+  await waitFor(() => assert.equal(saved?.provider, provider))
+  assert.equal(saved?.sync_enabled, false)
+  cleanup()
+ }
+})

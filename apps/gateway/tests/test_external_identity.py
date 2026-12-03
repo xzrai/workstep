@@ -127,11 +127,12 @@ def test_directory_rename_keeps_identity_and_explicit_bind_requires_session(tmp_
         })
         assert owner.status_code == 200
         csrf = owner.json()["csrf_token"]
-        bound = client.post(f"/api/auth/external/{source_id}/bind/start", headers={"X-CSRF-Token": csrf})
+        bound = client.post(f"/api/auth/external/{source_id}/bind/start?return_to_account=true", headers={"X-CSRF-Token": csrf})
         state = parse_qs(urlparse(bound.json()["authorization_url"]).query)["state"][0]
-        linked = client.get(f"/api/auth/external/{source_id}/callback?state={state}&code=valid-code")
-        assert linked.status_code == 200
-        assert linked.json()["user"]["id"] == owner_id
+        linked = client.get(f"/api/auth/external/{source_id}/callback?state={state}&code=valid-code", follow_redirects=False)
+        assert linked.is_redirect
+        assert linked.headers["location"] == "/account?view=security"
+        assert client.get("/api/auth/session").json()["user"]["id"] == owner_id
         connector.profile = ExternalProfile(tenant_id="tenant-a", subject="employee-1", display_name="李四")
         client.cookies.clear()
         state = _start(client, source_id)

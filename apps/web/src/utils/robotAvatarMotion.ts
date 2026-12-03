@@ -77,7 +77,7 @@ export function createRobotAvatarAnimator(svg: SVGSVGElement, initialState: Robo
   const paths = features.map(key => [key, svg.querySelector<SVGPathElement>(`[data-feature="${key}"]`)!] as const)
   const pose = svg.querySelector<SVGGElement>('[data-pose]')!
   const gaze = svg.querySelector<SVGGElement>('[data-gaze]')!
-  const antenna = svg.querySelector<SVGCircleElement>('[data-antenna]')!
+  const antenna = svg.querySelector<SVGCircleElement>('[data-antenna]')
   let state = initialState
   let displayed = robotFaces[state]
   let from = displayed
@@ -93,7 +93,7 @@ export function createRobotAvatarAnimator(svg: SVGSVGElement, initialState: Robo
     const [angle, y, xg, yg, light] = shape.pose
     pose.setAttribute('transform', `translate(${angle * .055} ${y}) rotate(${angle} 16 19)`)
     gaze.setAttribute('transform', `translate(${xg} ${yg})`)
-    antenna.setAttribute('opacity', String(light))
+    antenna?.setAttribute('opacity', String(light))
   }
   function cancel() {
     if (frame !== null) window.cancelAnimationFrame(frame)

@@ -200,3 +200,5 @@ Android `MainActivity.java::rememberPage` 按 P2P 设备保存会话或任务详
 原型属性滑动编辑由 `components/prototype/PrototypeStyleField.tsx` 负责：数值滑条与输入框同步，padding／margin 按 CSS 简写展开为上、右、下、左四项，两列排布（上／下、左／右），单边编辑合并其余三边实时预览，松手提交一次；margin 支持负值。`PrototypeInspector` 继续通过统一 style 操作回写与撤销。回归：`tests/prototypeStyleField.test.tsx`。
 
 设置布局：`pages/ModelPricingSettings.css` 持有模型表格的视口自适应限高、内部双向滚动与固定表头；`pages/RoleCenterSettings.css` 的角色编辑遮罩位于设置窗口之上，`PromptAssetEditor.tsx` 继续拥有 portal、缩放、关闭及未保存保护。`components/ProblemFeedbackSettings.css` 持有反馈卡片的纵向按钮／说明布局，避免继承系统设置通用网格的同一行定位。`pages/GitScanSettings.tsx` 的扫描层级使用原生数字框（最小 0、步长 1），保留空态和越界草稿并阻止无效保存。行为入口：`tests/gitScanSettings.test.tsx`、`roleCenter.test.tsx`、`problemFeedbackSettings.test.tsx`、`modelPricingSettings.test.mjs` 与 `numericSettings.test.tsx`。
+
+记忆星图主题：`components/digital-person/MemoryAtlas.css` 读取现有 `data-skin-scheme`，浅色皮肤以背景、正文和强调语义变量绘制白色画布、知识星点、连线及详情；深色保留星空配色。`MemoryAtlas.tsx::AtlasBackdrop` 从当前皮肤读取远景星点颜色，并在 `SKIN_EVENT` 后重绘，切换皮肤无需重新进入。行为入口：`tests/memoryAtlasTheme.test.tsx`（画布主题色及切换重绘）、`memoryAtlas.test.tsx`、`atlasFrameBudget.test.ts`。

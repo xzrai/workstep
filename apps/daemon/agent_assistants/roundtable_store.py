@@ -1,6 +1,7 @@
 """Database operations for roundtable sessions, called in the project executor."""
 
 import json
+from agent_assistants.roundtable_avatars import appearance
 import shutil
 import os
 
@@ -38,7 +39,17 @@ def load(project_id, session_id, *, write=False):
     if write and session.archived:
         raise ValueError("Roundtable session is archived")
     row = RoundtableState.get_by_id(session_id)
-    return session, row, json.loads(row.state_json)
+    state = json.loads(row.state_json)
+    changed = False
+    for item in state["members"].values():
+        if not item.get("avatar_shape") or not item.get("avatar_color"):
+            for field, value in appearance().items():
+                if not item.get(field):
+                    item[field] = value
+            changed = True
+    if changed:
+        put(row, state)
+    return session, row, state
 
 
 def put(row, state):
@@ -51,7 +62,7 @@ def member(agent_id, name, role, *, engine="tau", provider_id=None, **options):
     return {
         "id": agent_id, "name": name, "role": role, "engine": engine,
         "prompt": "", "enabled": True, "provider_id": provider_id, **{key: options.get(key) for key in MODEL_OPTIONS},
-        "version": 0, "generation": 0,
+        "version": 0, "generation": 0, **appearance(),
     }
 
 
@@ -347,7 +358,7 @@ def snapshot(project_id, session_id):
         "active_round_ids": active_round_ids(state),
         "members": [
             {**{key: item.get(key) for key in ("id", "name", "role", "engine", "prompt", *MODEL_OPTIONS, "provider_id",
-                                               "permission_mode", "version")},
+                                               "permission_mode", "version", "avatar_shape", "avatar_color")},
              "enabled": item.get("enabled", True),
              "has_spoken": item["id"] in latest_message_by_member,
              "can_delete": item["id"] != HOST and item["id"] not in latest_message_by_member

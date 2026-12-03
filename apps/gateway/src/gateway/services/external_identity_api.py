@@ -1,6 +1,6 @@
 from gateway.services.errors import GatewayError
 from gateway.services.platform_address import request_platform_origin
-from gateway.contracts import GatewayCall, ReplyEffects, RedirectTarget
+from gateway.contracts import CredentialGrant, JsonValue, GatewayCall, ReplyEffects, RedirectTarget
 import json
 
 import re
@@ -38,7 +38,7 @@ from gateway.services.directory_schedule import SyncSchedule, next_run
 
 
 class SourceInput(BaseModel):
-    provider: Literal["dingtalk", "wecom", "feishu", "lark"]
+    provider: Literal["dingtalk", "wecom", "feishu", "lark", "github", "google"]
     tenant_id: str = Field(min_length=1, max_length=128)
     client_id: str = Field(min_length=1, max_length=256)
     secret_env: str | None = Field(default=None, min_length=1, max_length=128)
@@ -53,6 +53,10 @@ class SourceInput(BaseModel):
 
     @model_validator(mode="after")
     def valid_callback_configuration(self):
+        if self.provider in {"github", "google"}:
+            if self.tenant_id != self.provider or self.callback_token_env or self.callback_aes_key_env or self.sync_schedule.frequency != "off":
+                raise ValueError("Invalid social login configuration")
+            self.sync_enabled = False
         if self.provider in {'feishu', 'lark'} and (self.callback_token_env or self.callback_aes_key_env):
             raise ValueError('Feishu/Lark directory events are not configured; use scheduled sync')
         if bool(self.callback_token_env) != bool(self.callback_aes_key_env):
@@ -150,7 +154,11 @@ async def _begin(call: GatewayCall, source_id: str, binding: bool, return_to: st
     source, state, nonce = await _service(call).begin(source_id, user_id, session_id, return_to)
     redirect_uri = str(call.callback_url('external_callback', source_id=source_id))
     redirect_uri = request_platform_origin(call) + urlsplit(redirect_uri).path
-    return {"authorization_url": _connector(call, source.provider).authorization_url(source, state, nonce, redirect_uri)}
+    payload = {"authorization_url": _connector(call, source.provider).authorization_url(source, state, nonce, redirect_uri)}
+    if source.provider in {"github", "google"}:
+        return JsonValue(payload, grants=[CredentialGrant("workstep_oauth_" + source_id, state, 300,
+                                                         "/api/auth/external/" + source_id + "/callback")])
+    return payload
 
 
 async def create_source(call: GatewayCall, body: SourceInput):
@@ -174,14 +182,16 @@ async def create_source(call: GatewayCall, body: SourceInput):
             "callback_configured": bool(source.callback_token_env)}
 
 
-async def list_sources(call: GatewayCall, q: str = '',
-                       provider: Literal['dingtalk', 'wecom', 'feishu', 'lark'] | None = None,
+async def list_sources(call: GatewayCall, directory_only: bool = False, q: str = '',
+                       provider: Literal['dingtalk', 'wecom', 'feishu', 'lark', 'github', 'google'] | None = None,
                        status: Literal['enabled', 'disabled'] | None = None,
                        sort: Literal['created_at', 'tenant_id'] = 'created_at',
                        direction: Literal['asc', 'desc'] = 'desc',
                        page: int = 1, page_size: int = 25):
     _, allowed_sources = await organization_manager(call)
     conditions = [IdentitySource.id.in_(allowed_sources)] if allowed_sources is not None else []
+    if directory_only:
+        conditions.append(IdentitySource.provider.not_in(("github", "google")))
     if provider:
         conditions.append(IdentitySource.provider == provider)
     if status:
@@ -310,13 +320,15 @@ async def identity_sources(call: GatewayCall):
     return {"sources": [{"id": source.id, "provider": source.provider} for source, _ in sources]}
 
 
-async def external_bind_start(call: GatewayCall, source_id: str):
-    return await _begin(call, source_id, True)
+async def external_bind_start(call: GatewayCall, source_id: str, return_to_account: bool = False):
+    return await _begin(call, source_id, True, "/account?view=security" if return_to_account or source_id in {"github", "google"} else None)
 
 
 async def external_callback(call: GatewayCall, response: ReplyEffects, source_id: str,
                             state: str, code: str | None = None, authCode: str | None = None,
                             error: str | None = None):
+    if source_id in {"github", "google"} and (not state or state != call.tokens.get("workstep_oauth_" + source_id)):
+        raise GatewayError("forbidden", "Original login browser required")
     authorization_code = code or authCode
     if error or not authorization_code:
         return_to = await _service(call).failure_return_to(source_id, state)

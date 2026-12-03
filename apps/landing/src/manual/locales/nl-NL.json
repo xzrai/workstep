@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Werkruimte en chatinvoerveld met de sterrenhemelskin daadwerkelijk toegepast",
-          "caption": "Demowerkruimte met «星际 · 静谧星海» daadwerkelijk toegepast; de conversatie is leeg, er zijn geen berichten verzonden en de scripts staan uit. Achtergrondcredits: ESO/S. Brunier · bewerking met AI-fusie."
+          "alt": "Werkruimte en chatinvoer met het lichte uiterlijk toegepast",
+          "caption": "De echte werkruimte met het lichte demo-uiterlijk toegepast; het lege gesprek is niet verstuurd."
         }
       },
       {
         "title": "Creëer skins en talen via chat",
         "steps": [
-          "Klik met hostbeheerrechten op «Laten we het uiterlijk bespreken», kies een beschikbare engine in het configuratiemenu van de chat en verstuur je wens, bijvoorbeeld «Gebruik «星际 · 静谧星海» als basis, behoud de sterrenhemel als achtergrond en gebruik een pijl omhoog op de verzendknop». Suggesties en vooraf ingevulde opdrachten worden niet automatisch verzonden. Je hoeft geen versie van het skinformaat te kiezen.",
+          "Klik met hostbeheerrechten op «Laten we het uiterlijk bespreken», kies een beschikbare engine in het configuratiemenu van de chat en verstuur je wens, bijvoorbeeld «Gebruik «het standaard witte uiterlijk» als basis, behoud een lichte achtergrond en gebruik een pijl omhoog op de verzendknop». Suggesties en vooraf ingevulde opdrachten worden niet automatisch verzonden. Je hoeft geen versie van het skinformaat te kiezen.",
           "Links staat de chat, rechts de editor en het voorbeeld; op de telefoon wissel je met tabbladen. Pas naam, kleuren, lettertype, lettergrootte, verzendpictogram of indeling aan en klik op «Aanpassingen opslaan» om hetzelfde concept bij te werken. Ook vóór verzending wordt automatisch opgeslagen; na generatie wordt het concept opnieuw ingelezen. Tijdens uitvoering kun je niet bewerken. Lees bij versieconflicten eerst opnieuw in. Controleer in het ontwerpvenster de chatvoorbeelden voor pc en telefoon; na opslaan in de skinbibliotheek kun je ook de voorbeelden voor taakbord en workflow controleren.",
           "Voor een taalpakket vraag je in dezelfde chat bijvoorbeeld: Voeg Spaans toe met behoud van uiterlijk. Schakel de rechterkant naar Taal. Het laadt na generatie; gebruik Lezen en valideren om de map, dekking, ontbrekende tekenreeksen en voorbeelden te controleren.",
           "Voor skins klikt u op Vormgeving en voorbeeld opslaan; voor talen: Installeren en previewen. Bevestig of annuleer in de voorbeeldbalk. Opslaan in de bibliotheek bevestigt geen persoonlijke toepassing. Exporteer ZIP voor hergebruik en inspecteer vervangingsprompts voor importen of updates met dezelfde ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Chat- en bewerkings-/voorbeeldgebieden bij het maken van verschijningen",
-          "caption": "Het echte ontwerpvenster na het inlezen van het pakket van de sterrenhemelskin, met aanpassingen en pc-voorbeeld rechts. Het verzoek links is nog niet verzonden en er is geen model aangeroepen."
+          "caption": "Het echte ontwerpvenster met een licht concept, aanpassingen en PC-voorbeeld rechts; het verzoek links is niet verstuurd en er is geen model aangeroepen."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Scriptschakelaar van een aangepaste skin en ingangen naar uitbreidingen",
-          "caption": "Scriptschakelaar, ZIP-export, voorbeeld en toepassing van de sterrenhemelskin. De scripts staan momenteel uit; afbeeldingen van werkende uitbreidingen en het resultaat na uitschakelen ontbreken nog."
+          "caption": "ZIP-export, voorbeeld en toepassing van een lichte aangepaste skin; dit demopakket bevat geen script. Resultaten van het uitvoeren en uitschakelen van uitbreidingen worden niet getoond."
         }
       },
       {

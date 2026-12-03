@@ -106,3 +106,27 @@ main > .gateway-portal-header { gap: 16px; padding: 12px 28px; }
 
 .gateway-audit-page .gateway-admin-table { min-width: 1440px; }
 .gateway-audit-page .gateway-admin-table :is(th, td):is(:nth-child(1), :nth-child(5), :nth-child(6), :nth-child(9)) { white-space: nowrap; }
+
+.gateway-portal-header h1 { display: flex; align-items: center; gap: 8px; }
+.gateway-portal-header h1 img { width: 28px; height: 28px; }
+.gateway-portal-auth { width: min(calc(100% - 28px), 380px); margin: clamp(16px, 4vh, 40px) auto; padding: 24px; }
+.gateway-portal-auth h2 { margin: 0 0 18px; font-size: 28px; }
+.gateway-portal-auth .gateway-auth-form { gap: 6px; }
+.gateway-portal-auth .gateway-auth-form :is(input, button) { min-height: 44px; }
+.gateway-portal-auth .gateway-auth-form button { margin-top: 10px; }
+.gateway-portal-auth .gateway-auth-external { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; padding-top: 16px; }
+.gateway-portal-auth .gateway-auth-external--only { margin: 0; padding: 0; }
+.gateway-portal-auth .gateway-enterprise-login { min-height: 44px; font-size: 14px; }
+
+.gateway-account-bindings { margin-top: 16px; }
+.gateway-account-bindings ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; list-style: none; padding: 0; margin: 12px 0 0; }
+.gateway-account-bindings li { display: flex; align-items: center; gap: 12px; min-height: 56px; border-top: 1px solid #e4e8ef; }
+.gateway-binding-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1px solid #e4e8ef; border-radius: 9px; background: white; }
+.gateway-binding-icon :is(img,svg) { width: 20px; height: 20px; }
+.gateway-binding-name { flex: 1; font-size: 15px; font-weight: 500; }
+.gateway-account-center .gateway-account-bindings button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0; background: white; color: #364152; border: 1px solid #cdd3dc; }
+.gateway-account-center .gateway-account-bindings button:not(:disabled):hover { background: #f5f7fa; color: #0069d9; border-color: #93b9e5; }
+@media (max-width: 640px) {
+ .gateway-account-bindings ul { grid-template-columns: minmax(0, 1fr); }
+ .gateway-account-bindings button { min-height: 44px; }
+}

@@ -4,6 +4,7 @@
 
 - 独立配置目录：`~/.workstep-manual-demo/config`。
 - 固定项目目录：`~/.workstep-manual-demo/projects/storage-demo`。
+- 截图统一使用白色／浅色皮肤，包括外观制作中的自定义示例预览；在真实界面切换，不后期变色。可通过产品恢复入口 `?skin=default` 回到默认白色皮肤，再核对截图中的工作台、弹窗与预览。
 - 统一存储模式的数据位于演示配置目录的 `projects/<项目ID>/`，沿用项目身份文件。
 
 先在仓库运行 `yarn --cwd apps/web build`，再启动：

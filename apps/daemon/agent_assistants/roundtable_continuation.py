@@ -3,7 +3,7 @@
 import re
 
 
-def unfinished_work(state):
+def unfinished_work(state, *, message_bodies=None):
     topic = state["topics"].get(state["topic_id"])
     if not topic or not topic.get("assignments") or state["clarification"]:
         return []
@@ -24,16 +24,29 @@ def unfinished_work(state):
             entry = feedback.get((assignment.get("round_id"), agent_id, None))
         # Older boards saved topological order but omitted individual dependencies.
         needs = assignment.get("depends_on")
+        reply = None
+        if entry:
+            message_id = entry.get("result_message_id", entry["id"])
+            report = entry.get("report")
+            if not report and message_bodies and message_id in message_bodies:
+                published = (message_bodies[message_id] or "")[:500]
+                if published and published != entry["content"]:
+                    report = published
+            reply = {
+                "name": work_key, "content": entry["content"],
+                "kind": entry["kind"], "source_ids": [],
+                **({"report": report} if report else {}),
+                "reference": {
+                    "name": state["members"][agent_id]["name"], "agent_id": agent_id,
+                    "message_id": message_id,
+                },
+            }
         work.append({
             "name": work_key, "agent_id": agent_id, "task": assignment["task"],
             "dispatch": assignment.get("dispatch"), "lineage": assignment.get("lineage"),
             "round_id": assignment.get("round_id"), "dispatch_message_id": assignment.get("dispatch_message_id"),
             "depends_on": needs if needs is not None else [item["name"] for item in work],
-            "reply": {"name": work_key, "content": entry["content"],
-                      "kind": entry["kind"], "source_ids": [], "reference": {
-                          "name": state["members"][agent_id]["name"], "agent_id": agent_id,
-                          "message_id": entry.get("result_message_id", entry["id"]),
-                      }} if entry else None,
+            "reply": reply,
         })
     return work if topic.get("summary_requests") or any(item["reply"] is None for item in work) else []
 

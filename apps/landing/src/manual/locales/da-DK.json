@@ -1853,14 +1853,14 @@
         ],
         "screenshot": {
           "id": "appearance-personal",
-          "alt": "Arbejdsområde og chatinput efter faktisk anvendelse af stjernetemaet",
-          "caption": "Demoarbejdsområdet med „星际 · 静谧星海“ faktisk anvendt. Samtalen er tom, intet er sendt, og scripts er slået fra. Baggrundskreditering: ESO/S. Brunier · sammensat og bearbejdet med AI."
+          "alt": "Arbejdsområde og chatfelt med det lyse udseende anvendt",
+          "caption": "Det faktiske arbejdsområde med det lyse demoudseende anvendt; den tomme samtale er ikke sendt."
         }
       },
       {
         "title": "Opret skins og sprog gennem chat",
         "steps": [
-          "Med rettigheder til at administrere værten klikker du på „Tal om at ændre udseendet“, vælger en tilgængelig motor i chattens konfigurationsmenu og sender dit ønske, f.eks. „Brug „星际 · 静谧星海“ som udgangspunkt, behold stjernebaggrunden, og brug en pil op som sendeknap“. Forslag og forudfyldte instruktioner sendes ikke automatisk, og du skal ikke vælge en version af temaformatet.",
+          "Med rettigheder til at administrere værten klikker du på „Tal om at ændre udseendet“, vælger en tilgængelig motor i chattens konfigurationsmenu og sender dit ønske, f.eks. „Brug „det hvide standardudseende“ som udgangspunkt, behold en lys baggrund, og brug en pil op som sendeknap“. Forslag og forudfyldte instruktioner sendes ikke automatisk, og du skal ikke vælge en version af temaformatet.",
           "Chatten er til venstre, redigering og forhåndsvisning til højre; på telefonen skifter du mellem faner. Justér navn, farver, skrifttype, størrelse, sendeikon eller layout, og klik på „Gem justeringer“ for at skrive til samme kladde. Der gemmes også automatisk før afsendelse, og pakken læses igen efter generering. Redigering er låst under kørsel; ved versionskonflikt skal du først læse igen. Kontrollér chateksempler til computer og telefon i oprettelsesvinduet. Efter lagring i temabiblioteket kan du også kontrollere eksempler på opgavetavle og arbejdsgang.",
           "For en sprogpakke, spørg i den samme chat, for eksempel: Tilføj spansk, mens du bevarer udseendet. Skift højre side til sprog. Det indlæses efter generation; brug Læs og valider for at kontrollere dens mappe, dækning, manglende strenge og eksempler.",
           "For skins skal du klikke på Gem udseende og forhåndsvisning; for sprog, Installer og forhåndsvisning. Bekræft eller annuller i forhåndsvisningslinjen. At gemme på biblioteket bekræfter ikke personlig ansøgning. Eksporter ZIP for at genbruge, og inspicér udskiftningsmeddelelser for import eller opdateringer med samme ID."
@@ -1873,7 +1873,7 @@
         "screenshot": {
           "id": "appearance-studio",
           "alt": "Chat og redigering/forhåndsvisning af områder i oprettelse af udseende",
-          "caption": "Det faktiske oprettelsesvindue efter indlæsning af stjernetemapakken, med justeringer og computerforhåndsvisning til højre. Ønsket til venstre er ikke sendt, og modellen er ikke kaldt."
+          "caption": "Det faktiske designvindue med et lyst udkast samt justeringer og PC-forhåndsvisning til højre; anmodningen til venstre er ikke sendt, og ingen model er kaldt."
         }
       },
       {
@@ -1891,7 +1891,7 @@
         "screenshot": {
           "id": "skin-v2-extensions",
           "alt": "Kontakt til temascripts og indgange til udvidelsesfunktioner",
-          "caption": "Stjernetemaets scriptkontakt samt indgange til ZIP-eksport, forhåndsvisning og anvendelse. Scripts er slået fra; skærmbilleder af kørende udvidelser og resultatet af deaktivering mangler stadig."
+          "caption": "Eksport af ZIP, forhåndsvisning og anvendelse af et lyst brugerdefineret tema; denne demopakke indeholder intet script. Resultater af kørsel og deaktivering af udvidelser vises ikke."
         }
       },
       {

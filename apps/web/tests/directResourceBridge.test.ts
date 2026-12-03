@@ -12,14 +12,16 @@ test('direct resources forward Range and deliver the first bytes before the comp
   try{
     await serveDirectResource(port2 as unknown as MessagePort,{path:'/api/fs/raw?path=video.mp4',range:'bytes=100-199',streaming:true},async(_path,init)=>{
       range=new Headers(init?.headers).get('Range')||''
-      return new Response(upstream,{status:206,headers:{'Content-Type':'video/mp4','Content-Range':'bytes 100-199/1000'}})
+      return new Response(upstream,{status:206,headers:{'Content-Type':'video/mp4','Content-Range':'bytes 100-199/1000','Content-Length':'100'}})
     })
     const waitFor=async(count:number)=>{for(let i=0;i<50&&messages.length<count;i++)await new Promise(r=>setTimeout(r,2));assert.equal(messages.length,count)}
     await waitFor(1)
     assert.equal(range,'bytes=100-199')
     assert.equal(messages[0].stream,true)
     assert.equal(messages[0].status,206)
-    assert.equal(new Headers(messages[0].headers as [string,string][]).get('Content-Range'),'bytes 100-199/1000')
+    const receivedHeaders=new Headers(messages[0].headers as [string,string][])
+    assert.equal(receivedHeaders.get('Content-Range'),'bytes 100-199/1000')
+    assert.equal(receivedHeaders.get('Content-Length'),'100')
     port1.postMessage({type:'pull'})
     await waitFor(2)
     assert.deepEqual([...new Uint8Array(messages[1].chunk as ArrayBuffer)],[1,2,3])
