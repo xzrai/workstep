@@ -122,6 +122,7 @@ jobs:
         run: |
           corepack enable
           yarn install --frozen-lockfile
+          node -e 'require("node:fs").mkdirSync("../../tmp", { recursive: true })'
           node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
       - name: Desktop protocol tests
         run: |
