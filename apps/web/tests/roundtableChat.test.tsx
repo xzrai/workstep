@@ -1108,7 +1108,8 @@ test('disabled members stay in settings but cannot be selected for new messages'
     assert.equal(recipients.querySelector('button')?.getAttribute('aria-pressed'), 'true')
     assert.equal(Boolean(container.querySelector('.chat-input-toolbar button[aria-label="点名成员"]')), false)
     const aside = container.querySelector('.roundtable-history-aside')!
-    assert.equal(aside.querySelectorAll('.roundtable-member-row').length, 3)
+    const memberOrder = () => [...aside.querySelectorAll('.roundtable-member-row')].map(row => row.getAttribute('aria-label'))
+    assert.deepEqual(memberOrder(), ['客户端开发', '协调', '接口核验'])
     await act(async () => aside.querySelector<HTMLButtonElement>('[aria-label="接口核验 · 设置"]')!.click())
     const dialog = document.querySelector('[role="dialog"][aria-label="接口核验"]')!
     assert.equal(Boolean(dialog.querySelector('button[aria-label="点名成员"]')), false)
@@ -1117,6 +1118,7 @@ test('disabled members stay in settings but cannot be selected for new messages'
     await act(async () => toggle.click())
     await act(async () => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === '保存')!.click())
     assert.equal(updates[0].enabled, true)
+    assert.deepEqual(memberOrder(), ['客户端开发', '接口核验', '协调'])
     assert.deepEqual([...recipients.querySelectorAll('button')].map(item => item.textContent?.trim()), ['客户端开发', '接口核验'])
   } finally {
     await act(async () => root.unmount())

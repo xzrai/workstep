@@ -433,3 +433,7 @@ Web regression passed 1,688 tests and its production build passed. This is behav
 - 圆桌看板保留已删除成员的历史名称；已禁用或删除成员的分工与成果卡片置后并显示删除线。聊天正文、流式 Markdown 和滚动跟随沿用原入口，本批不新增使用步骤。
 - 已复核开发阶段 tmp/roundtable-inactive-cards/390.png 的看板窄屏渲染；停用／删除后的正式演示截图及多语言手册说明仍待同步，其余流式状态未逐项进行视觉复验。
 - apps/mobile 客户端按要求移除；Android 和 iOS 原生端继续保留。Git 与 Docker 构建上下文排除 apps/mobile，忽略规则已实际构建及隔离启动验证。
+
+### 2026-12-04 成员栏排序核对
+
+- 圆桌成员栏将禁用成员移到启用成员之后，重新启用后回到启用分区；设置入口与启用操作不变。正式手册对应成员顺序截图仍待更新，不宣称本批已完成全部截图同步。

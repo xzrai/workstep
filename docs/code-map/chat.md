@@ -388,3 +388,5 @@ Markdown 图片选择：`MarkdownEditor.tsx` 在工具区首位使用与 `ChatIn
 `RoundtableAppearancePicker.tsx` 的入口缩略图、大预览和 20 个形状候选均启用公共 `RobotAvatar.ambient`；候选按形状 ID 错开动作节奏，颜色／形状选择继续实时更新，减少动态效果、离屏和关闭清理由公共头像组件处理。回归见 `roundtableMembers.test.tsx`、`robotAvatar.test.tsx`。
 
 圆桌看板的分工卡片由 `RoundtableBoard.tsx` 按成员 ID 汇总，已禁用或删除的成员名、负责事项正文和最近成果正文加删除线，卡片排在活动成员之后。删除已有议题记录的成员时，`roundtable.py::delete_member` 在议题的 `departed_member_names` 保留其名称。覆盖见 `test_roundtable_integration.py` 和 `roundtableChat.test.tsx`。
+
+圆桌成员栏排序由 `RoundtableHistoryAside.tsx` 持有：启用的协调在前，其余启用成员随后，禁用成员统一置后；重新启用后恢复到启用分区。回归见 `roundtableChat.test.tsx` 的禁用成员设置与排序用例。

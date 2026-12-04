@@ -61,8 +61,9 @@ export default function RoundtableHistoryAside({
   const aside = useRef<HTMLElement>(null)
   const drag = useRef<{ id: number; startX: number; startWidth: number; width: number; direction: number } | null>(null)
   const orderedMembers = [
-    ...members.filter(member => member.role === 'host'),
-    ...members.filter(member => member.role !== 'host'),
+    ...members.filter(member => member.enabled !== false && member.role === 'host'),
+    ...members.filter(member => member.enabled !== false && member.role !== 'host'),
+    ...members.filter(member => member.enabled === false),
   ]
   const memberIds = orderedMembers.map(member => member.id).join('\u001f')
   const [visibleMembers, setVisibleMembers] = useState<Array<{ member: RoundtableSnapshot['members'][number]; phase: 'stable' | 'enter' | 'exit' }>>(
