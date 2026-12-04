@@ -26,6 +26,8 @@ describe('landing theme', () => {
 
     expect(html).toMatch(/class="[^"]*nav-theme[^"]*"/)
     expect(html).toContain('aria-label="切换到夜间模式"')
-    expect(html.match(/class="[^"]*nav-control[^"]*"/g)).toHaveLength(4)
+    expect(html.match(/class="[^"]*nav-control[^"]*"/g)).toHaveLength(9)
+    // Keyboard traversal follows the visible order, ending at the primary action.
+    expect(html.indexOf('nav-theme')).toBeLessThan(html.indexOf('nav-download'))
   })
 })

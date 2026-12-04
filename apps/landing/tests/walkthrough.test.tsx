@@ -31,6 +31,7 @@ describe('recorded walkthrough', () => {
     expect(html).toContain('<video')
     expect(html).not.toContain('workstep-tutorial.webm')
     expect(html).toContain('preload="none"')
+    expect(html).not.toContain('poster=')
     expect(html).not.toContain('<source')
     expect(html).toContain('先看流程，')
     expect(html).toContain('aria-label="演示进度"')

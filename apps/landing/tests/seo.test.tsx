@@ -30,7 +30,7 @@ describe('public website SEO', () => {
     expect(html).toContain('让 AI 按步骤开发，')
     expect(html).toContain('关键结果由你把关')
     expect(html).toContain('href="https://github.com/xzregg/workstep/releases/latest"')
-    expect(html).toContain('首次使用需安装一个执行引擎并完成认证')
+    expect(html).not.toContain('首次使用需安装一个执行引擎并完成认证')
   })
 
   it.each(['./assets/', '/assets/', '/workstep/assets/', '/landing/assets/'])(

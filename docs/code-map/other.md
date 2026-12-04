@@ -249,7 +249,9 @@
 官网 SEO 的静态元数据归 `apps/landing/index.html`（规范网址、分享卡片与软件结构化数据），抓取入口为 `public/robots.txt` 和 `public/sitemap.xml`；稳定分享图片复用现有产品介绍封面。`src/prerender.tsx` 复用实际 App 与词典生成中文首页正文，`scripts/prerender.mjs` 在客户端构建后离线编译临时渲染器并写回首页，再由 `inline-dist.mjs` 内联资源；不启动 Web 服务，浏览器仍按原逻辑接管语言和交互。词典切换同步标题、描述及 Open Graph/Twitter 文案。首版站点地图只登记正式域名首页，不把 hash 手册或尚无独立 URL 的语言版本伪装成可抓取页面。行为入口：`tests/seo.test.tsx`、`tests/inline-dist.test.ts`，交付核对构建 HTML 的正文及子路径资源。
 
 
-官网顶部控件由 `apps/landing/src/components/Nav.tsx` 与 `landing.css` 统一高度、居中和禁止换行；「下载」直接使用 `config/downloads.ts::RELEASES_URL` 打开 GitHub 最新发布页。`config/entryPoints.ts::getExperienceHref` 根据当前路径区分内置 `/landing` 官网（返回 Web 工作台 `/`）与独立官网（打开最新发布页），`App.tsx` 将同一目标传给首屏 `Hero.tsx` 与页尾 `FinalCta.tsx`；两处分别使用「打开工作台」与「下载桌面版」匹配目标。首屏同时说明引擎安装、认证和模型服务费用，并链接首次使用指南。行为入口为 `apps/landing/tests/hero.test.tsx`，覆盖内置页面、独立官网、两个主入口的目标与标签，以及首次使用说明。
+官网六步入门与操作手册共用 `apps/landing/src/manual/ManualLanguage.tsx`。打开手册或入门区接近视口时，`manual/content.ts::loadManualChapters` 按语言加载并缓存译文。离线资源由 `scripts/inline-dist.mjs` 生成，译文完整性由 `apps/landing/tests/languages.test.tsx` 覆盖。
+
+官网顶部控件由 `apps/landing/src/components/Nav.tsx` 与 `landing.css` 统一高度、居中和禁止换行；「下载」直接使用 `config/downloads.ts::RELEASES_URL` 打开 GitHub 最新发布页。`config/entryPoints.ts::getExperienceHref` 根据当前路径区分内置 `/landing` 官网（返回 Web 工作台 `/`）与独立官网（打开最新发布页），`App.tsx` 将同一目标传给首屏 `Hero.tsx` 与页尾 `FinalCta.tsx`；两处分别使用「打开工作台」与「下载桌面版」匹配目标。行为入口为 `apps/landing/tests/hero.test.tsx`，覆盖内置页面、独立官网、两个主入口的目标与标签。
 
 
 

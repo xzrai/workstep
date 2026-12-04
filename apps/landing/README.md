@@ -17,7 +17,7 @@ corepack yarn build      # tsc -b + vite build，产物在 dist/
 ```
 
 `corepack yarn build` 会把脚本、样式和品牌图标内联到 `dist/index.html`。构建完成后可直接双击
-该文件离线预览，不需要本地服务器，也不会触发 `file://` 跨域限制。
+该文件离线预览，不需要本地服务器，也不会触发 `file://` 跨域限制。Pages 使用 `LANDING_WEB_BUILD=1` 保留预渲染 HTML、独立脚本和样式，供浏览器并行加载与缓存。
 
 生产模式下 Daemon 会托管官网与 Web 应用：`./start.sh 8765 prod` 会同时构建
 `apps/landing`（→ `http://<host>:8765/landing`，构建时使用
@@ -26,11 +26,11 @@ corepack yarn build      # tsc -b + vite build，产物在 dist/
 
 ## 页面结构
 
-- 首屏 Hero：精简双栏介绍，配有固定在浏览器视口、整页共用一层淡色动效、遵循减少动态效果偏好的流线背景；保留引擎安装与认证提示。
+- 首屏 Hero：精简双栏介绍，配有固定在浏览器视口、整页共用一层淡色动效、遵循减少动态效果偏好的流线背景。
 - 产品介绍视频（ProductIntro）：紧接首屏，直接展示封面与播放入口，点击播放才加载视频；不再折叠到教程之后。首页移除搜索功能示例板块。
 - 前部阅读顺序：产品视频 → 核心特性（少一点来回交代，多一点过程掌控）→ 动画演示（看看步骤如何执行、结果如何查看）→ 工具对比（不是工作流，是协作流）。
 - 操作演示（Demos）：三个动画共用选项卡与播放器；切换后播放，也可暂停、重播、拖动进度或放大查看。
-- 六步入门（GettingStarted）：从界面安装一个 SDK 引擎开始，依次完成认证、默认执行配置、接入项目、流程和任务；直接复用完整手册的译文与真实截图。
+- 六步入门（GettingStarted）：从界面安装一个 SDK 引擎开始，依次完成认证、默认执行配置、接入项目、流程和任务；复用手册译文和真实截图。浏览器滚动到入门区附近或打开文档时，按当前语言加载手册译文。同一页面内切换回已加载的语言会复用缓存。
 - 之后依次展示多场景流程示例、渠道与远程协作，再集中展示引擎接入、真实录屏和六步入门。真实录屏保留原始视频、四个章节、播放 / 暂停与进度跳转，以加粗标题「从流程到任务，跟着实际操作走一遍」统一介绍，不再附带行动文案和按钮，不再另设页尾行动板块；入门区不再显示「02 / 快速入门」眉题。
 - 顶部保留语言、日夜切换、文档、GitHub 与下载入口；「下载」直接打开 GitHub 最新发布页。
 - 页脚保留使用条款、隐私、开源许可与支持邮箱；不宣传免费或保证未来零费用。
@@ -54,4 +54,4 @@ corepack yarn build      # tsc -b + vite build，产物在 dist/
 
 旧版官网基于 `09377f50`，历史压缩备份不再随源码维护。本机已有备份保存在 Git 忽略的 `build-artifacts/archives/landing-legacy-2026-10-28.zip`，不随克隆或发布分发。需要历史备份时，可从 Git 历史 `76539da4` 中提取 `ui/DESIGN/landing-legacy-2026-10-28.zip`；其中包含可打开的 `site/index.html`、视频和截图资源，以及 `source/` 可重建源码。解压后须保留 `site/assets/`。
 
-新版源码继续维护在本目录。推送 `main` 后，`.github/workflows/pages.yml` 构建并部署到 [GitHub Pages](https://xzregg.github.io/workstep/)；发布使用 `LANDING_BASE=/workstep/`。
+新版源码继续维护在本目录。推送 `main` 后，`.github/workflows/pages.yml` 构建并部署到 [GitHub Pages](https://xzregg.github.io/workstep/)；发布路径由 GitHub Pages 的自定义域名或项目路径配置决定。

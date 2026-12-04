@@ -21,6 +21,7 @@ describe('offline landing build', () => {
     })
     expect(html).toContain('<main><h1>WorkStep</h1></main>')
     expect(html).toContain('<script type="application/ld+json">{"name":"WorkStep"}</script>')
+    expect(html).toContain('<script type="module">startApp()</script>')
     expect(html.indexOf('<main>')).toBeLessThan(html.indexOf('startApp()'))
   })
 })

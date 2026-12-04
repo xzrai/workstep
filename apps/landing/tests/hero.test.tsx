@@ -18,7 +18,7 @@ describe('landing page', () => {
     expect(html).toMatch(/class="nav-control nav-download"[^>]*>下载<\/a>/)
   })
 
-  it('explains the development outcome and setup requirements in the hero', () => {
+  it('shows the development outcome without setup instructions in the hero', () => {
     const html = renderToStaticMarkup(
       <I18nProvider>
         <Hero onOpenDemos={() => undefined} experienceHref="/" />
@@ -27,9 +27,9 @@ describe('landing page', () => {
 
     expect(html).toContain('让 AI 按步骤开发，')
     expect(html).toContain('关键结果由你把关')
-    expect(html).toContain('首次使用需安装一个执行引擎并完成认证')
+    expect(html).not.toContain('首次使用需安装一个执行引擎并完成认证')
     expect(html).not.toContain('模型服务费用')
-    expect(html).toContain('href="#start"')
+    expect(html).not.toContain('查看首次使用指南')
     expect(html).not.toContain('聊聊天就能跑起来')
   })
 
