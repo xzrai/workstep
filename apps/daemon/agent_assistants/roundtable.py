@@ -658,6 +658,10 @@ class RoundtableModule:
                 RoundtableRound.status.in_(["queued", "running"]),
             ).exists():
                 raise ValueError("Roundtable member is in use")
+            for topic in state["topics"].values():
+                if any(item.get("agent_id") == agent_id for field in ("assignments", "adjusted_assignments", "entries")
+                       for item in topic.get(field, [])):
+                    topic.setdefault("departed_member_names", {})[agent_id] = state["members"][agent_id]["name"]
             del state["members"][agent_id]
         await self._update((project_id, session_id), remove)
         return await self.snapshot(project_id, session_id)

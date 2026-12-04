@@ -5,9 +5,9 @@ import { memo } from 'react'
 import { useI18n } from '../../i18n'
 import type { AssistantChatMessage } from '../../stores/assistantStore'
 import { compactAvatarText, displayUserDetail } from '../../utils/actorDisplay'
-import { stripA2uiBlocks } from '../../utils/a2ui'
+import { a2uiActionMessageParams, stripA2uiBlocks } from '../../utils/a2ui'
 import type { FileChangesQuery } from '../../utils/messageFileChanges'
-import ChatMessageBubble, { type ChatMessageBubbleProps } from '../ChatMessageBubble'
+import ChatMessageBubble from '../ChatMessageBubble'
 import { CUSTOM, customValue, isCustom } from '../../utils/agui'
 import ConversationUserHeader, { ConversationTargetTag } from '../ConversationUserHeader'
 import Icon from '../Icon'
@@ -20,7 +20,7 @@ const EMPTY_EVENTS: NonNullable<AssistantChatMessage['events']> = []
 export default memo(function RoundtableMessageRow({
   message, sender, recipient, coordinatorTarget, locale, projectId, sessionId, memberRole, appearance, compact, stale, replyFormatError,
   loadMessageEvents, onViewPrompt, onSendToInput, onLocate,
-  onInteractionRespond, onAsyncQuestionSubmit, onA2uiAction, onRecover, recovering,
+  onInteractionRespond, onMemberReply, onRecover, recovering,
 }: {
   message: AssistantChatMessage
   sender: string
@@ -39,14 +39,15 @@ export default memo(function RoundtableMessageRow({
   onViewPrompt: (prompt: string) => void
   onSendToInput?: (content: string) => void
   onInteractionRespond?: (interactionId: string, response: Record<string, unknown>) => Promise<void>
-  onAsyncQuestionSubmit?: (content: string) => Promise<boolean>
-  onA2uiAction?: ChatMessageBubbleProps['onA2uiAction']
-  onRecover?: () => void
+  onMemberReply?: (content: string, authorId?: string) => Promise<boolean>
+  onRecover?: (id: string, roundId?: string | null) => void
   recovering?: boolean
 }) {
   const { t } = useI18n()
   const user = message.role === 'user'
   const events = message.events ?? EMPTY_EVENTS
+  const submitReply = onMemberReply ? (content: string) => onMemberReply(content, message.author_id) : undefined
+  const recover = onRecover ? () => onRecover(message.id, message.round_id) : undefined
   const status = message.status === 'error' ? 'failed' : message.status === 'stopped' ? 'stopped' : undefined
   const running = message.status === 'running'
   const initials = compact ? compactAvatarText(sender, user ? message.author_name : null)
@@ -93,9 +94,9 @@ export default memo(function RoundtableMessageRow({
     status={status}
     onLoadEventDetails={message.event_detail?.available ? query => loadMessageEvents(message.id, query) : undefined}
     onSendToInput={user ? onSendToInput : undefined}
-    onAsyncQuestionSubmit={onAsyncQuestionSubmit}
-    onInterruptedQuestionSubmit={status === 'stopped' ? onAsyncQuestionSubmit : undefined}
-    onA2uiAction={onA2uiAction}
+    onAsyncQuestionSubmit={submitReply}
+    onInterruptedQuestionSubmit={status === 'stopped' ? submitReply : undefined}
+    onA2uiAction={submitReply ? action => { void submitReply(t('taskDetail.a2uiActionMessage', a2uiActionMessageParams(action))) } : undefined}
     a2uiMessages={events.filter(event => isCustom(event, CUSTOM.a2ui)).map(customValue)}
     onInteractionRespond={onInteractionRespond}
     header={user ? <ConversationUserHeader sender={sender} authorName={message.author_name}
@@ -106,9 +107,9 @@ export default memo(function RoundtableMessageRow({
         endedAt={message.ended_at}
         running={running}
         status={status}
-        onRetryFailedMessage={status === 'failed' ? onRecover : undefined}
+        onRetryFailedMessage={status === 'failed' ? recover : undefined}
         retryingFailedMessage={recovering}
-        onRestartStoppedMessage={status === 'stopped' ? onRecover : undefined}
+        onRestartStoppedMessage={status === 'stopped' ? recover : undefined}
         restartingStoppedMessage={recovering}
         events={events}
         eventSummary={message.event_summary}

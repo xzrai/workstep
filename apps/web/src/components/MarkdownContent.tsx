@@ -43,7 +43,7 @@ const RevealContext = createContext({ enabled: false, animateInitial: true, from
 const revealPlugins = [rehypeStreamReveal]
 const noRehypePlugins: [] = []
 
-const MarkdownBlock = memo(function MarkdownBlock({ content, source, components, enabled, animateInitial, from, incompleteCitation, freezeReveal, editableText }: {
+const MarkdownBlock = memo(function MarkdownBlock({ content, source, components, enabled, animateInitial, from, incompleteCitation, freezeReveal, editableText, compactParagraphs }: {
   content: string
   source: string
   components: ComponentProps<typeof ReactMarkdown>['components']
@@ -53,8 +53,17 @@ const MarkdownBlock = memo(function MarkdownBlock({ content, source, components,
   incompleteCitation?: string
   freezeReveal?: boolean
   editableText?: boolean
+  compactParagraphs: boolean
 }) {
   const settings = useMemo(() => ({ enabled, animateInitial, from }), [enabled, animateInitial, from])
+  // Only bypass GFM for a single unindented line with no syntax, entities or autolinks.
+  if (!editableText && content && !content.startsWith(' ') && !content.endsWith(' ')
+    && !/[^\p{L}\p{N} ，。！？、；：（）“”‘’《》]/u.test(content)) {
+    const text = enabled && content.length < 2048
+      ? <StreamRevealText text={content} enabled animateInitial={animateInitial} animateFrom={from} />
+      : content
+    return compactParagraphs ? <div className="markdown-compact-paragraph">{text}</div> : <p>{text}</p>
+  }
   const rehypePlugins: ComponentProps<typeof ReactMarkdown>['rehypePlugins'] = editableText ? [rehypeEditableText] : content.includes('\uE200')
     ? [[rehypeWebCitations, incompleteCitation], ...(enabled ? revealPlugins : noRehypePlugins)]
     : enabled ? revealPlugins : noRehypePlugins
@@ -269,7 +278,7 @@ function MarkdownContent({
         }) : (
           (editableText || workerDocument
             ? [{ offset: 0, content: markdown }] : splitMarkdownBlocks(markdown)).map(block => <MarkdownBlock key={block.offset}
-            editableText={editableText} content={block.content} source={normalizedContent.slice(block.offset, block.offset + block.content.length)} components={components} freezeReveal={freezeReveal} enabled={animateReveal && block.offset + block.content.length > revealFrom}
+            compactParagraphs={compactParagraphs} editableText={editableText} content={block.content} source={normalizedContent.slice(block.offset, block.offset + block.content.length)} components={components} freezeReveal={freezeReveal} enabled={animateReveal && block.offset + block.content.length > revealFrom}
             incompleteCitation={(streaming || animateReveal) && block.offset + block.content.length === markdown.length
               ? incompleteWebCitationAtEnd(block.content) : undefined}
             animateInitial={animateReveal && block.offset + block.content.length > revealFrom && animateInitialReveal}

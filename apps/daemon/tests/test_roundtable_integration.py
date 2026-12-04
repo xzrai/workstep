@@ -1418,8 +1418,18 @@ async def test_manual_roundtable_members_can_be_created_and_only_silent_members_
     assert (await client.post(f"{route(session)}/members", json=payload)).status_code == 400
     assert (await client.post(f"{route(session)}/members", json={**payload, "name": "  "})).status_code == 422
     assert (await client.post(f"{route(session)}/members", json={**payload, "project_id": other.id})).status_code in {403, 404}
+    def record_cancelled_work(_):
+        def edit(_row, state):
+            state["topic_id"] = "history"
+            state["topics"]["history"] = {"id": "history", "title": "Review", "entries": [], "assignments": [
+                {"agent_id": member["id"], "task": "Check layout", "cancelled": True},
+            ]}
+        store.update(project.id, session, edit)
+    await main.project_manager.run_db(project.id, record_cancelled_work)
     successful(await client.delete(f"{route(session)}/members/{member['id']}", params={"project_id": project.id}))
-    assert len((await snapshot(client, project, session))["members"]) == 1
+    after_delete = await snapshot(client, project, session)
+    assert len(after_delete["members"]) == 1
+    assert after_delete["topic"]["departed_member_names"] == {member["id"]: "UI Reviewer"}
     added = successful(await client.post(f"{route(session)}/members", json=payload))
     member = next(item for item in added["members"] if item["role"] != "host")
 

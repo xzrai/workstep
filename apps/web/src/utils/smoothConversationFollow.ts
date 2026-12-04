@@ -45,7 +45,7 @@ export function followConversationBottom(container: HTMLElement, programmatic: R
     state.frame = 0
     if (!following.current || container.ownerDocument.hidden || hasActiveSelectionWithin(container, container.ownerDocument.getSelection())) return
     const target = targetTop()
-    const dt = state.lastTime ? Math.min(40, time - state.lastTime) : 16
+    const dt = state.lastTime ? time - state.lastTime : 16
     state.lastTime = time
     const current = container.scrollTop
     const next = current + (target - current) * (1 - Math.exp(-dt / 65))

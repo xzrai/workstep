@@ -52,3 +52,6 @@ logs/
 
 # Local examples
 /examples/
+
+# Mobile client is temporarily maintained outside Git.
+/apps/mobile/

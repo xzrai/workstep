@@ -7,7 +7,7 @@ import MarkdownMessage from '../MarkdownMessage'
 export default function RoundtableBoard({ topic, members, execution, question, projectId, onLocate, onCreateTask, onExample }: {
   topic: RoundtableSnapshot['topic']
   members: RoundtableSnapshot['members']
-  execution?: Pick<RoundtableSnapshot, 'active_round_id' | 'active_round_ids' | 'rounds' | 'paused' | 'resume_from_round_id'> | null
+  execution?: Pick<RoundtableSnapshot, 'active_round_id' | 'active_round_ids' | 'rounds' | 'paused' | 'resume_from_round_id' | 'messages'> | null
   question?: string
   projectId: string
   onLocate: (id: string) => void
@@ -26,16 +26,27 @@ export default function RoundtableBoard({ topic, members, execution, question, p
     </div>}
   </section>
 
-  const assignments = (topic.assignments ?? []).filter(item => !item.cancelled)
+  const history = topic.assignments ?? []
+  const assignments = history.filter(item => !item.cancelled)
   const deliveries = topic.entries.filter(entry => entry.kind === 'suggestion' || entry.kind === 'assumption')
-  const participants = members.filter(member => member.role !== 'host' && (
-    assignments.some(item => item.agent_id === member.id) || deliveries.some(entry => entry.agent_id === member.id)
-  ))
-  const memberNames = new Map(members.map(member => [member.id, member.name]))
+  const roster = new Map(members.map(member => [member.id, member]))
+  const visibleAssignments = history.filter(item => !item.cancelled || roster.get(item.agent_id)?.enabled === false || !roster.has(item.agent_id))
+  const participantIds = new Set([...visibleAssignments, ...deliveries].map(item => item.agent_id))
+  const participants = members.filter(member => member.role !== 'host' && participantIds.has(member.id))
+    .map(member => ({ id: member.id, name: member.name, role: member.role, inactive: member.enabled === false }))
+  for (const id of participantIds) {
+    if (id && id !== 'host' && !roster.has(id)) {
+      const name = topic.departed_member_names?.[id] || execution?.messages.findLast(
+        message => message.role === 'assistant' && message.agent_id === id && message.author_name,
+      )?.author_name || id
+      participants.push({ id, name, role: '', inactive: true })
+    }
+  }
+  participants.sort((a, b) => Number(a.inactive) - Number(b.inactive))
   const delivered = assignments.every(item => !item.issue && deliveries.some(entry =>
     entry.agent_id === item.agent_id && entry.round_id === item.round_id &&
-    (entry.work_key ?? memberNames.get(item.agent_id)) ===
-      (item.work_key ?? memberNames.get(item.agent_id))))
+    (entry.work_key ?? roster.get(item.agent_id)?.name) ===
+      (item.work_key ?? roster.get(item.agent_id)?.name)))
   const active = execution?.active_round_id || execution?.active_round_ids?.length
   const queued = execution?.rounds.some(round => round.status === 'queued')
   const complete = topic.goal_complete && topic.summary && delivered && !active && !queued && !execution?.resume_from_round_id
@@ -59,9 +70,9 @@ export default function RoundtableBoard({ topic, members, execution, question, p
       <h3>{t('roundtable.assignments')}</h3>
       <div className="roundtable-board-grid">{participants.map(member => {
         const latest = deliveries.findLast(entry => entry.agent_id === member.id)
-        const duties = [...new Set(assignments.filter(item => item.agent_id === member.id).map(item => item.task))]
-        return <article key={member.id} className="roundtable-board-card">
-          <strong>{member.name}</strong>
+        const duties = [...new Set(visibleAssignments.filter(item => item.agent_id === member.id).map(item => item.task))]
+        return <article key={member.id} className="roundtable-board-card" data-inactive={member.inactive || undefined}>
+          <strong>{member.inactive ? <s>{member.name}</s> : member.name}</strong>
           <div className="roundtable-board-field">{t('roundtable.responsibility')}</div>
           <MarkdownMessage projectId={projectId} content={duties.join('\n\n') || latest?.task || member.role} />
           <div className="roundtable-board-field">{t('roundtable.latestDelivery')}</div>

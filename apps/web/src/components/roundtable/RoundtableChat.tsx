@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { assistantApi } from '../../api/client'
 import { taskApi } from '../../api/task'
 import { ApiError } from '../../api/transport'
@@ -8,7 +8,6 @@ import { useChatMessageEvents } from '../../hooks/useChatMessageEvents'
 import { useCompactLayout } from '../../hooks/useCompactLayout'
 import { useProjectProviders } from '../../hooks/useProjectProviders'
 import { usePromptEnhance } from '../../hooks/usePromptEnhance'
-import { a2uiActionMessageParams } from '../../utils/a2ui'
 import { availableCommandInputItems, CUSTOM, customValue, isCustom } from '../../utils/agui'
 import { useI18n, localizeErrorDisplay } from '../../i18n'
 import { useChatListStore } from '../../stores/chatSessionStore'
@@ -44,6 +43,13 @@ import './RoundtableChat.css'
 type View = 'history' | 'board'
 const VIEWS: View[] = ['history', 'board']
 const NO_MESSAGES: AssistantChatPanelProps['messages'] = []
+
+// Row actions keep their identity while using the latest committed draft and session.
+function useRowAction<Args extends unknown[], Result>(action: (...args: Args) => Result) {
+  const current = useRef(action)
+  useLayoutEffect(() => { current.current = action }, [action])
+  return useCallback((...args: Args) => current.current(...args), [])
+}
 
 export default function RoundtableChat({ projectId, sessionId, title, projectName, readOnly = false, headerActions, headerDrag }: {
   projectId: string
@@ -297,6 +303,15 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     return sent
   }
 
+  const locateFromRow = useRowAction((id: string) => { setSidebarOpen(false); locate(id) })
+  const sendFromRow = useRowAction((content: string, authorId?: string) => send(content, undefined, authorId))
+  const recoverFromRow = useRowAction((id: string, roundId?: string | null) => {
+    void mutate(`resume:${id}`, () => roundtableApi.resume(sessionId, projectId, roundId))
+  })
+  const respondFromRow = useCallback(async (interactionId: string, response: Record<string, unknown>) => {
+    await taskApi.respondInteraction(interactionId, response, projectId)
+  }, [projectId])
+
   const changeVisibleDrafts = (action: 'send' | 'clear' | 'reorder', from?: number, to?: number) => {
     if (!configuredMember || !canChat || snapshot?.archived || !draftItems.length) return
     const ids = draftItems.map(item => item.id)
@@ -464,21 +479,18 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
           compact={compact}
           coordinatorTarget={message.role === 'user' && (!target || target.role === 'host')}
           projectId={projectId} sessionId={sessionId} appearance={members.find(person => person.id === message.author_id)} memberRole={members.find(person => person.id === message.author_id)?.role}
-          onLocate={id => { setSidebarOpen(false); locate(id) }}
+          onLocate={locateFromRow}
           replyFormatError={message.role === 'user' && !round?.target_agent_id && round?.status === 'partial' &&
             (round.error === 'roundtable_coordinator_reply_format' || /^1 validation error for ModelResult\s+Invalid JSON:/.test(round.error ?? ''))}
           stale={round?.status === 'stale'}
           loadMessageEvents={loadMessageEvents}
           onViewPrompt={onViewPrompt}
           onSendToInput={canChat && !snapshot?.archived ? onSendToInput : undefined}
-          onAsyncQuestionSubmit={canRespond ? content => send(content, undefined, message.author_id) : undefined}
-          onA2uiAction={canRespond ? action => {
-            void send(t('taskDetail.a2uiActionMessage', a2uiActionMessageParams(action)), undefined, message.author_id)
-          } : undefined}
-          onRecover={canRecover ? () => void mutate(`resume:${message.id}`, () => roundtableApi.resume(sessionId, projectId, message.round_id)) : undefined}
+          onMemberReply={canRespond ? sendFromRow : undefined}
+          onRecover={canRecover ? recoverFromRow : undefined}
           recovering={busy === `resume:${message.id}`}
           onInteractionRespond={canRespond && (message.status === 'running' || message.status === 'stopped')
-            ? async (interactionId, response) => { await taskApi.respondInteraction(interactionId, response, projectId) } : undefined} />
+            ? respondFromRow : undefined} />
       }}
       readOnly={readOnly || !!snapshot?.archived}
       connectorsEnabled={canConfigure}

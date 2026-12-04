@@ -110,6 +110,48 @@ test('roundtable displays actual control parse errors with saved prose and keeps
   }
 })
 
+test('streaming one roundtable reply skips rendering completed message rows', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originalFetch = globalThis.fetch
+  const sessionId = 'streaming-row-isolation'
+  const snapshot = {
+    session_id: sessionId, rounds: [], drafts: [], members: [{ id: 'host', role: 'host', name: '协调', prompt: '', version: 0 }],
+    messages: ['past', 'live'].map(id => ({
+      id, role: 'assistant', author_id: 'host', status: id === 'past' ? 'succeeded' : 'running', content: id,
+    })),
+  }
+  globalThis.fetch = async input => Response.json(String(input).includes('/roundtable') ? snapshot
+    : { buttons: [], runs: [], active_action_ids: [], assistants: [], providers: [] })
+  try {
+    await act(async () => root.render(<MemoryRouter><I18nProvider>
+      <RoundtableChat sessionId={sessionId} projectId="fixture" />
+    </I18nProvider></MemoryRouter>))
+    const store = useRoundtableMessages
+    const sessions = store.getState().sessions
+    const session = sessions[sessionId]
+    const past = session.messages.find(message => message.id === 'past')!
+    let historyReads = 0
+    const observed = { ...past, get event_summary() { historyReads++; return past.event_summary } }
+    const update = async (content: string) => {
+      await act(async () => store.setState({ sessions: { ...sessions, [sessionId]: { ...session,
+        messages: session.messages.map(message => message.id === 'past' ? observed : { ...message, content }),
+      } } }))
+    }
+    await update('first chunk')
+    assert.ok(historyReads > 0)
+    historyReads = 0
+    await update('second chunk')
+    assert.ok(container.querySelector('[data-message-id="live"]')?.textContent?.includes('second chunk'))
+    assert.equal(historyReads, 0)
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = originalFetch
+    await window.happyDOM.close()
+  }
+})
+
 test('a new roundtable offers editable starter prompts until the first message arrives', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
@@ -490,6 +532,16 @@ test('mobile history shows dispatches once and keeps their reply links while mem
     assert.match(panel.textContent ?? '', /验收清单/)
     assert.doesNotMatch(panel.textContent ?? '', /尚待核实的功能|旧任务/)
     assert.equal(panel.querySelector('.roundtable-board-result') === null, true)
+    snapshot.members.unshift({ id: 'disabled', name: '接口核验', role: 'review', prompt: '', version: 1, enabled: false })
+    snapshot.topic!.assignments!.push(
+      { agent_id: 'disabled', task: '核对接口', cancelled: true },
+      { agent_id: 'removed', task: '核对构建', cancelled: true },
+    )
+    snapshot.topic!.departed_member_names = { removed: '原架构师' }
+    await refresh()
+    const cardNames = () => [...panel.querySelectorAll('.roundtable-board-card > strong')].map(el => el.textContent)
+    assert.deepEqual(cardNames(), ['产品规划', '接口核验', '原架构师'])
+    assert.deepEqual([...panel.querySelectorAll('.roundtable-board-card strong s')].map(el => el.textContent), ['接口核验', '原架构师'])
     snapshot.topic!.goal = '交付移动客户端'
     snapshot.topic!.summary = '功能已核对'
     snapshot.topic!.goal_complete = true

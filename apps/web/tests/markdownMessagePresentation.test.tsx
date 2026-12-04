@@ -44,3 +44,15 @@ test('missing Markdown body renders empty without losing normal Markdown', () =>
   }
   assert.match(render('**正常正文**'), /<strong>正常正文<\/strong>/)
 })
+
+test('long literal prose can render immediately while Markdown syntax keeps its semantics', () => {
+  const prose = '圆桌正文包含中文、English 123。'.repeat(120)
+  for (const streaming of [false, true]) {
+    const html = render(prose, { streaming })
+    assert.ok(html.includes('<p>' + prose + '</p>'))
+    assert.doesNotMatch(html, /markdown-worker-fallback/)
+  }
+  assert.match(render('已有正文 **重点**'), /<strong>重点<\/strong>/)
+  assert.match(render('查看 www.example.com'), /href="http:\/\/www.example.com"/)
+  assert.match(render('    缩进代码'), /<pre><code>/)
+})

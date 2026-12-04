@@ -2,7 +2,7 @@ import type { Element, Root } from 'hast'
 import { parseMarkdownTree, encodeMarkdownNode } from './parseMarkdownTree'
 import type { MarkdownPatch } from './markdownTree'
 
-/** Only independent paragraph prefixes and complete pipe-table rows can be
+/** Only independent heading/paragraph prefixes and complete pipe-table rows can be
  * omitted from a later parse. All other syntax retains full document context. */
 export class StreamingMarkdownParser {
   private source = ''
@@ -48,8 +48,8 @@ export class StreamingMarkdownParser {
         const next = tree.children[index + 2]
         const offset = child.position?.start.offset
         const boundary = next.position?.start.offset
-        if (child.type !== 'element' || child.tagName !== 'p' || offset === undefined || boundary === undefined) break
-        if (offset !== this.offset - base || !/^[\p{L}\p{N}][^\n\[<\r]*\n\n$/u.test(tail.slice(offset, boundary))) break
+        if (child.type !== 'element' || (child.tagName !== 'p' && !/^h[1-6]$/.test(child.tagName)) || offset === undefined || boundary === undefined) break
+        if (offset !== this.offset - base || !/^(?:[\p{L}\p{N}]|#{1,6} )[^\n\[<\r]*\n\n$/u.test(tail.slice(offset, boundary))) break
         this.offset = base + boundary
         // Keep the inter-block newline in the reparsed suffix. An unfinished
         // reference definition may cease to emit any visible node at all.

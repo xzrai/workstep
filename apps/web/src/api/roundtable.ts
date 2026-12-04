@@ -76,6 +76,7 @@ export interface RoundtableSnapshot {
     goal_complete?: boolean
     summary?: string
     board?: string
+    departed_member_names?: Record<string, string>
     entries: RoundtableEntry[]
     assignments?: RoundtableAssignment[]
     plan?: Pick<RoundtableEntry, 'id' | 'content'> | null

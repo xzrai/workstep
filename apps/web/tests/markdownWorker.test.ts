@@ -143,6 +143,7 @@ test('incremental worker patches preserve one-shot semantics and skip settled pa
   const { applyMarkdownPatch } = await import('../src/markdown/markdownTree')
   const { StreamingMarkdownParser } = await import('../src/markdown/streamingMarkdown')
   for (const [initial, chunks, patchKind] of [
+    ['## 实施计划\n\n' + '普通段落。\n\n'.repeat(80) + '末尾', ['追加', '\n\n## [ref]\n\n末尾', '\n\n[ref]: /file'], 'blocks'],
     ['普通 **段落**。\n\n'.repeat(80) + '末尾', ['新文字\n\n', '[ref]\n\n', '[ref]: /file'], 'blocks'],
     ['| 标题 | 值 |\n| --- | ---: |\n' + '| A | B |\n'.repeat(80), ['| C', ' | D |\n', '\n正文'], 'rows'],
   ] as const) {

@@ -299,6 +299,8 @@ Markdown 图片选择：`MarkdownEditor.tsx` 在工具区首位使用与 `ChatIn
 
 圆桌回复由 `roundtable_model.py` 约定先输出普通 Markdown 正文，仅控制指令和结果元数据追加在末尾的一个 `<json>` 块中；无控制数据的成员回复不要求 JSON。`roundtable_reply.py` 拥有正文/控制块边界、跨 chunk 标签隐藏、代码围栏及四空格/Tab 缩进代码识别、完整控制校验和旧整段 JSON 兼容，内部仍归一化为 `ModelResult`。 判定顺序先识别围栏外的完整或未完整控制块，再回退旧 JSON；正文以裸对象或 JSON 围栏示例开头时，不得绕过尾部控制校验。 无控制块时，只有整条回复为旧结果对象才走兼容解析；路径参数或 JSON 示例后接说明均作为整段 Markdown，重复旧结果仍走格式纠正。 有外部 Markdown 时，正文始终以外部文本为准，控制对象的 `content` 不得覆盖预览/入库正文；所有控制块后的非空白尾文均报格式错误，不能因 `content` 存在而豁免。正文无 3000 字预览或 32KiB 接收截断，经公共 AG-UI 翻译层按公共会话/消息/成员身份实时发布；过程事件复用 `AssistantRuntime`。只有最终 JSON 完整且业务校验通过才提交分工、点名和看板更新。旧原生会话保留上下文，下次恢复时刷新一次新协议指令。`useWebSocket.ts` 显式订阅圆桌会话并交给 `useRoundtable.ts::handleRoundtableEvent`，复用 `createAssistantStore` 和原消息组件；快照含活动正文，保留并发请求期间较新的流式消息，15 秒检查及重连/聚焦刷新仅作恢复兜底。协调格式纠正由 `roundtable.py::_call_stage` 处理。回归入口为 daemon `test_roundtable_reply.py`、`test_roundtable_stream.py`（受控 Codex 路径四人并发）、`test_roundtable_prompts.py`、`test_roundtable_integration.py`，Web `roundtableChat.test.tsx` 及 WebSocket 订阅/恢复测试。
 
+圆桌流式正文经 `RoundtableChat.tsx` 传入 `RoundtableMessageRow.tsx`。页面提供引用稳定的消息操作回调，消息行绑定作者和轮次，使正文增量与输入草稿更新可复用属性未变的历史行。回归入口为 Web `tests/roundtableChat.test.tsx` 和 `tests/roundtableParity.test.tsx`。
+
 圆桌对话输入区由 `RoundtableChat.tsx` 按 `last_finished_round_id` 展示最近完成轮次的错误；「继续」独立使用 `resume_from_round_id` 定位可恢复的工作。两者指向不同轮次时，后续成功轮次会清除输入区的旧错误。回归见 `tests/roundtableChat.test.tsx`。
 
 圆桌成员从共享看板和前序回复取得分工、依赖和进展，通过当前引擎的工具执行任务。测试结论写入回复正文，另存报告时在正文与交接摘要提供路径。需要补充时，协调用分工向原成员索取，成员用 `follow_ups` 点名原作者。`roundtable.py::_run_round` 直接接收成员结果，`roundtable_model.py::ModelResult` 忽略旧会话返回的 `lookup`。回归入口为 `test_retired_member_lookup_is_ignored`。
@@ -384,3 +386,5 @@ Markdown 图片选择：`MarkdownEditor.tsx` 在工具区首位使用与 `ChatIn
 圆桌欢迎页的窄屏几何由 `RoundtableWelcome.css` 持有：宽度按容器和固定左右内边距计算，不再使用 `dvh` 限制宽度；引导按钮维持两列三行、共享 44px 触控高度及左对齐。欢迎页所在消息滚动区是命名尺寸容器，可用高度不超过 480px 时仅收起标题介绍和插画，保留原六个选项及草稿；高度恢复后自动恢复完整欢迎页。不监听焦点、不改变公共输入框和 `useVisualViewport`。回归入口 `roundtableChat.test.tsx`，渲染检查覆盖 320/390/1023/1024px 及窗口高度收缩、恢复。
 
 `RoundtableAppearancePicker.tsx` 的入口缩略图、大预览和 20 个形状候选均启用公共 `RobotAvatar.ambient`；候选按形状 ID 错开动作节奏，颜色／形状选择继续实时更新，减少动态效果、离屏和关闭清理由公共头像组件处理。回归见 `roundtableMembers.test.tsx`、`robotAvatar.test.tsx`。
+
+圆桌看板的分工卡片由 `RoundtableBoard.tsx` 按成员 ID 汇总，已禁用或删除的成员名、负责事项正文和最近成果正文加删除线，卡片排在活动成员之后。删除已有议题记录的成员时，`roundtable.py::delete_member` 在议题的 `departed_member_names` 保留其名称。覆盖见 `test_roundtable_integration.py` 和 `roundtableChat.test.tsx`。
