@@ -75,6 +75,15 @@ async function main() {
     '样式表',
   )[1]
 
+  if (process.env.LANDING_WEB_BUILD === '1') {
+    const stylesheet = await readFile(assetPath(stylesheetReference), 'utf8')
+    await writeFile(indexPath, html.replace(
+      /<link\s+rel="stylesheet"(?:\s+crossorigin)?\s+href="[^"]+">/,
+      () => `<style>${stylesheet.replace(/<\/style/gi, '<\\/style')}</style>`,
+    ))
+    return
+  }
+
   const [javascript, stylesheet, favicon, brandMark] = await Promise.all([
     readFile(assetPath(scriptReference), 'utf8'),
     readFile(assetPath(stylesheetReference), 'utf8'),
@@ -95,5 +104,4 @@ async function main() {
   console.log(`单文件页面已生成：dist/index.html (${Math.ceil(Buffer.byteLength(output) / 1024)} KiB)`)
 }
 
-// Hosted pages retain the hashed Vite assets for parallel loading and browser caching.
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.env.LANDING_WEB_BUILD !== '1') await main()
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main()

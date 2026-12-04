@@ -17,7 +17,7 @@ corepack yarn build      # tsc -b + vite build，产物在 dist/
 ```
 
 `corepack yarn build` 会把脚本、样式和品牌图标内联到 `dist/index.html`。构建完成后可直接双击
-该文件离线预览，不需要本地服务器，也不会触发 `file://` 跨域限制。Pages 使用 `LANDING_WEB_BUILD=1` 保留预渲染 HTML、独立脚本和样式，供浏览器并行加载与缓存。
+该文件离线预览，不需要本地服务器，也不会触发 `file://` 跨域限制。Pages 使用 `LANDING_WEB_BUILD=1` 在预渲染 HTML 中内联样式，独立脚本可并行加载与缓存。
 
 生产模式下 Daemon 会托管官网与 Web 应用：`./start.sh 8765 prod` 会同时构建
 `apps/landing`（→ `http://<host>:8765/landing`，构建时使用
