@@ -4,13 +4,13 @@ import type { RobotAvatarState } from '../utils/robotAvatarState'
 import './RobotAvatar.css'
 
 /** Decorative identity; the message's existing metadata announces its status. */
-const RobotAvatar = memo(function RobotAvatar({ state, silhouette, bodyColor }: { state: RobotAvatarState; silhouette?: ReactNode; bodyColor?: string }) {
+const RobotAvatar = memo(function RobotAvatar({ state, silhouette, bodyColor, ambient = false, motionSeed }: { state: RobotAvatarState; silhouette?: ReactNode; bodyColor?: string; ambient?: boolean; motionSeed?: string }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const initialState = useRef(state)
   const animator = useRef<ReturnType<typeof createRobotAvatarAnimator> | null>(null)
   useLayoutEffect(() => {
     const svg = svgRef.current!
-    const motion = createRobotAvatarAnimator(svg, initialState.current)
+    const motion = createRobotAvatarAnimator(svg, initialState.current, { ambient, seed: motionSeed })
     animator.current = motion
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
     let inView = !('IntersectionObserver' in window)
@@ -30,12 +30,12 @@ const RobotAvatar = memo(function RobotAvatar({ state, silhouette, bodyColor }: 
       motion.destroy()
       animator.current = null
     }
-  }, [])
+  }, [ambient, motionSeed])
   useLayoutEffect(() => { animator.current?.setState(state) }, [state])
   // React owns only stable initial geometry; the animator owns subsequent frames.
   const shape = robotFaces[initialState.current]
   return (
-    <svg ref={svgRef} className={silhouette ? "robot-avatar robot-avatar--shape" : "robot-avatar"} style={bodyColor ? { color: bodyColor } : undefined} data-state={state} viewBox="0 0 32 32" aria-hidden="true" focusable="false" fill="none">
+    <svg ref={svgRef} className={silhouette ? "robot-avatar robot-avatar--shape" : "robot-avatar"} style={bodyColor ? { color: bodyColor } : undefined} data-state={state} data-ambient={ambient || undefined} viewBox="0 0 32 32" aria-hidden="true" focusable="false" fill="none">
       <g data-pose="" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
         {silhouette ? <g fill="currentColor" stroke="none">{silhouette}</g> : <>
         <path d="M16 10V7" />

@@ -138,3 +138,62 @@ test('long table rows can be scheduled independently without changing table comp
   assert.equal(renderToStaticMarkup(renderMarkdownTree(parseMarkdownTree(content), components)),
     renderToStaticMarkup(createElement(ReactMarkdown, { remarkPlugins: [remarkGfm], components }, content)))
 })
+
+test('incremental worker patches preserve one-shot semantics and skip settled paragraphs and table rows', async () => {
+  const { applyMarkdownPatch } = await import('../src/markdown/markdownTree')
+  const { StreamingMarkdownParser } = await import('../src/markdown/streamingMarkdown')
+  for (const [initial, chunks, patchKind] of [
+    ['普通 **段落**。\n\n'.repeat(80) + '末尾', ['新文字\n\n', '[ref]\n\n', '[ref]: /file'], 'blocks'],
+    ['| 标题 | 值 |\n| --- | ---: |\n' + '| A | B |\n'.repeat(80), ['| C', ' | D |\n', '\n正文'], 'rows'],
+  ] as const) {
+    const parser = new StreamingMarkdownParser()
+    let source = initial
+    let tree = applyMarkdownPatch(null, parser.parse(source, false))
+    for (const [index, delta] of chunks.entries()) {
+      source += delta
+      const patch = parser.parse(delta, true)
+      if (!index) {
+        assert.equal(patch.kind, patchKind)
+        assert.ok(patch.start >= 79)
+      }
+      tree = applyMarkdownPatch(tree, patch)
+      assert.deepEqual(tree, JSON.parse(serializeMarkdownTree(parseMarkdownTree(source))))
+    }
+  }
+})
+
+test('appending can change block boundaries and hide a previously visible reference definition', async () => {
+  const { applyMarkdownPatch } = await import('../src/markdown/markdownTree')
+  const { StreamingMarkdownParser } = await import('../src/markdown/streamingMarkdown')
+  for (const source of [
+    '正文\n\n[ref]: /file\n\n[link][ref]',
+    '普通\n\n1. first\n\n2. second\n\n  continued',
+    '|' + ' A | B |\n|---|---|\n| [ref] | b |\n\n[ref]: /file',
+  ]) {
+    const parser = new StreamingMarkdownParser()
+    let tree = null
+    for (let end = 1; end <= source.length; end++) {
+      tree = applyMarkdownPatch(tree, parser.parse(source[end-1], end !== 1))
+      assert.deepEqual(tree, JSON.parse(serializeMarkdownTree(parseMarkdownTree(source.slice(0,end)))), source.slice(0,end))
+    }
+  }
+})
+
+test('worker queue sends only the new suffix and resets its document across owners and replacements', async () => {
+  const { StreamingMarkdownParser } = await import('../src/markdown/streamingMarkdown')
+  const parser = new StreamingMarkdownParser()
+  const sent: Array<{ id: number; content: string; append?: boolean }> = []
+  const worker = { postMessage: (job: typeof sent[number]) => sent.push(job), terminate() {}, onmessage: null as any, onerror: null, onmessageerror: null }
+  const queue = new MarkdownParseQueue(() => worker)
+  const a = {}, b = {}
+  try {
+    for (const [owner, content, wireContent] of [[a, 'prefix', 'prefix'], [a, 'prefix!', '!'], [b, 'prefix!b', 'prefix!b'], [b, 'replace', 'replace']] as const) {
+      let result = ''
+      queue.submit(owner, content, undefined, parsed => { result = renderToStaticMarkup(renderMarkdownTree(parsed.tree!, {})) })
+      const job = sent.at(-1)!
+      assert.equal(job.content, wireContent)
+      worker.onmessage({ data: { id: job.id, patch: JSON.stringify(parser.parse(job.content, Boolean(job.append))) } })
+      assert.equal(result, '<p>' + content + '</p>')
+    }
+  } finally { queue.dispose() }
+})

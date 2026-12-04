@@ -1,5 +1,5 @@
 import ResizablePanel from './ResizablePanel'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { useUserSettingsStore } from '../stores/userSettingsStore'
 import { useOnboardingStore } from '../stores/onboardingStore'
@@ -7,7 +7,9 @@ import Button from './Button'
 import Input from './Input'
 import GatewayDesktopAuthentication from './GatewayDesktopAuthentication'
 
-export default function FirstUseDialog() {
+const QuickStart = lazy(() => import('./QuickStart'))
+
+export default function FirstUseDialog({ allowQuickStart = true }: { allowQuickStart?: boolean } = {}) {
   const { t } = useI18n()
   const userName = useUserSettingsStore((state) => state.userName)
   const identitySource = useUserSettingsStore((state) => state.identitySource)
@@ -16,7 +18,7 @@ export default function FirstUseDialog() {
   const error = useUserSettingsStore((state) => state.error)
   const load = useUserSettingsStore((state) => state.load)
   const saveUserName = useUserSettingsStore((state) => state.saveUserName)
-  const startOnboarding = useOnboardingStore((state) => state.start)
+  const [quickStart, setQuickStart] = useState<'initial' | 'open' | 'closed'>('initial')
   const dismissOnboarding = useOnboardingStore((state) => state.dismiss)
   const [draft, setDraft] = useState('')
 
@@ -38,10 +40,16 @@ export default function FirstUseDialog() {
 
   if (!loaded) return null
   if (identitySource === 'gateway') return <GatewayDesktopAuthentication />
+  if (allowQuickStart && (quickStart === 'open' || quickStart === 'initial' && !userName.trim() && !error)) {
+    return <Suspense><QuickStart onBegin={() => setQuickStart('open')} onClose={() => {
+      dismissOnboarding()
+      setQuickStart('closed')
+    }}/></Suspense>
+  }
   if (userName.trim()) return null
 
   const startGuide = async () => {
-    if (await saveUserName(draft)) startOnboarding()
+    if (await saveUserName(draft)) { dismissOnboarding(); setQuickStart('open') }
   }
 
   const skipGuide = async () => {

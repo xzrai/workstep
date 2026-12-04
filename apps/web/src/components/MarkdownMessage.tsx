@@ -25,6 +25,7 @@ interface MarkdownMessageProps {
    */
   reveal?: 'a' | 'off'
   /** Project id used to resolve `.workstep/uploads/...` relative image paths. */
+  documentPath?: string
   projectId?: string
   className?: string
   /** Render paragraphs as compact blocks for nested process/event timelines. */
@@ -50,6 +51,7 @@ function MarkdownMessage({
   content: rawContent,
   streaming = false,
   revealInitial = false,
+  documentPath,
   projectId,
   className,
   compactParagraphs = false,
@@ -148,6 +150,7 @@ function MarkdownMessage({
         animateInitialReveal={animateInitialReveal.current}
         freezeReveal={selectionSnapshot !== null}
         streaming={renderedStreaming}
+        documentPath={documentPath}
         projectId={projectId}
         className={className}
         compactParagraphs={compactParagraphs}

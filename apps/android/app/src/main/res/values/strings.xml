@@ -52,4 +52,10 @@
     <string name="p2p_keepalive_channel">Direct connection keep-alive</string>
     <string name="p2p_keepalive_title">WorkStep keeping direct connection</string>
     <string name="p2p_keepalive_body">Maintains P2P tunnel during brief app switches; stops automatically after 3 min</string>
+    <string name="download_complete">Download complete</string>
+    <string name="saved_to_downloads">Saved to the system Downloads folder.</string>
+    <string name="saved_to_selected_location">Saved to the location you selected.</string>
+    <string name="view_downloads">View downloads</string>
+    <string name="open_saved_file">Open file</string>
+    <string name="cannot_open_download">Could not open the download.</string>
 </resources>

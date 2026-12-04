@@ -98,12 +98,12 @@ export function useTaskConversationScroll({
     }
     if (followRef.current) {
       if (container) {
-        const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
-        lastScrollHeightRef.current = container.scrollHeight
+        const immediate = returningToConversation || conversationChanged || firstHistoryPage
+        if (immediate) lastScrollHeightRef.current = container.scrollHeight
         // The shared animation owns programmaticRef: a future target is not a scroll echo.
-        followConversationBottom(container, programmaticRef, followRef, returningToConversation || conversationChanged || firstHistoryPage)
-        lastScrollTopRef.current = container.scrollTop
-        setScrolledToBottom(isNearConversationBottom(container.scrollHeight, target, container.clientHeight))
+        followConversationBottom(container, programmaticRef, followRef, immediate)
+        if (immediate) lastScrollTopRef.current = container.scrollTop
+        setScrolledToBottom(true)
       }
       setUnreadMessages(false)
     } else {
@@ -164,15 +164,15 @@ export function useTaskConversationScroll({
   useLayoutEffect(() => active ? observeContentResize({
     containerRef: scrollRef,
     contentRef,
-    onResize: ({ height, viewportChanged }) => {
+    onResize: ({ height, viewportHeight, viewportChanged }) => {
       const container = scrollRef.current
       if (!container || !followRef.current) return
       lastScrollHeightRef.current = height
-      const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
+      const target = conversationBottomScrollTop(height, viewportHeight)
       const immediate = viewportChanged || !liveContentRef.current
-      followConversationBottom(container, programmaticRef, followRef, immediate)
-      if (immediate) lastScrollTopRef.current = container.scrollTop
-      setScrolledToBottom(isNearConversationBottom(container.scrollHeight, target, container.clientHeight))
+      followConversationBottom(container, programmaticRef, followRef, immediate, target)
+      if (immediate) lastScrollTopRef.current = programmaticRef.current
+      setScrolledToBottom(true)
     },
   }) : undefined, [active, scrollRef, followRef, programmaticRef])
 

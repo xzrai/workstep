@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useI18n, languageDirection } from '../i18n'
 import { getManualChapters, manualGroups, getManualGroups, screenshotUrl, illustrationUrl } from './content'
+import { RoundtableWalkthrough } from './screenshot-walkthrough/RoundtableWalkthrough'
 import './manual.css'
 
 function ManualFigure({ source, alt, caption }: { source: string; alt: string; caption: string }) {
@@ -76,15 +77,17 @@ export function ManualPage({ chapterId, embedded = false }: { chapterId: string;
       {lang !== 'zh-CN' && <p className="manual-language-note">{t('manual.screenshotNotice')}</p>}
       <h2>{chapter.title}</h2><p className="manual-summary">{chapter.summary}</p>
       {chapter.sections.map((section, sectionIndex) => {
-        const source = section.screenshot && screenshotUrl(section.screenshot.id)
-        const illustration = section.illustration && illustrationUrl(section.illustration.id)
+        const hasRoundtableWalkthrough = section.screenshot?.id === 'roundtable-chat'
+        const source = !hasRoundtableWalkthrough && section.screenshot && screenshotUrl(section.screenshot.id)
+        const illustration = !hasRoundtableWalkthrough && section.illustration && illustrationUrl(section.illustration.id)
         return <section className="manual-section" key={section.title} id={`manual-section-${sectionIndex}`}>
           <h3>{section.title}</h3>
+          {hasRoundtableWalkthrough && <RoundtableWalkthrough />}
           {illustration && section.illustration && <ManualFigure {...section.illustration} source={illustration} />}
           <ol>{section.steps.map(step => <li key={step}>{step}</li>)}</ol>
           {section.tips?.map(tip => <p className="manual-tip" key={tip}>{tip}</p>)}
           {source && section.screenshot && <ManualFigure {...section.screenshot} source={source} />}
-          {section.screenshot && !source && <p className="manual-tip">{t('manual.screenshotPending')}</p>}
+          {!hasRoundtableWalkthrough && section.screenshot && !source && <p className="manual-tip">{t('manual.screenshotPending')}</p>}
         </section>
       })}
       <nav className="manual-pagination" aria-label={t('manual.pagination')}>

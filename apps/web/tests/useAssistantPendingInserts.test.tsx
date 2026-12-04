@@ -8,18 +8,21 @@ import { useAssistantPendingInserts } from '../src/hooks/useAssistantPendingInse
 import { I18nProvider } from '../src/i18n'
 import { usePendingMessageInsertStore } from '../src/stores/pendingMessageInsertStore'
 
-function PendingHarness({ onSendContent, status = 'running', prepared }: {
+function PendingHarness({ onSendContent, status = 'running', messageId = 'running-1', sessionId = 'session-1', prepared }: {
   onSendContent: (content: string, ids: string[]) => Promise<boolean>
   status?: 'running' | 'stopped'
+  messageId?: string
+  sessionId?: string
   prepared?: string
 }) {
   const [input, setInput] = useState('  稍后执行  ')
   const pending = useAssistantPendingInserts({
     projectId: 'project-1',
-    sessionId: 'session-1',
-    messages: [{ id: 'running-1', role: 'assistant', status, engine: 'claude' }],
+    sessionId,
+    messages: [{ id: messageId, role: 'assistant', status, engine: 'claude' }],
     input,
     onInputChange: setInput,
+    supportsLiveInsert: true,
     onSendContent,
   })
   return <>
@@ -189,6 +192,68 @@ test('slow queue acknowledgement preserves a newly edited draft and failed creat
     Object.assign(pendingMessageInsertApi, originals)
     await act(async () => root.unmount())
     usePendingMessageInsertStore.setState({ queues: {}, loaded: {}, loading: {} })
+    await window.happyDOM.close()
+  }
+})
+
+test('immediate delivery bypasses queue creation and preserves a failed draft for retry', async () => {
+  const { window, document } = installDomEnvironment()
+  window.localStorage.setItem('workstep.immediateMessageInsert', 'true')
+  const originals = { ...pendingMessageInsertApi }
+  const sent: string[][] = []
+  let creates = 0
+  pendingMessageInsertApi.list = async () => ({ items: [] })
+  pendingMessageInsertApi.create = async () => { creates++; throw new Error('unexpected create') }
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><PendingHarness onSendContent={async (text, ids) => {
+      sent.push([text, ...ids])
+      return sent.length === 2
+    }} /></I18nProvider>))
+    const submit = () => (container.querySelector('[data-queue]') as HTMLButtonElement).click()
+    await act(async () => submit())
+    assert.equal(container.querySelector('[data-input]')?.textContent, '  稍后执行  ')
+    await act(async () => submit())
+    assert.deepEqual(sent, [['稍后执行'], ['稍后执行']])
+    assert.equal(creates, 0)
+    assert.equal(container.querySelector('[data-input]')?.textContent, '')
+  } finally {
+    Object.assign(pendingMessageInsertApi, originals)
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('live insert clears the submitted draft when the reply changes before acknowledgement', async () => {
+  const { window, document } = installDomEnvironment()
+  window.localStorage.setItem('workstep.immediateMessageInsert', 'true')
+  const originalList = pendingMessageInsertApi.list
+  pendingMessageInsertApi.list = async () => ({ items: [] })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  let finish!: (sent: boolean) => void
+  const send = () => new Promise<boolean>(resolve => { finish = resolve })
+  const render = (messageId: string, sessionId: string) => act(async () => root.render(
+    <I18nProvider><PendingHarness messageId={messageId} sessionId={sessionId} onSendContent={send} /></I18nProvider>,
+  ))
+  try {
+    for (const [session, edit, expected] of [
+      ['session-2', false, '  稍后执行  '],
+      ['session-1', false, ''],
+      ['session-1', true, '下一条消息'],
+    ] as const) {
+      await render('reply-1', 'session-1')
+      await act(async () => (container.querySelector('[data-queue]') as HTMLButtonElement).click())
+      await render('reply-2', session)
+      if (edit) await act(async () => (container.querySelector('[data-new-draft]') as HTMLButtonElement).click())
+      await act(async () => finish(true))
+      assert.equal(container.querySelector('[data-input]')?.textContent, expected)
+      await act(async () => root.render(null))
+    }
+  } finally {
+    pendingMessageInsertApi.list = originalList
+    await act(async () => root.unmount())
     await window.happyDOM.close()
   }
 })

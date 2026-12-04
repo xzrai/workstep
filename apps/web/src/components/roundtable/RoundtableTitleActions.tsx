@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { chatSessionApi, type ChatSessionKind, type Project } from '../../api/client'
 import { useGatewayProjectPermissions } from '../../hooks/useGatewayProjectPermissions'
 import { useCompactLayout } from '../../hooks/useCompactLayout'
@@ -101,7 +102,7 @@ export default function RoundtableTitleActions({ project, sessionId, title, acti
     </MobileSheet>
     {afterCreate && <NewConversationTypeDialog onSelect={kind => void create(kind)} onClose={() => setAfterCreate(null)} />}
     {archive && <ArchivedChatSessionsDialog projectId={project.id} projectName={project.name} onClose={() => setArchive(false)} />}
-    {settings && <ProjectSettingsPanel project={project} onClose={() => setSettings(false)} />}
+    {settings && createPortal(<ProjectSettingsPanel project={project} onClose={() => setSettings(false)} />, document.body)}
     {rename && <ChatSessionRenameDialog projectId={project.id} sessionId={sessionId} title={title}
       onRenamed={() => setRename(false)} onClose={() => setRename(false)} />}
     {mobileDirectory && <ProjectDirectoryBrowserDialog projectId={project.id} title={project.name}

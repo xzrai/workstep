@@ -1,6 +1,6 @@
 """AcpEngineBase — base class for ACP-protocol engines using Python SDK."""
 
-from contextlib import aclosing
+from contextlib import aclosing, contextmanager
 from engines.core.session_pool import exclusive_engine_run
 import asyncio
 import base64
@@ -1289,6 +1289,15 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
         response = automatic_response(event.data, self.runtime_permission_decision())
         if response is not None:
             return response
+        with self.pending_interaction(event) as future:
+            published = publish(event)
+            if isawaitable(published):
+                await published
+            return await future
+
+    @contextmanager
+    def pending_interaction(self, event: InternalEvent):
+        """Register before publishing so an inline consumer can respond immediately."""
         interaction_id = str(event.data.get("interaction_id") or "")
         if not interaction_id:
             raise ValueError("interaction_request missing interaction_id")
@@ -1313,10 +1322,7 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             )
             self._pending_approvals_dict()[approval_key] = event
         try:
-            published = publish(event)
-            if isawaitable(published):
-                await published
-            return await future
+            yield future
         finally:
             pending.pop(interaction_id, None)
             if approval_key:

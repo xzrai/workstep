@@ -1,8 +1,13 @@
-"""Engine live stage message injection tests (Codex / ACP / SDK engines)."""
+"""Engine live stage message injection tests (Codex / ACP / SDK engines).
+
+SDK cases own their fake import surfaces, independently of optional host
+packages and prior test imports, while exercising the real engine adapters.
+"""
 
 import asyncio
 import json
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -191,14 +196,14 @@ async def test_codex_spawn_restarts_with_resume_on_live_message(tmp_path, monkey
             break
         await asyncio.sleep(0.01)
     assert any(event.type == "session_started" for event in events)
-    queue.put_nowait(("mid-1", "注入内容"))
+    queue.put_nowait(("mid-1", "\n    注入内容\n  "))
     await asyncio.wait_for(consumer, timeout=10)
 
     # 插入消息以 delivered 上报，当前进程被终止
     delivered = [event for event in events if event.type == "live_message"]
     assert len(delivered) == 1
     assert delivered[0].data["message_id"] == "mid-1"
-    assert delivered[0].data["content"] == "注入内容"
+    assert delivered[0].data["content"] == "\n    注入内容\n  "
     assert delivered[0].data["status"] == "delivered"
     assert first.terminated is True
 
@@ -206,7 +211,7 @@ async def test_codex_spawn_restarts_with_resume_on_live_message(tmp_path, monkey
     assert second.args[:4] == [
         "/fake/codex", "exec", "--json", "--skip-git-repo-check",
     ]
-    assert second.args[4:7] == ["resume", "thread-1", "注入内容"]
+    assert second.args[4:7] == ["resume", "thread-1", "\n    注入内容\n  "]
     deltas = "".join(
         (event.data.get("content") or {}).get("text", "")
         for event in events
@@ -396,8 +401,12 @@ async def _noop_sdk_query(prompt, options):
 
 def _patch_claude_sdk(monkeypatch):
     _FakeSdkClient.instances.clear()
-    monkeypatch.setattr("claude_agent_sdk.ClaudeSDKClient", _FakeSdkClient)
-    monkeypatch.setattr("claude_agent_sdk.query", _noop_sdk_query)
+    sdk = ModuleType("claude_agent_sdk")
+    sdk.ClaudeSDKClient = _FakeSdkClient
+    sdk.query = _noop_sdk_query
+    sdk.ClaudeAgentOptions = SimpleNamespace
+    sdk.PermissionResultAllow = sdk.PermissionResultDeny = SimpleNamespace
+    monkeypatch.setitem(sys.modules, "claude_agent_sdk", sdk)
     monkeypatch.setattr(
         ClaudeAgentSDKEngine,
         "resolve_binary",
@@ -415,8 +424,14 @@ def _patch_claude_sdk(monkeypatch):
 
 def _patch_qoder_sdk(monkeypatch):
     _FakeSdkClient.instances.clear()
-    monkeypatch.setattr("qoder_agent_sdk.QoderSDKClient", _FakeSdkClient)
-    monkeypatch.setattr("qoder_agent_sdk.query", _noop_sdk_query)
+    sdk = ModuleType("qoder_agent_sdk")
+    sdk.QoderSDKClient = _FakeSdkClient
+    sdk.query = _noop_sdk_query
+    sdk.QoderAgentOptions = SimpleNamespace
+    sdk.PermissionResultAllow = sdk.PermissionResultDeny = SimpleNamespace
+    sdk.access_token = lambda value: value
+    sdk.access_token_from_env = sdk.qodercli_auth = lambda: None
+    monkeypatch.setitem(sys.modules, "qoder_agent_sdk", sdk)
     monkeypatch.setattr(
         QoderSDKEngine,
         "resolve_binary",
@@ -606,8 +621,9 @@ async def test_qoder_sdk_client_reports_failed_injection(monkeypatch):
 
 
 class _FakeSdkTurn:
-    def __init__(self, turn_id: str, deltas: list[str]):
+    def __init__(self, turn_id: str, deltas: list[str], thread_id: str = "thread-1"):
         self.id = turn_id
+        self.thread_id = thread_id
         self._deltas = list(deltas)
         self.steered: list[str] = []
 
@@ -640,8 +656,8 @@ class _FakeSdkThread:
     async def turn(self, prompt, model=None):
         self._turn_count += 1
         if self._turn_count == 1:
-            return _FakeSdkTurn(f"turn-{self._turn_count}", ["第一段输出"])
-        return _FakeSdkTurn(f"turn-{self._turn_count}", ["插入后的响应"])
+            return _FakeSdkTurn(f"turn-{self._turn_count}", ["第一段输出"], self.id)
+        return _FakeSdkTurn(f"turn-{self._turn_count}", ["插入后的响应"], self.id)
 
 
 class _FakeAsyncCodex:
@@ -714,15 +730,17 @@ class _FakeSdkTurnHandle:
 
 def _patch_codex_sdk(monkeypatch):
     _FakeAsyncCodex.instances.clear()
-    monkeypatch.setattr("openai_codex.AsyncCodex", _FakeAsyncCodex)
-    monkeypatch.setattr(
-        "openai_codex.Sandbox",
-        SimpleNamespace(
-            read_only="read_only",
-            workspace_write="workspace_write",
-            full_access="full_access",
-        ),
+    sdk = ModuleType("openai_codex")
+    sdk.AsyncCodex = _FakeAsyncCodex
+    sdk.CodexConfig = SimpleNamespace
+    sdk.AsyncTurnHandle = _FakeSdkTurnHandle
+    sdk.ApprovalMode = lambda value: value
+    sdk.Sandbox = SimpleNamespace(
+        read_only="read_only",
+        workspace_write="workspace_write",
+        full_access="full_access",
     )
+    monkeypatch.setitem(sys.modules, "openai_codex", sdk)
     monkeypatch.setattr(
         "engines.codex_sdk.config_store.get_codex_sdk_config",
         lambda: {
@@ -948,10 +966,10 @@ async def test_codex_sdk_steers_the_active_turn_before_it_completes(tmp_path, mo
 
     consume_task = asyncio.create_task(consume())
     await asyncio.wait_for(turn_started.wait(), timeout=1)
-    queue.put_nowait(("mid-active", "立即调整方向"))
+    queue.put_nowait(("mid-active", "\n    立即调整方向\n  "))
     try:
         await asyncio.sleep(0.05)
-        steered_while_running = active_turn.steered == ["立即调整方向"]
+        steered_while_running = active_turn.steered == ["\n    立即调整方向\n  "]
     finally:
         release_turn.set()
         await asyncio.wait_for(consume_task, timeout=1)

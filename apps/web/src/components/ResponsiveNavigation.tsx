@@ -74,7 +74,7 @@ export default function ResponsiveNavigation({ children, title, onNew, style, cl
         <div className="mobile-header-session-actions"><MobileHeaderActionsSlot /></div>
       </div>
     </header>
-    {compact && open && <div className="mobile-overlay-backdrop navigation-backdrop" onClick={() => setOpen(false)} />}
+    {compact && <div aria-hidden="true" className={`mobile-overlay-backdrop navigation-backdrop${open ? ' is-open' : ''}`} onClick={() => setOpen(false)} />}
     <aside data-ui="navigation" id="workstep-navigation" ref={ref} style={style} className={`responsive-navigation${className ? ` ${className}` : ''}${open ? ' is-open' : ''}`}
       role={compact && open ? 'dialog' : undefined} aria-modal={compact && open ? true : undefined}
       aria-label={t('mobile.navigation')} inert={compact && !open ? true : undefined} tabIndex={-1}>

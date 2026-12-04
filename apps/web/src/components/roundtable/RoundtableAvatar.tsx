@@ -44,7 +44,7 @@ export function roundtableRole(role?: string, name?: string): keyof typeof roles
 }
 
 export default function RoundtableAvatar({ role, name, initials, appearance, compact = false }: {
-  appearance?: MemberAppearance
+  appearance?: MemberAppearance & { id?: string; enabled?: boolean }
   role?: string
   name?: string
   initials?: string
@@ -52,6 +52,6 @@ export default function RoundtableAvatar({ role, name, initials, appearance, com
 }) {
   const key = roundtableRole(role, name)
   return <span className={compact ? 'roundtable-role-avatar' : 'roundtable-message-avatar'} data-role={key} aria-hidden="true">
-    {appearance ? <RoundtableShapeAvatar appearance={appearance} /> : initials || <Icon name={roles[key]} />}
+    {appearance ? <RoundtableShapeAvatar appearance={appearance} ambient={appearance.enabled !== false} motionSeed={appearance.id ?? name} /> : initials || <Icon name={roles[key]} />}
   </span>
 }

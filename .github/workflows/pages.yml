@@ -32,6 +32,7 @@ jobs:
       - name: Build website
         working-directory: apps/landing
         env:
+          LANDING_WEB_BUILD: "1"
           LANDING_BASE: ${{ steps.pages.outputs.base_path }}/
           VITE_CF_BEACON_TOKEN: ${{ vars.CLOUDFLARE_WEB_ANALYTICS_TOKEN }}
         run: corepack enable && yarn install --frozen-lockfile && yarn build

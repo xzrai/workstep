@@ -13,7 +13,7 @@ import {
   type DirectCandidateInfo,
 } from './transportAdapter'
 
-export const ICE_DISCONNECT_GRACE_MS = 4000
+export const ICE_DISCONNECT_GRACE_MS = 8000
 import { ConnectionDiagnostics, WebRtcConnectionError, type ConnectionSnapshot, type WebRtcConnectionStage } from './connectionDiagnostics'
 export { WEBRTC_CONNECTION_STAGES, type WebRtcConnectionStage, type WebRtcStageTiming } from './connectionDiagnostics'
 

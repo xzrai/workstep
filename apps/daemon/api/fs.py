@@ -546,15 +546,26 @@ async def preview_file(
     project_id: str | None = Query(None),
     absolute: bool = Query(False),
     stream_image: bool = Query(False),
+    inline_small_image: bool = Query(False),
+    inline_small_html: bool = Query(False),
 ):
     """Preview a file content for display."""
     def load():
-        preview = _preview_file_sync(path, project_id, absolute, stream_image=stream_image)
+        preview = _preview_file_sync(
+            path, project_id, absolute, stream_image=stream_image, inline_small_image=inline_small_image,
+        )
         if preview['content_type'] == 'text/html':
-            from services.html_preview import issue_ticket
-            preview['html_preview'] = issue_ticket(
-                _resolve_preview_file(path, project_id, allow_absolute=absolute), project_id,
-            )
+            from services.html_preview import HtmlPreviewError, issue_ticket, prepare_html, resource_file
+            target = _resolve_preview_file(path, project_id, allow_absolute=absolute)
+            ticket = issue_ticket(target, project_id)
+            preview['html_preview'] = ticket
+            if inline_small_html and preview['type'] == 'text' and preview['file_size'] <= 32 * 1024:
+                try:
+                    entry = resource_file(ticket['token'], project_id, ticket['entry'])
+                    _assert_preview_path(entry, allow_temporary=True)
+                except (HtmlPreviewError, HTTPException):
+                    return preview
+                ticket['document'] = prepare_html(preview['content'])
         return preview
     preview = await asyncio.to_thread(load)
     if 'html_preview' in preview:
@@ -616,7 +627,7 @@ def _preview_content_type(file_path: Path) -> str | None:
     return 'text/plain'
 
 
-def _preview_file_sync(path: str, project_id: str | None, absolute: bool, *, stream_image: bool = False):
+def _preview_file_sync(path: str, project_id: str | None, absolute: bool, *, stream_image: bool = False, inline_small_image: bool = False):
     file_path = _resolve_preview_file(path, project_id, allow_absolute=absolute)
 
     if not file_path.exists():
@@ -647,7 +658,8 @@ def _preview_file_sync(path: str, project_id: str | None, absolute: bool, *, str
     if content_type and content_type.startswith('image/'):
         try:
             import base64
-            content = "" if stream_image else f"data:{content_type};base64,{base64.b64encode(file_path.read_bytes()).decode('utf-8')}"
+            stream = stream_image and not (inline_small_image and file_size <= 32 * 1024)
+            content = "" if stream else f"data:{content_type};base64,{base64.b64encode(file_path.read_bytes()).decode('utf-8')}"
             return {
                 "type": "image",
                 "content_type": content_type,

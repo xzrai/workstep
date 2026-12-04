@@ -1,31 +1,6 @@
 import { onboardingChapters } from './onboarding'
 import { featureChapters } from './features'
 import { translate, type Lang } from '../i18n'
-import zhTW from './locales/zh-TW.json'
-import enUS from './locales/en-US.json'
-import jaJP from './locales/ja-JP.json'
-import koKR from './locales/ko-KR.json'
-import frFR from './locales/fr-FR.json'
-import deDE from './locales/de-DE.json'
-import itIT from './locales/it-IT.json'
-import nlNL from './locales/nl-NL.json'
-import ruRU from './locales/ru-RU.json'
-import plPL from './locales/pl-PL.json'
-import trTR from './locales/tr-TR.json'
-import hiIN from './locales/hi-IN.json'
-import idID from './locales/id-ID.json'
-import viVN from './locales/vi-VN.json'
-import ar from './locales/ar.json'
-import esES from './locales/es-ES.json'
-import ptBR from './locales/pt-BR.json'
-import svSE from './locales/sv-SE.json'
-import daDK from './locales/da-DK.json'
-import nbNO from './locales/nb-NO.json'
-import fiFI from './locales/fi-FI.json'
-import csCZ from './locales/cs-CZ.json'
-import elGR from './locales/el-GR.json'
-import heIL from './locales/he-IL.json'
-import thTH from './locales/th-TH.json'
 export interface ManualImage { id: string; alt: string; caption: string }
 export type ManualScreenshot = ManualImage
 export interface ManualSection {
@@ -37,35 +12,54 @@ export interface ManualSection {
 }
 export interface ManualChapter { id: string; title: string; summary: string; sections: ManualSection[] }
 export const manualChapters: ManualChapter[] = [...onboardingChapters, ...featureChapters]
-const localizedChapters: Record<Lang, ManualChapter[]> = {
-  'zh-CN': manualChapters,
-  'zh-TW': zhTW,
-  'en-US': enUS,
-  'ja-JP': jaJP,
-  'ko-KR': koKR,
-  'fr-FR': frFR,
-  'de-DE': deDE,
-  'it-IT': itIT,
-  'nl-NL': nlNL,
-  'ru-RU': ruRU,
-  'pl-PL': plPL,
-  'tr-TR': trTR,
-  'hi-IN': hiIN,
-  'id-ID': idID,
-  'vi-VN': viVN,
-  'th-TH': thTH,
-  'es-ES': esES,
-  'pt-BR': ptBR,
-  'sv-SE': svSE,
-  'da-DK': daDK,
-  'nb-NO': nbNO,
-  'fi-FI': fiFI,
-  'cs-CZ': csCZ,
-  'el-GR': elGR,
-  'he-IL': heIL,
-  'ar': ar,
+// Prerendering and server-side consumers can read translations synchronously.
+const serverLocales = import.meta.env.SSR
+  ? import.meta.glob<ManualChapter[]>('./locales/*.json', { eager: true, import: 'default' })
+  : {}
+const localeUrls = import.meta.glob<string>('./locales/*.json', { eager: true, query: '?url', import: 'default' })
+const loaded = new Map<Lang, ManualChapter[]>([['zh-CN', manualChapters]])
+const pending = new Map<Lang, Promise<void>>()
+
+export function hasManualChapters(lang: Lang) {
+  return loaded.has(lang) || Boolean(serverLocales[`./locales/${lang}.json`])
 }
-export function getManualChapters(lang: Lang = 'zh-CN') { return localizedChapters[lang] }
+
+export function getManualChapters(lang: Lang = 'zh-CN'): ManualChapter[] {
+  const chapters = loaded.get(lang) ?? serverLocales[`./locales/${lang}.json`]
+  if (!chapters) throw new Error(`Manual language has not loaded: ${lang}`)
+  return chapters
+}
+
+async function readLocale(url: string): Promise<ManualChapter[]> {
+  if (location.protocol === 'file:') {
+    // Browsers allow classic sibling scripts on disk but block file:// fetch.
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script') as HTMLScriptElement & { chapters?: ManualChapter[] }
+      script.src = new URL('./assets/' + url.split('/').pop() + '.js', document.baseURI).href
+      script.onload = () => {
+        script.remove()
+        if (script.chapters) resolve(script.chapters)
+        else reject(new Error('Missing offline manual data'))
+      }
+      script.onerror = () => { script.remove(); reject(new Error('Offline manual unavailable')) }
+      document.head.append(script)
+    })
+  }
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Manual request failed: ${response.status}`)
+  return response.json()
+}
+
+export function loadManualChapters(lang: Lang): Promise<void> {
+  if (hasManualChapters(lang)) return Promise.resolve()
+  const existing = pending.get(lang)
+  if (existing) return existing
+  const request = readLocale(localeUrls[`./locales/${lang}.json`])
+    .then(chapters => { loaded.set(lang, chapters) })
+    .finally(() => { pending.delete(lang) })
+  pending.set(lang, request)
+  return request
+}
 export const manualGroups = [
   { id: 'getting-started', title: '快速入门', chapterIds: onboardingChapters.map(chapter => chapter.id) },
   { id: 'automation', title: '流程与自动化', chapterIds: ['workflow', 'templates-ai-flow', 'workflow-hooks', 'quick-actions', 'schedules'] },

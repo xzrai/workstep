@@ -54,7 +54,7 @@ final class UdpDirectTunnel implements AutoCloseable {
     private static final int MAX_REASSEMBLED = 16 * 1024 * 1024;
     private static final long INITIAL_RTO_NS = 100_000_000L;
     private static final long MAX_RTO_NS = 1_500_000_000L;
-    private static final long KEEPALIVE_NS = 10_000_000_000L;
+    private static final long KEEPALIVE_NS = 5_000_000_000L;
     private static final long IDLE_TIMEOUT_NS = 35_000_000_000L;
 
     private static final class PendingMsg {

@@ -28,11 +28,13 @@ import { takeBootstrapConnection, publishDirectConnection } from './bootstrapCon
 
 const AUTO_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000] as const
 export const WEBRTC_HEARTBEAT_INTERVAL_MS = 10000
+export const WEBRTC_HEARTBEAT_TIMEOUT_MS = 5000
+export const WEBRTC_HEARTBEAT_MISS_LIMIT = 3
 export const WEBRTC_NET_CHANGE_PROBE_TIMEOUT_MS = 1500
 export const WEBRTC_RESUME_PROBE_TIMEOUT_MS = 800
 
 type NetworkConnectionEventTarget = Navigator & {
-  connection?: EventTarget
+  connection?: EventTarget & { type?: string }
 }
 
 export default function WebRtcRemoteFrame({ children }: { children: ReactNode }) {
@@ -306,6 +308,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       void nextHandle.waitClosed.then((reason) => {
         if (!mountedRef.current || attempt !== connectAttemptRef.current || manualDisconnectedRef.current) return
         if (reason === 'user_closed') return
+        console.warn('[P2P] direct connection closed:', reason, { mode: nextHandle.transportMode || 'webrtc' })
         if (reason === 'relay_not_allowed') {
           hasConnectedRef.current = false
           teardownTransport()
@@ -396,7 +399,13 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (!mountedRef.current || handleRef.current !== current || manualDisconnectedRef.current) return
       if (!networkChange && !fastReconnect && (netProbeInFlightRef.current || resumeProbeInFlightRef.current)) return
       missedPingsRef.current += 1
-      if (networkChange || fastReconnect || missedPingsRef.current >= 2) {
+      if (networkChange || fastReconnect || missedPingsRef.current >= WEBRTC_HEARTBEAT_MISS_LIMIT) {
+        console.warn('[P2P] ping probe triggered reconnect', {
+          networkChange,
+          fastReconnect,
+          missed: missedPingsRef.current,
+          mode: current.transportMode || 'webrtc',
+        })
         missedPingsRef.current = 0
         const saved = loadSessionPairKey(deviceId)
         if (saved) {
@@ -413,10 +422,10 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   // Measure live RTT immediately upon connect and every 10s while the tab stays visible.
   useEffect(() => {
     if (!active || phase !== 'connected' || !handle) return
-    void runPingProbe(3000, false)
+    void runPingProbe(WEBRTC_HEARTBEAT_TIMEOUT_MS, false)
     const timerId = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      void runPingProbe(3000, false)
+      void runPingProbe(WEBRTC_HEARTBEAT_TIMEOUT_MS, false)
     }, WEBRTC_HEARTBEAT_INTERVAL_MS)
     return () => window.clearInterval(timerId)
   }, [active, handle, phase, runPingProbe])
@@ -488,19 +497,28 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (document.visibilityState === 'visible') onResume()
     }
     const connection = (navigator as NetworkConnectionEventTarget).connection
+    let lastConnectionType = typeof connection?.type === 'string' ? connection.type : ''
+    const onConnectionChange = () => {
+      const nextType = typeof connection?.type === 'string' ? connection.type : ''
+      // Android WebView fires connection 'change' whenever downlink/rtt estimates fluctuate
+      // without changing the actual network interface; ignore same-type jitter to avoid false probes.
+      if (lastConnectionType && nextType && nextType === lastConnectionType) return
+      lastConnectionType = nextType
+      onNetworkChange()
+    }
     window.addEventListener('online', onNetworkChange)
     window.addEventListener('workstep:webrtc-reconnect', onTransferDisconnect)
     window.addEventListener('workstep:resume', onResume)
     window.addEventListener('workstep:soft-reload', onSoftReload)
     document.addEventListener('visibilitychange', onVisible)
-    connection?.addEventListener?.('change', onNetworkChange)
+    connection?.addEventListener?.('change', onConnectionChange)
     return () => {
       window.removeEventListener('online', onNetworkChange)
       window.removeEventListener('workstep:webrtc-reconnect', onTransferDisconnect)
       window.removeEventListener('workstep:resume', onResume)
       window.removeEventListener('workstep:soft-reload', onSoftReload)
       document.removeEventListener('visibilitychange', onVisible)
-      connection?.removeEventListener?.('change', onNetworkChange)
+      connection?.removeEventListener?.('change', onConnectionChange)
     }
   }, [active, deviceId, runPingProbe, startConnect])
 

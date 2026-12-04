@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { chatSessionApi, type WorkflowGenHistoryMessage } from '../../api/client'
 import { roundtableApi, type RoundtableMessage, type RoundtableSnapshot } from '../../api/roundtable'
-import { createAssistantStore, type AssistantChatMessage } from '../../stores/assistantStore'
+import { createAssistantStore, type AssistantChatEvent, type AssistantChatMessage } from '../../stores/assistantStore'
 
 export const ROUNDTABLE_CHANNEL = 'roundtable'
 export const ROUNDTABLE_CHANGED = 'roundtable.changed'
@@ -12,6 +12,16 @@ const scope = (projectId: string, sessionId: string) => JSON.stringify([projectI
 
 export function refreshRoundtable(projectId: string, sessionId: string) {
   listeners.get(scope(projectId, sessionId))?.()
+}
+
+export function handleRoundtableEvent(event: AssistantChatEvent & { project_id?: string }) {
+  if (event.channel !== ROUNDTABLE_CHANNEL || !event.project_id || !event.session_id
+    || !listeners.has(scope(event.project_id, event.session_id))) return
+  if (event.type === 'CUSTOM' && event.name === ROUNDTABLE_CHANGED) {
+    refreshRoundtable(event.project_id, event.session_id)
+  } else {
+    useRoundtableMessages.getState().handleWsEvent(event)
+  }
 }
 
 const SNAPSHOT_HISTORY_SIZE = 300
@@ -105,6 +115,10 @@ export function useRoundtable(projectId: string, sessionId: string, refreshSideb
             if (!active || requested) continue
             const messages = current.messages.map(normalizeRoundtableMessage)
             for (const message of messages) contiguous.add(message.id)
+            const persisted = new Set(messages.map(message => message.id))
+            for (const live of current.active_messages ?? (current.active_message ? [current.active_message] : [])) {
+              if (!persisted.has(live.id)) messages.push(normalizeRoundtableMessage(live))
+            }
             setSnapshot(current)
             setReadError('')
             messageStore.hydrateSession(sessionId, messages, !!current.active_round_id, unchanged)
@@ -119,7 +133,7 @@ export function useRoundtable(projectId: string, sessionId: string, refreshSideb
       })().finally(() => {
         inFlight = null
         if (active && !latest?.paused && (latest?.active_round_id || latest?.rounds.some(round => round.status === 'queued'))) {
-          timer = setTimeout(load, 1700)
+          timer = setTimeout(load, 15000)
         }
       })
       return inFlight

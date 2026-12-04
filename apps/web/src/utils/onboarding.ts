@@ -1,3 +1,5 @@
+import { zhCNT, type TFunction } from '../i18n'
+
 export const ONBOARDING_STORAGE_KEY = 'workstep:onboarding:v1'
 
 export type OnboardingStep = 'provider' | 'engine' | 'project' | 'workflow' | 'task'
@@ -133,44 +135,44 @@ export function isEngineReady(
   )
 }
 
-export function buildStarterWorkflow(engine: string, model = '') {
+export function buildStarterWorkflow(engine: string, model = '', t: TFunction = zhCNT) {
   return {
     nodes: [
       {
         id: 1,
         type: 'onboarding_analysis',
-        title: '需求分析',
+        title: t('quickStart.analysis'),
         position: { x: 160, y: 220 },
         color: '#0071e3',
         autoStart: false,
         engine,
         model,
-        prompt: '分析任务目标、约束和现有信息，拆解为清晰可执行的步骤，并输出 Markdown 格式的执行计划。',
+        prompt: 'Analyze the task, constraints, and available information. Write an actionable execution plan in Markdown in the language of the task.',
         review: { mode: 'skip', auto: false, maxRetries: 1, engine: '', model: '', prompt: '' },
         inputs: [{
-          name: '任务需求',
+          name: t('quickStart.taskRequirements'),
           type: 'Markdown',
-          outputs: [{ name: '执行计划', type: 'Markdown' }],
+          outputs: [{ name: t('quickStart.plan'), type: 'Markdown' }],
         }],
-        outputs: [{ name: '执行计划', type: 'Markdown' }],
+        outputs: [{ name: t('quickStart.plan'), type: 'Markdown' }],
       },
       {
         id: 2,
         type: 'onboarding_execute',
-        title: '执行任务',
+        title: t('quickStart.execution'),
         position: { x: 520, y: 220 },
         color: '#7c3aed',
         autoStart: false,
         engine,
         model,
-        prompt: '按照执行计划完成任务，核对需求和约束，并输出 Markdown 格式的最终结果。',
+        prompt: 'Follow the execution plan, verify the requirements and constraints, and deliver the result in Markdown in the language of the task.',
         review: { mode: 'skip', auto: false, maxRetries: 1, engine: '', model: '', prompt: '' },
         inputs: [{
-          name: '执行计划',
+          name: t('quickStart.plan'),
           type: 'Markdown',
-          outputs: [{ name: '执行结果', type: 'Markdown' }],
+          outputs: [{ name: t('quickStart.result'), type: 'Markdown' }],
         }],
-        outputs: [{ name: '执行结果', type: 'Markdown' }],
+        outputs: [{ name: t('quickStart.result'), type: 'Markdown' }],
       },
     ],
     connections: [{ from: 1, fromPort: 0, to: 2, toPort: 0 }],

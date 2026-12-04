@@ -229,3 +229,17 @@ test('English appearance controls and settings navigation contain no Chinese pla
     assert.deepEqual(english[key].match(/\{\w+\}/g)?.sort(), zhMessages[key].match(/\{\w+\}/g)?.sort(), key)
   }
 })
+
+test('every quick-start locale has its own copy and preserves placeholders', () => {
+  for (const [locale, dict] of Object.entries(locales)) {
+    const entries = Object.entries(dict.quickStart)
+    assert.deepEqual(Object.keys(dict.quickStart).sort(), Object.keys(zhCN.quickStart).sort())
+    for (const [key, value] of entries) {
+      const original = zhCN.quickStart[key as keyof typeof zhCN.quickStart]
+      assert.deepEqual(value.match(/\{\w+\}/g)?.sort() || [], original.match(/\{\w+\}/g)?.sort() || [], locale + key)
+    }
+    assert.doesNotMatch(dict.quickStart.flowName, /\s/)
+    if (locale !== 'en-US') assert.notEqual(dict.quickStart.congrats, enUS.quickStart.congrats)
+    if (locale !== 'zh-CN') assert.notEqual(dict.quickStart.congrats, zhCN.quickStart.congrats)
+  }
+})

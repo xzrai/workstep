@@ -7,7 +7,8 @@ import type { AssistantChatMessage } from '../../stores/assistantStore'
 import { compactAvatarText, displayUserDetail } from '../../utils/actorDisplay'
 import { stripA2uiBlocks } from '../../utils/a2ui'
 import type { FileChangesQuery } from '../../utils/messageFileChanges'
-import ChatMessageBubble from '../ChatMessageBubble'
+import ChatMessageBubble, { type ChatMessageBubbleProps } from '../ChatMessageBubble'
+import { CUSTOM, customValue, isCustom } from '../../utils/agui'
 import ConversationUserHeader, { ConversationTargetTag } from '../ConversationUserHeader'
 import Icon from '../Icon'
 import MessageMetaBar from '../MessageMetaBar'
@@ -17,9 +18,9 @@ import { roundtableRole } from './RoundtableAvatar'
 const EMPTY_EVENTS: NonNullable<AssistantChatMessage['events']> = []
 
 export default memo(function RoundtableMessageRow({
-  message, sender, recipient, coordinatorTarget, locale, projectId, sessionId, memberRole, appearance, compact, stale,
+  message, sender, recipient, coordinatorTarget, locale, projectId, sessionId, memberRole, appearance, compact, stale, replyFormatError,
   loadMessageEvents, onViewPrompt, onSendToInput, onLocate,
-  onInteractionRespond,
+  onInteractionRespond, onAsyncQuestionSubmit, onA2uiAction, onRecover, recovering,
 }: {
   message: AssistantChatMessage
   sender: string
@@ -31,12 +32,17 @@ export default memo(function RoundtableMessageRow({
   appearance?: MemberAppearance
   memberRole?: string
   compact: boolean
+  replyFormatError?: boolean
   stale: boolean
   onLocate: (id: string) => void
   loadMessageEvents: (messageId: string, query?: FileChangesQuery) => Promise<unknown>
   onViewPrompt: (prompt: string) => void
   onSendToInput?: (content: string) => void
   onInteractionRespond?: (interactionId: string, response: Record<string, unknown>) => Promise<void>
+  onAsyncQuestionSubmit?: (content: string) => Promise<boolean>
+  onA2uiAction?: ChatMessageBubbleProps['onA2uiAction']
+  onRecover?: () => void
+  recovering?: boolean
 }) {
   const { t } = useI18n()
   const user = message.role === 'user'
@@ -53,13 +59,19 @@ export default memo(function RoundtableMessageRow({
   const sourceName = (source: { agent_id: string | null; name: string }) =>
     source.agent_id === 'host' ? t('roundtable.coordinator') : source.name || t('aiFlow.historicalUser')
   const replies = new Map<string, { agent_id: string | null; name: string; message_id?: string | null }>()
+  const seenMessages = new Set<string>()
   const references = message.references ?? []
-  const sources = message.dispatch ? [message.dispatch, ...references] : references
+  const dispatch = message.dispatch
+  const sources = dispatch && !references.some(ref => ref.message_id === dispatch.message_id)
+    ? [dispatch, ...references] : references
   for (const ref of sources) {
     if (ref.message_id === message.id || (ref.agent_id && ref.agent_id === message.author_id)) continue
-    if (!ref.message_id && sources.some(item => item.agent_id === ref.agent_id && item.message_id)) continue
-    const key = ref.message_id ? `message:${ref.message_id}` : `author:${ref.agent_id ?? ref.name}`
-    if (!replies.has(key)) replies.set(key, ref)
+    if (ref.message_id) {
+      if (seenMessages.has(ref.message_id)) continue
+      seenMessages.add(ref.message_id)
+    }
+    const key = ref.agent_id ? `member:${ref.agent_id}` : `user:${ref.name}`
+    if (ref.message_id || !replies.has(key)) replies.set(key, ref)
   }
   const mention = !user && message.target_agent_id && message.target_agent_id !== message.dispatch?.agent_id && recipient
   return <ChatMessageBubble
@@ -81,15 +93,23 @@ export default memo(function RoundtableMessageRow({
     status={status}
     onLoadEventDetails={message.event_detail?.available ? query => loadMessageEvents(message.id, query) : undefined}
     onSendToInput={user ? onSendToInput : undefined}
+    onAsyncQuestionSubmit={onAsyncQuestionSubmit}
+    onInterruptedQuestionSubmit={status === 'stopped' ? onAsyncQuestionSubmit : undefined}
+    onA2uiAction={onA2uiAction}
+    a2uiMessages={events.filter(event => isCustom(event, CUSTOM.a2ui)).map(customValue)}
     onInteractionRespond={onInteractionRespond}
     header={user ? <ConversationUserHeader sender={sender} authorName={message.author_name}
       ownMessage={sender === t('aiFlow.me')} locale={locale} timestamp={message.created_at} target={target} />
-      : <><MessageMetaBar
+      : <><div className="roundtable-message-sender" title={sender}>{sender}</div><MessageMetaBar
         createdAt={message.created_at}
         startedAt={message.started_at}
         endedAt={message.ended_at}
         running={running}
         status={status}
+        onRetryFailedMessage={status === 'failed' ? onRecover : undefined}
+        retryingFailedMessage={recovering}
+        onRestartStoppedMessage={status === 'stopped' ? onRecover : undefined}
+        restartingStoppedMessage={recovering}
         events={events}
         eventSummary={message.event_summary}
         eventDetail={message.event_detail}
@@ -128,6 +148,7 @@ export default memo(function RoundtableMessageRow({
         endedAt={message.ended_at} running={running} stopped={status === 'stopped'} />
     </>}
   >
+    {replyFormatError && <small className="roundtable-muted">{t('roundtable.replyFormatError')}</small>}
     {stale && <small className="roundtable-muted">{t('roundtable.issueChanged')}</small>}
   </ChatMessageBubble>
 })

@@ -412,6 +412,7 @@ export default function ArtifactPreview({
         <div className="artifact-html-frame-container">
           <HtmlPreviewFrame
             src={resourceUrl}
+            entryDocument={preview.html_preview?.document}
             srcDoc={resourceUrl ? undefined : isolatedHtmlDocument(content || '')}
             title={t('artifact.htmlFile')}
             sandbox={HTML_PREVIEW_SANDBOX}
@@ -469,7 +470,7 @@ export default function ArtifactPreview({
           </div>
         ) : (
           <div className="artifact-markdown-preview" data-standalone={standalone ? 'true' : undefined}>
-            <MarkdownMessage content={content} projectId={projectId} mermaidRenderDelayMs={0} />
+            <MarkdownMessage content={content} documentPath={preview.relative_path || view.path} projectId={projectId} mermaidRenderDelayMs={0} />
           </div>
         )}
         {fileFooter(content_type, file_size)}

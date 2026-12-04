@@ -501,17 +501,25 @@ class ScheduleModule:
     def list_runs(
         self, project_id: str, schedule_id: str, limit: int = 50, offset: int = 0
     ) -> list[dict]:
+        return self.run_page(project_id, schedule_id, limit, offset)["runs"]
+
+    def run_page(
+        self, project_id: str, schedule_id: str, limit: int, offset: int, status: str | None = None
+    ) -> dict:
         with self._projects.activate_project_by_id(project_id):
             if not Schedule.select().where(Schedule.id == schedule_id).exists():
                 raise ValueError(f"Schedule not found: {schedule_id}")
-            query = (
-                ScheduleRun.select()
-                .where(ScheduleRun.schedule == schedule_id)
-                .order_by(ScheduleRun.scheduled_for.desc())
-                .limit(limit)
-                .offset(offset)
-            )
-            return [self._run_to_dict(row) for row in query]
+            history = ScheduleRun.select().where(ScheduleRun.schedule == schedule_id)
+            query = history.where(ScheduleRun.status == status) if status else history
+            rows = list(query.order_by(ScheduleRun.scheduled_for.desc(), ScheduleRun.id.desc())
+                        .offset(offset).limit(limit + 1))
+            return {
+                "runs": [self._run_to_dict(row) for row in rows[:limit]],
+                "limit": limit,
+                "offset": offset,
+                "has_more": len(rows) > limit,
+                "has_active": history.where(ScheduleRun.status.in_(("queued", "running"))).exists(),
+            }
 
     def _next_after(self, row: Schedule, current: datetime) -> datetime | None:
         rule = json.loads(row.rule_json)

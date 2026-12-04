@@ -124,6 +124,7 @@ export interface AssistantChatPanelProps {
   onSendContent: (content: string, pendingInsertIds: string[]) => Promise<boolean>
   onStop?: () => void
   /** Allow messages to be inserted into the active engine turn. */
+  supportsLiveInsert?: boolean
   allowSendWhileRunning?: boolean
   /** Keep drafts editable while the owning workspace cannot accept a turn. */
   composerDisabled?: boolean
@@ -340,7 +341,7 @@ export default function AssistantChatPanel({
   locale, config, permission, resetStep, enhance, context, quota, quotaActive, onRefreshQuota, quotaRefreshing, plan, goal, availableCommands, attachmentPrefix, onInputChange, onSend, onSendContent, onStop, onAttachmentError, onClose,
   onA2uiAction, headerDrag, headerTitle, headerContext, headerActions, composerActions, composerStatus, composerTargets, composerOverlay, roleBinding, workflowSkill, afterMessages, actionRuns, onStopAction, scrollKey, quickPrompts, quickPromptsLabel,
   onQuickPromptSelect, onQuickPromptItemSelect, a2uiMessages, showUserTag = false, historyReady = true,
-  onLoadMessageEvents, onLoadOlderHistory, renderMessageActions, renderMessageContent, onForkMessage, allowSendWhileRunning = false, composerDisabled = false,
+  onLoadMessageEvents, onLoadOlderHistory, renderMessageActions, renderMessageContent, onForkMessage, supportsLiveInsert = false, allowSendWhileRunning = false, composerDisabled = false,
   alternateHistory, historyPanel, historyAside, historyLayout, renderHistoryMessage, inputMentions, composerInputRef, memberDrafts = false, textOnly = false, readOnly = false,
 }: AssistantChatPanelProps) {
   const renderStart = runtimeStamp()
@@ -355,7 +356,7 @@ export default function AssistantChatPanel({
   const engineMessages = messages.filter((message) => message.engine !== 'action')
   const { panel: pendingPanel, error: pendingError, queueEnabled, queueCurrentInput } = useAssistantPendingInserts({
     projectId, sessionId: memberDrafts ? undefined : sessionId,
-    messages: memberDrafts ? [] : messages, input, onInputChange, onSendContent,
+    messages: memberDrafts ? [] : messages, input, onInputChange, onSendContent, supportsLiveInsert,
   })
 
   const effectiveAllowSendWhileRunning = Boolean(allowSendWhileRunning || queueEnabled)
@@ -495,7 +496,7 @@ export default function AssistantChatPanel({
     const initialPosition = scopeChanged || historyOpened || firstMessages
     if (initialPosition && messages.length) timeRuntimeMark('chat-history-first-layout', renderStart)
     const start = initialPosition ? runtimeStamp() : undefined
-    lastScrollHeightRef.current = list.scrollHeight
+    if (initialPosition) lastScrollHeightRef.current = list.scrollHeight
     followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, initialPosition)
     if (initialPosition) {
       lastScrollTopRef.current = list.scrollTop
@@ -533,12 +534,12 @@ export default function AssistantChatPanel({
     return observeContentResize({
       containerRef: listRef,
       contentRef,
-      onResize: ({ height, viewportChanged }) => {
+      onResize: ({ height, viewportHeight, viewportChanged }) => {
         const list = listRef.current
         if (!list || list.hidden || !followRef.current) return
         lastScrollHeightRef.current = height
         const immediate = viewportChanged || !liveContentRef.current
-        followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, immediate)
+        followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, immediate, Math.max(0, height - viewportHeight))
         if (immediate) lastScrollTopRef.current = list.scrollTop
         setScrolledToBottom(true)
       },

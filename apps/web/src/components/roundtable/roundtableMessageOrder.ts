@@ -16,14 +16,15 @@ export function orderRoundtableMessages(
         if (position === undefined || position >= index || position <= mentionPosition) continue
         const source = messages[position]
         if (source.assignments?.some(item => item.agent_id === message.author_id)
-          || source.target_agent_id === message.author_id) mentionPosition = position
+          || source.target_agent_id === message.author_id
+          || (source.role === 'user' && message.author_id === 'host' && source.round_id === message.round_id)) mentionPosition = position
       }
     }
     const parentId = messages[mentionPosition]?.id ?? message.dispatch?.message_id ?? (message.role === 'assistant' && message.target_agent_id
       ? message.references?.find(reference => reference.agent_id === message.author_id)?.message_id : undefined)
     const parentPosition = parentId ? positions.get(parentId) : undefined
     const parent = parentPosition === undefined ? undefined : messages[parentPosition]
-    if (message.status === 'running' || !parent || parentPosition === undefined || parentPosition >= index
+    if (!parent || parentPosition === undefined || parentPosition >= index
       || (mentionPosition < 0 && parent.round_id && message.round_id && parent.round_id !== message.round_id)) {
       roots.push(message)
       continue

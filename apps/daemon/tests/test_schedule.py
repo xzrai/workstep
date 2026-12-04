@@ -179,7 +179,8 @@ def test_user_can_create_pause_and_resume_a_project_schedule(tmp_path, monkeypat
 
 
 @pytest.mark.anyio
-async def test_schedule_pause_slow_sql_keeps_health_responsive(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("action", "method", "statement"), [("pause", "POST", "UPDATE"), ("runs", "GET", "SELECT")])
+async def test_schedule_slow_sql_keeps_health_responsive(tmp_path, monkeypatch, action, method, statement):
     import main
     from services.project import ProjectManager, DEFAULT_STEPS
     from services.schedule import ScheduleModule
@@ -202,28 +203,31 @@ async def test_schedule_pause_slow_sql_keeps_health_responsive(tmp_path, monkeyp
     project, module, created = await asyncio.to_thread(prepare)
     monkeypatch.setattr(main, "project_manager", manager)
     monkeypatch.setattr(main, "schedule_module", module)
-    write_started = threading.Event()
+    sql_started = threading.Event()
     original_execute_sql = project.db.execute_sql
 
-    def slow_schedule_write(sql, *args, **kwargs):
-        if sql.upper().startswith("UPDATE") and "schedule" in sql and not write_started.is_set():
-            write_started.set()
+    def slow_schedule_sql(sql, *args, **kwargs):
+        if sql.upper().startswith(statement) and "schedule" in sql and not sql_started.is_set():
+            sql_started.set()
             time.sleep(0.35)
         return original_execute_sql(sql, *args, **kwargs)
 
-    monkeypatch.setattr(project.db, "execute_sql", slow_schedule_write)
+    monkeypatch.setattr(project.db, "execute_sql", slow_schedule_sql)
     async with AsyncClient(
         transport=ASGITransport(app=main.app), base_url="http://test",
     ) as client:
-        pause_request = asyncio.create_task(client.post(
-            f"/api/schedule/{created['id']}/pause?project_id={project.id}",
+        request = asyncio.create_task(client.request(method,
+            f"/api/schedule/{created['id']}/{action}?project_id={project.id}",
         ))
-        assert await asyncio.to_thread(write_started.wait, 1)
+        assert await asyncio.to_thread(sql_started.wait, 1)
         health = await asyncio.wait_for(client.get("/api/health"), timeout=0.2)
-        paused = await pause_request
+        response = await request
     assert health.status_code == 200
-    assert paused.status_code == 200
-    assert paused.json()["status"] == "paused"
+    assert response.status_code == 200
+    if action == "pause":
+        assert response.json()["status"] == "paused"
+    else:
+        assert response.json() == {"runs": [], "limit": 50, "offset": 0, "has_more": False, "has_active": False}
 
 
 def test_user_can_create_schedule_without_a_task_title(tmp_path):
@@ -654,6 +658,10 @@ async def test_queue_overlap_waits_for_previous_run_then_creates_task(tmp_path):
 
     await module.tick(datetime(2099, 1, 2, 3, 4, 1, tzinfo=timezone.utc))
     assert [run["status"] for run in module.list_runs(project.id, schedule["id"])] == ["queued", "running"]
+    page = module.run_page(project.id, schedule["id"], 1, 0, "running")
+    assert [row["id"] for row in page["runs"]] == ["previous"]
+    assert page["has_active"] and not page["has_more"]
+    assert module.run_page(project.id, schedule["id"], 1, 0)["has_more"]
     with manager.activate_project_by_id(project.id):
         previous.status = "failed"
         previous.save()

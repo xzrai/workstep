@@ -77,8 +77,12 @@ test('slash opens at the start or after whitespace and filters skills by name pr
     const options = container.querySelectorAll('[role="option"]')
     assert.equal(options.length, 1)
     assert.ok(options[0].textContent?.includes('review'))
-    await input('/missing')
-    assert.equal(container.querySelectorAll('[role="option"]').length, 0)
+    await input('/pua')
+    assert.equal(Boolean(container.querySelector('[role="listbox"]')), false)
+    assert.equal(textarea.value, '/pua')
+    await input('/p')
+    assert.equal(container.querySelectorAll('[role="option"]').length, 1)
+    assert.ok(container.querySelector('[role="option"]')?.textContent?.includes('preview'))
     assert.equal(requests, requestsBeforeSearch, 'search filters the loaded skills locally')
 
     for (const value of ['/review ', '/review\t', '/review\n']) {

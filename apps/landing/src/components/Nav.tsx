@@ -23,18 +23,15 @@ export function Nav() {
           WorkStep
         </a>
         <nav className="nav-links" aria-label="main">
-          <a href="#features">{t('nav.features')}</a>
-          <a href="#remote">{t('nav.remote')}</a>
-          <a href="#demos">{t('nav.demos')}</a>
-          <a href="#workflow">{t('nav.workflow')}</a>
+          <a className="nav-control" href="#features">{t('nav.features')}</a>
+          <a className="nav-control" href="#remote">{t('nav.remote')}</a>
+          <a className="nav-control" href="#demos">{t('nav.demos')}</a>
+          <a className="nav-control" href="#workflow">{t('nav.workflow')}</a>
         </nav>
         <div className="nav-spacer" />
         <div className="nav-actions">
           <a href="#docs" className="nav-control nav-docs">{t('common.docs')}</a>
-          <a href={REPOSITORY_URL} className="nav-github" target="_blank" rel="noreferrer">GitHub ↗</a>
-          <a href={RELEASES_URL} className="nav-control nav-download">
-            {t('common.download')}
-          </a>
+          <a href={REPOSITORY_URL} className="nav-control nav-github" target="_blank" rel="noreferrer">GitHub ↗</a>
           <select className="nav-control nav-lang" aria-label={t('nav.language')} value={lang} onChange={event => setLang(event.target.value as Lang)}>
             {supportedLanguages.map(({ locale, label }) => <option key={locale} value={locale}>{label}</option>)}
           </select>
@@ -48,6 +45,9 @@ export function Nav() {
           >
             {theme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
           </button>
+          <a href={RELEASES_URL} className="nav-control nav-download">
+            {t('common.download')}
+          </a>
         </div>
       </div>
     </header>

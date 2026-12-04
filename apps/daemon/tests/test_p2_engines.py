@@ -104,6 +104,7 @@ async def test_codex_list_models_uses_cli_catalog(monkeypatch, tmp_path):
             "stderr": asyncio.subprocess.PIPE,
             "cwd": str(tmp_path),
             "limit": 1024 * 256,
+            "env": None,
         })
     ]
     assert [(model.id, model.label, model.description) for model in models] == [
@@ -507,7 +508,6 @@ async def test_codex_denial_round_trip_escalates_sandbox(tmp_path, monkeypatch):
     )
 
     engine = CodexEngine()
-    request_seen = asyncio.Event()
     request_data = {}
 
     async def consume():
@@ -518,20 +518,16 @@ async def test_codex_denial_round_trip_escalates_sandbox(tmp_path, monkeypatch):
         ):
             if event.type == "interaction_request":
                 request_data.update(event.data)
-                request_seen.set()
+                delivered = await engine.respond_interaction(event.data, {
+                    "outcome": {"outcome": "selected", "option_id": "allow_once"},
+                })
+                assert delivered is True
 
-    consumer = asyncio.create_task(consume())
-    await asyncio.wait_for(request_seen.wait(), timeout=5)
+    await asyncio.wait_for(consume(), timeout=5)
 
     assert request_data["method"] == "session/request_permission"
     assert request_data["session_id"] == "thread-1"
     assert "touch x" in request_data["tool_call"]["title"]
-
-    delivered = await engine.respond_interaction(request_data, {
-        "outcome": {"outcome": "selected", "option_id": "allow_once"},
-    })
-    assert delivered is True
-    await asyncio.wait_for(consumer, timeout=5)
 
     # 第二次启动：resume 会话 + 显式提升 sandbox 到 workspace-write
     assert len(spawned) == 2
@@ -1635,6 +1631,23 @@ async def test_claude_spawn_injects_custom_settings_env_and_flags(monkeypatch, t
     assert merged["model"] == "sonnet"
     assert "env" not in merged
     assert merged["skillOverrides"] == {"workstep:workstep-cli": "on", "workstep:workstep-exec": "on"}
+
+
+@pytest.mark.anyio
+async def test_codex_rejects_unsupported_ultrafast_before_execution(tmp_path, monkeypatch):
+    engine = CodexEngine()
+    monkeypatch.setattr(engine, "resolve_binary", lambda: "/fake/codex")
+
+    async def catalog(*args, **kwargs):
+        return [{"slug": "known-model", "service_tiers": [{"id": "priority"}]}]
+
+    monkeypatch.setattr(engine, "_model_catalog", catalog)
+    events = [event async for event in engine.spawn(
+        prompt="hello", cwd=str(tmp_path), model="known-model",
+        config_overrides={"service_tier": "ultrafast"},
+    )]
+    assert [event.type for event in events] == ["error"]
+    assert "ultrafast" in events[0].data["message"]
 
 
 @pytest.mark.anyio
@@ -3243,8 +3256,8 @@ def test_codex_sdk_keeps_malformed_visualize_marker():
     assert events[0].data["content"]["text"] == malformed
 
 
-def test_codex_sdk_unknown_notification_passthrough_as_acp_raw():
-    """未知 Codex SDK 通知不再静默丢弃，统一透传为 acp_raw。"""
+def test_codex_sdk_model_reroute_preserves_raw_and_reports_actual_model():
+    """模型重路由保留原始事件，同时让模型验证消费实际目标。"""
     engine = CodexSDKEngine()
     notification = _SdkFake(
         method="model/rerouted",
@@ -3255,9 +3268,10 @@ def test_codex_sdk_unknown_notification_passthrough_as_acp_raw():
         {"emitted_text": False, "tool_emitted": set()},
     )
 
-    assert [event.type for event in events] == ["acp_raw"]
+    assert [event.type for event in events] == ["acp_raw", "session_info_update"]
     assert events[0].data["method"] == "model/rerouted"
     assert events[0].data["raw"]["from_model"] == "gpt-5.5"
+    assert events[1].data == {"model": "gpt-5.5-mini"}
 
 
 def test_codex_sdk_all_registered_notifications_are_not_dropped():

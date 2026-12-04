@@ -278,7 +278,7 @@ export default function SkillCenterSettings({
                     {skill.conflict && <span style={{ color: 'var(--warning)', fontSize: 'calc(11px * var(--font-scale))' }}>{t('skillCenter.conflict')}</span>}
                     {skill.enabled && skill.sync_status === 'synced' && <span style={{ color: 'var(--success)', fontSize: 'calc(11px * var(--font-scale))' }}>{t('skillCenter.synced')}</span>}
                   </div>
-                  <p style={{ marginTop: 6, color: 'var(--muted)', fontSize: 'calc(13px * var(--font-scale))', lineHeight: 1.5 }}>{skill.description || t('skillCenter.noDescription')}</p>
+                  <p className="skill-center-description" title={skill.description}>{skill.description || t('skillCenter.noDescription')}</p>
                   <div title={skill.source_path} style={{ marginTop: 6, color: 'var(--meta)', fontSize: 'calc(11px * var(--font-scale))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{skill.source_path}</div>
                   {problem && <div role="status" style={{ marginTop: 7, color: 'var(--danger)', fontSize: 'calc(12px * var(--font-scale))' }}>{problem}</div>}
                 </div>

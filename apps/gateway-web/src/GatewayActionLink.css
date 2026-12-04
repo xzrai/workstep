@@ -23,7 +23,7 @@ a.gateway-action-link {
 a.gateway-action-link:hover {
   border-color: #b7d4f6;
   background: #f3f7fc;
-  color: var(--gateway-admin-accent, #0071e3);
+  color: var(--gateway-admin-accent-text, #0063c7);
   text-decoration: none;
 }
 a.gateway-action-link:focus-visible { outline: 2px solid var(--gateway-admin-accent, #0071e3); outline-offset: 3px; }

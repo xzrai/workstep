@@ -29,6 +29,9 @@ export interface RoundtableMessage extends Omit<AssistantChatMessage, 'status'> 
 }
 
 export interface RoundtableEntry {
+  result_message_id?: string
+  work_key?: string
+  task?: string
   id: string
   kind: 'fact' | 'assumption' | 'suggestion' | 'decision' | 'conclusion' | 'plan'
   content: string
@@ -67,6 +70,10 @@ export interface RoundtableSnapshot {
   topic: {
     id: string
     title: string
+    goal?: string
+    round_goal?: string
+    progress_summary?: string
+    goal_complete?: boolean
     summary?: string
     board?: string
     entries: RoundtableEntry[]
@@ -95,6 +102,8 @@ function change<T>(sessionId: string, projectId: string, suffix: string, body: u
   })
 }
 
+type SendResult = { round_id: string; message_id: string } | { draft_id: string; pending_for_message_id: string }
+
 export const roundtableApi = {
   get: (sessionId: string, projectId: string) => request<RoundtableSnapshot>(route(sessionId, projectId)),
   getMessage: (sessionId: string, projectId: string, messageId: string) =>
@@ -105,7 +114,16 @@ export const roundtableApi = {
     sessionId: string, projectId: string,
     payload: { content: string; target_agent_id?: string; immediate: true; reset_session?: boolean } | { draft_id: string } | { draft_ids: string[]; target_agent_id: string },
     key: string,
-  ) => change<{ round_id: string; message_id: string } | { draft_id: string; pending_for_message_id: string }>(sessionId, projectId, '/messages', payload, 'POST', key),
+  ) => {
+    if (!('content' in payload)) return change<SendResult>(sessionId, projectId, '/messages', payload, 'POST', key)
+    const params = new URLSearchParams({ project_id: projectId })
+    if (payload.target_agent_id) params.set('target_agent_id', payload.target_agent_id)
+    if (payload.reset_session) params.set('reset_session', 'true')
+    return request<SendResult>(`${base(sessionId)}/messages/text?${params}`, {
+      method: 'POST', body: payload.content,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Idempotency-Key': key },
+    })
+  },
   stop: (sessionId: string, projectId: string, messageId: string) =>
     change(sessionId, projectId, '/stop', { message_id: messageId }),
   resume: (sessionId: string, projectId: string, fromRoundId?: string | null) =>

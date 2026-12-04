@@ -1,8 +1,8 @@
+import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { installDomEnvironment } from './helpers/domEnv'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import ChatInput from '../src/components/ChatInput'
@@ -132,3 +132,40 @@ for (const width of [320, 390, 1023]) {
     }
   })
 }
+
+test('mobile follow-up tap defers keyboard dismissal until release and sends the committed candidate once', async () => {
+  const { window, document } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 390 })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const sent: string[] = []
+  try {
+    const render = (value: string) => root.render(<I18nProvider><ChatInput
+      value={value} running allowSendWhileRunning onChange={render}
+      onSend={() => sent.push(value)} onStop={() => assert.fail('unexpected stop')}
+    /></I18nProvider>)
+    await act(async () => render('补充'))
+    const field = container.querySelector('textarea')!
+    const button = container.querySelector<HTMLButtonElement>('.chat-input-send')!
+    await act(async () => {
+      field.focus()
+      field.dispatchEvent(new window.Event('compositionstart', { bubbles: true }))
+    })
+    field.addEventListener('blur', () => {
+      field.value = '补充说明'
+      field.dispatchEvent(new window.Event('compositionend', { bubbles: true }))
+    }, { once: true })
+    const press = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    await act(async () => { button.dispatchEvent(press) })
+    assert.equal(press.defaultPrevented, true)
+    assert.equal(document.activeElement, field)
+    assert.deepEqual(sent, [])
+    await act(async () => { button.dispatchEvent(new window.MouseEvent('mouseup', { bubbles: true })) })
+    assert.equal(document.activeElement, button)
+    await act(async () => button.click())
+    assert.deepEqual(sent, ['补充说明'])
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

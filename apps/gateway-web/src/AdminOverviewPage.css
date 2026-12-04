@@ -53,7 +53,7 @@
 .gateway-overview-attention-row { display: flex; align-items: center; gap: 13px; padding: 11px 0; }
 .gateway-overview-attention-row + .gateway-overview-attention-row { border-top: 1px solid #f0f3f7; }
 .gateway-overview-count { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 8px; background: #f1f5f9; color: #7b899b; font-weight: 600; font-variant-numeric: tabular-nums; }
-.gateway-overview-attention-row a span { margin-left: 5px; color: #99a6b6; }
+.gateway-overview-attention-row a span { margin-left: 5px; color: inherit; }
 .gateway-overview-attention-row p { margin: 4px 0 0; color: #919baa; font-size: 11px; }
 .gateway-overview-notice { padding: 8px 11px; margin: 9px 0 0; background: #fff9ee; border-radius: 6px; color: #a27837; font-size: 11px; }
 .gateway-overview-audit .gateway-overview-section-heading { margin-bottom: 10px; }

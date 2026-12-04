@@ -1,11 +1,10 @@
-"""Read bounded project evidence for the restricted roundtable model."""
+"""Check stored file references when handing off an existing roundtable board or plan."""
 
 import hashlib
 import os
 import re
 import stat
 from pathlib import Path
-from uuid import uuid4
 
 EXTENSIONS = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".go", ".rs", ".java", ".c", ".cpp", ".h", ".md", ".mdx", ".rst"}
 EXCLUDED = {"node_modules", "vendor", "dist", "build", "__pycache__", "tmp", "secrets", "credentials"}
@@ -15,7 +14,6 @@ SENSITIVE_TEXT = re.compile(
     re.I,
 )
 MAX_FILE = 256 * 1024
-PAGE_BYTES = 3072
 
 
 def _file(root, logical):
@@ -67,43 +65,5 @@ def read_file(root, logical):
     return _file(Path(root).resolve(), logical)
 
 
-def locate(root, locator):
-    root = Path(root).resolve()
-    if locator.path:
-        content = _file(root, locator.path)
-        return (locator.path, content, 0) if content is not None else None
-    if not locator.query:
-        return None
-    query = locator.query.casefold()
-    candidates = 0
-    for directory, subdirs, filenames in os.walk(root, followlinks=False):
-        subdirs[:] = sorted(d for d in subdirs if not d.startswith(".") and d.lower() not in EXCLUDED)
-        for name in sorted(filenames):
-            candidates += 1
-            if candidates > 80:
-                return None
-            logical = Path(directory, name).relative_to(root).as_posix()
-            content = _file(root, logical)
-            if content is None:
-                continue
-            if query in logical.casefold():
-                return logical, content, 0
-            for match in re.finditer(re.escape(locator.query), content, re.I):
-                offset = content.rfind("\n", 0, match.start()) + 1
-                return logical, content, offset
-    return None
-
-
 def version(content):
     return hashlib.sha256(content.encode()).hexdigest()
-
-
-def page(locator, content, offset=0, *, revisions=None):
-    segment = content[offset:].encode()[:PAGE_BYTES].decode(errors="ignore")
-    end = offset + len(segment)
-    return {
-        "id": uuid4().hex, "locator": locator, "version": version(content),
-        "line": content.count("\n", 0, offset) + 1, "text": segment,
-        "cursor": uuid4().hex if end < len(content) else None, "offset": end,
-        **(revisions or {}),
-    }

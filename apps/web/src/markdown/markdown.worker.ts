@@ -1,9 +1,13 @@
-import { parseMarkdownTree, serializeMarkdownTree } from './parseMarkdownTree'
-self.onmessage = ({ data }: MessageEvent<{ id: number; content: string; incompleteCitation?: string; measure?: boolean }>) => {
+import { StreamingMarkdownParser } from './streamingMarkdown'
+
+let parser = new StreamingMarkdownParser()
+self.onmessage = ({ data }: MessageEvent<{ id: number; content: string; append?: boolean; incompleteCitation?: string; measure?: boolean }>) => {
   const start = data.measure ? performance.now() : undefined
   try {
-    const tree = parseMarkdownTree(data.content, data.incompleteCitation)
-    self.postMessage({ id: data.id, tree: serializeMarkdownTree(tree), ...(start !== undefined ? { parseMs: performance.now() - start } : {}) })
+    const patch = parser.parse(data.content, Boolean(data.append), data.incompleteCitation)
+    self.postMessage({ id: data.id, patch: JSON.stringify(patch), ...(start !== undefined ? { parseMs: performance.now() - start } : {}) })
+  } catch {
+    parser = new StreamingMarkdownParser()
+    self.postMessage({ id: data.id })
   }
-  catch { self.postMessage({ id: data.id }) }
 }

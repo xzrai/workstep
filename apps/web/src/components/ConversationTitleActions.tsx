@@ -43,8 +43,8 @@ export default function ConversationTitleActions({ project, sessionId, creating,
     </Button>}
     <div className="conversation-title-tools">{!overflow && secondary}</div>
     <div className="conversation-title-more">
-      <Button size="sm" variant="icon" aria-label={t('chatSession.sessionMenu')} aria-expanded={overflow}
-        aria-haspopup="dialog" onClick={() => setOverflow(true)}><Icon name="ellipsis" /></Button>
+      <Button variant="icon" aria-label={t('chatSession.sessionMenu')} aria-expanded={overflow}
+        aria-haspopup="dialog" onClick={() => setOverflow(true)}><Icon name="ellipsis" size={20} /></Button>
     </div>
     {overflow && <MobileSheet open title={t('chatSession.sessionMenu')} onClose={() => setOverflow(false)}>
       <div className="conversation-title-sheet">{secondary}</div>

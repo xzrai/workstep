@@ -713,11 +713,9 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
     if ((chatTargetStep && activeStepRunning) || (!chatTargetStep && coordinatorIsRunning)) {
       if (!pendingTargetMessageId) return
       setChatError('')
-      if (await pendingInserts.add(submittedPrompt)) setPrompt('')
+      if (await pendingInserts.add(submittedPrompt)) setPrompt(current => current === prompt ? '' : current)
       return
     }
-    // Step mode (Codex-like): while the step runs, sends land in the
-    // pending-insert table; after completion the backend merges and runs them.
     // After a manual stop, sending persists the message and re-runs the step.
     if (chatTargetStep) {
       if (stepResuming) return

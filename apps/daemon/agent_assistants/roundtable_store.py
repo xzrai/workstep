@@ -2,6 +2,7 @@
 
 import json
 from agent_assistants.roundtable_avatars import appearance
+import re
 import shutil
 import os
 
@@ -22,11 +23,22 @@ MAX_MESSAGES = 300
 MODEL_OPTIONS = ("model", "fast_model", "vision_model", "thinking_effort", "service_tier")
 
 
-def is_roundtable_session(project_id, session_id):
+def contains_roundtable_session(project_id, session_ids):
     return ChatSession.select().where(
-        (ChatSession.id == session_id) & (ChatSession.project_id == project_id)
+        (ChatSession.id.in_(session_ids)) & (ChatSession.project_id == project_id)
         & (ChatSession.kind == "roundtable"),
     ).exists()
+
+
+def assignment_goal(topic):
+    if topic.get("goal_source") == "fallback" and topic.get("initial_request"):
+        return topic["initial_request"]
+    return topic.get("goal") or topic.get("round_goal")
+
+
+def board_goal_or_title(board, title):
+    match = re.search(r"^\s*(?:总目标|目标|overall goal|goal)\s*[:：][ \t]*([^\r\n]+)", board or "", re.I | re.M)
+    return match.group(1).strip() if match else title
 
 
 def load(project_id, session_id, *, write=False):
@@ -41,6 +53,16 @@ def load(project_id, session_id, *, write=False):
     row = RoundtableState.get_by_id(session_id)
     state = json.loads(row.state_json)
     changed = False
+    topic = state["topics"].get(state["topic_id"])
+    if topic and not topic.get("goal_source"):
+        old_goal = topic.get("goal")
+        # Earlier versions copied a user request into goal when the host omitted board_goal.
+        if not old_goal or ChatMessage.select().where(
+            ChatMessage.session == session_id, ChatMessage.role == "user", ChatMessage.content == old_goal,
+        ).exists():
+            topic["goal"] = board_goal_or_title(topic.get("board"), topic["title"])
+        topic["goal_source"] = "legacy"
+        changed = True
     for item in state["members"].values():
         if not item.get("avatar_shape") or not item.get("avatar_color"):
             for field, value in appearance().items():
@@ -69,7 +91,7 @@ def member(agent_id, name, role, *, engine="tau", provider_id=None, **options):
 def invalidate_member(member):
     member["generation"] += 1
     for field in ("_native_id", "_native_provider", "_native_calls", "_native_topic", "_native_stage",
-                  "_native_profile", "_native_board", "_native_baseline", "_native_compacted",
+                  "_native_profile", "_native_board", "_native_baseline", "_native_compacted", "_native_reply_protocol",
                   "_short", "_short_topic", "_active_config", "_deferred_round_id"):
         member.pop(field, None)
 
@@ -92,10 +114,15 @@ def message_metadata(context):
     return {key: context[key] for key in keys if key in context}
 
 
-def process_metadata(message):
+def process_metadata(message, *, project_id="", session_id=""):
+    from agent_assistants.event_replay import _detail_agui_events
+    summary = json.loads(message.event_summary_json or "{}")
+    controls = summary.pop("control_events", [])
     return {
         "event_detail": {"available": bool(message.event_count)},
-        "event_summary": json.loads(message.event_summary_json or "{}"),
+        "event_summary": summary,
+        **({"events": _detail_agui_events(controls, project_id=project_id, session_id=session_id,
+                                         message_id=message.id, engine=message.engine, channel="roundtable")} if controls else {}),
     }
 
 
@@ -189,6 +216,12 @@ def add_message(session, role, content, *, round_id=None, actor=None, author_nam
             if tool_id:
                 tool_ids.add(str(tool_id))
     summary["tool_count"] = len(tool_ids)
+    # Keep actionable UI in the lightweight history projection; full tool
+    # payloads remain available through the existing message events endpoint.
+    summary["control_events"] = [event for event in events if event.get("type") in {
+        "async_question", "a2ui", "interaction_request", "interaction_response",
+        "available_commands_update", "plan", "plan_update", "plan_removed", "goal_update",
+    }]
     metadata = {"round_id": round_id, "agent_id": actor["id"] if actor else None, **relations(details)}
     if assignments:
         metadata["assignments"] = assignments
@@ -304,7 +337,7 @@ def snapshot(project_id, session_id):
             "author_name": message.author_name, "created_at": message.created_at.isoformat(),
             "ended_at": message.ended_at.isoformat() if message.ended_at else None,
             "engine": message.engine, "model": message.model, "prompt": message.prompt,
-            "status": message.status, **process_metadata(message), **message_metadata(json.loads(message.context_json or "{}")),
+            "status": message.status, **process_metadata(message, project_id=project_id, session_id=session_id), **message_metadata(json.loads(message.context_json or "{}")),
         }
         for message in ChatMessage.select(
             ChatMessage.id, ChatMessage.role, ChatMessage.content, ChatMessage.author_name,
@@ -375,13 +408,17 @@ def snapshot(project_id, session_id):
     }
 
 
+class RoundtableRunning(ValueError):
+    """An active round prevents a lifecycle change."""
+
+
 def guard_lifecycle(row, *, archive=False):
     if row.kind != "roundtable":
         return
     record = RoundtableState.get_by_id(row.id)
     state = json.loads(record.state_json)
     if active_round_ids(state):
-        raise ValueError("Roundtable session is running")
+        raise RoundtableRunning("Roundtable session is running")
     if archive:
         state["paused"] = True
         put(record, state)

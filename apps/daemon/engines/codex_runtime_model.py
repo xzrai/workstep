@@ -8,7 +8,7 @@ from engines.codex_compaction import _find_rollout_path
 from engines.core.events import InternalEvent, compacted_event
 
 
-def _read_model(thread_id: str, since: float, codex_home: str | None) -> str | None:
+def _read_model(thread_id: str, since: float, codex_home: str | None, turn_id: str | None = None) -> str | None:
     try:
         uuid.UUID(thread_id)
         path = _find_rollout_path(thread_id, None, codex_home=codex_home)
@@ -28,6 +28,8 @@ def _read_model(thread_id: str, since: float, codex_home: str | None) -> str | N
                     continue
                 stamp = datetime.fromisoformat(str(record.get('timestamp', '')).replace('Z', '+00:00')).timestamp()
                 payload = record.get('payload')
+                if turn_id is not None and (not isinstance(payload, dict) or payload.get('turn_id') != turn_id):
+                    continue
                 candidate = payload.get('model') if isinstance(payload, dict) else None
                 if stamp >= since and isinstance(candidate, str) and 0 < len(candidate.strip()) <= 200 and '\n' not in candidate and '\r' not in candidate:
                     model = candidate.strip()
@@ -103,6 +105,8 @@ async def runtime_compaction_event(
     return compacted_event(summary) if found else None
 
 
-async def runtime_model_event(thread_id: str, since: float, codex_home: str | None = None) -> InternalEvent | None:
-    model = await asyncio.to_thread(_read_model, thread_id, since, codex_home)
+async def runtime_model_event(
+    thread_id: str, since: float, codex_home: str | None = None, *, turn_id: str | None = None,
+) -> InternalEvent | None:
+    model = await asyncio.to_thread(_read_model, thread_id, since, codex_home, turn_id)
     return InternalEvent(type='session_info_update', data={'model':model}) if model else None

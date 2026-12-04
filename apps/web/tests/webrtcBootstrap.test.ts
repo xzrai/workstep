@@ -257,3 +257,24 @@ test('resolveBootstrapLocale matches main workbench priority and handles storage
 
   assert.equal(formatTemplate('Failed ({status})',{status:503}),'Failed (503)')
 })
+
+test('workspace entry waits for every stylesheet and releases failed or cancelled loads', async () => {
+  const { waitForStylesheets } = await import('../src/webrtc/bootstrap/workspaceStyles')
+  const first = new EventTarget()
+  const second = new EventTarget()
+  const controller = new AbortController()
+  let ready = false
+  const pending = waitForStylesheets([first, second], controller.signal, 'style failed').then(() => { ready = true })
+  second.dispatchEvent(new Event('load'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(ready, false)
+  first.dispatchEvent(new Event('load'))
+  await pending
+  assert.equal(ready, true)
+  const failure = waitForStylesheets([first], controller.signal, 'style failed')
+  first.dispatchEvent(new Event('error'))
+  await assert.rejects(failure, /style failed/)
+  const cancelled = waitForStylesheets([second], controller.signal, 'style failed')
+  controller.abort()
+  await assert.rejects(cancelled, { name: 'AbortError' })
+})

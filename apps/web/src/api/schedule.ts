@@ -133,8 +133,8 @@ export const scheduleApi = {
     `/schedule/${encodeURIComponent(id)}?project_id=${encodeURIComponent(projectId)}`,
     { method: 'DELETE' },
   ),
-  runs: (projectId: string, id: string, limit = 100, offset = 0) => request<{ runs: ScheduleRun[] }>(
-    `/schedule/${encodeURIComponent(id)}/runs?project_id=${encodeURIComponent(projectId)}&limit=${limit}&offset=${offset}`,
+  runs: (projectId: string, id: string, limit = 100, offset = 0, status?: string) => request<{ runs: ScheduleRun[]; has_more?: boolean; has_active?: boolean }>(
+    `/schedule/${encodeURIComponent(id)}/runs?project_id=${encodeURIComponent(projectId)}&limit=${limit}&offset=${offset}${status ? `&status=${encodeURIComponent(status)}` : ''}`,
   ),
   preview: (rule: ScheduleRule) => request<{ cron_expression: string | null; timezone: string; summary: string; next_runs: string[] }>(
     '/schedule/preview', { method: 'POST', body: JSON.stringify(rule) },

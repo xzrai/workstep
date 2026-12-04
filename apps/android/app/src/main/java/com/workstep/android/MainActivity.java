@@ -1616,7 +1616,8 @@ public final class MainActivity extends Activity {
                     String failure = saveDownload(download, cookie, document);
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
-                        Toast.makeText(this, failure == null ? "文件已保存" : getString(R.string.file_save_failed, failure),
+                        if (failure == null) DownloadReceipt.show(this, document);
+                        else Toast.makeText(this, getString(R.string.file_save_failed, failure),
                                 Toast.LENGTH_LONG).show();
                     });
                 });

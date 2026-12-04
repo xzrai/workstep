@@ -39,6 +39,8 @@ test('manual member creation keeps a draft, configures models, retries and saves
     await act(async () => document.querySelector<HTMLButtonElement>('.roundtable-appearance-trigger')!.click())
     assert.equal(document.querySelectorAll('.roundtable-shape-options button').length, 20)
     assert.equal(document.querySelectorAll('.roundtable-color-options button').length, 10)
+    assert.equal(document.querySelectorAll('.roundtable-shape-options svg[data-ambient="true"]').length, 20)
+    assert.equal(document.querySelector('.roundtable-appearance-preview svg')?.getAttribute('data-ambient'), 'true')
     const random = Math.random
     try {
       Math.random = () => 0

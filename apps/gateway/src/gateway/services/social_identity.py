@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 import httpx
 
 from gateway.services.external_identity import ExternalProfile
+from gateway.services.errors import GatewayError
 
 
 class SocialConnector:
@@ -47,4 +48,19 @@ class SocialConnector:
         if not google and (type(subject) is not int or subject <= 0):
             raise ValueError("Missing GitHub user ID")
         name = data.get("name") or data.get("login") or str(subject)
-        return ExternalProfile(source.provider, str(subject), name[:256])
+        return ExternalProfile(source.provider, str(subject), name[:256], revocation_token=token)
+
+    async def revoke(self, source, token):
+        async with httpx.AsyncClient(transport=self.transport, timeout=8) as client:
+            if source.provider == "google":
+                response = await client.post("https://oauth2.googleapis.com/revoke", data={"token": token})
+                if response.status_code == 400 and response.json().get("error") == "invalid_token":
+                    raise GatewayError("reauthorize", "Sign in with this provider before unlinking")
+            else:
+                response = await client.request("DELETE",
+                    f"https://api.github.com/applications/{source.client_id}/grant",
+                    auth=(source.client_id, await self.secret_resolver(source)),
+                    headers={"Accept": "application/vnd.github+json"}, json={"access_token": token})
+                if response.status_code == 404:
+                    raise GatewayError("reauthorize", "Sign in with this provider before unlinking")
+            response.raise_for_status()

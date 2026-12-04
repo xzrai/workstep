@@ -58,6 +58,12 @@ async def identity_sources(request: Request):
     return await invoke(_handle_identity_sources, request=request)
 
 
+@router.get("/account/login-sources")
+async def account_login_sources(request: Request):
+    from gateway.services.external_identity_api import account_login_sources as handle
+    return await invoke(handle, request=request)
+
+
 @router.post("/auth/external/{source_id}/bind/start")
 async def external_bind_start(request: Request, source_id: str, return_to_account: bool = False):
     return await invoke(_handle_external_bind_start, request=request, source_id=source_id, return_to_account=return_to_account)

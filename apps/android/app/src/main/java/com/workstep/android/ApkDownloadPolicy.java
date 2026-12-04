@@ -9,5 +9,9 @@ final class ApkDownloadPolicy {
         return name.endsWith(".apk") || "application/vnd.android.package-archive".equals(type);
     }
 
+    static boolean shouldOfferInstall(String installedPackage, String archivePackage) {
+        return installedPackage.equals(archivePackage);
+    }
+
     private ApkDownloadPolicy() { }
 }

@@ -117,6 +117,8 @@ def test_directory_rename_keeps_identity_and_explicit_bind_requires_session(tmp_
         csrf = _setup(client)
         owner_id = client.get("/api/auth/session").json()["user"]["id"]
         source_id = _source(client, csrf)
+        account_sources = "/api/account/login-sources"
+        assert client.get(account_sources).json()["sources"] == [{"id": source_id, "provider": "dingtalk", "bound": False}]
         bound = client.post(f"/api/auth/external/{source_id}/bind/start", headers={"X-CSRF-Token": csrf})
         assert bound.status_code == 200
         state = parse_qs(urlparse(bound.json()["authorization_url"]).query)["state"][0]
@@ -130,6 +132,7 @@ def test_directory_rename_keeps_identity_and_explicit_bind_requires_session(tmp_
         bound = client.post(f"/api/auth/external/{source_id}/bind/start?return_to_account=true", headers={"X-CSRF-Token": csrf})
         state = parse_qs(urlparse(bound.json()["authorization_url"]).query)["state"][0]
         linked = client.get(f"/api/auth/external/{source_id}/callback?state={state}&code=valid-code", follow_redirects=False)
+        assert client.get(account_sources).json()["sources"][0]["bound"] is True
         assert linked.is_redirect
         assert linked.headers["location"] == "/account?view=security"
         assert client.get("/api/auth/session").json()["user"]["id"] == owner_id

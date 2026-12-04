@@ -5,6 +5,21 @@ import time
 from engines.codex_runtime_model import runtime_model_event
 
 
+async def test_native_model_can_require_exact_turn_identity(tmp_path):
+    sid = '12345678-1234-4234-9234-123456789abc'
+    folder = tmp_path / 'sessions'
+    folder.mkdir()
+    path = folder / f'rollout-{sid}.jsonl'
+    def row(turn_id, model):
+        return json.dumps({'type': 'turn_context', 'timestamp': '2026-12-04T00:00:00Z',
+                           'payload': {'turn_id': turn_id, 'model': model}}) + '\n'
+    # Timestamp alone cannot distinguish a recent previous turn from this one.
+    path.write_text(row('previous', 'stale-model') + row('current', 'actual-model')
+                    + row('neighbor', 'other-model'))
+    assert (await runtime_model_event(sid, 0, str(tmp_path), turn_id='current')).data == {'model': 'actual-model'}
+    assert await runtime_model_event(sid, 0, str(tmp_path), turn_id='missing') is None
+
+
 async def test_native_model_is_thread_scoped_new_turn_only_and_nonblocking(tmp_path, monkeypatch):
     sid = '12345678-1234-4234-9234-123456789abc'
     folder = tmp_path / 'sessions' / '2026' / '12' / '01'

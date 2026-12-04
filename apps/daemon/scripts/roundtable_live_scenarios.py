@@ -125,9 +125,8 @@ async def four_members(suite):
     assert has_reply(state, d, f"C-{nonce}") and has_reply(state, d, f"D-{nonce}")
     architecture = next(item for item in state["messages"] if item.get("agent_id") == d and f"D-{nonce}" in item["content"])
     prompt = architecture["prompt"]
-    _, _, current = prompt.partition("<current_message>\n")
     assignment = next(item["task"] for item in state["topic"]["assignments"] if item["agent_id"] == d)
-    assert current.partition("</current_message>")[0].rstrip("\n") == assignment.rstrip("\n")
+    assert prompt.rstrip().endswith(f"\n{assignment}\n```")
     _, _, board_text = prompt.partition("<roundtable_board>\n")
     board = json.loads(board_text.split("\n\n", 1)[1].split("</roundtable_board>", 1)[0])
     assert all("task" not in item for item in board["assignments"])

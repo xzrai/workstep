@@ -143,7 +143,7 @@ function GatedApp() {
     return (
       <>
         <AppRoutes />
-        <FirstUseDialog />
+        <FirstUseDialog allowQuickStart={false} />
       </>
     )
   }

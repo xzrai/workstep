@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import uuid
+from datetime import datetime, timezone
 
 store = Path(sys.argv[1])
 store.mkdir(exist_ok=True)
@@ -112,6 +113,14 @@ for raw in sys.stdin:
     elif method == 'turn/start':
         tid, turn_id = params['threadId'], str(uuid.uuid4())
         prompt = '\n'.join(item.get('text', '') for item in params['input'])
+        evidence = store / 'runtime-model.txt'
+        if evidence.exists():
+            folder = Path(os.environ['CODEX_HOME']) / 'sessions'
+            folder.mkdir(parents=True, exist_ok=True)
+            with (folder / f'rollout-{tid}.jsonl').open('a') as stream:
+                stream.write(json.dumps({'type': 'turn_context',
+                    'timestamp': datetime.now(timezone.utc).isoformat(),
+                    'payload': {'model': evidence.read_text(), 'turn_id': turn_id}}) + '\n')
         if 'collaborationMode' in params:
             state[tid]['mode'] = params['collaborationMode']['mode']
             save_state()
@@ -119,6 +128,12 @@ for raw in sys.stdin:
         notify('turn/started', {'threadId': tid, 'turn': turn(turn_id)})
         if prompt == 'crash':
             os._exit(7)
+        elif prompt == 'reroute':
+            notify('model/rerouted', {'threadId': tid, 'turnId': turn_id,
+                'fromModel': 'synthetic', 'toModel': 'actual-fallback', 'reason': 'highRiskCyberActivity'})
+            complete(tid, turn_id)
+        elif 'WORKSTEP_DELEGATION_' in prompt:
+            complete(tid, turn_id, prompt.split()[-1])
         elif prompt in ('approve', 'approve-wait'):
             key = 'approval-' + turn_id
             pending[key] = tid, turn_id, 'approval'

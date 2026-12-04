@@ -15,6 +15,24 @@ function fileUrlToPath(href: string): string {
   return path
 }
 
+/** Resolve a Markdown URL against its source file before the preview API decodes it. */
+export function resolveMarkdownReference(ref: string, documentPath?: string): string {
+  if (!documentPath || !ref || /^[/?#\\]/.test(ref) || EXTERNAL_SCHEME.test(ref)) return ref
+  const parts = documentPath.replace(/\\/g, '/').split('/').slice(0, -1)
+    .map(part => /^[a-z]:$/i.test(part) ? part : encodeURIComponent(part))
+  const suffixAt = ref.search(/[?#]/)
+  const path = suffixAt < 0 ? ref : ref.slice(0, suffixAt)
+  for (const part of path.replace(/\\/g, '/').split('/')) {
+    if (part === '.') continue
+    if (part === '..' && parts.length && parts.at(-1) !== '..') {
+      if (parts.at(-1) && !/^[a-z]:$/i.test(parts.at(-1)!)) parts.pop()
+    } else {
+      parts.push(part)
+    }
+  }
+  return parts.join('/') + (suffixAt < 0 ? '' : ref.slice(suffixAt))
+}
+
 export interface ProjectFileLink {
   path: string
   name: string

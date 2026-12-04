@@ -32,6 +32,8 @@ test('scan error codes provide recovery without exposing provider details', () =
   assert.match(scanFailureMessage('cancelled'), /取消/)
   assert.match(scanFailureMessage('unavailable'), /暂时不可用/)
   assert.match(scanFailureMessage('denied'), /无法登录/)
+  assert.doesNotMatch(scanFailureMessage('denied'), /企业|密码/)
+  assert.match(scanFailureMessage('unbound_registration_closed'), /尚未绑定.*未开放注册/)
   assert.match(scanFailureMessage('name_conflict'), /多个同显示名账号/)
   assert.equal(scanFailureMessage('unknown'), '')
 })

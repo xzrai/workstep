@@ -56,7 +56,7 @@ test('completed onboarding disappears from the workspace and remains available i
   assert.match(checklistSource, /onboarding\.skipAll/)
   assert.match(checklistSource, /onClick=\{state\.skip\}/)
   assert.doesNotMatch(layoutSource, /className="onboarding-reopen-button"/)
-  assert.match(settingsSource, /useOnboardingStore\.getState\(\)\.reopen\(\)/)
+  assert.match(settingsSource, /onStartTour/)
   assert.match(settingsSource, /t\('settings\.onboardingTitle'\)/)
 })
 

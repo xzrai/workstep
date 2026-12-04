@@ -53,9 +53,9 @@ export function AdminUserTable({users, csrf, loading, resetKey, onRefresh, canVi
       {!user.is_recovery && user.status !== 'deleted' && <button type="button" disabled={loading || !csrf}
        aria-label={`解绑${user.display_name}的${sources[account.provider]}账号`}
        onClick={() => setUnlink({title:'解绑第三方账号', label:'确认解绑', password:true,
-        message:`确认解绑「${user.display_name}」的 ${sources[account.provider]} 账号「${account.display_name}」？通过它建立的网关会话将失效。`,
+        message:`确认解绑「${user.display_name}」的 ${sources[account.provider]} 账号「${account.display_name}」？将撤销该平台的授权，通过它建立的网关会话将失效。`,
         url:`/api/admin/users/${encodeURIComponent(user.id)}/social-accounts/${encodeURIComponent(account.id)}/unlink`,
-        body:{}, conflictMessage:'请先为该用户配置其他可用的登录方式。'})}>解绑</button>}
+        body:{}, revokesGrant:true, conflictMessage:'请先为该用户配置其他可用的登录方式。'})}>解绑</button>}
      </div>)}</> : '未绑定'}</td>
     <td><div className="gateway-row-actions">
      {['active','pending'].includes(user.status) && !user.is_recovery && <UserInvitationButton userId={user.id} csrf={csrf} disabled={loading} />}

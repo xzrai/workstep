@@ -30,7 +30,7 @@ test('each recipient reply follows its own dispatch when members finish out of o
     ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13'])
 })
 
-test('running replies stay live at the end and move beneath their dispatch when complete', () => {
+test('running and completed replies stay beneath the dispatch while the user asks the coordinator a new question', () => {
   const history = [
     message('01', { target_agent_id: 'A' }),
     message('02', { target_agent_id: 'B' }),
@@ -38,9 +38,12 @@ test('running replies stay live at the end and move beneath their dispatch when 
     message('04', { author_id: 'A', status: 'running',
       dispatch: { agent_id: 'host', name: '协调', message_id: '01', task: 'A' } }),
   ]
-  assert.deepEqual(orderRoundtableMessages(history).map(item => item.id), ['01', '02', '03', '04'])
+  history.push(message('05', {role: 'user', round_id: 'other'}), message('06', {
+    author_id: 'host', round_id: 'other', status: 'running', references: [{name: '', agent_id: null, message_id: '05'}],
+  }))
+  assert.deepEqual(orderRoundtableMessages(history).map(item => item.id), ['01', '04', '02', '03', '05', '06'])
   history[3] = { ...history[3], status: 'succeeded' }
-  assert.deepEqual(orderRoundtableMessages(history).map(item => item.id), ['01', '04', '02', '03'])
+  assert.deepEqual(orderRoundtableMessages(history).map(item => item.id), ['01', '04', '02', '03', '05', '06'])
 })
 
 test('missing, forward and cross-round dispatches retain their record order', () => {

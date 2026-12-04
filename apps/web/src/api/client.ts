@@ -277,7 +277,7 @@ export interface FilePreview {
   file_size: number
   extension?: string
   relative_path?: string | null
-  html_preview?: { token: string; entry: string }
+  html_preview?: { token: string; entry: string; document?: string }
 }
 
 export interface DirectoryOpener {
@@ -358,7 +358,7 @@ export const fsApi = {
     })
   },
 
-  preview: (path: string, projectId?: string) => request<FilePreview>(`/fs/preview?path=${encodeURIComponent(path)}${projectId ? `&project_id=${encodeURIComponent(projectId)}` : ''}${path.startsWith('/') ? '&absolute=true' : ''}${isWebRtcRemoteBrowser() ? '&stream_image=true' : ''}`),
+  preview: (path: string, projectId?: string) => request<FilePreview>(`/fs/preview?path=${encodeURIComponent(path)}${projectId ? `&project_id=${encodeURIComponent(projectId)}` : ''}${path.startsWith('/') ? '&absolute=true' : ''}${isWebRtcRemoteBrowser() ? '&stream_image=true&inline_small_image=true&inline_small_html=true' : ''}`),
   previewFileUrl: (path: string, projectId?: string) => {
     const params = new URLSearchParams({ path })
     if (projectId) params.set('project_id', projectId)

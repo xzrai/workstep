@@ -120,12 +120,9 @@ try {
         if (recipient) assert.doesNotMatch(await workspace.locator('.roundtable-member-list').innerText(), /排队/)
         if (view === 'board') await workspace.getByRole('tab', { name: '看板' }).click()
         if (boardTask) {
-          const assignments = workspace.locator('.roundtable-board-panel .roundtable-board-assignments > li')
-          const assigned = assignments.filter({ has: page.getByText(boardTask.member, { exact: true }) })
-          const task = assigned.filter({ hasText: boardTask.marker })
-          await task.waitFor()
-          assert.equal(await assigned.filter({ hasText: boardTask.oldMarker }).count(), 0)
-          await task.scrollIntoViewIfNeeded()
+          const board = workspace.locator('.roundtable-board-panel .roundtable-board')
+          await board.waitFor()
+          assert.equal(await board.locator('.roundtable-board-assignments').count(), 0)
         }
         if (name === '01-empty') await workspace.locator('.roundtable-welcome').waitFor()
         if (visible) await workspace.locator('.chat-bubble--assistant').filter({ hasText: visible }).last().waitFor()

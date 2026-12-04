@@ -10,6 +10,9 @@ function subscribe(callback: () => void) {
 function getSnapshot() {
   return typeof window !== 'undefined' && (window.matchMedia?.(query).matches ?? window.innerWidth <= 1023)
 }
-export function useCompactLayout() {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+const skipSubscription = () => () => {}
+const inactive = () => false
+
+export function useCompactLayout(enabled = true) {
+  return useSyncExternalStore(enabled ? subscribe : skipSubscription, enabled ? getSnapshot : inactive, enabled ? getSnapshot : inactive)
 }

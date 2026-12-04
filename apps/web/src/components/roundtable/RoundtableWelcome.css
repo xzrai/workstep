@@ -68,19 +68,47 @@
   }
 }
 
+@media (min-width: 1024px) {
+  .roundtable-welcome {
+    width: min(100%, 960px);
+    padding: var(--space-5);
+  }
+
+  .roundtable-welcome-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-6);
+    max-width: none;
+  }
+
+  .roundtable-welcome-copy { display: contents; }
+  .roundtable-welcome-heading { grid-column: 1; grid-row: 1; }
+  .roundtable-welcome-art { grid-column: 2; grid-row: 1; max-width: 380px; }
+  .roundtable-welcome-starters {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .roundtable-welcome-starter.btn {
+    min-height: var(--mobile-control-touch, 44px);
+    padding-inline: var(--space-3);
+  }
+}
+
 @media (max-width: 1023px) {
   .roundtable-chat .task-chat-history-scroll:has(.roundtable-welcome) {
     padding: 0;
     padding-block: 0 !important;
+    container: roundtable-welcome-space / size;
   }
 
-  .task-conversation-content:has(> .roundtable-welcome) { padding-bottom: 0; }
+  .roundtable-chat .task-conversation-content:has(.roundtable-welcome) { padding-bottom: 0; padding-inline: 0 !important; }
 
   .roundtable-welcome {
     display: flex;
     flex: 1 0 auto;
     margin: 0 auto;
-    padding: var(--space-2) 0;
+    padding: var(--space-2) var(--space-4);
   }
 
   .roundtable-welcome-layout {
@@ -96,14 +124,25 @@
   .roundtable-welcome-heading,
   .roundtable-welcome-art {
     justify-self: center;
-    width: min(100%, 340px, 42dvh);
+    width: 100%;
   }
   .roundtable-welcome-starters {
     order: 1;
-    gap: var(--space-3);
+    gap: var(--space-2);
     margin: 0;
   }
-  .roundtable-welcome-starter.btn { min-height: var(--mobile-control-regular); }
+  .roundtable-welcome-art { max-width: 340px; }
+  .roundtable-welcome-starter.btn {
+    height: var(--mobile-control-touch);
+    min-height: var(--mobile-control-touch);
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .roundtable-welcome-starter > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+  @container roundtable-welcome-space (max-height: 480px) {
+    .roundtable-welcome-heading, .roundtable-welcome-art { display: none; }
+  }
 }
 
 @container (max-width: 340px) {

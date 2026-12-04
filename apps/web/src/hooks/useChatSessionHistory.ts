@@ -94,22 +94,42 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
         return requestHistoryPage(sessionId, projectId, page.limit, 0)
       })
       void firstPage
-        .then((detail) => {
+        .then(async (detail) => {
           if (!active || !detail) return
           if (prepared) {
             page.limit = prepared.limit
             preparedHistory.current = undefined
           }
           useChatExecutionConfigStore.getState().receive(projectId, detail)
-          page.offset = detail.messages?.length || 0
-          page.hasOlder = page.offset === page.limit
+          const recoveredPages: ChatSessionDetail['messages'][] = []
+          const seen = new Set<string>()
+          const unresolved = new Set(unchangedMessages
+            .filter(message => message.role === 'assistant' && message.status === 'running')
+            .map(message => message.id))
+          let offset = 0
+          let rows = detail.messages || []
+          // Recover the terminal message even when queued CLI turns pushed it past page one.
+          for (;;) {
+            offset += rows.length
+            recoveredPages.push(rows.filter(row => !seen.has(row.id)))
+            for (const row of rows) {
+              seen.add(row.id)
+              unresolved.delete(row.id)
+            }
+            if (!unresolved.size || rows.length < page.limit || offset >= detail.message_count) break
+            const older = await requestHistoryPage(sessionId, projectId, page.limit, offset)
+            if (!active) return
+            rows = older.messages || []
+          }
+          page.offset = offset
+          page.hasOlder = rows.length === page.limit
           page.loading = false
           if (!refresh) callbacks.current.onLoaded(detail)
           store.newSession(detail.id)
           const mergeStart = runtimeStamp()
           store.hydrateSession(
             detail.id,
-            normalizeMessages(detail.messages || []),
+            normalizeMessages(recoveredPages.reverse().flat()),
             detail.running,
             unchangedMessages,
           )
@@ -149,6 +169,7 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
     page.loading = true
     try {
       page.limit = getMessageHistoryPageSize()
+      const unchangedMessages = useChatSessionStore.getState().sessions[currentSessionId]?.messages ?? []
       const detail = await requestHistoryPage(currentSessionId, projectId, page.limit, page.offset)
       if (pageRef.current !== page) return
       const messages = detail.messages || []
@@ -157,7 +178,7 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
       if (messages.length) {
         beforePrepend?.()
         const mergeStart = runtimeStamp()
-        useChatSessionStore.getState().hydrateSession(currentSessionId, normalizeMessages(messages), false)
+        useChatSessionStore.getState().hydrateSession(currentSessionId, normalizeMessages(messages), detail.running, unchangedMessages)
         timeRuntimeMark('chat-history-merge', mergeStart)
       }
     } catch {

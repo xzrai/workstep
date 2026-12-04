@@ -85,7 +85,11 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   }
   if (isGatewayRemoteBrowser() && options?.body && typeof options.body === 'string') {
     let projectId = ''
-    try { projectId = JSON.parse(options.body)?.project_id ?? '' } catch { /* Multipart/text is not a project body. */ }
+    if (new Headers(options.headers).get('Content-Type')?.startsWith('text/plain')) {
+      projectId = new URLSearchParams(path.split('?')[1]).get('project_id') ?? ''
+    } else {
+      try { projectId = JSON.parse(options.body)?.project_id ?? '' } catch { /* Not a JSON project body. */ }
+    }
     if (typeof projectId === 'string' && projectId) path = await workspaceCatalogPath(path, projectId)
   }
   if (isGatewayRemoteBrowser()) {

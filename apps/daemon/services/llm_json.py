@@ -1,0 +1,32 @@
+"""Text protocol for program-consumed JSON replies."""
+
+import json
+
+
+class JsonEnvelopeError(ValueError):
+    """A tagged reply did not contain one complete JSON value."""
+
+
+def response_payload(text: str, *, partial: bool = False) -> str:
+    """Unwrap one result, retaining support for bare and fenced JSON replies."""
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.removeprefix("```").removeprefix("json").removesuffix("```").strip()
+    if text.startswith(("{", "[", '"')) or "<json>" not in text:
+        return text
+
+    prefix, _, body = text.partition("<json>")
+    body = body.lstrip()
+    if partial:
+        return body
+    try:
+        _, end = json.JSONDecoder().raw_decode(body)
+    except ValueError as exc:
+        raise JsonEnvelopeError("Invalid JSON inside <json>") from exc
+    closing = body[end:].lstrip()
+    if not closing.startswith("</json>"):
+        raise JsonEnvelopeError("Expected </json> after the JSON value")
+    suffix = closing[len("</json>"):]
+    if "</json>" in prefix or "<json>" in suffix or "</json>" in suffix:
+        raise JsonEnvelopeError("Expected exactly one <json> result")
+    return body[:end]

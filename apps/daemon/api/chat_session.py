@@ -164,11 +164,11 @@ def _enforce_project_scope(project_id: str | None) -> None:
         raise HTTPException(status_code=403, detail="Project scope denied")
 
 
-async def _enforce_roundtable_edit(project_id: str, session_id: str):
-    from agent_assistants.roundtable_store import is_roundtable_session
+async def _enforce_roundtable_edit(project_id: str, session_ids: list[str]):
+    from agent_assistants.roundtable_store import contains_roundtable_session
 
     try:
-        is_roundtable = await _run_db(project_id, lambda: is_roundtable_session(project_id, session_id))
+        is_roundtable = await _run_db(project_id, lambda: contains_roundtable_session(project_id, session_ids))
     except ValueError as exc:
         raise HTTPException(status_code=_error_status(exc), detail=str(exc)) from exc
     if is_roundtable:
@@ -304,7 +304,7 @@ async def archive_session(session_id: str, req: ChatSessionArchiveRequest):
 
     if not has_project_edit_scope(req.project_id):
         raise HTTPException(status_code=403, detail="Project scope denied")
-    await _enforce_roundtable_edit(req.project_id, session_id)
+    await _enforce_roundtable_edit(req.project_id, [session_id])
     try:
         result = await _run_db(
             req.project_id,
@@ -435,7 +435,7 @@ async def rename_session(
 ):
     """Rename one chat session."""
     _enforce_project_scope(req.project_id)
-    await _enforce_roundtable_edit(req.project_id, session_id)
+    await _enforce_roundtable_edit(req.project_id, [session_id])
     try:
         session = await _run_db(
             req.project_id,
@@ -546,7 +546,7 @@ async def delete_session(
 ):
     """Delete one chat session and all of its messages."""
     _enforce_project_scope(project_id)
-    await _enforce_roundtable_edit(project_id, session_id)
+    await _enforce_roundtable_edit(project_id, [session_id])
     try:
         deleted = await _run_db(
             project_id, lambda: _module().delete_session(project_id, session_id)
@@ -611,6 +611,7 @@ async def bulk_delete_sessions(
 ):
     """Delete multiple chat sessions; running sessions are skipped."""
     _enforce_project_scope(pid)
+    await _enforce_roundtable_edit(pid, session_ids)
     try:
         result = await _run_db(
             pid, lambda: _module().bulk_delete_sessions(pid, session_ids)

@@ -7,6 +7,18 @@ import { Nav } from '../src/components/Nav'
 import { I18nProvider } from '../src/i18n'
 
 describe('operation manual', () => {
+  it('uses the roundtable walkthrough as the only visual in its section', () => {
+    for (const embedded of [false, true]) {
+      const html = renderToStaticMarkup(<I18nProvider><ManualPage chapterId="chat-skills" embedded={embedded} /></I18nProvider>)
+      const section = html.split('<h3>使用圆桌对话</h3>')[1]?.split('</section>')[0] ?? ''
+      expect(section).toContain('manual-roundtable-walkthrough')
+      expect(section).toContain('播放演示')
+      expect(section).toContain('0:42')
+      expect(section).toContain('06-assign-1440.webp')
+      expect(section).toContain('06-assign-390.webp')
+      expect(section.match(/<img\b/g)).toHaveLength(1)
+    }
+  })
   it('embeds the same chapter without the website home link', () => {
     const html = renderToStaticMarkup(<I18nProvider><ManualPage chapterId="templates-ai-flow" embedded /></I18nProvider>)
     expect(html).toContain('manual-layout--embedded')

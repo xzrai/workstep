@@ -30,9 +30,7 @@ export function hasActiveSelectionWithin(
  * scrollTop 自动钳制到新的底部并触发 scroll 事件。只看 scrollTop 减小会把这次
  * 钳制误判为“用户向上滚动”，从而错误关闭跟随（钉底）。
  *
- * 判定：scrollTop 减小 + 同一事件里 scrollHeight 也减小 + 钳制后恰好落在底部，
- * 视为自动钳制（保留原跟随状态，不取消跟随）；
- * scrollTop 减小但高度未减小则是用户手动上滚（应取消跟随）。
+ * 内容收缩或键盘收起使旧位置超出新底部时，浏览器会自动钳制位置。
  * 用户滚轮/键盘上滚在 capture 步骤已先行取消跟随，因此不会在此被保留。
  */
 export function isAutoShrinkClamp({
@@ -49,8 +47,8 @@ export function isAutoShrinkClamp({
   clientHeight: number
 }): boolean {
   if (!(scrollTop < prevScrollTop)) return false
-  if (!(scrollHeight < prevScrollHeight)) return false
-  return scrollHeight - scrollTop - clientHeight <= 1
+  const bottom = conversationBottomScrollTop(scrollHeight, clientHeight)
+  return Math.abs(bottom - scrollTop) <= 1 && (scrollHeight < prevScrollHeight || prevScrollTop > bottom)
 }
 
 type ConversationNavigationIntent =
@@ -89,7 +87,7 @@ export function observeContentResize({
 }: {
   containerRef: { current: HTMLElement | null }
   contentRef: { current: HTMLElement | null }
-  onResize: (info: { height: number; prevHeight: number; viewportChanged: boolean }) => void
+  onResize: (info: { height: number; prevHeight: number; viewportHeight: number; viewportChanged: boolean }) => void
 }): () => void {
   const container = containerRef.current
   const content = contentRef.current
@@ -106,7 +104,7 @@ export function observeContentResize({
     const previous = prevHeight
     prevHeight = height
     prevViewportHeight = viewportHeight
-    onResize({ height, prevHeight: previous, viewportChanged })
+    onResize({ height, prevHeight: previous, viewportHeight, viewportChanged })
   })
   observer.observe(content)
   observer.observe(container)

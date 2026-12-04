@@ -123,7 +123,7 @@ final class DirectUDP {
             if !opened && DirectClock.now - started > 10 { throw DirectError.timeout }
             if DirectClock.now - lastRx > 35 { throw DirectError.timeout }
             try channel.tick()
-            if DirectClock.now - lastPing >= (opened ? 10 : 0.2) { try channel.send(0x30); lastPing = DirectClock.now }
+            if DirectClock.now - lastPing >= (opened ? 5 : 0.2) { try channel.send(0x30); lastPing = DirectClock.now }
             usleep(5000)
         }
     }

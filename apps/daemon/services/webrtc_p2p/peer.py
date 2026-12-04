@@ -34,7 +34,12 @@ from .sdp import (
     choose_dtls_answer_setup,
     parse_datachannel_offer_sdp,
 )
-from .udp_port_map import PortMappingLease, release_udp_port_mapping, try_map_udp_port
+from .udp_port_map import (
+    PortMappingLease,
+    release_udp_port_mapping,
+    run_port_mapping_renewal_loop,
+    try_map_udp_port,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -347,8 +352,10 @@ class WebRtcPeerSession:
         self._local_trickle_done = True
         self._remote_end_received = False
         self._port_map_lease: PortMappingLease | None = None
+        self._port_map_renew_task: asyncio.Task | None = None
         self._physical_ipv4_ifindex: int | None = None
         self._closed = False
+        self._closed_event = asyncio.Event()
 
     async def accept_offer(self, offer_sdp: str, *, trickle_answer: bool = False) -> str:
         """Parse remote offer, gather non-relay ICE candidates, and return SDP answer."""
@@ -468,6 +475,13 @@ class WebRtcPeerSession:
                                 )
                                 if lease is not None:
                                     self._port_map_lease = lease
+                                    self._port_map_renew_task = asyncio.create_task(
+                                        run_port_mapping_renewal_loop(
+                                            get_lease=lambda: self._port_map_lease,
+                                            set_lease=lambda value: setattr(self, "_port_map_lease", value),
+                                            stop_event=self._closed_event,
+                                        )
+                                    )
                                     if lease.external_port != candidate.port:
                                         mapped = aioice.Candidate(
                                             foundation=candidate.foundation,
@@ -666,6 +680,11 @@ class WebRtcPeerSession:
         if self._closed:
             return
         self._closed = True
+        self._closed_event.set()
+        if self._port_map_renew_task is not None and self._port_map_renew_task is not asyncio.current_task():
+            self._port_map_renew_task.cancel()
+            await asyncio.gather(self._port_map_renew_task, return_exceptions=True)
+            self._port_map_renew_task = None
         if self._port_probe_task is not None:
             self._port_probe_task.cancel()
             await asyncio.gather(self._port_probe_task, return_exceptions=True)

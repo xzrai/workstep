@@ -4,7 +4,7 @@ from gateway.services.errors import GatewayError
 import hashlib
 import json
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from uuid import uuid4
 
@@ -23,6 +23,7 @@ class ExternalProfile:
     tenant_id: str
     subject: str
     display_name: str
+    revocation_token: str | None = field(default=None, repr=False, compare=False)
 
 
 def _state_digest(state: str) -> str:
@@ -32,6 +33,11 @@ def _state_digest(state: str) -> str:
 def _external_username(source_id: str, subject: str) -> str:
     digest = hashlib.sha256(f"{source_id}:{subject}".encode()).hexdigest()[:24]
     return f"ext_{digest}"
+
+
+class UnboundRegistrationClosed(GatewayError):
+    def __init__(self):
+        super().__init__('forbidden', 'Registration is closed')
 
 
 class DisplayNameConflict(GatewayError):
@@ -69,7 +75,8 @@ async def _disable_directory_access(session, user_ids,source_id=None):
 
 
 class ExternalIdentityService:
-    def __init__(self, database: GatewayDatabase):
+    def __init__(self, database: GatewayDatabase, signer=None):
+        self.signer = signer
         self.database = database
 
     async def create_source(self, provider: str, tenant_id: str, client_id: str,
@@ -219,7 +226,7 @@ class ExternalIdentityService:
                                 PlatformSetting.key == "registration_mode"
                             ).values(value_json=PlatformSetting.value_json).returning(PlatformSetting.value_json))
                             if mode not in ('"open"', '"open_with_approval"') or not await password_login_enabled(session):
-                                raise GatewayError("forbidden", "Registration is closed")
+                                raise UnboundRegistrationClosed()
                             status = "active" if mode == '"open"' else "pending"
                             user = None
                         else:
@@ -242,6 +249,9 @@ class ExternalIdentityService:
                         session.add(identity)
                     else:
                         identity.display_name = profile.display_name
+                    if profile.revocation_token and source.provider in {"github", "google"}:
+                        identity.encrypted_revocation_token = self.signer.encrypt_provider_secret(
+                            "social-grant:" + identity.id, profile.revocation_token)
                     identity.last_login_at = _now()
                     token = None
                     if not binding_user_id and user.status == "active":

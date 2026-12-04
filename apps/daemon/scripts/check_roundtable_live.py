@@ -139,6 +139,12 @@ class RoundtableAcceptance:
     async def capture(self, name, *, view="messages", visible=None, row=None, recipient=None,
                       can_stop=None, board_task=None, no_error=False, discussion=None):
         state = await self.snapshot()
+        if board_task:
+            member = next(item for item in state["members"] if item["name"] == board_task["member"])
+            tasks = [item["task"] for item in state["topic"]["assignments"]
+                     if item["agent_id"] == member["id"] and not item.get("cancelled")]
+            assert any(board_task["marker"] in task for task in tasks)
+            assert all(board_task["oldMarker"] not in task for task in tasks)
         frames = self.output / "frames"
         frames.mkdir(exist_ok=True)
         # Captures record only synthetic conversation content and scheduling metadata.

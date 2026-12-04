@@ -426,3 +426,50 @@ for (const expandDuringPreview of [false, true]) test(`running history bounds it
     await window.happyDOM.close()
   }
 })
+
+for (const recover of ['reconnect', 'scroll']) {
+  test(`${recover} reconciles a completed CLI reply outside the latest history page`, async () => {
+    const { window } = installDomEnvironment()
+    const root = createRoot(document.body.appendChild(document.createElement('div')))
+    const originalGet = chatSessionApi.get
+    const store = useChatSessionStore.getState()
+    const offsets: number[] = []
+    let history!: ReturnType<typeof useChatSessionHistory>
+    function Harness() {
+      history = useChatSessionHistory({ sessionId: 'cli', projectId: 'p', onLoaded() {}, onMissing() {} })
+      return null
+    }
+    const lastPage = Array.from({ length: 20 }, (_, i) => ({
+      id: String(i), content: '回执', role: 'assistant' as const, status: 'succeeded' as const,
+    }))
+    const finalReply = { id: 'old', content: '最终回复', role: 'assistant' as const, status: 'succeeded' as const }
+    try {
+      useChatSessionStore.setState({ sessions: {} })
+      chatSessionApi.get = async (id, project_id, _limit, offset = 0) => {
+        offsets.push(offset)
+        return { id, project_id, engine: 'test', title: 'cli', running: false, message_count: 21,
+          messages: offset ? [finalReply, lastPage[0]] : lastPage }
+      }
+      await act(async () => root.render(<I18nProvider><Harness /></I18nProvider>))
+      act(() => store.handleWsEvent({ type: 'TEXT_MESSAGE_START', channel: 'session_chat',
+        session_id: 'cli', messageId: 'old', role: 'assistant' }))
+      if (recover === 'reconnect') {
+        await act(async () => window.dispatchEvent(new window.Event('workstep:reconnected')))
+      } else {
+        await act(async () => { await history.loadOlderHistory() })
+      }
+      const session = useChatSessionStore.getState().sessions.cli
+      assert.equal(session.messages.find(row => row.id === 'old')?.status, 'succeeded')
+      assert.equal(session.messages.find(row => row.id === 'old')?.content, '最终回复')
+      assert.equal(session.running, false)
+      assert.equal(session.messages.length, 21, 'overlapping pages keep one row per message')
+      await act(async () => { await history.loadOlderHistory() })
+      assert.deepEqual(offsets, recover === 'reconnect' ? [0, 0, 20] : [0, 20])
+    } finally {
+      await act(async () => root.unmount())
+      chatSessionApi.get = originalGet
+      useChatSessionStore.setState({ sessions: {} })
+      await window.happyDOM.close()
+    }
+  })
+}

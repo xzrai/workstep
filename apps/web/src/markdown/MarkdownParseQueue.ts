@@ -1,8 +1,8 @@
 import { runtimeMark, runtimeStamp, timeRuntimeMark } from '../utils/runtimeDiagnostics'
-import type { MarkdownTree } from './markdownTree'
+import { applyMarkdownPatch, type MarkdownPatch, type MarkdownTree } from './markdownTree'
 export interface ParseResult { content: string; source: string; tree: MarkdownTree | null }
-interface Request { id: number; content: string; incompleteCitation?: string; measure?: boolean }
-interface Reply { id: number; tree?: string; parseMs?: number }
+interface Request { id: number; content: string; append?: boolean; incompleteCitation?: string; measure?: boolean }
+interface Reply { id: number; patch?: string; tree?: string; parseMs?: number }
 interface ParserWorker {
   postMessage: (request: Request) => void
   terminate: () => void
@@ -18,6 +18,7 @@ export class MarkdownParseQueue {
   private waiting = new Map<object, Job>()
   private listeners = new Map<object, Job['receive']>()
   private active?: Job
+  private previous?: { owner: object; content: string; tree: MarkdownTree }
   private sequence = 0
   private failed = false
   private timeout?: ReturnType<typeof setTimeout>
@@ -29,7 +30,7 @@ export class MarkdownParseQueue {
     this.waiting.set(owner, { owner, content, source, incompleteCitation, receive, queuedAt: runtimeStamp(), id: ++this.sequence })
     this.pump()
   }
-  cancel(owner: object) { this.waiting.delete(owner); this.listeners.delete(owner) }
+  cancel(owner: object) { this.waiting.delete(owner); this.listeners.delete(owner); if (this.previous?.owner === owner) this.previous = undefined }
   private fail = () => {
     this.failed = true
     const jobs = new Map(this.waiting)
@@ -51,7 +52,11 @@ export class MarkdownParseQueue {
           clearTimeout(this.timeout)
           this.active = undefined
           let tree: MarkdownTree | null = null
-          try { if (data.tree) tree = JSON.parse(data.tree) as MarkdownTree } catch { /* Keep the plain-text fallback. */ }
+          try {
+            if (data.patch) tree = applyMarkdownPatch(this.previous?.tree ?? null, JSON.parse(data.patch) as MarkdownPatch)
+            else if (data.tree) tree = JSON.parse(data.tree) as MarkdownTree
+          } catch { /* Keep the plain-text fallback. */ }
+          this.previous = tree && this.listeners.has(job.owner) ? { owner: job.owner, content: job.content, tree } : undefined
           // Deliver intermediate progress even when a newer prefix is queued.
           // The subscriber rejects replacements from another content generation.
           this.listeners.get(job.owner)?.({ content: job.content, source: job.source, tree })
@@ -65,7 +70,9 @@ export class MarkdownParseQueue {
       job.sentAt = runtimeStamp()
       timeRuntimeMark('markdown-queue', job.queuedAt)
       this.timeout = setTimeout(this.fail, 15000)
-      this.worker.postMessage({ id: job.id, content: job.content, incompleteCitation: job.incompleteCitation, ...(job.sentAt === undefined ? {} : { measure: true }) })
+      const previous = this.previous
+      const append = previous?.owner === job.owner && job.content.startsWith(previous.content)
+      this.worker.postMessage({ id: job.id, content: append ? job.content.slice(previous.content.length) : job.content, ...(append ? { append: true } : {}), incompleteCitation: job.incompleteCitation, ...(job.sentAt === undefined ? {} : { measure: true }) })
     } catch { this.fail() }
   }
   dispose() {
@@ -73,6 +80,7 @@ export class MarkdownParseQueue {
     this.worker?.terminate()
     this.worker = undefined
     this.active = undefined
+    this.previous = undefined
     this.waiting.clear()
     this.listeners.clear()
   }

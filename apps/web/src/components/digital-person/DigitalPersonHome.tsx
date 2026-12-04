@@ -202,7 +202,7 @@ export default function DigitalPersonHome(props:Props){
   return true
  }
  // Phone turns and explicitly sent microphone drafts share the pending queue.
- const pending=useAssistantPendingInserts({projectId,sessionId,messages,input:props.inputValue,onInputChange:updateDraft,
+ const pending=useAssistantPendingInserts({projectId,sessionId,supportsLiveInsert:true,messages,input:props.inputValue,onInputChange:updateDraft,
   onSendContent:(content,ids)=>{primeSpeechOutput();return props.onSendPending?.(content,ids)??Promise.resolve(false)},disabled:!canCompose})
  const keepInDraft=(text:string)=>updateDraft(draft.current.trim()?`${draft.current.trimEnd()}\n${text}`:text)
  submitVoiceDraft.current=content=>{

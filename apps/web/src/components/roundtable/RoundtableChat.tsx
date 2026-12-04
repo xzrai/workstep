@@ -7,6 +7,9 @@ import { useGatewayProjectPermissions } from '../../hooks/useGatewayProjectPermi
 import { useChatMessageEvents } from '../../hooks/useChatMessageEvents'
 import { useCompactLayout } from '../../hooks/useCompactLayout'
 import { useProjectProviders } from '../../hooks/useProjectProviders'
+import { usePromptEnhance } from '../../hooks/usePromptEnhance'
+import { a2uiActionMessageParams } from '../../utils/a2ui'
+import { availableCommandInputItems, CUSTOM, customValue, isCustom } from '../../utils/agui'
 import { useI18n, localizeErrorDisplay } from '../../i18n'
 import { useChatListStore } from '../../stores/chatSessionStore'
 import { useUserSettingsStore } from '../../stores/userSettingsStore'
@@ -86,6 +89,10 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const [rename, setRename] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const { enhance, onInputChange: enhanceInputChanged, reset: resetEnhance } = usePromptEnhance({
+    projectId: canChat ? projectId : undefined,
+    getDraft: () => input, setDraft: setInput, onError: setError, errorMessage: t('chatSession.enhanceFailed'),
+  })
   const pending = useRef(false)
   const retry = useRef({ payload: '', key: '' })
   const engines = useCoordinatorEngines()
@@ -111,8 +118,13 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     const history = messages.filter(message => !(message.author_id === host?.id && !message.round_id
       && message.role === 'assistant' && message.content === '你想讨论什么问题？'))
     for (const live of liveMessages) {
-      if (!history.some(message => message.id === live.id)) {
-        history.push({ ...live, status: 'running', author_id: live.agent_id || live.author_id })
+      const index = history.findIndex(message => message.id === live.id)
+      if (index !== -1) {
+        history[index] = { ...live, ...history[index] }
+      } else {
+        const started = Date.parse(live.started_at || live.created_at || '')
+        const next = history.findIndex(item => Date.parse(item.created_at || '') > started)
+        history.splice(next < 0 ? history.length : next, 0, { ...live, status: 'running', author_id: live.agent_id || live.author_id })
       }
     }
     return orderRoundtableMessages(history, snapshot?.members)
@@ -135,6 +147,15 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const member = members.find(person => person.id === memberId)
   const configuredMember = selected ?? enabledHost
   const configuredEngine = configuredMember?.engine ?? 'tau'
+  const availableCommands = useMemo(() => {
+    for (let index = messageHistory.length - 1; index >= 0; index--) {
+      const message = messageHistory[index]
+      if (message.author_id !== configuredMember?.id || (message.engine && message.engine !== configuredEngine)) continue
+      const event = message.events?.findLast(event => isCustom(event, CUSTOM.availableCommandsUpdate))
+      if (event) return availableCommandInputItems(customValue(event))
+    }
+    return undefined
+  }, [messageHistory, configuredMember?.id, configuredEngine])
   const configuredPermission = configuredMember?.permission_mode ?? ''
   const permissionOptions = available.find(engine => engine.id === configuredEngine)?.permission_config_options ?? []
   const permissionFields = permissionOptions.map(field => ({
@@ -251,15 +272,16 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const updateMember = (target: RoundtableMember, patch: Parameters<typeof roundtableApi.updateMember>[3]) =>
     mutate('member', () => roundtableApi.updateMember(sessionId, projectId, target, patch))
 
-  const send = async (contentOverride?: string, draftId?: string) => {
+  const send = async (contentOverride?: string, draftId?: string, targetAgentId?: string) => {
     if (pending.current || !canChat || snapshot?.archived || !snapshot || !configuredMember) return false
+    if (targetAgentId && !members.some(member => member.id === targetAgentId && member.enabled !== false)) return false
     const entered = input
-    const content = (contentOverride ?? entered).trim()
-    if (!content && !draftId) return false
-    const shouldReset = !draftId && resetOnSend
+    const content = contentOverride ?? entered
+    if (!content.trim() && !draftId) return false
+    const shouldReset = !draftId && !targetAgentId && resetOnSend
     if (shouldReset && resetUnavailable) return false
     const payload = draftId ? { draft_id: draftId } : {
-      content, target_agent_id: explicitRecipientId, immediate: true as const,
+      content, target_agent_id: targetAgentId ?? explicitRecipientId, immediate: true as const,
       ...(shouldReset ? { reset_session: true } : {}),
     }
     const fingerprint = JSON.stringify([sessionId, payload])
@@ -269,7 +291,8 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     if (sent) {
       retry.current = { payload: '', key: '' }
       if (shouldReset) setResetRecipient(current => current === configuredMember.id ? null : current)
-      if (!draftId && content === entered.trim()) setInput(current => current === entered ? '' : current)
+      if (!draftId && content === entered) setInput(current => current === entered ? '' : current)
+      resetEnhance()
     }
     return sent
   }
@@ -291,7 +314,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     void mutate('draft', () => roundtableApi.changeDrafts(sessionId, projectId, action, configuredMember.id, ids))
   }
 
-  const onInputChange = useCallback((value: string) => { setInput(value); setError('') }, [])
+  const onInputChange = useCallback((value: string) => { setInput(value); enhanceInputChanged(value); setError('') }, [setInput, enhanceInputChanged, setError])
   const activateMemberComposer = (id: string) => {
     setRecipientId(id)
     setMemberId('')
@@ -314,14 +337,15 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     placeholder, fullPrompt: t('aiFlow.fullPrompt'), closePrompt: t('aiFlow.closePrompt'),
   }), [t, placeholder])
 
-  const result = snapshot?.rounds.find(round => round.id === (snapshot.resume_from_round_id ?? snapshot.last_finished_round_id))
+  const result = snapshot?.rounds.find(round => round.id === snapshot.last_finished_round_id)
     ?? snapshot?.rounds.at(-1)
   const legacyErrorLabels: Record<string, string> = {
     roundtable_provider: t('roundtable.providerRequired'),
     roundtable_rate_limit: t('roundtable.rateLimit'),
     roundtable_provider_balance: t('roundtable.providerBalance'),
     roundtable_engine: t('roundtable.actionFailed'),
-    roundtable_result: t('roundtable.partialResult'),
+    roundtable_result: '',
+    roundtable_coordinator_reply_format: t('roundtable.replyFormatError'),
     roundtable_budget: t('roundtable.budgetReached'),
     roundtable_member_disabled: t('roundtable.disabled'),
   }
@@ -334,14 +358,10 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
     const person = members.find(candidate => candidate.id === assignment.agent_id)
     return person ? [`${person.name} · ${t(`roundtable.assignmentIssue.${assignment.issue.reason}`)}`] : []
   })
-  const isUnresolvedPartial = result?.status === 'partial' && (!roundIssues.length || unresolvedIssues.length > 0)
-  const legacyError = result?.error && Object.hasOwn(legacyErrorLabels, result.error)
-    ? legacyErrorLabels[result.error] : ''
-  const resultError = !running && result && (result.error || isUnresolvedPartial)
-    ? result.error && !legacyError
-      ? result.error
-      : [legacyError || t('roundtable.partialResult'), ...failedAssignments].join(' · ')
-    : ''
+  const errorCode = result?.error
+  const resultError = running ? '' : errorCode && !Object.hasOwn(legacyErrorLabels, errorCode)
+    ? errorCode
+    : [errorCode && legacyErrorLabels[errorCode], ...failedAssignments].filter(Boolean).join(' · ')
   const targetByMessage = new Map(snapshot?.rounds.map(round => [round.message_id, round]))
   const quickPrompts = snapshot?.archived || readOnly ? [] : quickButtons
     .filter(button => button.enabled !== false && (button.kind === 'display' || (button.kind === 'action' ? canRunActions : canChat)))
@@ -354,7 +374,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const topic = snapshot?.topic
   const boardContent = topic?.board || topic?.summary || ''
   const canCreateTask = !readOnly && !snapshot?.archived && can('task.create') && !!boardContent.trim()
-  const boardProps = { projectId, topic: topic ?? null, members, onLocate: locate,
+  const boardProps = { execution: snapshot, projectId, topic: topic ?? null, members, onLocate: locate,
     onCreateTask: canCreateTask && topic ? () => setTaskTopicId(topic.id) : undefined }
 
 
@@ -437,20 +457,33 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         const sender = message.role === 'user'
           ? displayUserSender(message.author_name, userName, copy.me, t('aiFlow.historicalUser'))
           : message.author_id === host?.id ? copy.agent : message.author_name || copy.agent
+        const canRespond = canChat && !snapshot?.archived && members.some(member => member.id === message.author_id && member.enabled !== false)
+        const canRecover = canRespond && !running && (!busy || busy === `resume:${message.id}`) && message.round_id === snapshot?.resume_from_round_id
+          && latestMessageByMember.get(message.author_id!) === message.id
         return <RoundtableMessageRow message={message} sender={sender} recipient={targetName} locale={locale}
           compact={compact}
           coordinatorTarget={message.role === 'user' && (!target || target.role === 'host')}
           projectId={projectId} sessionId={sessionId} appearance={members.find(person => person.id === message.author_id)} memberRole={members.find(person => person.id === message.author_id)?.role}
           onLocate={id => { setSidebarOpen(false); locate(id) }}
+          replyFormatError={message.role === 'user' && !round?.target_agent_id && round?.status === 'partial' &&
+            (round.error === 'roundtable_coordinator_reply_format' || /^1 validation error for ModelResult\s+Invalid JSON:/.test(round.error ?? ''))}
           stale={round?.status === 'stale'}
           loadMessageEvents={loadMessageEvents}
           onViewPrompt={onViewPrompt}
           onSendToInput={canChat && !snapshot?.archived ? onSendToInput : undefined}
-          onInteractionRespond={canChat && !snapshot?.archived && message.status === 'running'
+          onAsyncQuestionSubmit={canRespond ? content => send(content, undefined, message.author_id) : undefined}
+          onA2uiAction={canRespond ? action => {
+            void send(t('taskDetail.a2uiActionMessage', a2uiActionMessageParams(action)), undefined, message.author_id)
+          } : undefined}
+          onRecover={canRecover ? () => void mutate(`resume:${message.id}`, () => roundtableApi.resume(sessionId, projectId, message.round_id)) : undefined}
+          recovering={busy === `resume:${message.id}`}
+          onInteractionRespond={canRespond && (message.status === 'running' || message.status === 'stopped')
             ? async (interactionId, response) => { await taskApi.respondInteraction(interactionId, response, projectId) } : undefined} />
       }}
-      textOnly
       readOnly={readOnly || !!snapshot?.archived}
+      connectorsEnabled={canConfigure}
+      enhance={enhance}
+      availableCommands={availableCommands}
       memberDrafts
       running={running}
       composerRunning={!!pendingTargetMessageId}
@@ -464,6 +497,7 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
       copy={copy}
       locale={locale}
       attachmentPrefix="roundtable"
+      onAttachmentError={setError}
       sendError={localizeErrorDisplay(error || readError || '') || resultError}
       onSend={content => void send(content)}
       onSendContent={(content) => send(content)}

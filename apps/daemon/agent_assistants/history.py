@@ -52,6 +52,9 @@ def default_history_message(item: dict) -> dict:
     for event in item.get("events") or []:
         if not isinstance(event, dict):
             continue
+        if event.get("type") == "CUSTOM":
+            events.append(dict(event))
+            continue
         normalized = {
             "type": event.get("type"),
             "data": event.get("data") or {},

@@ -42,7 +42,7 @@ export default function SettingsNavigation({
         {id === 'appearance' && <div className="settings-nav-separator" />}
         <button
           type="button"
-          className="settings-nav-button"
+          className="settings-nav-button" data-tour={id}
           aria-current={activeSection === id ? 'page' : undefined}
           onClick={() => onSelect(id)}
         >

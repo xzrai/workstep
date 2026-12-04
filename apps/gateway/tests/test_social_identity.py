@@ -99,14 +99,23 @@ def test_admin_manages_individual_social_bindings(tmp_path):
     with TestClient(app, base_url="https://gateway.test") as client:
         csrf = _setup(client)
         headers = {"X-CSRF-Token": csrf}
+        revoked = []
+        fail_revoke = False
+        async def revoke(source, token):
+            if fail_revoke:
+                raise TimeoutError()
+            revoked.append((source.provider, token))
         for provider in ["github", "google"]:
             connector = FakeConnector()
-            connector.profile = ExternalProfile(provider, "123", "Test")
+            connector.profile = ExternalProfile(provider, "123", "Test", revocation_token=provider + "-credential")
+            connector.revoke = revoke
             app.state.identity_connectors[provider] = connector
             client.post("/api/admin/identity-sources", headers=headers, json={
                 "provider": provider, "tenant_id": provider, "client_id": "test", "client_secret": "secret"}).raise_for_status()
             start = client.post(f"/api/auth/external/{provider}/bind/start", headers=headers)
-            state = parse_qs(urlsplit(start.json()["authorization_url"]).query)["state"][0]
+            params = parse_qs(urlsplit(start.json()["authorization_url"]).query)
+            assert params["prompt"] == ["select_account consent" if provider == "google" else "select_account"]
+            state = params["state"][0]
             client.get(f"/api/auth/external/{provider}/callback", params={"state": state, "code": "valid-code"}, follow_redirects=False)
         def owner():
             return client.get("/api/admin/users?q=owner").json()["users"][0]
@@ -116,9 +125,18 @@ def test_admin_manages_individual_social_bindings(tmp_path):
         endpoint = f"/api/admin/users/{user['id']}/social-accounts/{binding}/unlink"
         assert client.post(endpoint).status_code == 403
         client.post("/api/auth/step-up", headers=headers, json={"password": "OwnerPassphrase-2026!"}).raise_for_status()
+        fail_revoke = True
+        assert client.post(endpoint, headers=headers).status_code == 502
+        assert len(owner()["social_accounts"]) == 2
+        fail_revoke = False
         assert client.post(endpoint, headers=headers).status_code == 204
         assert [item["provider"] for item in owner()["social_accounts"]] == ["google"]
         assert client.post(endpoint, headers=headers).status_code == 404
+
+        start = client.post(f"/api/auth/external/github/start", json={"return_to": "/auth?next=%2Fdevices"})
+        state = parse_qs(urlsplit(start.json()["authorization_url"]).query)["state"][0]
+        denied = client.get("/api/auth/external/github/callback", params={"state": state, "code": "valid-code"}, follow_redirects=False)
+        assert denied.headers["location"] == "/auth?next=%2Fdevices&scan_error=unbound_registration_closed"
 
         # The last external login must survive when password login is disabled.
         client.put("/api/admin/login-policy", headers=headers, json={"password_login_enabled": False}).raise_for_status()
@@ -126,3 +144,36 @@ def test_admin_manages_individual_social_bindings(tmp_path):
         result = client.post(f"/api/admin/users/{user['id']}/social-accounts/{last}/unlink", headers=headers)
         assert result.status_code == 409
         assert owner()["social_accounts"][0]["id"] == last
+        accounts = client.get("/api/account/login-sources").json()["sources"]
+        assert next(source for source in accounts if source["provider"] == "google")["binding_id"] == last
+        own_endpoint = f"/api/account/social-accounts/{last}/unlink"
+        assert client.post(own_endpoint).status_code == 403
+        assert client.post(own_endpoint, headers=headers).status_code == 409
+        client.put("/api/admin/login-policy", headers=headers, json={"password_login_enabled": True}).raise_for_status()
+        assert client.post(own_endpoint, headers=headers).status_code == 204
+        assert owner()["social_accounts"] == []
+        assert revoked == [("github", "github-credential"), ("google", "google-credential")]
+
+
+@pytest.mark.parametrize("provider", ["github", "google"])
+async def test_revoke_provider_grant(provider):
+    import httpx
+    import json
+    from types import SimpleNamespace
+    from gateway.services.social_identity import SocialConnector
+
+    async def secret(_source):
+        return "client-secret"
+
+    def upstream(request):
+        if provider == "google":
+            assert request.method == "POST" and str(request.url) == "https://oauth2.googleapis.com/revoke"
+            assert request.content == b"token=test-token"
+            return httpx.Response(200)
+        assert request.method == "DELETE" and str(request.url) == "https://api.github.com/applications/app/grant"
+        assert request.headers["authorization"].startswith("Basic ")
+        assert json.loads(request.content) == {"access_token": "test-token"}
+        return httpx.Response(204)
+
+    connector = SocialConnector(secret, httpx.MockTransport(upstream))
+    await connector.revoke(SimpleNamespace(provider=provider, client_id="app"), "test-token")

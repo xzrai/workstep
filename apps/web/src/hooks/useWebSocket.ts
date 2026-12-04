@@ -21,7 +21,7 @@ import { invalidateSpeechOutputSettings } from '../utils/speechOutputSettings'
 
 import { useEffect, useRef, useCallback } from 'react'
 import { create } from 'zustand'
-import { refreshRoundtable, ROUNDTABLE_CHANNEL, ROUNDTABLE_CHANGED } from '../components/roundtable/useRoundtable'
+import { handleRoundtableEvent, ROUNDTABLE_CHANNEL, useRoundtableMessages } from '../components/roundtable/useRoundtable'
 import { useShallow } from 'zustand/react/shallow'
 import { useTaskStore } from '../stores/taskStore'
 import { useWorkflowGenStore } from '../stores/workflowGenStore'
@@ -101,6 +101,7 @@ export function useWebSocket() {
   const genSessionIds = useWorkflowGenStore(useShallow((s) => Object.keys(s.sessions)))
   const draftSessionIds = useTaskDraftStore(useShallow((s) => Object.keys(s.sessions)))
   const chatSessionIds = useChatSessionStore(useShallow((s) => Object.keys(s.sessions)))
+  const roundtableSessionIds = useRoundtableMessages(useShallow((s) => Object.keys(s.sessions)))
   const sidebarChatSessionIds = useChatListStore(
     useShallow((s) => Object.values(s.sessionsByProject).flat().map((session) => session.id)),
   )
@@ -136,6 +137,7 @@ export function useWebSocket() {
       ...Object.keys(useWorkflowGenStore.getState().sessions),
       ...Object.keys(useTaskDraftStore.getState().sessions),
       ...Object.keys(useChatSessionStore.getState().sessions),
+      ...Object.keys(useRoundtableMessages.getState().sessions),
       ...Object.values(useChatListStore.getState().sessionsByProject).flat().map((session) => session.id),
     ])],
     channels: ['channel_bots', 'digital_person', 'task_board'],
@@ -166,6 +168,7 @@ export function useWebSocket() {
           ...Object.keys(useWorkflowGenStore.getState().sessions),
           ...Object.keys(useTaskDraftStore.getState().sessions),
           ...Object.keys(useChatSessionStore.getState().sessions),
+          ...Object.keys(useRoundtableMessages.getState().sessions),
           ...Object.values(useChatListStore.getState().sessionsByProject).flat().map((session) => session.id),
         ])],
         taskIds: useTaskStore.getState().tasks.map((task) => task.id),
@@ -173,7 +176,7 @@ export function useWebSocket() {
     } else {
       void clearBrowserPushWatch().catch(() => undefined)
     }
-  }, [flushSubscription, detailTaskIds, remoteProjectIds, chatProjectIds, tasks, prototypeSessionIds, genSessionIds, draftSessionIds, chatSessionIds, sidebarChatSessionIds, activeProjectId, recentTargets])
+  }, [flushSubscription, detailTaskIds, remoteProjectIds, chatProjectIds, tasks, prototypeSessionIds, genSessionIds, draftSessionIds, chatSessionIds, roundtableSessionIds, sidebarChatSessionIds, activeProjectId, recentTargets])
 
   useEffect(() => {
     const checks: Array<() => void> = []
@@ -360,10 +363,7 @@ export function useWebSocket() {
             if (parsed.session_id && parsed.channel === 'prototype') usePrototypeStore.getState().handleWsEvent(parsed)
             if (parsed.session_id && parsed.channel === 'flow_gen') handleGenEvent(parsed)
             if (parsed.session_id && parsed.channel === 'task_create') handleTaskDraftEvent(parsed)
-            if (parsed.session_id && parsed.project_id && parsed.channel === ROUNDTABLE_CHANNEL
-              && parsed.type === 'CUSTOM' && parsed.name === ROUNDTABLE_CHANGED) {
-              refreshRoundtable(parsed.project_id, parsed.session_id)
-            }
+            if (parsed.channel === ROUNDTABLE_CHANNEL) handleRoundtableEvent(parsed)
             if (parsed.session_id && CHAT_SESSION_CHANNELS.includes(parsed.channel || '')) handleChatSessionEvent(parsed)
             void useRecentActivityStore.getState().handleWsEvent(parsed)
             handleEvent(parsed)

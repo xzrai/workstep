@@ -1,6 +1,7 @@
 import SettingsHelpButton from '../components/SettingsHelpButton'
 import DigitalPersonSettings from '../components/digital-person/DigitalPersonSettings'
 import ConnectorSettingsPanel from '../components/connectors/ConnectorSettingsPanel'
+import SegmentedControl from '../components/SegmentedControl'
 import MessageHistorySetting from '../components/MessageHistorySetting'
 import AppearanceSettings from './AppearanceSettings'
 import DecisionModelSettings from './DecisionModelSettings'
@@ -34,6 +35,7 @@ import { useI18n, localizeErrorDisplay } from '../i18n'
 import { useOnboardingStore } from '../stores/onboardingStore'
 import { useUserSettingsStore } from '../stores/userSettingsStore'
 import { browserPushEnabled, enableBrowserPush } from '../utils/browserPush'
+import { immediateMessageInsertEnabled, saveImmediateMessageInsert } from '../utils/immediateMessageInsert'
 import './SettingsPage.css'
 
 
@@ -42,6 +44,8 @@ export type SettingsFocusTarget = 'provider-create' | 'execution-engine'
 
 interface SettingsPageProps {
   onClose: () => void
+  onStartTour?: () => void
+  onStartQuickStart?: () => void
   initialSection?: SettingsSection
   focusTarget?: SettingsFocusTarget
   preferredProviderId?: string | null
@@ -50,6 +54,8 @@ interface SettingsPageProps {
 
 export default function SettingsPage({
   onClose,
+  onStartTour,
+  onStartQuickStart,
   initialSection = 'providers',
   focusTarget,
   preferredProviderId,
@@ -79,6 +85,7 @@ export default function SettingsPage({
   const userSettingsLoading = useUserSettingsStore((state) => state.loading)
   const userSettingsError = useUserSettingsStore((state) => state.error)
   const saveUserName = useUserSettingsStore((state) => state.saveUserName)
+  const [immediateInsert, setImmediateInsert] = useState(immediateMessageInsertEnabled)
   const openMode = useUserSettingsStore((state) => state.openMode)
   const saveOpenMode = useUserSettingsStore((state) => state.saveOpenMode)
   const [userNameDraft, setUserNameDraft] = useState(userName)
@@ -158,7 +165,7 @@ export default function SettingsPage({
             <span className="modal-title">{t('nav.settings')}</span>
           </div>
           {digitalPersonSection&&<Button data-settings-navigation-toggle disabled={digitalPersonBusy} className="settings-navigation-toggle" aria-expanded={settingsNavigationExpanded} onClick={()=>setSettingsNavigationExpanded(value=>!value)}><Icon name="panel-left-open" size={16}/>{t('digitalMemoryView.allSettings')}</Button>}
-          <Button variant="icon" disabled={digitalPersonBusy} aria-label={t('settings.closeSettings')} onClick={closeSettings}>✕</Button>
+          <Button variant="icon" disabled={digitalPersonBusy} data-tour="close-settings" aria-label={t('settings.closeSettings')} onClick={closeSettings}>✕</Button>
         </div>
 
       <div className={`settings-layout${digitalPersonSection&&!settingsNavigationExpanded?' settings-layout--digital-person':''}`}>
@@ -255,6 +262,20 @@ export default function SettingsPage({
             </div>
             <ProjectDirectorySetting />
             <MessageHistorySetting />
+            <div className="settings-system-group settings-message-delivery">
+              <h2 className="settings-system-heading">{t('settings.messageDelivery')}</h2>
+              <SegmentedControl ariaLabel={t('settings.messageDelivery')}
+                value={immediateInsert ? 'immediate' : 'queue'}
+                options={[
+                  { value: 'queue', label: t('settings.queueMessage') },
+                  { value: 'immediate', label: t('settings.insertImmediately') },
+                ]}
+                onChange={value => {
+                  const enabled = value === 'immediate'
+                  saveImmediateMessageInsert(enabled)
+                  setImmediateInsert(enabled)
+                }} />
+            </div>
             <DesktopUpdateSettings />
             {typeof Notification !== 'undefined' && !window.WorkStepAndroid && !window.WorkStepIOS && !window.workstepDesktop && (
               <div className="settings-system-group">
@@ -291,16 +312,22 @@ export default function SettingsPage({
               <p className="settings-system-description">
                 {t('settings.onboardingIntro')}
               </p>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  useOnboardingStore.getState().reopen()
-                  onClose()
-                }}
-              >
-                <Icon name="sparkles" size={16} strokeWidth={2} />
-                {t('onboarding.reopen')}
-              </Button>
+              <div className="settings-guide-actions">
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    if (onStartTour) onStartTour()
+                    else { useOnboardingStore.getState().reopen(); onClose() }
+                  }}
+                >
+                  <Icon name="sparkles" size={16} strokeWidth={2} />
+                  {t('onboarding.reopen')}
+                </Button>
+                {onStartQuickStart && <Button variant="ghost" onClick={onStartQuickStart}>
+                  <Icon name="compass" size={16} strokeWidth={2} />
+                  {t('quickStart.title')}
+                </Button>}
+              </div>
             </div>
           </div>
         ) : (

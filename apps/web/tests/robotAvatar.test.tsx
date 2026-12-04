@@ -149,3 +149,31 @@ test('shared bubble keeps human identity and displays waiting even for read-only
     assert.equal(document.querySelector('.robot-avatar')?.getAttribute('data-state'), 'stopped')
   } finally { await act(async () => root.unmount()); await window.happyDOM.close() }
 })
+
+
+test('member ambient avatars move with independent seeds while historical avatars stay still', async () => {
+  const { window } = installDomEnvironment()
+  const frames = new Map<number, FrameRequestCallback>()
+  let now = 0, id = 0
+  window.requestAnimationFrame = callback => { frames.set(++id, callback); return id }
+  window.cancelAnimationFrame = key => { frames.delete(key) }
+  Object.defineProperty(window, 'performance', { value: { now: () => now } })
+  window.IntersectionObserver = class {
+    constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe() { this.callback([{ isIntersecting: true }]) }
+    disconnect() {}
+  } as never
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const advance = (ms: number) => { now += ms; const pending = [...frames.values()]; frames.clear(); pending.forEach(callback => callback(now)) }
+  try {
+    await act(async () => root.render(<><RobotAvatar state="done" ambient motionSeed="alice" /><RobotAvatar state="done" ambient motionSeed="bob" /><RobotAvatar state="done" /></>))
+    const poses = [...document.querySelectorAll('[data-pose]')]
+    const initial = poses.map(p => p.getAttribute('transform'))
+    advance(1000)
+    assert.notEqual(poses[0].getAttribute('transform'), initial[0])
+    assert.notEqual(poses[0].getAttribute('transform'), poses[1].getAttribute('transform'))
+    assert.equal(poses[2].getAttribute('transform'), initial[2])
+    await act(async () => root.unmount())
+    assert.equal(frames.size, 0)
+  } finally { await window.happyDOM.close() }
+})

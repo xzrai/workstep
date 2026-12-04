@@ -17,8 +17,8 @@ test('engine-declared login appears only for installed capable engines', async (
   const reads: string[] = []
   engineApi.list = async () => ({ engines: [
     { id:'antigravity', installed:true, supports_login:true, config:null },
-    { id:'claude', installed:true, supports_login:true, config:null },
-    { id:'claude_agent_sdk', installed:true, supports_login:true, config:null },
+    { id:'claude', mode:'cli', installed:true, supports_login:true, config:null },
+    { id:'claude_agent_sdk', mode:'sdk', installed:true, supports_login:true, config:null },
     { id:'future-native', installed:false, supports_login:true, config:null },
     { id:'other', installed:true, config:null },
   ] as EngineInfo[] })
@@ -27,6 +27,12 @@ test('engine-declared login appears only for installed capable engines', async (
   engineApi.loginStatus = async id => { reads.push(id); return null }
   try {
     await act(async () => root.render(<I18nProvider><EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" /></I18nProvider>))
+    const cliIcon = document.querySelector('[data-engine-id="claude"] .engine-settings-icon')!
+    const sdkIcon = document.querySelector('[data-engine-id="claude_agent_sdk"] .engine-settings-icon')!
+    assert.ok(cliIcon.querySelector('img')?.getAttribute('src'))
+    assert.equal(cliIcon.querySelector('img')?.src, sdkIcon.querySelector('img')?.src)
+    assert.equal(cliIcon.textContent, 'CLI')
+    assert.equal(sdkIcon.textContent, '')
     assert.deepEqual(reads, [])
     const card = document.querySelector('[data-engine-id="antigravity"]')!
     await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())

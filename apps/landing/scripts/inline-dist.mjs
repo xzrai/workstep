@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -40,7 +40,7 @@ export function inlineDocument({ html, javascript, stylesheet, favicon, brandMar
       /<link\s+rel="stylesheet"(?:\s+crossorigin)?\s+href="[^"]+">/,
       () => `<style>${safeStylesheet}</style>`,
     )
-    .replace('</body>', () => `<script>${safeJavascript}</script>\n  </body>`)
+    .replace('</body>', () => `<script type="module">${safeJavascript}</script>\n  </body>`)
 
   const externalBuildResources = [
     ['入口脚本', /<script\s+type="module"(?:\s+crossorigin)?\s+src="[^"]+"><\/script>/i],
@@ -54,7 +54,7 @@ export function inlineDocument({ html, javascript, stylesheet, favicon, brandMar
   if (remaining.length > 0) {
     throw new Error(`Build artifacts still contain external resources that cannot be loaded via file://: ${remaining.join('、')}`)
   }
-  if (output.lastIndexOf('<script>') < output.indexOf('<div id="root">')) {
+  if (output.lastIndexOf('<script type="module">') < output.indexOf('<div id="root">')) {
     throw new Error('Application scripts must execute after the React root node')
   }
 
@@ -75,6 +75,15 @@ async function main() {
     '样式表',
   )[1]
 
+  if (process.env.LANDING_WEB_BUILD === '1') {
+    const stylesheet = await readFile(assetPath(stylesheetReference), 'utf8')
+    await writeFile(indexPath, html.replace(
+      /<link\s+rel="stylesheet"(?:\s+crossorigin)?\s+href="[^"]+">/,
+      () => `<style>${stylesheet.replace(/<\/style/gi, '<\\/style')}</style>`,
+    ))
+    return
+  }
+
   const [javascript, stylesheet, favicon, brandMark] = await Promise.all([
     readFile(assetPath(scriptReference), 'utf8'),
     readFile(assetPath(stylesheetReference), 'utf8'),
@@ -82,6 +91,14 @@ async function main() {
     readFile(path.join(appDir, 'public', 'brand-mark.svg'), 'utf8'),
   ])
 
+  // file:// cannot fetch JSON. Provide a classic-script equivalent beside each locale.
+  const localeDir = path.join(appDir, 'src/manual/locales')
+  const locales = (await readdir(localeDir)).filter(name => name.endsWith('.json')).map(name => path.basename(name, '.json'))
+  for (const name of await readdir(path.join(distDir, 'assets'))) {
+    if (!name.endsWith('.json') || !locales.some(locale => name.startsWith(locale + '-'))) continue
+    const json = await readFile(assetPath(name), 'utf8')
+    await writeFile(assetPath(name + '.js'), `document.currentScript.chapters=${JSON.stringify(JSON.parse(json))}\n`)
+  }
   const output = inlineDocument({ html, javascript, stylesheet, favicon, brandMark })
   await writeFile(indexPath, output)
   console.log(`单文件页面已生成：dist/index.html (${Math.ceil(Buffer.byteLength(output) / 1024)} KiB)`)

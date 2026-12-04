@@ -8,6 +8,8 @@ import {
   usePendingMessageInsertStore,
 } from '../stores/pendingMessageInsertStore'
 
+import { immediateMessageInsertEnabled } from '../utils/immediateMessageInsert'
+
 const EMPTY_PENDING_INSERTS: never[] = []
 
 interface AssistantPendingInsertOptions {
@@ -17,12 +19,13 @@ interface AssistantPendingInsertOptions {
   input: string
   onInputChange: (value: string) => void
   onSendContent: (content: string, ids: string[]) => Promise<boolean>
+  supportsLiveInsert?: boolean
   disabled?: boolean
 }
 
 /** Owns the queue attached to the currently running assistant message. */
 export function useAssistantPendingInserts({
-  projectId, sessionId, messages, input, onInputChange, onSendContent, disabled = false,
+  projectId, sessionId, messages, input, onInputChange, onSendContent, disabled = false, supportsLiveInsert = false,
 }: AssistantPendingInsertOptions) {
   const { t } = useI18n()
   const runningMessage = [...messages].reverse().find((message) => (
@@ -51,8 +54,8 @@ export function useAssistantPendingInserts({
   const [sendingIds, setSendingIds] = useState<string[]>([])
   const addingRef = useRef(new Set<string>())
   const sendingRef = useRef(new Set<string>())
-  const latest = useRef({ pendingKey, input })
-  latest.current = { pendingKey, input }
+  const latest = useRef({ projectId, sessionId, pendingKey, input })
+  latest.current = { projectId, sessionId, pendingKey, input }
 
   useEffect(() => {
     if (!activeMessageId) return
@@ -68,6 +71,7 @@ export function useAssistantPendingInserts({
     addingRef.current.add(pendingKey)
     setError('')
     try {
+      if (supportsLiveInsert && immediateMessageInsertEnabled()) return await onSendContent(content, [])
       await actions.add(projectId, activeMessageId, content)
       return true
     } catch (reason) {
@@ -78,15 +82,16 @@ export function useAssistantPendingInserts({
     } finally {
       addingRef.current.delete(pendingKey)
     }
-  }, [activeMessageId, actions, disabled, input, pendingKey, projectId, t])
+  }, [activeMessageId, actions, disabled, input, pendingKey, projectId, supportsLiveInsert, onSendContent, t])
 
   /** Queues the draft itself, clearing it only if it is still the text that was queued. */
   const queueCurrentInput = useCallback(async (override?: string): Promise<boolean> => {
-    const queued = input
     if (!await enqueue(override)) return false
-    if (latest.current.pendingKey === pendingKey && latest.current.input === queued) onInputChange('')
+    // Live delivery can replace the running reply before the request resolves.
+    const current = latest.current
+    if (current.projectId === projectId && current.sessionId === sessionId && current.input === input) onInputChange('')
     return true
-  }, [enqueue, input, onInputChange, pendingKey])
+  }, [enqueue, input, onInputChange, projectId, sessionId])
 
   /** Queues content from another source (voice) and leaves the draft untouched. */
   const queueContent = useCallback((content: string) => enqueue(content), [enqueue])

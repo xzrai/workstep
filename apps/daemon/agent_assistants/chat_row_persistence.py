@@ -145,7 +145,7 @@ class ChatRowPersistence(PersistenceAdapter):
             if row.kind == "roundtable" and item.event_count:
                 from agent_assistants.roundtable_store import process_metadata
 
-                message.update(process_metadata(item))
+                message.update(process_metadata(item, project_id=row.project_id, session_id=row.id))
                 messages.append(message)
                 continue
             events = _load_json(item.events_json, [])

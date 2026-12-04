@@ -36,7 +36,6 @@ final class P2pDownload {
         File apk;
         String apkFilename;
         String apkSaveWarning;
-        long bytes;
         OutputStream output;
         boolean writing;
         boolean binaryAck;
@@ -160,11 +159,7 @@ final class P2pDownload {
         Transfer current = readyTransfer();
         executor.execute(() -> {
             try {
-                if (current.apk != null && current.bytes + bytes.length > ApkInstaller.MAX_APK_BYTES) {
-                    throw new IllegalStateException("The APK is too large");
-                }
                 current.output.write(bytes);
-                current.bytes += bytes.length;
                 completeWrite(current, reply, false, true);
             } catch (Exception error) {
                 completeWrite(current, reply, false, false);
@@ -188,8 +183,8 @@ final class P2pDownload {
                 current.output.close();
                 current.output = null;
                 if (current.apk != null) {
-                    apkInstaller.verifyWorkStepApk(current.apk);
                     current.apkSaveWarning = apkInstaller.saveDownloadedApk(current.apk, current.apkFilename);
+                    if (!apkInstaller.keepForInstall(current.apk, current.apkSaveWarning)) current.apk = null;
                 }
                 completeWrite(current, reply, true, true);
             } catch (Exception error) {
@@ -205,8 +200,9 @@ final class P2pDownload {
             if (!success) cancel();
             else if (finished) transfer = null;
             reply.postMessage(success ? "ok" : activity.getString(R.string.p2p_download_failed));
-            if (success && finished && current.apk != null) {
-                apkInstaller.showInstallPrompt(current.apk, current.apkSaveWarning, true);
+            if (success && finished) {
+                if (current.apk != null) apkInstaller.showInstallPrompt(current.apk, current.apkSaveWarning, true);
+                else if (!activity.isFinishing() && !activity.isDestroyed()) DownloadReceipt.show(activity, current.document);
             }
         });
     }

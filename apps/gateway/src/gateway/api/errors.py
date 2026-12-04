@@ -10,7 +10,7 @@ from gateway.services.identity_errors import IdentityError
 
 _IDENTITY_STATUS = {
     "bad_input": 400, "gone": 410, "too_large": 413, "unsupported": 415,
-    "rate_limited": 429, "upstream_failed": 502, "timeout": 504,
+    "reauthorize": 412, "rate_limited": 429, "upstream_failed": 502, "timeout": 504,
     "unauthenticated": 401,
     "forbidden": 403,
     "not_found": 404,

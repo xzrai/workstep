@@ -20,7 +20,7 @@ test('reconnect and returning to the page recover developer mode after failed re
   }
   const container = document.body.appendChild(document.createElement('div')); const root = createRoot(container)
   try {
-    await act(async () => root.render(<I18nProvider><FirstUseDialog /></I18nProvider>))
+    await act(async () => root.render(<I18nProvider><FirstUseDialog allowQuickStart={false} /></I18nProvider>))
     assert.equal(calls, 1)
     online = true
     await act(async () => window.dispatchEvent(new window.Event('workstep:reconnected')))
@@ -94,7 +94,7 @@ test('gateway restart waits for reconnect and falls back locally when login fail
   } finally { await act(async () => root.unmount()); globalThis.fetch=original; container.remove(); await window.happyDOM.close() }
 })
 
-test('local mode still saves a name and enters the workspace', async () => {
+test('identity-only entry saves a name and enters the workspace', async () => {
   const { window } = installDomEnvironment()
   Object.defineProperty(window, 'workstepDesktop', { configurable:true, value:{ notify() {} } })
   useUserSettingsStore.setState({ loaded:true, loading:false, userName:'', identitySource:'local', error:'' })
@@ -107,7 +107,7 @@ test('local mode still saves a name and enters the workspace', async () => {
   }
   const container = document.body.appendChild(document.createElement('div')); const root = createRoot(container)
   try {
-    await act(async () => root.render(<I18nProvider><FirstUseDialog /></I18nProvider>))
+    await act(async () => root.render(<I18nProvider><FirstUseDialog allowQuickStart={false} /></I18nProvider>))
     const input = container.querySelector<HTMLInputElement>('#first-use-name')!
     await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, '123'); input.dispatchEvent(new window.Event('input', { bubbles:true })) })
     await act(async () => container.querySelector<HTMLButtonElement>('.modal-footer button')!.click())

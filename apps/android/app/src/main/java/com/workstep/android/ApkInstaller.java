@@ -28,7 +28,6 @@ import java.util.concurrent.ExecutorService;
 /** Verifies WorkStep APK downloads and opens the Android installer after confirmation. */
 final class ApkInstaller {
     static final int INSTALL_PERMISSION_REQUEST = 1004;
-    static final long MAX_APK_BYTES = 512L * 1024 * 1024;
     private final Activity activity;
     private final ExecutorService executor;
     private final Runnable externalActivityStarted;
@@ -56,7 +55,7 @@ final class ApkInstaller {
         ProgressBar spinner = new ProgressBar(activity);
         container.addView(spinner, new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
         progress = new AlertDialog.Builder(activity)
-                .setTitle("正在下载 WorkStep APK")
+                .setTitle("正在下载 APK")
                 .setView(container)
                 .setCancelable(false)
                 .show();
@@ -65,10 +64,11 @@ final class ApkInstaller {
             String failure = null;
             String saveWarning = null;
             try {
-                apk = downloadAndVerify(server, url, userAgent, cookie);
+                apk = downloadApk(server, url, userAgent, cookie);
                 saveWarning = saveDownloadedApk(apk, filename);
+                if (!keepForInstall(apk, saveWarning)) apk = null;
             } catch (Exception error) {
-                failure = error.getLocalizedMessage();
+                failure = error.getLocalizedMessage() == null ? error.toString() : error.getLocalizedMessage();
                 CrashReports.log(activity, "网页主进程", "APK 下载或校验失败", error);
             }
             File ready = apk;
@@ -84,6 +84,8 @@ final class ApkInstaller {
                             .setMessage(message).setPositiveButton("确定", null).show();
                 } else if (ready != null) {
                     showInstallPrompt(ready, warning, false);
+                } else {
+                    DownloadReceipt.show(activity, null);
                 }
             });
         });
@@ -126,7 +128,7 @@ final class ApkInstaller {
         }
     }
 
-    private File downloadAndVerify(ServerAddress server, String url, String userAgent, String cookie) throws Exception {
+    private File downloadApk(ServerAddress server, String url, String userAgent, String cookie) throws Exception {
         File directory = new File(activity.getCacheDir(), "install");
         if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Could not create the download cache");
         File partial = new File(directory, "workstep-update.part");
@@ -155,14 +157,12 @@ final class ApkInstaller {
                         int count;
                         while ((count = input.read(buffer)) != -1) {
                             bytes += count;
-                            if (bytes > MAX_APK_BYTES) throw new IllegalStateException("The APK is too large");
                             output.write(buffer, 0, count);
                         }
                     }
                     if (bytes == 0) throw new IllegalStateException("The APK is empty");
                     if (apk.exists() && !apk.delete()) throw new IllegalStateException("Could not replace the previous download");
                     if (!partial.renameTo(apk)) throw new IllegalStateException("Could not save the APK");
-                    verifyWorkStepApk(apk);
                     CrashReports.log(activity, "网页主进程", "WorkStep APK 下载完成；字节=" + bytes, null);
                     return apk;
                 } finally {
@@ -183,11 +183,14 @@ final class ApkInstaller {
         return File.createTempFile("workstep-direct-", ".apk", directory);
     }
 
-    void verifyWorkStepApk(File apk) {
+    boolean keepForInstall(File apk, String saveWarning) {
         PackageInfo archive = activity.getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
-        if (archive == null || !activity.getPackageName().equals(archive.packageName)) {
-            throw new IllegalStateException("The downloaded file is not a WorkStep APK");
+        if (ApkDownloadPolicy.shouldOfferInstall(activity.getPackageName(), archive == null ? null : archive.packageName)) {
+            return true;
         }
+        apk.delete();
+        if (saveWarning != null) throw new IllegalStateException(activity.getString(R.string.p2p_download_failed));
+        return false;
     }
 
     void showInstallPrompt(File apk, String warning, boolean direct) {

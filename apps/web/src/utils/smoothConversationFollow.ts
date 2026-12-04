@@ -2,11 +2,11 @@ import { runtimeMark } from './runtimeDiagnostics'
 import { conversationBottomScrollTop, hasActiveSelectionWithin } from './conversationScroll'
 
 type Ref<T> = { current: T }
-type Motion = { frame: number; lastTime: number; initialized: boolean; cleanup?: () => void }
+type Motion = { frame: number; lastTime: number; initialized: boolean; target?: number; cleanup?: () => void }
 const motions = new WeakMap<HTMLElement, Motion>()
 
 /** A single continuous trajectory per transcript, shared by token and resize events. */
-export function followConversationBottom(container: HTMLElement, programmatic: Ref<number>, following: Ref<boolean>, immediate = false) {
+export function followConversationBottom(container: HTMLElement, programmatic: Ref<number>, following: Ref<boolean>, immediate = false, measuredTarget?: number) {
   let motion = motions.get(container)
   if (!motion) {
     motion = { frame: 0, lastTime: 0, initialized: false }; motions.set(container, motion)
@@ -31,10 +31,12 @@ export function followConversationBottom(container: HTMLElement, programmatic: R
     runtimeMark('chat-follow')
   }
   if (!following.current) return
+  state.target = measuredTarget
+  const targetTop = () => state.target ??= conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
   if (immediate || !state.initialized || reduced || typeof requestAnimationFrame === 'undefined') {
     stopConversationFollow(container)
     state.initialized = true
-    write(conversationBottomScrollTop(container.scrollHeight, container.clientHeight))
+    write(targetTop())
     return
   }
   if (state.frame) return
@@ -42,15 +44,15 @@ export function followConversationBottom(container: HTMLElement, programmatic: R
   const tick = (time: number) => {
     state.frame = 0
     if (!following.current || container.ownerDocument.hidden || hasActiveSelectionWithin(container, container.ownerDocument.getSelection())) return
-    const target = conversationBottomScrollTop(container.scrollHeight, container.clientHeight)
+    const target = targetTop()
     const dt = state.lastTime ? Math.min(40, time - state.lastTime) : 16
     state.lastTime = time
     const current = container.scrollTop
     const next = current + (target - current) * (1 - Math.exp(-dt / 65))
     if (Math.abs(target - next) < 0.5) { write(target); return }
+    // A subpixel step can round back to the current position.
+    if (Math.abs(next - current) < 0.5) { write(target); return }
     write(next)
-    // Browsers can round a subpixel step back to the same scroll position.
-    if (container.scrollTop === current) { write(target); return }
     state.frame = requestAnimationFrame(tick)
   }
   state.frame = requestAnimationFrame(tick)

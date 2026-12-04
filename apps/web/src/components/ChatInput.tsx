@@ -498,6 +498,7 @@ function ChatInput({
   const skillMenuVisible = slashActive
     && slashDismissedValue !== value
     && Boolean(projectId && effectiveEngine)
+    && (skillsLoading || skillsError || filteredItems.length > 0)
   const mentionQuery = mentions ? taskStepMentionQuery(value, slashCursor) : null
   const filteredMentions = (mentions?.options ?? []).filter((option) => {
     const query = (mentionQuery?.query ?? '').toLocaleLowerCase()
@@ -918,8 +919,6 @@ function ChatInput({
             <div className="chat-skill-menu-status" role="status">
               {t('chatInput.skillsLoadFailed')}
             </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="chat-skill-menu-status">{t('chatInput.skillsEmpty')}</div>
           ) : filteredItems.map((item, index) => (
             <button
               key={`${item.kind}:${item.name}`}
@@ -1475,6 +1474,14 @@ function ChatInput({
             type="button"
             className="chat-input-send"
             data-state={stopped ? 'stopped' : showVoiceButton ? 'voice' : canSend ? 'active' : 'idle'}
+            // Keep the tap target in place until release. Focusing the button
+            // on press can dismiss the IME and move it before the click lands.
+            onMouseDown={isCompact && running && allowSendWhileRunning ? (event) => {
+              if (event.button === 0 && inputFocusedRef.current) event.preventDefault()
+            } : undefined}
+            onMouseUp={isCompact && running && allowSendWhileRunning ? (event) => {
+              if (event.button === 0 && inputFocusedRef.current) event.currentTarget.focus({ preventScroll: true })
+            } : undefined}
             onClick={showVoiceButton ? () => void voice.start() : handleClick}
             disabled={buttonDisabled}
             aria-label={showVoiceButton ? t('speech.title') : stopped

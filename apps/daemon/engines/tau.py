@@ -1,14 +1,12 @@
 """Optional Tau harness: adapter ships with WorkStep, SDK installs on demand."""
 import asyncio
 from contextlib import suppress
-from contextvars import ContextVar
 from importlib.metadata import Distribution, PackageNotFoundError
 import json
 import os
 from pathlib import Path
 import re
 import sys
-from time import monotonic
 from uuid import uuid4
 
 from engines.core.acp_base import AcpEngineBase
@@ -27,29 +25,20 @@ _CANCELLED = object()
 
 
 class TauRoundtableBudget:
-    """Bound a round; count Tau HTTP requests and other coordinator invocations."""
+    """Count Tau HTTP requests and other model invocations in a round."""
 
     MAX_REQUESTS = 10
     MAX_COORDINATOR_REQUESTS = 28
     MAX_REQUEST_BYTES = 12 * 1024
     MAX_OUTPUT_TOKENS = 512
-    WALL_SECONDS = 120
     PROTOCOL = 'openai_responses'
 
     def __init__(self):
         self.requests = 0
         self.tau_requests = 0
-        self._deadline = ContextVar("roundtable_call_deadline")
-        self.begin_call()
-
-    def begin_call(self, *, seconds=None):
-        self._deadline.set(monotonic() + (self.WALL_SECONDS if seconds is None else seconds))
-
-    def remaining(self):
-        return max(0.0, self._deadline.get() - monotonic())
 
     def claim_request(self, *, tau=False):
-        if (not self.remaining() or self.requests >= self.MAX_COORDINATOR_REQUESTS
+        if (self.requests >= self.MAX_COORDINATOR_REQUESTS
                 or (tau and self.tau_requests >= self.MAX_REQUESTS)):
             raise RuntimeError('Roundtable model request budget exhausted')
         self.requests += 1
@@ -57,7 +46,7 @@ class TauRoundtableBudget:
             self.tau_requests += 1
 
     async def check_request(self, request):
-        if (not self.remaining() or self.requests >= self.MAX_COORDINATOR_REQUESTS
+        if (self.requests >= self.MAX_COORDINATOR_REQUESTS
                 or self.tau_requests >= self.MAX_REQUESTS):
             raise RuntimeError('Roundtable model request budget exhausted')
         body = request.content
@@ -424,10 +413,6 @@ class TauEngine(AcpEngineBase):
                 if budget is not None:
                     if runtime.protocol != budget.PROTOCOL:
                         raise ValueError('Roundtable requires an OpenAI Responses provider')
-                    remaining = budget.remaining()
-                    if not remaining:
-                        raise RuntimeError('Roundtable model request budget exhausted')
-                    request_timeout = min(request_timeout, remaining)
                     hooks['request'] = [budget.check_request]
                     options.update(max_tokens=budget.MAX_OUTPUT_TOKENS, max_retries=0)
                 client = await self.io(lambda: create_async_client(timeout=read_timeout, event_hooks=hooks))

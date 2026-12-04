@@ -21,7 +21,12 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from .bridge import WebRtcDataBridge
 from .tcp_probe import parse_tcp_mapping, public_ipv4_route
 from .udp_multi_probe import PROBE_SDP, UDP_OBSERVERS, build_sweep_ports
-from .udp_port_map import PortMappingLease, release_udp_port_mapping, try_map_udp_port
+from .udp_port_map import (
+    PortMappingLease,
+    release_udp_port_mapping,
+    run_port_mapping_renewal_loop,
+    try_map_udp_port,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,10 +35,11 @@ DATA_MAGIC = b"WSD2"
 WSD2_HEADER = struct.Struct("!4sBB Q III")  # magic(4), kind(1), flags(1), pkt_seq(8), msg_seq(4), ack_seq(4), sack_mask(4) = 26 bytes
 MAX_SEGMENT_PAYLOAD = 1360
 SEND_WINDOW = 256
+CONTROL_SEND_WINDOW = SEND_WINDOW + 128
 REPLAY_WINDOW_BITS = 256
 MAX_OOS_SEGMENTS = 1024
 MAX_REASSEMBLED_BYTES = 16 * 1024 * 1024
-KEEPALIVE_INTERVAL = 10.0
+KEEPALIVE_INTERVAL = 5.0
 IDLE_TIMEOUT = 35.0
 
 
@@ -250,12 +256,22 @@ class UdpReliableChannel:
         part_kind = Wsd2Kind.BIN_PART if is_binary else Wsd2Kind.TEXT_PART
         end_kind = Wsd2Kind.BIN_END if is_binary else Wsd2Kind.TEXT_END
         chunks = [raw[i : i + MAX_SEGMENT_PAYLOAD] for i in range(0, len(raw), MAX_SEGMENT_PAYLOAD)] or [b""]
+        is_control = (not is_binary) and len(chunks) == 1
+        window_limit = CONTROL_SEND_WINDOW if is_control else SEND_WINDOW
+        # Wait for send-window space OUTSIDE _send_lock so small control messages
+        # (e.g. p2p.pong, window.update) never starve behind stalled bulk downloads.
+        while len(self._inflight) >= window_limit and not self._closed:
+            self._window_open.clear()
+            await self._window_open.wait()
+        if self._closed:
+            raise ConnectionError("UDP direct channel closed")
         async with self._send_lock:
             last_idx = len(chunks) - 1
             for idx, chunk in enumerate(chunks):
-                while len(self._inflight) >= SEND_WINDOW and not self._closed:
-                    self._window_open.clear()
-                    await self._window_open.wait()
+                if not is_control and idx > 0:
+                    while len(self._inflight) >= window_limit and not self._closed:
+                        self._window_open.clear()
+                        await self._window_open.wait()
                 if self._closed:
                     raise ConnectionError("UDP direct channel closed")
                 seq = self._next_send_seq
@@ -301,7 +317,7 @@ class UdpReliableChannel:
                 seg.sent_at = time.monotonic()
                 seg.retries += 1
                 self._emit_wire(seg.kind, seg.msg_seq, seg.payload)
-        if newly_acked and len(self._inflight) < SEND_WINDOW:
+        if newly_acked and len(self._inflight) < CONTROL_SEND_WINDOW:
             self._window_open.set()
 
         if kind == Wsd2Kind.CLOSE:
@@ -461,6 +477,7 @@ class UdpDirectSession:
         self._proto = _SessionProtocol()
         self._default_ttl = 64
         self._port_map_lease: PortMappingLease | None = None
+        self._port_map_renew_task: asyncio.Task | None = None
         self.port_map_protocol = ""
         self.local_endpoint: dict[str, Any] | None = None
         self.candidate_info: dict[str, Any] | None = None
@@ -468,6 +485,7 @@ class UdpDirectSession:
         self.bridge: WebRtcDataBridge | None = None
         self._runner_task: asyncio.Task | None = None
         self._closed = False
+        self._closed_event = asyncio.Event()
 
     async def _bind(self, host: str, interface: int | None = None) -> tuple[str, int]:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -527,6 +545,13 @@ class UdpDirectSession:
                 self._port_map_lease = lease
                 self.port_map_protocol = lease.protocol
                 a = {"host": lease.external_host, "port": lease.external_port}
+                self._port_map_renew_task = asyncio.create_task(
+                    run_port_mapping_renewal_loop(
+                        get_lease=lambda: self._port_map_lease,
+                        set_lease=lambda value: setattr(self, "_port_map_lease", value),
+                        stop_event=self._closed_event,
+                    )
+                )
         self.local_endpoint = a
         return a
 
@@ -701,7 +726,8 @@ class UdpDirectSession:
             if self.bridge is not None:
                 await self.bridge.handle_bytes(data)
 
-        def on_channel_closed(_reason: str) -> None:
+        def on_channel_closed(reason: str) -> None:
+            logger.info("UDP direct channel closed session=%s reason=%s", self.session_id, reason)
             if not self._closed:
                 asyncio.create_task(self.close())
 
@@ -740,8 +766,13 @@ class UdpDirectSession:
         if self._closed:
             return
         self._closed = True
+        self._closed_event.set()
         self._proto.on_data_packet = None
         current = asyncio.current_task()
+        if self._port_map_renew_task is not None and self._port_map_renew_task is not current:
+            self._port_map_renew_task.cancel()
+            await asyncio.gather(self._port_map_renew_task, return_exceptions=True)
+            self._port_map_renew_task = None
         if self._runner_task is not None and self._runner_task is not current:
             self._runner_task.cancel()
             await asyncio.gather(self._runner_task, return_exceptions=True)

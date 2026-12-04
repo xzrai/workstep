@@ -76,7 +76,7 @@ test('WebRtcRemoteFrame requires the device key even when gateway claims session
 })
 
 test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench DOM during auto-reconnect', async () => {
-  assert.equal(ICE_DISCONNECT_GRACE_MS, 4000)
+  assert.equal(ICE_DISCONNECT_GRACE_MS, 8000)
 
   const { window } = installDomEnvironment()
   window.happyDOM.setURL('https://gateway.example.com/p2p/dev-reconn-1/tasks')
@@ -1064,6 +1064,178 @@ test('WebRtcRemoteFrame handles workstep:soft-reload in-place without re-pairing
     assert.equal(document.querySelector('[data-testid="soft-reload-child"]') !== beforeEl, true)
     assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
   } finally {
+    await act(async () => root.unmount())
+    useWebRtcConnectionStore.setState({ connected: false, reconnecting: false, latencyMs: null, deviceName: '' })
+    globalThis.fetch = originalFetch
+    globalThis.RTCPeerConnection = originalRtc
+    globalThis.WebSocket = originalWs
+    await window.happyDOM.close()
+  }
+})
+
+test('WebRtcRemoteFrame ignores navigator.connection jitter when transport type is unchanged and probes on actual type switch', async () => {
+  const { WEBRTC_HEARTBEAT_TIMEOUT_MS, WEBRTC_HEARTBEAT_MISS_LIMIT } = await import('../src/webrtc/WebRtcRemoteFrame')
+  assert.equal(WEBRTC_HEARTBEAT_TIMEOUT_MS, 5000)
+  assert.equal(WEBRTC_HEARTBEAT_MISS_LIMIT, 3)
+
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('https://gateway.example.com/p2p/dev-jitter/tasks')
+  sessionStorage.setItem('workstep-webrtc-pair-key:dev-jitter', 'local-secret-1234567890-abcdef')
+
+  const originalFetch = globalThis.fetch
+  const originalRtc = globalThis.RTCPeerConnection
+  const originalWs = globalThis.WebSocket
+  const origNavConn = Object.getOwnPropertyDescriptor(window.navigator, 'connection')
+  const connTarget = Object.assign(new window.EventTarget(), { type: 'cellular' })
+  Object.defineProperty(window.navigator, 'connection', { configurable: true, value: connTarget })
+
+  let pairCount = 0
+  let pingCount = 0
+
+  class FakeChannel {
+    readyState: RTCDataChannelState = 'connecting'
+    bufferedAmount = 0
+    binaryType: BinaryType = 'arraybuffer'
+    onopen: ((ev: Event) => unknown) | null = null
+    onclose: ((ev: Event) => unknown) | null = null
+    onerror: ((ev: RTCErrorEvent) => unknown) | null = null
+    onmessage: ((ev: MessageEvent) => unknown) | null = null
+    send(data: string | ArrayBuffer | ArrayBufferView): void {
+      if (typeof data !== 'string') return
+      const frame = JSON.parse(data) as Record<string, unknown>
+      if (frame.type === 'p2p.auth') {
+        queueMicrotask(() => { this.onmessage?.({ data: JSON.stringify({ type: 'p2p.ready' }) } as MessageEvent) })
+        return
+      }
+      if (frame.type === 'p2p.ping') {
+        pingCount += 1
+        queueMicrotask(() => {
+          if (this.readyState === 'open') {
+            this.onmessage?.({ data: JSON.stringify({ type: 'p2p.pong', nonce: frame.nonce }) } as MessageEvent)
+          }
+        })
+      }
+    }
+    close(): void { this.readyState = 'closed' }
+  }
+
+  class FakePeerConnection {
+    iceGatheringState: RTCIceGatheringState = 'complete'
+    iceConnectionState: RTCIceConnectionState = 'new'
+    localDescription: RTCSessionDescription | null = null
+    onicecandidate: ((ev: RTCPeerConnectionIceEvent) => unknown) | null = null
+    oniceconnectionstatechange: (() => unknown) | null = null
+    private channel: FakeChannel | null = null
+    addEventListener(): void {}
+    removeEventListener(): void {}
+    createDataChannel(): RTCDataChannel {
+      const ch = new FakeChannel()
+      this.channel = ch
+      return ch as unknown as RTCDataChannel
+    }
+    async createOffer(): Promise<RTCSessionDescriptionInit> {
+      return { type: 'offer', sdp: 'v=0\r\na=candidate:1 1 udp 1 192.168.1.5 50000 typ host\r\n' }
+    }
+    async setLocalDescription(desc: RTCSessionDescriptionInit): Promise<void> {
+      this.localDescription = desc as RTCSessionDescription
+    }
+    async setRemoteDescription(): Promise<void> {
+      this.iceConnectionState = 'connected'
+      queueMicrotask(() => {
+        if (this.channel && this.channel.readyState !== 'closed') {
+          this.channel.readyState = 'open'
+          this.channel.onopen?.(new Event('open'))
+        }
+      })
+    }
+    async addIceCandidate(): Promise<void> {}
+    async getStats(): Promise<RTCStatsReport> {
+      return new Map<string, Record<string, unknown>>([
+        ['tp', { type: 'transport', selectedCandidatePairId: 'pair-1' }],
+        ['pair-1', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l1', remoteCandidateId: 'r1', currentRoundTripTime: 0.02 }],
+        ['l1', { type: 'local-candidate', candidateType: 'host' }],
+        ['r1', { type: 'remote-candidate', candidateType: 'srflx' }],
+      ]) as unknown as RTCStatsReport
+    }
+    close(): void { this.iceConnectionState = 'closed' }
+  }
+
+  class FakeWebSocket {
+    static OPEN = 1
+    readyState = 1
+    onmessage: ((ev: MessageEvent) => unknown) | null = null
+    onerror: (() => unknown) | null = null
+    onclose: (() => unknown) | null = null
+    constructor() {
+      queueMicrotask(() => { this.onmessage?.({ data: JSON.stringify({ type: 'client_ready' }) } as MessageEvent) })
+    }
+    send(raw: string): void {
+      const msg = JSON.parse(raw) as Record<string, unknown>
+      if (msg.type === 'offer') {
+        queueMicrotask(() => {
+          this.onmessage?.({
+            data: JSON.stringify({ type: 'answer', sdp: 'v=0\r\na=candidate:1 1 udp 1 198.51.100.2 40000 typ srflx\r\n' }),
+          } as MessageEvent)
+        })
+      }
+    }
+    close(): void { this.readyState = 3 }
+  }
+
+  globalThis.RTCPeerConnection = FakePeerConnection as unknown as typeof RTCPeerConnection
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    if (url.startsWith('/api/webrtc/config?')) {
+      return new Response(JSON.stringify({
+        online: true, device_id: 'dev-jitter', device_name: 'Office Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'], direct_only: true, pair_key_salt: 'test-salt',
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    if (url === '/api/webrtc/pair') {
+      pairCount += 1
+      return new Response(JSON.stringify({
+        session_id: `sess-${pairCount}`, session_token: `tok-${pairCount}`, p2p_ticket: `ticket-${pairCount}`,
+        device_name: 'Office Mac', stun_urls: ['stun:stun.cloudflare.com:3478'],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    return new Response('{}', { status: 404 })
+  }) as typeof fetch
+
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <WebRtcRemoteFrame>
+            <div>jitter-child</div>
+          </WebRtcRemoteFrame>
+        </I18nProvider>,
+      )
+    })
+    for (let i = 0; i < 15 && pairCount < 1; i++) {
+      await act(async () => { await new Promise(r => setTimeout(r, 15)) })
+    }
+    assert.equal(pairCount, 1)
+    const pingsAfterConnect = pingCount
+
+    // Cellular downlink/rtt estimate jitter (type remains 'cellular') must NOT trigger a probe.
+    await act(async () => {
+      connTarget.dispatchEvent(new Event('change'))
+      await new Promise(r => setTimeout(r, 40))
+    })
+    assert.equal(pingCount, pingsAfterConnect, 'unchanged connection.type must not trigger aggressive network probe')
+
+    // Actual interface switch ('cellular' -> 'wifi') MUST trigger a probe.
+    connTarget.type = 'wifi'
+    await act(async () => {
+      connTarget.dispatchEvent(new Event('change'))
+      await new Promise(r => setTimeout(r, 40))
+    })
+    assert.equal(pingCount, pingsAfterConnect + 1, 'real connection.type switch must trigger network probe')
+  } finally {
+    if (origNavConn) Object.defineProperty(window.navigator, 'connection', origNavConn)
+    else Reflect.deleteProperty(window.navigator, 'connection')
     await act(async () => root.unmount())
     useWebRtcConnectionStore.setState({ connected: false, reconnecting: false, latencyMs: null, deviceName: '' })
     globalThis.fetch = originalFetch

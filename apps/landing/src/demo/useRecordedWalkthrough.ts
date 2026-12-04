@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getWalkthroughCamera, WALKTHROUGH_DURATION } from './walkthrough'
 import { playVideoOnDemand } from './playVideoOnDemand'
 
-export function useRecordedWalkthrough(src: string) {
+export function useRecordedWalkthrough(src: string, poster: string) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const cameraRef = useRef<HTMLDivElement>(null)
@@ -66,7 +66,10 @@ export function useRecordedWalkthrough(src: string) {
     const onMotion = () => { if (motion.matches) video.pause(); paintCamera() }
     const observer = new IntersectionObserver(entries => {
       inView = entries[0]?.isIntersecting ?? false
-      if (inView) maybePlay(); else video.pause()
+      if (inView) {
+        if (!video.hasAttribute('poster')) video.poster = poster
+        maybePlay()
+      } else video.pause()
     }, { threshold: .15 })
     observer.observe(stage)
     const resizeObserver = new ResizeObserver(measure)
@@ -98,7 +101,7 @@ export function useRecordedWalkthrough(src: string) {
       motion.removeEventListener('change', onMotion)
       video.pause()
     }
-  }, [])
+  }, [poster])
 
   return { videoRef, stageRef, cameraRef, time, duration, playing, failed, toggle, restart, seek, retry }
 }

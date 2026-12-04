@@ -267,12 +267,6 @@ button {
   transform: translateY(-1px);
 }
 
-:root[data-theme="dark"] .nav-theme {
-  border-color: color-mix(in srgb, var(--accent) 72%, var(--border));
-  background: color-mix(in srgb, var(--bg) 82%, #000);
-  color: #fff;
-}
-
 .nav-download {
   border: 1px solid var(--border);
   border-radius: 999px;

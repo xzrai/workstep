@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query, Request, Response
 
 from gateway.services.identity_api import AccountInput, SetupInput, LoginInput, ChangePasswordInput, StepUpInput, ResetPasswordInput, AdminCreateInput, GrantRoleInput, RegistrationPolicyInput
 
-from gateway.services.admin_social_accounts import unlink_social_account
+from gateway.services.admin_social_accounts import unlink_own_social_account, unlink_social_account
 from gateway.services.admin_user_operations import BulkUserInput, bulk_users as _handle_bulk_users
 from gateway.services.login_policy import LoginPolicyInput, set_login_policy as _handle_login_policy
 
@@ -112,6 +112,11 @@ async def admin_list_users(request: Request, q: str = Query("", max_length=128),
                            direction: Literal["asc", "desc"] = "desc",
                            page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100)):
     return await invoke(_handle_admin_list_users, request=request, q=q, group_id=group_id, status=status, sort=sort, direction=direction, page=page, page_size=page_size)
+
+
+@router.post("/account/social-accounts/{binding_id}/unlink", status_code=204)
+async def account_unlink_social_account(request: Request, binding_id: str):
+    return await invoke(unlink_own_social_account, request=request, binding_id=binding_id)
 
 
 @router.post("/admin/users/{user_id}/social-accounts/{binding_id}/unlink", status_code=204)

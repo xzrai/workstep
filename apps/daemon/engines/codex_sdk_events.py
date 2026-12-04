@@ -723,6 +723,7 @@ class CodexSDKNotificationMapper:
             events.append(codex_raw_event(method, data))
 
         elif method == "model/rerouted":
+            actual_model = getattr(payload, "to_model", None)
             events.append(codex_raw_event(
                 method,
                 {
@@ -734,6 +735,9 @@ class CodexSDKNotificationMapper:
                     ),
                 },
             ))
+            if isinstance(actual_model, str) and actual_model.strip():
+                state["rerouted_model"] = actual_model.strip()
+                events.append(InternalEvent(type="session_info_update", data={"model": actual_model.strip()}))
 
         elif method == "turn/completed":
             state["turn_completed"] = True

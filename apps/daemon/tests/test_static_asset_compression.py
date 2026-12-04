@@ -9,7 +9,7 @@ from api.static_asset_compression import StaticAssetCompressionMiddleware
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('path_url', ['/assets/script.js', '/static/script.js', '/landing/assets/script.js', '/', '/index.html'])
+@pytest.mark.parametrize('path_url', ['/assets/script.js', '/static/script.js', '/landing/assets/script.js', '/landing', '/landing/', '/', '/index.html'])
 @pytest.mark.parametrize('accept,compressed', [('gzip', True), ('identity', False), ('gzip;q=0', False)])
 async def test_static_script_compression_round_trips_and_preserves_range(tmp_path, accept, compressed, path_url):
     body = b'const script="complete";\n' * 40000

@@ -407,6 +407,28 @@ test('schedule list shows creator names, falls back to usernames and hides missi
 })
 
 
+test('run history requests fifty rows per page and resets the offset on filter change', async () => {
+  const app = await setup()
+  const calls: unknown[][] = []
+  scheduleApi.runs = async (_project, id, limit, offset, status) => {
+    calls.push([limit, offset, status])
+    return { runs: [{ id: 'row', schedule_id: id, scheduled_for: '', status: 'failed', reason: `offset-${offset}` }], has_more: offset === 0 }
+  }
+  try {
+    await app.render(); await app.click('定时任务')
+    await act(async () => document.querySelector<HTMLButtonElement>('.schedule-list-item')!.click())
+    await app.click('下一页')
+    assert.match(document.querySelector('.schedule-run-list')!.textContent!, /offset-50/)
+    assert.equal(calls.length, 2)
+    const select = document.querySelector<HTMLSelectElement>('.schedule-runs select')!
+    await act(async () => {
+      select.value = 'failed'
+      select.dispatchEvent(new app.window.Event('change', { bubbles: true }))
+    })
+    assert.deepEqual(calls, [[50, 0, undefined], [50, 50, undefined], [50, 0, 'failed']])
+  } finally { await app.cleanup() }
+})
+
 test('batch run history lists every created task including partial failures', async () => {
   const app = await setup()
   try {

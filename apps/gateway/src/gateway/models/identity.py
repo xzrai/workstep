@@ -97,6 +97,7 @@ class ExternalIdentity(Base):
     source_id: Mapped[str] = mapped_column(ForeignKey("identity_sources.id"))
     subject: Mapped[str] = mapped_column(String(256))
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    encrypted_revocation_token: Mapped[str | None] = mapped_column(Text)
     display_name: Mapped[str] = mapped_column(String(256))
     created_at: Mapped[datetime] = timestamp()
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

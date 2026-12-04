@@ -1,3 +1,4 @@
+import WorkspaceSpotlight from './WorkspaceSpotlight'
 import RuntimeDiagnosticsControl from './RuntimeDiagnosticsControl'
 import DigitalPersonProactiveSpeech from './digital-person/DigitalPersonProactiveSpeech'
 import SkinWorkspaceFrame from './SkinExtensions'
@@ -13,7 +14,7 @@ import Icon from './Icon'
 import ResponsiveNavigation from './ResponsiveNavigation'
 import { MobileHeaderActionsProvider } from './MobileHeaderActions'
 import { BrandIcon } from './BrandIcon'
-import { useState, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { lazy, Suspense, useState, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { useProjectStore } from '../stores/projectStore'
 import { useI18n, localizeErrorDisplay } from '../i18n'
@@ -77,6 +78,8 @@ interface Props {
   children: React.ReactNode
 }
 
+const QuickStart = lazy(() => import('./QuickStart'))
+
 export default function Layout({ onSelectProject, children }: Props) {
   const { t } = useI18n()
   const managedMode = useManagedMode()
@@ -104,6 +107,8 @@ export default function Layout({ onSelectProject, children }: Props) {
   const [showInitModal, setShowInitModal] = useState(false)
   const [renameId, setRenameId] = useState<string | null>(null)
   const [settingsProjectId, setSettingsProjectId] = useState<string | null>(null)
+  const [quickStartOpen, setQuickStartOpen] = useState(false)
+  const [tourOpen, setTourOpen] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('providers')
   const [settingsFocus, setSettingsFocus] = useState<SettingsFocusTarget | undefined>()
@@ -608,7 +613,7 @@ export default function Layout({ onSelectProject, children }: Props) {
         )}
 
           {!bound && <Button variant="icon" size="sm" className="layout-sidebar-search-button"
-            aria-label={t('nav.addProject')} title={t('nav.addProject')} onClick={openLocalProjectModal}>
+            data-tour="project" aria-label={t('nav.addProject')} title={t('nav.addProject')} onClick={openLocalProjectModal}>
             <Icon name="plus" size={14} strokeWidth={2} />
           </Button>}
           </>}
@@ -689,6 +694,7 @@ export default function Layout({ onSelectProject, children }: Props) {
                   aria-controls={`sidebar-project-${p.id}`}
                   aria-label={t(isProjectExpanded(p.id) ? 'layout.collapseProject' : 'layout.expandProject', { name: p.name })}
                   title={t(isProjectExpanded(p.id) ? 'layout.collapseProject' : 'layout.expandProject', { name: p.name })}
+                  data-tour="project-row" data-has-workflows={searchResult.workflows.some(wf => !wf.deleted)}
                   className="layout-project-expand-button"
                 >
                   <Icon
@@ -806,7 +812,7 @@ export default function Layout({ onSelectProject, children }: Props) {
                           </span>
                           {can('workflow.create') && flowOpen && (
                             <SidebarAddButton
-                              onClick={(e) => { e.stopPropagation(); void openAddWorkflow(p.id) }}
+                              data-tour="workflow" onClick={(e) => { e.stopPropagation(); void openAddWorkflow(p.id) }}
                               title={t('layout.addWorkflowTitle')}
                               aria-label={t('layout.addWorkflowTitle')}
                             />
@@ -1327,6 +1333,12 @@ export default function Layout({ onSelectProject, children }: Props) {
 
       {!bound && showSettings && (
         <SettingsPage
+          onStartTour={() => setTourOpen(true)}
+          onStartQuickStart={() => {
+            setShowSettings(false)
+            setSettingsFocus(undefined)
+            setQuickStartOpen(true)
+          }}
           initialSection={settingsSection}
           focusTarget={settingsFocus}
           preferredProviderId={useOnboardingStore.getState().providerId}
@@ -1342,6 +1354,8 @@ export default function Layout({ onSelectProject, children }: Props) {
         />
       )}
 
+      {!bound && quickStartOpen && <Suspense><QuickStart onClose={() => setQuickStartOpen(false)} /></Suspense>}
+      {tourOpen && <WorkspaceSpotlight paused={showInitModal || !!addWfProjectId} onExit={() => setTourOpen(false)} />}
       <RuntimeDiagnosticsControl />
       <DigitalPersonDesktopBridge />
       <NativeCalendarControl />

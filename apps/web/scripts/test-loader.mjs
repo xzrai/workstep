@@ -39,7 +39,8 @@ export async function load(url, context, nextLoad) {
   const pathname = new URL(url).pathname
   const extension = pathname.slice(pathname.lastIndexOf('.'))
   if (extension === '.css') {
-    return { format: 'module', source: 'export default {}', shortCircuit: true }
+    const value = new URL(url).searchParams.has('inline') ? await readFile(new URL(url), 'utf8') : {}
+    return { format: 'module', source: `export default ${JSON.stringify(value)}`, shortCircuit: true }
   }
   if (!extensions.has(extension)) return nextLoad(url, context)
 

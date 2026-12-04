@@ -87,6 +87,62 @@ def text(events):
     return ''.join(e.data['content']['text'] for e in events if e.type == 'agent_message_chunk')
 
 
+async def test_actual_model_is_reported_on_new_retained_and_resumed_sdk_turns(transport):
+    evidence = transport.root / 'runtime-model.txt'
+    evidence.write_text('native-model')
+    first = await collect(transport, 'ok', model='requested-model')
+    sid = session(first)
+    retained = await collect(transport, 'ok', sid=sid, model='requested-model')
+    await transport.pool.close_session(sid, str(transport.root))
+    evidence.write_text('native-other-model')
+    resumed = await collect(transport, 'ok', sid=sid, model='requested-model')
+    for events, expected in ((first, 'native-model'), (retained, 'native-model'),
+                             (resumed, 'native-other-model')):
+        assert [e.data['model'] for e in events if e.type == 'session_info_update'
+                and e.data.get('model')] == [expected]
+
+
+async def test_sdk_missing_current_turn_evidence_does_not_reuse_previous_or_request_model(transport):
+    evidence = transport.root / 'runtime-model.txt'
+    evidence.write_text('native-model')
+    first = await collect(transport, 'ok', model='requested-model')
+    evidence.unlink()
+    second = await collect(transport, 'ok', sid=session(first), model='requested-model')
+    assert not [e for e in second if e.type in {'session_started', 'session_info_update', 'usage_update'}
+                and e.data.get('model')]
+
+
+async def test_sdk_reroute_is_not_overwritten_by_initial_turn_context(transport):
+    (transport.root / 'runtime-model.txt').write_text('initial-model')
+    events = await collect(transport, 'reroute', model='initial-model')
+    assert [e.data['model'] for e in events if e.type == 'session_info_update'
+            and e.data.get('model')] == ['actual-fallback']
+
+
+@pytest.mark.parametrize('reported', ['requested-model', 'different-model', None])
+async def test_sdk_model_evidence_reaches_two_turn_verification_without_weakening_checks(transport, monkeypatch, reported):
+    from services import delegation_capabilities as capabilities
+    if reported:
+        (transport.root / 'runtime-model.txt').write_text(reported)
+    values = {}
+    monkeypatch.setattr(capabilities, 'config_store', SimpleNamespace(
+        get=lambda key, default=None: values.get(key, default),
+        set=lambda key, value: values.__setitem__(key, value),
+    ))
+    monkeypatch.setattr(capabilities, 'fingerprint', lambda *args: 'test-config')
+    project = SimpleNamespace(id='test-project', path=transport.root)
+    engine = CodexSDKEngine()
+    if reported == 'requested-model':
+        result = await capabilities.verify(project, engine, 'requested-model', '')
+        assert result['checks'] == ['create', 'followup']
+        assert len(values['delegation_verified_combinations']) == 1
+    else:
+        reason = '实际模型与指定模型不一致' if reported else '未报告实际模型'
+        with pytest.raises(ValueError, match=reason):
+            await capabilities.verify(project, engine, 'requested-model', '')
+        assert values['delegation_verified_combinations'] == {}
+
+
 async def test_six_active_turns_use_two_processes_and_stopping_one_keeps_neighbors(transport):
     engines = [CodexSDKEngine() for _ in range(6)]
     queues = [asyncio.Queue() for _ in engines]

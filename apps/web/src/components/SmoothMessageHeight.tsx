@@ -1,12 +1,15 @@
+import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
 /** Smooth only live height changes; preloaded history always retains native height. */
 export default function SmoothMessageHeight({ active, children }: { active: boolean; children: ReactNode }) {
+  const compact = useCompactLayout(active)
+  const animateHeight = active && !compact
   const outer = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const shell = outer.current, content = inner.current
-    if (!shell || !content || !active || typeof ResizeObserver === 'undefined') return
+    if (!shell || !content || !animateHeight || typeof ResizeObserver === 'undefined') return
     let height = content.getBoundingClientRect().height
     let target = height, frame = 0, last = 0
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -31,6 +34,6 @@ export default function SmoothMessageHeight({ active, children }: { active: bool
     })
     observer.observe(content)
     return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); shell.style.height = '' }
-  }, [active])
-  return <div ref={outer} className={`smooth-message-height${active ? ' is-live' : ''}`}><div ref={inner} className="smooth-message-height-content">{children}</div></div>
+  }, [animateHeight])
+  return <div ref={outer} className={`smooth-message-height${animateHeight ? ' is-live' : ''}`}><div ref={inner} className="smooth-message-height-content">{children}</div></div>
 }

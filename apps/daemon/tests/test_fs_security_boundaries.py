@@ -61,17 +61,39 @@ async def test_upload_retry_keeps_the_original_file(filesystem_app, kind):
 
 
 @pytest.mark.asyncio
-async def test_direct_image_preview_keeps_raw_image_loading(filesystem_app):
+@pytest.mark.parametrize(("size", "inline"), [(28_389, True), (32_768, True), (32_769, False), (2_836_659, False)])
+async def test_direct_image_preview_keeps_raw_image_loading(filesystem_app, size, inline):
     app, data = filesystem_app
     image = data / "uploads" / "large.png"
-    image.write_bytes(b"x" * 2_836_659)
+    image.write_bytes(b"x" * size)
     params = {"path": str(image), "project_id": "p1", "absolute": "true"}
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://local") as client:
         preview = await client.get("/api/fs/preview", params={**params, "stream_image": "true"})
         assert preview.status_code == 200
         assert preview.json()["type"] == "image"
         assert preview.json()["content"] == ""
-        assert preview.json()["file_size"] == 2_836_659
+        assert preview.json()["file_size"] == size
+        adaptive = await client.get("/api/fs/preview", params={**params, "stream_image": "true", "inline_small_image": "true"})
+        import base64
+        expected = "data:image/png;base64," + base64.b64encode(image.read_bytes()).decode() if inline else ""
+        assert adaptive.json()["content"] == expected
+
+
+@pytest.mark.asyncio
+async def test_small_html_entry_matches_ticket_response(filesystem_app):
+    app, data = filesystem_app
+    html = data / "sample.html"
+    html.write_text("<button>预览</button>")
+    params = {"path": str(html), "project_id": "p1", "absolute": "true", "inline_small_html": "true"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://local") as client:
+        preview = (await client.get("/api/fs/preview", params=params)).json()
+        ticket = preview["html_preview"]
+        entry = await client.get(f"/api/fs/html-resource/p1/{ticket['token']}/{ticket['entry']}")
+        assert entry.status_code == 200
+        assert ticket["document"] == entry.text
+        assert preview["content"] == html.read_text()
+        html.write_bytes(b"x" * 32769)
+        assert "document" not in (await client.get("/api/fs/preview", params=params)).json()["html_preview"]
 
 
 @pytest.mark.asyncio

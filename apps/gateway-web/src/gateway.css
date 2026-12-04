@@ -426,7 +426,7 @@ dialog.gateway-dialog-backdrop::backdrop { background: transparent; }
 
 .gateway-download-page code { overflow-wrap: anywhere; }
 .gateway-empty-devices { padding: 28px; border-radius: 14px; background: #f5f5f7; }
-.gateway-online { color: #16a34a; font-weight: 700; }
+.gateway-online { color: #11763b; font-weight: 700; }
 .gateway-offline { color: #6e6e73; font-weight: 700; }
 
 @media (max-width: 600px) {
@@ -462,7 +462,8 @@ dialog.gateway-dialog-backdrop::backdrop { background: transparent; }
  --gateway-admin-border: #d2d2d7;
  --gateway-admin-separator: #e8e8ed;
  --gateway-admin-accent: #0071e3;
- --gateway-admin-accent-hover: #0077ed;
+ --gateway-admin-accent-text: #0063c7;
+ --gateway-admin-accent-hover: #0063c7;
  --gateway-admin-violet: #7c3aed;
  --gateway-admin-control-radius: 12px;
  --gateway-admin-panel-radius: 14px;
@@ -491,7 +492,7 @@ main > .gateway-portal-header {
 .gateway-portal-navigation a:hover { background: var(--gateway-admin-surface); color: var(--gateway-admin-ink); }
 .gateway-portal-navigation a[aria-current="page"] { color: var(--gateway-admin-accent); background: color-mix(in srgb, var(--gateway-admin-accent) 9%, var(--gateway-admin-canvas)); font-weight: 600; }
 .gateway-portal-navigation .gateway-portal-account { margin-left: 12px; }
-.gateway-portal-sign-in { color: var(--gateway-admin-canvas); background: var(--gateway-admin-accent); }
+.gateway-portal-sign-in { grid-column: 3; grid-row: 1; color: var(--gateway-admin-canvas); background: var(--gateway-admin-accent); }
 .gateway-portal-sign-in:hover { background: var(--gateway-admin-accent-hover); }
 .gateway-portal-sign-in:active { background: var(--gateway-admin-accent); }
 .gateway-portal-header a:focus-visible { outline: 2px solid var(--gateway-admin-accent); outline-offset: -2px; }
@@ -499,7 +500,7 @@ main > .gateway-portal-header {
  main > .gateway-portal-header { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; padding: 8px 12px; }
  .gateway-portal-header .gateway-portal-navigation { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; }
  .gateway-portal-navigation a { min-height: var(--mobile-control-menu); padding: 0 12px; }
- .gateway-portal-sign-in { grid-column: 3; grid-row: 1; min-height: var(--mobile-control-regular); padding: 0 12px; }
+ .gateway-portal-sign-in { min-height: var(--mobile-control-regular); padding: 0 12px; }
 }
 .gateway-admin-sidebar { position: sticky; top: 0; height: 100dvh; box-sizing: border-box; display: flex; flex-direction: column; padding: 28px 20px; background: var(--gateway-admin-lifted); border-right: 1px solid var(--gateway-admin-separator); overflow-y: auto; }
 .gateway-admin-brand { display: flex; align-items: center; gap: 12px; color: var(--gateway-admin-ink); text-decoration: none; font-size: 16px; font-weight: 700; letter-spacing: -.02em; }
@@ -509,7 +510,7 @@ main > .gateway-portal-header {
 .gateway-admin-sidebar nav { display: grid; gap: 6px; }
 .gateway-admin-sidebar nav a { display: flex; align-items: center; box-sizing: border-box; min-height: 44px; color: var(--gateway-admin-secondary); text-decoration: none; padding: 10px 12px; border-radius: var(--gateway-admin-control-radius); font-size: 14px; }
 .gateway-admin-sidebar nav a:hover, .gateway-admin-nav-group summary:hover { background: var(--gateway-admin-surface); color: var(--gateway-admin-ink); }
-.gateway-admin-sidebar nav a.active { color: var(--gateway-admin-accent); background: color-mix(in srgb, var(--gateway-admin-accent) 8%, var(--gateway-admin-canvas)); font-weight: 600; }
+.gateway-admin-sidebar nav a.active { color: var(--gateway-admin-accent-text); background: color-mix(in srgb, var(--gateway-admin-accent) 8%, var(--gateway-admin-canvas)); font-weight: 600; }
 .gateway-admin-nav-group summary { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; min-height: 44px; padding: 10px 12px; cursor: pointer; color: var(--gateway-admin-secondary); font-size: 14px; font-weight: 500; border-radius: var(--gateway-admin-control-radius); list-style: none; }
 .gateway-admin-nav-group summary::-webkit-details-marker { display: none; }
 .gateway-admin-nav-group summary::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 4px; }
@@ -531,7 +532,10 @@ main > .gateway-portal-header {
 .gateway-admin-page p { line-height: 1.6; }
 .gateway-admin-page input, .gateway-admin-page select, .gateway-admin-page :is(button, .gateway-action-link) { min-height: 36px; border-radius: var(--gateway-admin-control-radius); font-size: 14px; }
 .gateway-admin-page :is(button, .gateway-action-link) { width: auto; padding: 6px 14px; margin-top: 0; white-space: nowrap; }
-.gateway-admin-page :is(button, .gateway-action-link):where(:not([role="tab"])):not(:disabled):hover { background: var(--gateway-admin-accent-hover); }
+.gateway-admin-page :is(button, .gateway-action-link):where(:not([role="tab"])):not(:disabled):hover {
+  background: var(--gateway-admin-accent-hover);
+  color: #fff;
+}
 .gateway-admin-page input, .gateway-admin-page select { max-width: 100%; padding: 6px 10px; border-color: var(--gateway-admin-border); }
 .gateway-admin-shell :is(a, button, input, select, summary, textarea):focus-visible { outline: 2px solid var(--gateway-admin-accent); outline-offset: 3px; }
 .gateway-admin-search { flex: 1; min-width: 0; gap: 8px; align-items: center; }
@@ -553,7 +557,7 @@ main > .gateway-portal-header {
 .gateway-admin-table td p { margin: 5px 0; color: var(--gateway-admin-muted); }
 .gateway-admin-table td { overflow-wrap: anywhere; }
 .gateway-admin-table td :is(button, .gateway-action-link) { margin: 0; border: 1px solid var(--gateway-admin-separator); background: var(--gateway-admin-canvas); color: var(--gateway-admin-secondary); }
-.gateway-admin-table td :is(button, .gateway-action-link):not(:disabled):hover { border-color: var(--gateway-admin-accent); color: var(--gateway-admin-accent); background: var(--gateway-admin-lifted); }
+.gateway-admin-table td :is(button, .gateway-action-link):not(:disabled):hover { border-color: var(--gateway-admin-accent); color: var(--gateway-admin-accent-text); background: var(--gateway-admin-lifted); }
 .gateway-admin-pagination { font-size: 13px; color: var(--gateway-admin-muted); }
 .gateway-admin-pagination button { border: 1px solid var(--gateway-admin-separator); background: var(--gateway-admin-canvas); color: var(--gateway-admin-secondary); }
 .gateway-admin-pagination button:not(:disabled):hover { background: var(--gateway-admin-surface); }
@@ -588,7 +592,7 @@ main > .gateway-portal-header {
 .gateway-admin-page .gateway-user-group-tree button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 36px; padding: 6px 10px; margin-bottom: 4px; background: transparent; color: var(--gateway-admin-secondary); text-align: left; white-space: normal; }
 .gateway-admin-page .gateway-user-group-tree button:hover { background: var(--gateway-admin-surface); }
 .gateway-admin-page .gateway-user-group-tree button.gateway-group-selected { background: color-mix(in srgb, var(--gateway-admin-accent) 8%, var(--gateway-admin-canvas)); color: var(--gateway-admin-accent); font-weight: 600; }
-.gateway-user-group-tree small { color: var(--gateway-admin-meta); margin-left: 8px; }
+.gateway-user-group-tree small { color: var(--gateway-admin-muted); margin-left: 8px; }
 .gateway-user-group-tree p { font-size: 13px; color: var(--gateway-admin-muted); }
 .gateway-users-tree-panel > button { margin-top: 16px; }
 .gateway-application-fields { display: grid; gap: 12px; }
@@ -656,7 +660,7 @@ body:has(.gateway-dialog-backdrop) { overflow: hidden; }
 .gateway-organization-sync-panel .gateway-admin-toolbar button,
 .gateway-sync-selection-toolbar button { border: 1px solid var(--gateway-admin-separator); background: var(--gateway-admin-canvas); color: var(--gateway-admin-secondary); }
 .gateway-organization-sync-panel .gateway-admin-toolbar button:not(:disabled):hover,
-.gateway-sync-selection-toolbar button:not(:disabled):hover { background: var(--gateway-admin-surface); border-color: var(--gateway-admin-accent); color: var(--gateway-admin-accent); }
+.gateway-sync-selection-toolbar button:not(:disabled):hover { background: var(--gateway-admin-surface); border-color: var(--gateway-admin-accent); color: var(--gateway-admin-accent-text); }
 .gateway-sync-selection-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 20px 0 12px; }
 .gateway-sync-selection-toolbar label { display: grid; gap: 6px; min-width: 0; }
 .gateway-sync-selection-toolbar span { font-size: 13px; color: var(--gateway-admin-muted); align-self: center; }
@@ -672,7 +676,7 @@ body:has(.gateway-dialog-backdrop) { overflow: hidden; }
 .gateway-bulk-toolbar > span { color: var(--gateway-admin-muted); font-size: 13px; margin-right: auto; }
 .gateway-bulk-toolbar label { display: flex; align-items: center; gap: 8px; }
 .gateway-admin-page .gateway-bulk-toolbar button { border: 1px solid var(--gateway-admin-separator); background: var(--gateway-admin-canvas); color: var(--gateway-admin-secondary); margin: 0; }
-.gateway-admin-page .gateway-bulk-toolbar button:not(:disabled):hover { background: var(--gateway-admin-surface); border-color: var(--gateway-admin-accent); color: var(--gateway-admin-accent); }
+.gateway-admin-page .gateway-bulk-toolbar button:not(:disabled):hover { background: var(--gateway-admin-surface); border-color: var(--gateway-admin-accent); color: var(--gateway-admin-accent-text); }
 .gateway-admin-table input.gateway-table-checkbox { width: 16px; height: 16px; margin: 0; vertical-align: middle; accent-color: var(--gateway-admin-accent); }
 .gateway-admin-table th:has(.gateway-table-checkbox), .gateway-admin-table td:has(> .gateway-table-checkbox) { width: 36px; min-width: 36px; }
 .gateway-person-name strong, .gateway-person-name small, .gateway-person-note { display: block; }
@@ -879,7 +883,7 @@ body:has(.gateway-dialog-backdrop) { overflow: hidden; }
 .gateway-sync-user-row small { display: block; margin-top: 4px; color: var(--gateway-admin-muted); }
 .gateway-admin-page .gateway-sync-tree-row .gateway-sync-view-users { flex: none; min-height: 28px; margin: 0 0 0 auto; padding: 4px 8px; border: 0; border-radius: var(--gateway-admin-control-radius); background: transparent; color: var(--gateway-admin-accent); font-size: 12px; white-space: nowrap; }
 .gateway-admin-page .gateway-sync-tree-row .gateway-sync-view-users:not(:disabled):hover,
-.gateway-admin-page .gateway-sync-tree-row .gateway-sync-view-users[aria-pressed=true] { background: var(--gateway-admin-surface); color: var(--gateway-admin-accent); }
+.gateway-admin-page .gateway-sync-tree-row .gateway-sync-view-users[aria-pressed=true] { background: var(--gateway-admin-surface); color: var(--gateway-admin-accent-text); }
 .gateway-sync-tree-row .gateway-sync-view-users:focus-visible { outline: 2px solid var(--gateway-admin-accent); outline-offset: 2px; }
 @media(max-width: 1023px) { .gateway-sync-selection-layout { grid-template-columns: 1fr; } }
 
@@ -907,7 +911,7 @@ body:has(.gateway-dialog-backdrop) { overflow: hidden; }
 .gateway-sync-maintenance-toolbar select { min-width: 0; max-width: 100%; }
 .gateway-sync-department-status { display: block; color: var(--gateway-admin-muted); font-size: 11px; }
 .gateway-admin-page .gateway-sync-cache-toolbar button { background: var(--gateway-admin-surface); color: var(--gateway-admin-secondary); }
-.gateway-admin-page .gateway-sync-cache-toolbar button:not(:disabled):hover { background: var(--gateway-admin-lifted); color: var(--gateway-admin-accent); }
+.gateway-admin-page .gateway-sync-cache-toolbar button:not(:disabled):hover { background: var(--gateway-admin-lifted); color: var(--gateway-admin-accent-text); }
 .gateway-organization-sync-dialog .gateway-modal-body > button { flex: none; align-self: flex-end; }
 @media(max-width: 767px) {
  .gateway-organization-sync-dialog .gateway-modal-body { overflow: auto; }
@@ -1045,7 +1049,7 @@ body:has(.gateway-dialog-backdrop) { overflow: hidden; }
 }
 .gateway-auth-card :is(.gateway-auth-return, .gateway-device-auth-return) a.gateway-action-link:hover {
   background: #f3f7fc;
-  color: #0071e3;
+  color: var(--gateway-admin-accent-text);
   text-decoration: none;
 }
 .gateway-auth-external button.gateway-enterprise-login:not(:disabled):hover {

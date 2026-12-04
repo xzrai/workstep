@@ -1,12 +1,12 @@
 import DirectImage from "./DirectImage"
-import { createContext, isValidElement, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type ComponentProps } from 'react'
+import { createContext, isValidElement, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject, type ComponentProps } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type UrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { splitMarkdownBlocks } from '../utils/markdownBlocks'
 import { isLocalMarkdownImage, resolveMarkdownImageSrc } from '../utils/markdownImages'
 import { convertVisualizeMarkers } from '../utils/markdownVisualize'
 import { convertFileCitations } from '../utils/markdownFileCitation'
-import { classifyProjectFileLink, type ProjectFileLink } from '../utils/markdownFilePreview'
+import { classifyProjectFileLink, resolveMarkdownReference, type ProjectFileLink } from '../utils/markdownFilePreview'
 import { useI18n } from '../i18n'
 import MermaidBlock, { MarkdownStreamingContext } from './MermaidBlock'
 import { useMarkdownUrlResolver, useTaskFilePreview } from '../contexts/MarkdownAssetUrlContext'
@@ -23,6 +23,7 @@ import { useProjectStore } from '../stores/projectStore'
 interface MarkdownContentProps {
   content: string
   streaming?: boolean
+  documentPath?: string
   projectId?: string
   className?: string
   compactParagraphs?: boolean
@@ -131,6 +132,7 @@ function closeStreamingFence(markdown: string): string {
 function MarkdownContent({
   content,
   streaming = false,
+  documentPath,
   projectId,
   className,
   compactParagraphs = false,
@@ -156,18 +158,21 @@ function MarkdownContent({
   const normalizedContent = editableText ? content : structured
     ? content.replace(/^\s*<json>/, '').replace(/<\/json>\s*$/, '')
     : convertFileCitations(convertVisualizeMarkers(content))
-  const [historyParser] = useState(() => !streaming && !animateReveal)
+  // A long message stays in a single worker-owned document as streaming ends.
+  // This preserves its nodes and lets the worker apply append-only revisions.
+  const workerDocument = !editableText && !plainText && !structured && normalizedContent.length >= 2048
   const previousContent = useRef(animateInitialReveal ? '' : normalizedContent)
   const revealFrom = Math.max(
     normalizedContent.length - REVEAL_WINDOW_CHARS,
     normalizedContent.startsWith(previousContent.current) ? previousContent.current.length : normalizedContent.length,
   )
   useLayoutEffect(() => { previousContent.current = normalizedContent }, [normalizedContent])
-  const markdown = !structured && streaming ? closeStreamingFence(normalizedContent) : normalizedContent
+  const markdown = !structured && streaming && !workerDocument ? closeStreamingFence(normalizedContent) : normalizedContent
   const plainSegments = plainText ? splitPlainText(normalizedContent) : []
 
   const renderImage = useCallback((src: string | undefined, alt: string) => {
     if (!src) return null
+    src = resolveMarkdownReference(src, documentPath)
     if (isLocalMarkdownImage(src) && !projectId) {
       return <span className="markdown-local-image">{alt && `${alt}：`}<code>{src}</code>（{t('md.localImageHint')}）</span>
     }
@@ -187,7 +192,7 @@ function MarkdownContent({
         <DirectImage src={resolved} alt={alt} />
       </button>
     )
-  }, [markdownUrlResolver, onImageClick, projectId, t])
+  }, [documentPath, markdownUrlResolver, onImageClick, projectId, t])
 
   const renderLink = useCallback((href: string | undefined, label: React.ReactNode, title?: string) => {
     const task = parseTaskDetailLink(href)
@@ -197,6 +202,7 @@ function MarkdownContent({
         ? <DesktopTaskLink key={href} target={task}>{label}</DesktopTaskLink>
         : <span>{label}</span>
     }
+    if (href) href = resolveMarkdownReference(href, documentPath)
     const resolvedHref = href && (markdownUrlResolver?.(href) ?? href)
     const file = classifyProjectFileLink(href, projectId || (taskFilePreview ? 'shared' : undefined))
     if (file && taskFilePreview?.resolvePath) file.path = taskFilePreview.resolvePath(file.path)
@@ -218,7 +224,7 @@ function MarkdownContent({
         {label}
       </a>
     )
-  }, [markdownUrlResolver, onFileClick, projectId, taskFilePreview, t, hubWorkspace])
+  }, [documentPath, markdownUrlResolver, onFileClick, projectId, taskFilePreview, t, hubWorkspace])
 
   const components = useMemo(() => ({
     'stream-reveal-text': RevealText,
@@ -261,7 +267,7 @@ function MarkdownContent({
           ) return null
           return <span key={index}>{segment.text}</span>
         }) : (
-          (editableText || (historyParser && !streaming && markdown.length >= 2048)
+          (editableText || workerDocument
             ? [{ offset: 0, content: markdown }] : splitMarkdownBlocks(markdown)).map(block => <MarkdownBlock key={block.offset}
             editableText={editableText} content={block.content} source={normalizedContent.slice(block.offset, block.offset + block.content.length)} components={components} freezeReveal={freezeReveal} enabled={animateReveal && block.offset + block.content.length > revealFrom}
             incompleteCitation={(streaming || animateReveal) && block.offset + block.content.length === markdown.length

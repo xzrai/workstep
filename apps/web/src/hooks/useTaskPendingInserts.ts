@@ -8,6 +8,8 @@ import { randomUuid } from '../utils/uuid'
 import { watchPendingCompletion, unwatchPendingCompletion, watchAcceptedCompletion } from '../utils/completionNotifications'
 import { flushWsSubscriptionNow } from './useWebSocket'
 
+import { immediateMessageInsertEnabled } from '../utils/immediateMessageInsert'
+
 interface Insert { id: string; content: string }
 
 interface Options {
@@ -59,14 +61,20 @@ export function useTaskPendingInserts({
     setEditingContent('')
   }, [targetMessageId])
 
+  const submitting = useRef(new Set<string>())
   const add = async (content: string): Promise<boolean> => {
     if (!projectId || !targetMessageId || !content.trim()) return false
+    if (submitting.current.has(queueKey)) return false
+    submitting.current.add(queueKey)
     try {
+      if (immediateMessageInsertEnabled()) return await send(content)
       await actions.add(projectId, targetMessageId, content.trim())
       return true
     } catch (error) {
       reportError(error)
       return false
+    } finally {
+      submitting.current.delete(queueKey)
     }
   }
 
@@ -104,12 +112,12 @@ export function useTaskPendingInserts({
     catch (error) { reportError(error) }
   }
 
-  const send = async (selected: Insert[]) => {
-    if (!taskId || !projectId || !targetMessageId || selected.length === 0) return
-    if (channel === 'step' && (!stepRunning || !targetStepKey)) return
-    const eligible = selected.filter((item) => !sendingRef.current.has(item.id))
-    const content = eligible.map((item) => item.content.trim()).filter(Boolean).join('\n\n')
-    if (!content) return
+  const send = async (selected: Insert[] | string): Promise<boolean> => {
+    if (!taskId || !projectId || !targetMessageId || selected.length === 0) return false
+    if (channel === 'step' && (!stepRunning || !targetStepKey)) return false
+    const eligible = typeof selected === 'string' ? [] : selected.filter((item) => !sendingRef.current.has(item.id))
+    const content = typeof selected === 'string' ? selected.trim() : eligible.map((item) => item.content.trim()).filter(Boolean).join('\n\n')
+    if (!content) return false
     const ids = eligible.map((item) => item.id)
     ids.forEach((id) => sendingRef.current.add(id))
     setSendingIds((current) => [...new Set([...current, ...ids])])
@@ -124,7 +132,7 @@ export function useTaskPendingInserts({
     try {
       if (channel === 'coordinator') {
         const accepted = await taskApi.chat(taskId, content, projectId, randomUuid(), ids)
-        actions.discard(projectId, targetMessageId, ids)
+        if (ids.length) actions.discard(projectId, targetMessageId, ids)
         setHistoryMessages((current) => acknowledgeCoordinatorMessage(
           current, optimisticId, accepted.user_message_id,
         ))
@@ -142,6 +150,7 @@ export function useTaskPendingInserts({
           await Promise.all(eligible.map((item) => actions.remove(projectId, targetMessageId, item.id)))
         } catch (error) { reportError(error) }
       }
+      return true
     } catch (error) {
       if (channel === 'coordinator') unwatchPendingCompletion(projectId, { taskId })
       setHistoryMessages((current) => current.filter((message) => message.id !== optimisticId))
@@ -150,6 +159,7 @@ export function useTaskPendingInserts({
         await actions.load(projectId, targetMessageId).catch(() => undefined)
       }
       reportError(error)
+      return false
     } finally {
       ids.forEach((id) => sendingRef.current.delete(id))
       setSendingIds((current) => current.filter((id) => !ids.includes(id)))

@@ -91,7 +91,7 @@ test('nested prototype entries preserve their directory when loading linked reso
 })
 
 
-test('independent HTML resources download concurrently within a bounded pool', async () => {
+for (const source of ['html', 'css']) test(`independent ${source} resources download concurrently within a bounded pool`, async () => {
   const {window}=installDomEnvironment()
   const previous=globalThis.fetch
   const root='http://localhost/api/fs/html-resource/project/ticket/'
@@ -100,6 +100,7 @@ test('independent HTML resources download concurrently within a bounded pool', a
   const calls:string[]=[]
   globalThis.fetch=async input=>{
     const url=String(input);calls.push(url)
+    if(url.includes('index.html') && source === 'css')return new Response('<style>' + Array.from({length:12},(_,i)=>`.i${i}{background:url(${i}.png)}`).join('') + '</style>')
     if(url.includes('index.html'))return new Response(Array.from({length:12},(_,i)=>`<img src="${i}.png">`).join(''))
     active++;maxActive=Math.max(maxActive,active)
     await gate;active--
@@ -115,6 +116,7 @@ test('independent HTML resources download concurrently within a bounded pool', a
     assert.equal(beforeRelease,6)
     assert.equal(maxActive,6)
     assert.equal(calls.length,13)
-    assert.equal((html.match(/src="data:image/g)||[]).length,12)
+    if (source === 'html') assert.equal((html.match(/src="data:image/g)||[]).length,12)
+    else assert.equal((html.match(/background:url\("data:image/g)||[]).length,12)
   }finally{release();resources.dispose();globalThis.fetch=previous;await window.happyDOM.close()}
 })

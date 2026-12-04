@@ -1,5 +1,5 @@
 import SettingsHelpButton from './SettingsHelpButton'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Button from './Button'
 import Input from './Input'
 import Select from './Select'
@@ -11,25 +11,13 @@ import CustomEngineControls from './CustomEngineControls'
 import EngineRuntimeControl from './EngineRuntimeControl'
 import EngineLoginControl from './EngineLoginControl'
 import { engineApi, fetchEngineModels, invalidateEngineModels, type EngineInfo, type EngineModel, type EngineTestResult } from '../api/client'
-import { ENGINE_COLORS, engineLabel, engineDescription, sortExecutionEngines } from '../engineMeta'
+import { engineLabel, engineDescription, sortExecutionEngines } from '../engineMeta'
 import { useI18n } from '../i18n'
 import { publishEngineCatalog } from '../stores/engineAvailabilityStore'
 import { useEngineSettingsOrder } from '../hooks/useEngineSettingsOrder'
 import './EngineSettingsPanel.css'
 
-function EngineIcon({ engine }: { engine: EngineInfo }) {
-  const color = ENGINE_COLORS[engine.id] || 'var(--muted)'
-  const initials = engine.id === 'claude'
-    ? 'C'
-    : engine.id === 'codex'
-      ? '⌘'
-      : engine.id.slice(0, 2).toUpperCase()
-  return (
-    <span className="engine-settings-icon" style={{ '--engine-color': color } as CSSProperties}>
-      {initials}
-    </span>
-  )
-}
+import EngineAvatar from './EngineAvatar'
 
 interface Props {
   hidden: boolean
@@ -496,7 +484,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                   >
                     <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} size={14} />
                   </Button>
-                  <EngineIcon engine={engine} />
+                  <EngineAvatar id={engine.id} mode={engine.mode} />
                   <div
                     className="engine-settings-card-summary"
                     role="button"
@@ -518,7 +506,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                           {t('onboarding.compatibleEngine')}
                         </span>
                       )}
-                      {engine.mode && (
+                      {engine.mode && engine.mode !== 'cli' && (
                         <span className="engine-settings-mode-badge">
                           {engine.mode}
                         </span>

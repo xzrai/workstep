@@ -344,7 +344,25 @@ class SkillCenter:
                 entries[skill.skill_id] = dict(previous)
             for key in legacy_ids:
                 del entries[key]
-            if skill.skill_id in entries and any(
+        stale_ids = {
+            key for key, entry in entries.items()
+            if key not in discovered and entry.get("source") not in ("project", "gateway")
+        }
+        skills_root = self._paths(project_root)[0]
+        active_destinations = {
+            entry.get("destination") or entry.get("name")
+            for key, entry in entries.items() if key not in stale_ids and entry.get("enabled")
+        }
+        for key in stale_ids:
+            stale = entries.pop(key)
+            name = stale.get("destination") or stale.get("name")
+            if (stale.get("enabled") and name and Path(name).name == name
+                    and name != ".." and name not in active_destinations):
+                mirror = skills_root / name
+                if mirror.is_dir() and not mirror.is_symlink():
+                    shutil.rmtree(mirror)
+        for skill in discovered_list:
+            if skill.source == "builtin" and skill.skill_id in entries and any(
                 entry.get("name") == skill.name
                 and entry.get("source") != "builtin"
                 and entry.get("enabled")

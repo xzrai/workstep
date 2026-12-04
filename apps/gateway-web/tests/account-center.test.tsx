@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { MemoryRouter } from 'react-router-dom'
+import { AccountSocialLogins } from '../src/AccountSocialLogins'
 import { AccountPage } from '../src/AccountPage'
 const dom = new JSDOM('<!doctype html><html><body></body></html>', {url:'https://gateway.test/account'})
 Object.assign(globalThis,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,MutationObserver:dom.window.MutationObserver,Event:dom.window.Event})
@@ -59,4 +60,16 @@ test('usage period refresh has an actionable error and does not request administ
  fireEvent.click(screen.getByRole('button',{name:'近 7 天'}))
  await waitFor(()=>assert.ok(reads.includes('/api/account/usage?days=7')))
  assert.ok(reads.every(url=>!url.startsWith('/api/admin/')))
+})
+
+test('bound Google has a status and only unbound GitHub offers binding',async()=>{
+ globalThis.fetch=async(input)=>{
+  assert.equal(String(input),'/api/account/login-sources')
+  return Response.json({sources:[{id:'google',provider:'google',bound:true,binding_id:'g1'},{id:'github',provider:'github',bound:false}]})
+ }
+ render(<AccountSocialLogins csrf="csrf"/>)
+ await screen.findByText('已绑定')
+ assert.ok(Boolean(screen.getByRole('button',{name:'解绑 Google'})))
+ assert.equal(screen.queryByRole('button',{name:'绑定 Google'}) === null,true)
+ assert.ok(Boolean(screen.getByRole('button',{name:'绑定 GitHub'})))
 })

@@ -10,3 +10,14 @@
   .skill-center-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .skill-center-filter--search { grid-column: 1 / -1; }
 }
+.skill-center-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.5;
+}

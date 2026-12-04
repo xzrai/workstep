@@ -72,12 +72,35 @@ function sampleFace(state: RobotAvatarState, elapsed: number): Face {
   return shape;
 }
 
+// Decorative idle gestures only; execution status continues to come from message events.
+function ambientFace(elapsed: number, seed: number): Face {
+  const time = elapsed * (.85 + (seed % 31) / 100) + seed % 4800
+  const cycle = Math.floor(time / 4800), phase = time % 4800 / 4800
+  const random = (Math.imul(seed ^ cycle, 1664525) + 1013904223) >>> 0
+  const gesture = (random >>> 16) % 4
+  const direction = random & 1 ? 1 : -1
+  const ease = Math.sin(Math.PI * phase) ** 2
+  const shape = face([12,15.5,12,17,12,18.5], [20,15.5,20,17,20,18.5])
+  shape.pose[0] = direction * ease * (gesture === 2 ? 9 : 5)
+  shape.pose[2] = direction * ease * (gesture === 0 ? 1.4 : .5)
+  shape.pose[3] = gesture === 1 ? -ease * .8 : 0
+  shape.pose[1] = gesture === 3 ? -ease * .4 : 0
+  const blink = Math.max(0, 1 - Math.abs(phase - .68) / .035)
+  for (const [index, eye] of [shape.leftEye, shape.rightEye].entries()) {
+    const openness = 1 - .95 * (gesture === 3 && index === 1 ? 0 : blink)
+    for (const y of [1,3,5]) eye[y] = 17 + (eye[y] - 17) * openness
+  }
+  return shape
+}
+
 /** A single frame loop for one visible avatar; never re-renders the React message. */
-export function createRobotAvatarAnimator(svg: SVGSVGElement, initialState: RobotAvatarState) {
+export function createRobotAvatarAnimator(svg: SVGSVGElement, initialState: RobotAvatarState, options: { ambient?: boolean; seed?: string } = {}) {
   const paths = features.map(key => [key, svg.querySelector<SVGPathElement>(`[data-feature="${key}"]`)!] as const)
   const pose = svg.querySelector<SVGGElement>('[data-pose]')!
   const gaze = svg.querySelector<SVGGElement>('[data-gaze]')!
   const antenna = svg.querySelector<SVGCircleElement>('[data-antenna]')
+  const seed = [...(options.seed ?? "avatar")].reduce((hash, char) => (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0, 17)
+  const moving = () => isRobotActive(state) || (options.ambient && state === 'done')
   let state = initialState
   let displayed = robotFaces[state]
   let from = displayed
@@ -100,7 +123,7 @@ export function createRobotAvatarAnimator(svg: SVGSVGElement, initialState: Robo
     frame = null
   }
   function schedule() {
-    if (!enabled || reduced || frame !== null || (elapsed >= 280 && !isRobotActive(state))) return
+    if (!enabled || reduced || frame !== null || (elapsed >= 280 && !moving())) return
     lastTime = window.performance.now()
     frame = window.requestAnimationFrame(tick)
   }
@@ -110,13 +133,13 @@ export function createRobotAvatarAnimator(svg: SVGSVGElement, initialState: Robo
     lastTime = now
     motion += delta
     elapsed = Math.min(280, elapsed + delta)
-    const target = sampleFace(state, motion)
+    const target = options.ambient && state === 'done' ? ambientFace(motion, seed) : sampleFace(state, motion)
     const progress = elapsed / 280
     const eased = progress * progress * (3 - 2 * progress)
     draw(Object.fromEntries(Object.entries(target).map(([key, values]) => [key,
       values.map((value: number, i: number) => from[key as keyof Face][i] + (value - from[key as keyof Face][i]) * eased),
     ])) as Face)
-    if (elapsed < 280 || isRobotActive(state)) frame = window.requestAnimationFrame(tick)
+    if (elapsed < 280 || moving()) frame = window.requestAnimationFrame(tick)
   }
   draw(displayed)
   return {

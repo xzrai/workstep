@@ -14,6 +14,7 @@ import { useGatewayRecoveryStore } from '../src/stores/gatewayRecoveryStore'
 import { speechOutputApi } from '../src/api/speechOutput'
 import { loadSpeechOutputSettings, invalidateSpeechOutputSettings } from '../src/utils/speechOutputSettings'
 import { outputStatus } from './fixtures/speechOutput'
+import { useRoundtable, useRoundtableMessages } from '../src/components/roundtable/useRoundtable'
 
 class Socket {
   static OPEN = 1
@@ -516,6 +517,48 @@ test('atlas accepts knowledge rows from a successful memory CLI call on its subs
   }finally{
     await act(async()=>root.unmount())
     globalThis.WebSocket=original
+    await window.happyDOM.close()
+  }
+})
+
+
+test('an open roundtable subscribes and receives public chunks through the real WebSocket hook', async () => {
+  const { window } = installDomEnvironment()
+  const originalSocket = globalThis.WebSocket
+  const originalFetch = globalThis.fetch
+  const originalProject = useProjectStore.getState()
+  const originalList = useChatListStore.getState()
+  useProjectStore.setState({ activeProject: null })
+  useChatListStore.setState({ sessionsByProject: {} })
+  globalThis.WebSocket = Socket as never
+  Socket.instances = []
+  const sessionId = 'socket-roundtable'
+  globalThis.fetch = async input => Response.json(String(input).includes('/roundtable') ? {
+    session_id: sessionId, members: [], topic: null, rounds: [], messages: [], drafts: [],
+  } : {})
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  function Harness() { useWebSocket(); useRoundtable('fixture', sessionId, () => {}); return null }
+  try {
+    await act(async () => root.render(<Harness />))
+    const socket = Socket.instances[0]
+    await act(async () => socket.open())
+    assert.equal(socket.sent.some(frame => frame.type === 'subscribe'
+      && Array.isArray(frame.session_ids) && frame.session_ids.includes(sessionId)), true)
+    const event = { project_id: 'fixture', session_id: sessionId, channel: 'roundtable',
+      messageId: 'live', actor: { id: 'dev', name: '开发' } }
+    await act(async () => {
+      socket.receive({ ...event, type: 'TEXT_MESSAGE_START', role: 'assistant' })
+      socket.receive({ ...event, type: 'TEXT_MESSAGE_CHUNK', delta: '正文正在流式显示。' })
+    })
+    assert.equal(useRoundtableMessages.getState().sessions[sessionId].messages[0].content, '正文正在流式显示。')
+    await act(async () => socket.receive({ ...event, project_id: 'other', type: 'TEXT_MESSAGE_CHUNK', delta: 'wrong project' }))
+    assert.equal(useRoundtableMessages.getState().sessions[sessionId].messages[0].content, '正文正在流式显示。')
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.WebSocket = originalSocket
+    globalThis.fetch = originalFetch
+    useProjectStore.setState(originalProject)
+    useChatListStore.setState(originalList)
     await window.happyDOM.close()
   }
 })

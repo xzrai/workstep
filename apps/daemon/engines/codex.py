@@ -12,6 +12,7 @@ from contextlib import suppress
 from typing import AsyncIterator
 
 from engines.codex_cli_events import CodexCLIEventMapper, _is_codex_terminal_event
+from engines.codex_cli_rollout import last_denied_item
 from engines.codex_compaction import compact_codex_thread
 from engines.codex_runtime_model import rollout_size, runtime_compaction_event, runtime_model_event
 from engines.core.base import EngineSkillPolicy
@@ -49,10 +50,6 @@ from engines._config.codex import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _noop_publish(_event: InternalEvent) -> None:
-    """CLI 引擎的事件由 ``_parse_stdout`` 直接 yield，无需再入队。"""
 
 
 _SANDBOX_ESCALATION = {
@@ -184,12 +181,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             display="Codex CLI",
         )
 
-    async def list_models(self, cwd: str) -> list[EngineModel]:
-        """Read the selectable model catalog from the installed Codex CLI."""
-        binary = await asyncio.to_thread(self.resolve_binary)
-        if not binary:
-            return []
-
+    async def _model_catalog(self, binary: str, cwd: str, *, env: dict[str, str] | None = None) -> list[dict]:
         process = await asyncio.create_subprocess_exec(
             binary,
             "debug",
@@ -198,8 +190,16 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             stderr=asyncio.subprocess.PIPE,
             cwd=cwd,
             limit=1024 * 256,
+            env=env,
         )
-        stdout, stderr = await process.communicate()
+        try:
+            stdout, stderr = await process.communicate()
+        except asyncio.CancelledError:
+            if process.returncode is None:
+                with suppress(ProcessLookupError):
+                    process.kill()
+                await process.wait()
+            raise
         if process.returncode != 0:
             detail = stderr.decode(errors="replace").strip()
             raise RuntimeError(detail or "Codex CLI failed to read the model list")
@@ -213,6 +213,14 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
         if not isinstance(models, list):
             raise RuntimeError("Codex CLI returned an invalid model list")
 
+        return [row for row in models if isinstance(row, dict) and row.get("slug")]
+
+    async def list_models(self, cwd: str) -> list[EngineModel]:
+        """Read the selectable model catalog from the installed Codex CLI."""
+        binary = await asyncio.to_thread(self.resolve_binary)
+        if not binary:
+            return []
+        models = await self._model_catalog(binary, cwd)
         return [
             EngineModel(
                 id=str(model["slug"]),
@@ -221,9 +229,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                 supported_reasoning_efforts=codex_model_efforts(model),
             )
             for model in models
-            if isinstance(model, dict)
-            and model.get("slug")
-            and model.get("visibility") == "list"
+            if model.get("visibility") == "list"
         ]
 
     # --- Config schema (backend-driven settings form) ---
@@ -379,8 +385,36 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                 "message": "Codex CLI native image input only supports local image paths",
             })
             return
+        if codex_config.get("service_tier") == "ultrafast" and model:
+            env = (
+                provider_runtime.child_env()
+                if provider_runtime.provider_id or provider_runtime.has_execution_context else None
+            )
+            catalog = await self._model_catalog(binary, cwd, env=env)
+            selected = next((row for row in catalog if row["slug"] == model), {})
+            tiers = selected.get("service_tiers")
+            if isinstance(tiers, list) and not any(
+                isinstance(tier, dict) and tier.get("id") == "ultrafast" for tier in tiers
+            ):
+                yield InternalEvent(type="error", data={
+                    "message": f"Codex CLI model {model} does not support the ultrafast service tier.",
+                })
+                return
         image_paths = [image.path for image in images or []]
+        interactive_sandbox = (
+            codex_config["approval_policy"] == "on-request"
+            and codex_config["sandbox_mode"] != "danger-full-access"
+            and self.runtime_permission_decision() is None
+        )
         run_prompt = prompt
+        if interactive_sandbox:
+            from services.prompt_sections import prompt_section
+            run_prompt += "\n\n" + prompt_section(
+                "codex_shell_results",
+                "In code mode, forward shell results with text(JSON.stringify(result)), where result "
+                "is the unmodified return value of a direct tools.exec_command call. On a filesystem "
+                "permission denial, stop using tools for this turn so WorkStep can request approval.",
+            )
         resume_session = session_id or None
         self._escalate_sandbox = False
         self._permission_signatures.clear()
@@ -497,7 +531,11 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             restart_content: str | None = None
             produced_output = False
             saw_compacted = False
-            async for event in self._parse_stdout(live_message_queue, model_since=model_since, codex_home=codex_home):
+            async for event in self._parse_stdout(
+                live_message_queue, model_since=model_since, codex_home=codex_home,
+                rollout_offset=compaction_offset,
+                approval_cwd=cwd if interactive_sandbox and codex_config["sandbox_mode"] != "danger-full-access" else None,
+            ):
                 yield event
                 if event.type == "compacted":
                     saw_compacted = True
@@ -506,6 +544,10 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                     restart_content = str(event.data.get("content") or "")
                 elif event.type != "status":
                     produced_output = True
+
+            if not self._running:
+                await stderr_task
+                return
 
             if restart_content is None and live_message_queue is not None:
                 # 进程已结束但队列中仍有插入消息（执行刚完成即插入）：
@@ -543,8 +585,10 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                 continue
 
             exit_code = await self._process.wait()
-            self._running = False
             await stderr_task
+            if not self._running:
+                return
+            self._running = False
             active_thread_id = self._thread_id or resume_session or ""
             model_event = await runtime_model_event(active_thread_id, model_since, codex_home)
             if model_event:
@@ -628,6 +672,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
         self,
         live_message_queue: asyncio.Queue | None = None,
         *, model_since: float | None = None, codex_home: str | None = None,
+        rollout_offset: int = 0, approval_cwd: str | None = None,
     ) -> AsyncIterator[InternalEvent]:
         """Parse Codex JSONL stdout, polling the live message queue.
 
@@ -638,6 +683,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
         assert self._process is not None
         unphased = UnphasedMessageClassifier()
         model_attempts = 0
+        rollout_thread = None
         while True:
             if live_message_queue is not None and not live_message_queue.empty():
                 message_id, content = live_message_queue.get_nowait()
@@ -680,9 +726,8 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             if obj.get("type") == "thread.started":
                 # codex exec JSONL 在 thread.started 携带真实 thread_id，
                 # 作为本次运行的会话标识（重跑可经 `codex exec resume` 复用）。
-                self._thread_id = (
-                    str(obj.get("thread_id") or "") or str(uuid.uuid4())
-                )
+                rollout_thread = str(obj.get("thread_id") or "")
+                self._thread_id = rollout_thread or str(uuid.uuid4())
                 yield InternalEvent(
                     type="session_started",
                     data={"session_id": self._thread_id},
@@ -700,6 +745,17 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                 for child_event in codex_subagent_events(item):
                     for event in unphased.offer(child_event, split=True):
                         yield event
+            recovered_denial = False
+            if obj.get("type") == "turn.completed" and approval_cwd and rollout_thread:
+                denied = await asyncio.to_thread(
+                    last_denied_item, rollout_thread, codex_home, rollout_offset, approval_cwd,
+                )
+                if denied:
+                    usage = self._map_event(obj)
+                    if usage:
+                        yield usage
+                    recovered_denial = True
+                    obj = {"type": "item.completed", "item": denied}
             event = self._map_event(obj)
             if event is None:
                 continue
@@ -719,11 +775,13 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                 # 之后以 live_message 触发 spawn 的「终止 + resume 重启」流程。
                 tool_call = event.data.get("tool_call") or {}
                 raw_input = tool_call.get("raw_input") or {}
-                command = str(raw_input.get("command") or "")[:120]
+                command = str(raw_input.get("command") or "")
                 tool_use_id = str(tool_call.get("tool_call_id") or "")
                 interaction_id = str(event.data.get("interaction_id") or "")
                 signature = self._permission_signatures.pop(interaction_id, "")
                 runtime_decision = self.runtime_permission_decision()
+                if recovered_denial and runtime_decision is not None:
+                    continue
                 if runtime_decision is not None:
                     if runtime_decision:
                         self._escalate_sandbox = True
@@ -745,7 +803,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                     live_event = InternalEvent(type="live_message", data={
                         "message_id": f"approval:{tool_use_id or 'unknown'}",
                         "content": (
-                            f"The user rejected this command: {command}. Use another approach or skip it."
+                            f"The user rejected this command: {command}. Skip this operation and continue with the remaining work. "
                             f"The same command will be rejected automatically for this run."
                         ),
                         "status": "delivered",
@@ -756,8 +814,11 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                     for item_event in unphased.flush():
                         yield item_event
                     return
-                yield event
-                response = await self.request_interaction(event, _noop_publish)
+                with self.pending_interaction(event) as decision:
+                    yield event
+                    response = await decision
+                if not self._running or (response.get("outcome") or {}).get("outcome") == "cancelled":
+                    return
                 outcome = response.get("outcome") or {}
                 option_id = str(outcome.get("option_id") or "")
                 if option_id == "allow_once":
@@ -770,11 +831,11 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                     if option_id == "reject_for_session" and signature:
                         self._session_reject.add(signature)
                         content = (
-                            f"The user rejected this command: {command}. Use another approach or skip it."
+                            f"The user rejected this command: {command}. Skip this operation and continue with the remaining work. "
                             f"The same command will be rejected automatically for this run."
                         )
                     else:
-                        content = f"The user rejected this command: {command}. Use another approach or skip it."
+                        content = f"The user rejected this command: {command}. Skip this operation and continue with the remaining work."
                 live_event = InternalEvent(type="live_message", data={
                     "message_id": f"approval:{tool_use_id or 'unknown'}",
                     "content": content,
@@ -793,6 +854,9 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             yield event
 
     async def stop(self) -> None:
+        for decision in getattr(self, "_pending_interaction_responses", {}).values():
+            if not decision.done():
+                decision.set_result({"outcome": {"outcome": "cancelled"}})
         await super().stop()
 
     async def inject_response(self, tool_use_id: str, content: str) -> None:

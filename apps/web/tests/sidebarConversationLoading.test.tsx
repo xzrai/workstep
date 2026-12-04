@@ -158,6 +158,10 @@ for (const width of [320, 390, 1023]) for (const remote of [false, true]) test(`
       { id: 'restored-session', title: '恢复后的对话', project_id: 'restored', workflow_id: '', engine: 'codex', message_count: 1 },
     ] })))
     assert.match(container.querySelector('.layout-session-list')!.textContent!, /恢复后的对话/)
+    await close()
+    await open()
+    assert.equal(calls.length, 2, 'opening the drawer again reuses the successfully loaded list')
+    assert.match(container.querySelector('.layout-session-list')!.textContent!, /恢复后的对话/)
   } finally {
     await act(async () => root.unmount())
     globalThis.fetch = oldFetch; globalThis.WebSocket = oldSocket

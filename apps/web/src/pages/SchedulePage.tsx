@@ -1,6 +1,7 @@
+import { useScheduleRunPage } from '../hooks/useScheduleRunPage'
 import { reviewOverridesForSubmit, reviewOverridesValid, scheduleRuleNumbersValid } from '../utils/numericConfigValidation'
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 
@@ -26,7 +27,7 @@ import TaskDetail from './TaskDetail'
 import './SchedulePage.css'
 import {
   scheduleApi, workflowApi,
-  type ProjectSchedule, type SchedulePayload, type ScheduleRule, type ScheduleRun,
+  type ProjectSchedule, type SchedulePayload, type ScheduleRule,
 } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { useProjectStore } from '../stores/projectStore'
@@ -85,9 +86,6 @@ export default function SchedulePage({ onClose, onCountChange, project, headerTa
   const [listType, setListType] = useState<'once' | 'recurring'>('recurring')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const [runsRevision, refreshRuns] = useReducer((value: number) => value + 1, 0)
-  const [runs, setRuns] = useState<ScheduleRun[]>([])
-  const [runFilter, setRunFilter] = useState('all')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -155,21 +153,7 @@ export default function SchedulePage({ onClose, onCountChange, project, headerTa
 
   useEffect(() => { void load() }, [load])
 
-  useEffect(() => {
-    if (!projectId || !selectedId) { setRuns([]); return }
-    let active = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const refresh = async () => {
-      try {
-        const result = await scheduleApi.runs(projectId, selectedId)
-        if (!active) return
-        setRuns(result.runs)
-        if (result.runs.some(run => run.status === 'queued' || run.status === 'running')) timer = setTimeout(() => void refresh(), 1500)
-      } catch (cause) { if (active) setError((cause as Error).message) }
-    }
-    void refresh()
-    return () => { active = false; clearTimeout(timer) }
-  }, [projectId, selectedId, runsRevision])
+  const history = useScheduleRunPage(projectId, selectedId, setError)
 
   useEffect(() => {
     if (!projectId || !workflowId) { setSteps([]); return }
@@ -366,10 +350,6 @@ export default function SchedulePage({ onClose, onCountChange, project, headerTa
     finally { setSaving(false) }
   }
 
-  const filteredRuns = useMemo(
-    () => runs.filter((run) => runFilter === 'all' || run.status === runFilter),
-    [runs, runFilter],
-  )
   const header = <div className="schedule-header" style={{ height: 52, padding: '0 18px', display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid var(--border-soft)' }}>
         {(selected || creating) && <Button className="schedule-mobile-back" variant="ghost" onClick={() => { if (testOpen) { closeTest(); return } setCreating(false); setSelectedId(null); fill(null) }} aria-label={t('schedules.back')}><Icon name="chevron-right" size={16} style={{ transform: 'rotate(180deg)' }} /></Button>}
         {!onClose && <Button variant="ghost" onClick={() => navigate('/tasks')}><Icon name="chevron-right" size={14} style={{ transform: 'rotate(180deg)' }} /> {t('schedules.back')}</Button>}
@@ -559,7 +539,7 @@ export default function SchedulePage({ onClose, onCountChange, project, headerTa
 
           <ScheduleNotificationEditor key={`${projectId}:${selectedId || 'new'}`} projectId={projectId} initialValue={selected?.notification}
             onChange={(state, automatic) => { if (automatic) acceptDefaults('notification', state.value); setNotification(state) }} />
-          {canManage && <div className="schedule-save-row">{selected && <ScheduleRunNowButton key={`${projectId}:${selected.id}`} projectId={projectId} scheduleId={selected.id} disabled={saving || selected.status === 'invalid'} running={runs.some(run => run.schedule_id === selected.id && (run.status === 'queued' || run.status === 'running'))} onStarted={refreshRuns} />}<Button variant="primary" loading={saving} disabled={!numericConfigValid || !notification.valid || preview.next.length === 0 || (generation === 'agent' ? !instruction.trim() : !workflowId)} onClick={() => void save()}>{t('common.save')}</Button></div>}
+          {canManage && <div className="schedule-save-row">{selected && <ScheduleRunNowButton key={`${projectId}:${selected.id}`} projectId={projectId} scheduleId={selected.id} disabled={saving || selected.status === 'invalid'} running={history.running} onStarted={history.refresh} />}<Button variant="primary" loading={saving} disabled={!numericConfigValid || !notification.valid || preview.next.length === 0 || (generation === 'agent' ? !instruction.trim() : !workflowId)} onClick={() => void save()}>{t('common.save')}</Button></div>}
           </>}
           </fieldset>)}
         </main>
@@ -587,9 +567,15 @@ export default function SchedulePage({ onClose, onCountChange, project, headerTa
             </div>
           ) : (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}><strong style={{ fontSize: 'calc(14px * var(--font-scale))' }}>{t('schedules.runs')}</strong><div style={{ flex: 1 }} /><Select value={runFilter} onChange={(event) => setRunFilter(event.target.value)} style={{ width: 130 }}><option value="all">{t('schedules.all')}</option>{['queued', 'running', 'created', 'succeeded', 'failed', 'skipped', 'stopped'].map((status) => <option key={status} value={status}>{t(`schedules.status_${status}` as any)}</option>)}</Select></div>
-              {filteredRuns.length === 0 && <div style={{ color: 'var(--meta)', fontSize: 'calc(13px * var(--font-scale))', padding: 16 }}>{t('schedules.noRuns')}</div>}
-              {filteredRuns.map((run) => <div key={run.id} style={{ border: '1px solid var(--border-soft)', borderRadius: 8, padding: 11, marginBottom: 8, fontSize: 'calc(12px * var(--font-scale))' }}><div style={{ display: 'flex', alignItems: 'center' }}><span style={{ color: statusColors[run.status], fontWeight: 600 }}>{t(`schedules.status_${run.status}` as any)}</span><span style={{ flex: 1 }} /><span style={{ color: 'var(--meta)' }}>{formatDate(run.scheduled_for)}</span></div>{run.reason && <div style={{ color: 'var(--danger)', marginTop: 6 }}>{run.reason}</div>}{selected?.task_template.mode === 'agent' && <ScheduleRunJson run={run} />}{run.session_id && <Button size="sm" className="schedule-run-task-link" onClick={() => { navigate(`/chat?project=${encodeURIComponent(activeProject?.name || '')}&session=${encodeURIComponent(run.session_id!)}`); onClose?.() }}>{t('schedules.openSession')}</Button>}<ScheduleRunNotification canRetry={canManage} projectId={projectId} scheduleId={selectedId || ''} run={run} onRetried={async () => { if (selectedId) setRuns((await scheduleApi.runs(projectId, selectedId)).runs) }} />{(run.created_tasks?.length ? run.created_tasks : run.task_id ? [{ id: run.task_id, title: '' }] : []).map(task => <Button key={task.id} className="schedule-run-task-link" size="sm" onClick={async () => { if (!project) await fetchTasks(projectId, task.workflow_id || selected?.workflow_id); setFocusMessageId(run.assistant_message_id || undefined); setTaskId(task.id) }}>{task.title || t('schedules.openTask')}</Button>)}</div>)}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}><strong style={{ fontSize: 'calc(14px * var(--font-scale))' }}>{t('schedules.runs')}</strong><div style={{ flex: 1 }} /><Select value={history.filter} onChange={(event) => history.setFilter(event.target.value)} style={{ width: 130 }}><option value="all">{t('schedules.all')}</option>{['queued', 'running', 'created', 'succeeded', 'failed', 'skipped', 'stopped'].map((status) => <option key={status} value={status}>{t(`schedules.status_${status}` as any)}</option>)}</Select></div>
+              <div className="schedule-run-list" key={history.pageKey} tabIndex={0} role="region" aria-label={t('schedules.runs')}>
+              {history.loaded && history.runs.length === 0 && <div style={{ color: 'var(--meta)', fontSize: 'calc(13px * var(--font-scale))', padding: 16 }}>{t('schedules.noRuns')}</div>}
+              {history.runs.map((run) => <div key={run.id} style={{ border: '1px solid var(--border-soft)', borderRadius: 8, padding: 11, marginBottom: 8, fontSize: 'calc(12px * var(--font-scale))' }}><div style={{ display: 'flex', alignItems: 'center' }}><span style={{ color: statusColors[run.status], fontWeight: 600 }}>{t(`schedules.status_${run.status}` as any)}</span><span style={{ flex: 1 }} /><span style={{ color: 'var(--meta)' }}>{formatDate(run.scheduled_for)}</span></div>{run.reason && <div style={{ color: 'var(--danger)', marginTop: 6 }}>{run.reason}</div>}{selected?.task_template.mode === 'agent' && <ScheduleRunJson run={run} />}{run.session_id && <Button size="sm" className="schedule-run-task-link" onClick={() => { navigate(`/chat?project=${encodeURIComponent(activeProject?.name || '')}&session=${encodeURIComponent(run.session_id!)}`); onClose?.() }}>{t('schedules.openSession')}</Button>}<ScheduleRunNotification canRetry={canManage} projectId={projectId} scheduleId={selectedId || ''} run={run} onRetried={history.refresh} />{(run.created_tasks?.length ? run.created_tasks : run.task_id ? [{ id: run.task_id, title: '' }] : []).map(task => <Button key={task.id} className="schedule-run-task-link" size="sm" onClick={async () => { if (!project) await fetchTasks(projectId, task.workflow_id || selected?.workflow_id); setFocusMessageId(run.assistant_message_id || undefined); setTaskId(task.id) }}>{task.title || t('schedules.openTask')}</Button>)}</div>)}
+              </div>
+              {(history.page > 0 || history.hasMore) && <div className="schedule-run-pagination">
+                <Button size="sm" disabled={history.page === 0} onClick={() => history.setPage(history.page - 1)}>{t('digitalMemoryView.previousPage')}</Button>
+                <Button size="sm" disabled={!history.hasMore} onClick={() => history.setPage(history.page + 1)}>{t('digitalMemoryView.nextPage')}</Button>
+              </div>}
             </>
           ))}
         </section>

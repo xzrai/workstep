@@ -69,3 +69,10 @@ test('treats a bottom-landing scroll as an auto shrink clamp, not a user scroll-
     clientHeight: 300,
   }), false)
 })
+
+test('keyboard dismissal can clamp the old bottom while the streaming reply keeps growing', () => {
+  assert.equal(isAutoShrinkClamp({
+    scrollTop: 520, prevScrollTop: 700,
+    scrollHeight: 1020, prevScrollHeight: 1000, clientHeight: 500,
+  }), true)
+})

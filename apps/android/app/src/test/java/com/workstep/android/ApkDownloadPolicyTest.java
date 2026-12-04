@@ -7,6 +7,13 @@ import org.junit.Test;
 
 public class ApkDownloadPolicyTest {
     @Test
+    public void onlyOwnPackageOffersInstallationAfterSaving() {
+        assertTrue(ApkDownloadPolicy.shouldOfferInstall("com.workstep.android", "com.workstep.android"));
+        assertFalse(ApkDownloadPolicy.shouldOfferInstall("com.workstep.android", "com.workstep.mobile"));
+        assertFalse(ApkDownloadPolicy.shouldOfferInstall("com.workstep.android", null));
+    }
+
+    @Test
     public void interceptsApksAndLeavesOtherDownloadsAlone() {
         assertTrue(ApkDownloadPolicy.isApk("app-debug.apk", "application/octet-stream"));
         assertTrue(ApkDownloadPolicy.isApk("WorkStep.APK", null));

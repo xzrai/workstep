@@ -4,12 +4,14 @@ import test, { mock } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import SmoothMessageHeight from '../src/components/SmoothMessageHeight'
 import StreamRevealText from '../src/components/StreamRevealText'
 import MarkdownContent from '../src/components/MarkdownContent'
 import ChatMessageBubble from '../src/components/ChatMessageBubble'
 import MessageTimeline from '../src/components/MessageTimeline'
 import { MarkdownAssetUrlProvider } from '../src/contexts/MarkdownAssetUrlContext'
 import { I18nProvider } from '../src/i18n'
+import { StreamingMarkdownParser } from '../src/markdown/streamingMarkdown'
 
 function frameClock() {
   let time=0, id=0
@@ -222,6 +224,17 @@ test('large multi-paragraph snapshots reveal only the final source window', asyn
   const {window,document}=installDomEnvironment()
   const clock=frameClock(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
   const content=('正文 **强调** 与 [链接](https://example.com)，继续完整显示。\n\n').repeat(200)
+  const workerDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
+  class TestWorker {
+    parser = new StreamingMarkdownParser()
+    onmessage?: (event: { data: { id: number; patch: string } }) => void
+    postMessage(job: { id: number; content: string; append?: boolean; incompleteCitation?: string }) {
+      const patch = this.parser.parse(job.content, Boolean(job.append), job.incompleteCitation)
+      queueMicrotask(() => this.onmessage?.({ data: { id: job.id, patch: JSON.stringify(patch) } }))
+    }
+    terminate() {}
+  }
+  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: TestWorker })
   try {
     await act(async()=>root.render(<I18nProvider><MarkdownContent content={content} streaming animateReveal/></I18nProvider>))
     assert.equal(host.querySelectorAll('p').length,200)
@@ -231,6 +244,8 @@ test('large multi-paragraph snapshots reveal only the final source window', asyn
     await clock.advance(90)
     assert.equal(clock.size,0)
   } finally {
+    if (workerDescriptor) Object.defineProperty(globalThis, 'Worker', workerDescriptor)
+    else Reflect.deleteProperty(globalThis, 'Worker')
     await act(async()=>root.unmount());clock.restore();await window.happyDOM.close()
   }
 })
@@ -413,4 +428,20 @@ test('settled history text does not register selection readers for every Markdow
     document.dispatchEvent(new window.Event('selectionchange'))
     assert.equal(reads,0,'inactive leaves must not compete with composer selection')
   } finally {await act(async()=>root.unmount());spy.mock.restore();await window.happyDOM.close()}
+})
+
+test('a streaming mobile message keeps its native height while the keyboard resizes the viewport', async () => {
+  const { window, document } = installDomEnvironment()
+  window.happyDOM.setViewport({ width: 390, height: 844 })
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<SmoothMessageHeight active>正文</SmoothMessageHeight>))
+    await act(async () => window.happyDOM.setViewport({ width: 390, height: 524 }))
+    assert.equal(host.querySelector('.smooth-message-height.is-live') !== null, false)
+    assert.equal(host.textContent, '正文')
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
 })

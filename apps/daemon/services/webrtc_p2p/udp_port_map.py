@@ -34,6 +34,7 @@ class PortMappingLease:
     nonce: bytes = b""
     control_url: str = ""
     service_type: str = ""
+    lease_seconds: int = 600
 
 
 class _UdpInbox(asyncio.DatagramProtocol):
@@ -121,18 +122,19 @@ def _pcp_map_request(local_ip: str, internal_port: int, external_port: int, life
     return header + body
 
 
-def _parse_pcp_map_response(data: bytes, nonce: bytes, internal_port: int) -> tuple[str, int] | None:
+def _parse_pcp_map_response(data: bytes, nonce: bytes, internal_port: int) -> tuple[str, int, int] | None:
     if len(data) < 60 or data[0] != 2 or data[1] != 0x81 or data[3] != 0:
         return None
     if data[24:36] != nonce or data[36] != 17:
         return None
+    granted_lifetime = struct.unpack("!I", data[4:8])[0]
     resp_internal, assigned_port = struct.unpack("!HH", data[40:44])
     if resp_internal != internal_port or not 1 <= assigned_port <= 65535:
         return None
     ext_raw = data[44:60]
     if not ext_raw.startswith(_IPV4_MAPPED_PREFIX):
         return None
-    return str(IPv4Address(ext_raw[12:16])), assigned_port
+    return str(IPv4Address(ext_raw[12:16])), assigned_port, granted_lifetime
 
 
 async def _try_pcp(
@@ -145,9 +147,12 @@ async def _try_pcp(
     pmp_port: int,
     timeout: float,
     lease_seconds: int,
+    nonce: bytes | None = None,
+    requested_external_port: int | None = None,
 ) -> PortMappingLease | None:
-    nonce = secrets.token_bytes(12)
-    request = _pcp_map_request(local_ip, internal_port, internal_port, lease_seconds, nonce)
+    nonce = nonce or secrets.token_bytes(12)
+    ext_req = requested_external_port if requested_external_port is not None else internal_port
+    request = _pcp_map_request(local_ip, internal_port, ext_req, lease_seconds, nonce)
     transport, inbox = await _open_udp(local_ip, interface)
     try:
         target = (gateway, pmp_port)
@@ -160,11 +165,12 @@ async def _try_pcp(
                 parsed = _parse_pcp_map_response(data, nonce, internal_port)
                 if parsed is None:
                     return None
-                ext_host, ext_port = parsed
+                ext_host, ext_port, granted_lifetime = parsed
                 if ext_host != expected_external_host:
                     # Reject double-NAT / mismatched WAN IP and release the temporary mapping.
                     transport.sendto(_pcp_map_request(local_ip, internal_port, 0, 0, nonce), target)
                     return None
+                effective_lease = max(30, granted_lifetime) if granted_lifetime > 0 else lease_seconds
                 return PortMappingLease(
                     protocol="pcp",
                     external_host=ext_host,
@@ -174,6 +180,7 @@ async def _try_pcp(
                     local_ip=local_ip,
                     interface=interface,
                     nonce=nonce,
+                    lease_seconds=effective_lease,
                 )
     except (TimeoutError, OSError):
         return None
@@ -191,6 +198,7 @@ async def _try_nat_pmp(
     pmp_port: int,
     timeout: float,
     lease_seconds: int,
+    requested_external_port: int | None = None,
 ) -> PortMappingLease | None:
     transport, inbox = await _open_udp(local_ip, interface)
     try:
@@ -212,16 +220,18 @@ async def _try_nat_pmp(
                     return None
                 break
             # RFC 6886 §3.3: request UDP port mapping (opcode 1).
-            transport.sendto(struct.pack("!BBHHHI", 0, 1, 0, internal_port, internal_port, lease_seconds), target)
+            ext_req = requested_external_port if requested_external_port is not None else internal_port
+            transport.sendto(struct.pack("!BBHHHI", 0, 1, 0, internal_port, ext_req, lease_seconds), target)
             while True:
                 data, source = await inbox.packets.get()
                 if source != target:
                     continue
                 if len(data) != 16 or data[0] != 0 or data[1] != 129:
                     return None
-                result_code, _epoch, resp_int, ext_port, _life = struct.unpack("!HIHHI", data[2:16])
+                result_code, _epoch, resp_int, ext_port, granted_life = struct.unpack("!HIHHI", data[2:16])
                 if result_code != 0 or resp_int != internal_port or not 1 <= ext_port <= 65535:
                     return None
+                effective_lease = max(30, granted_life) if granted_life > 0 else lease_seconds
                 return PortMappingLease(
                     protocol="nat-pmp",
                     external_host=ext_host,
@@ -230,6 +240,7 @@ async def _try_nat_pmp(
                     gateway=gateway,
                     local_ip=local_ip,
                     interface=interface,
+                    lease_seconds=effective_lease,
                 )
     except (TimeoutError, OSError):
         return None
@@ -390,6 +401,7 @@ async def _try_upnp_igd(
                             interface=interface,
                             control_url=control_url,
                             service_type=service_type,
+                            lease_seconds=lease_seconds,
                         )
     except (TimeoutError, OSError, httpx.HTTPError):
         return None
@@ -405,7 +417,7 @@ async def try_map_udp_port(
     ssdp_addr: tuple[str, int] = SSDP_ADDR,
     enable_upnp: bool = True,
     timeout: float = 1.0,
-    lease_seconds: int = 120,
+    lease_seconds: int = 600,
 ) -> PortMappingLease | None:
     """Try PCP, NAT-PMP, then UPnP IGD; accept only a single-NAT mapping matching STUN public IP."""
     if not 1 <= internal_port <= 65535 or not _is_global_ipv4(expected_external_host):
@@ -458,6 +470,97 @@ async def try_map_udp_port(
             lease_seconds=lease_seconds,
         )
     return None
+
+
+async def renew_udp_port_mapping(
+    lease: PortMappingLease,
+    *,
+    pmp_port: int = DEFAULT_PMP_PORT,
+    timeout: float = 1.0,
+) -> PortMappingLease | None:
+    """Best-effort renewal of an active PCP, NAT-PMP, or UPnP UDP port mapping."""
+    try:
+        if lease.protocol == "pcp":
+            return await _try_pcp(
+                lease.internal_port,
+                lease.external_host,
+                lease.gateway,
+                lease.local_ip or "0.0.0.0",
+                lease.interface,
+                pmp_port=pmp_port,
+                timeout=timeout,
+                lease_seconds=max(60, lease.lease_seconds),
+                nonce=lease.nonce or None,
+                requested_external_port=lease.external_port,
+            )
+        if lease.protocol == "nat-pmp":
+            return await _try_nat_pmp(
+                lease.internal_port,
+                lease.external_host,
+                lease.gateway,
+                lease.local_ip or "0.0.0.0",
+                lease.interface,
+                pmp_port=pmp_port,
+                timeout=timeout,
+                lease_seconds=max(60, lease.lease_seconds),
+                requested_external_port=lease.external_port,
+            )
+        if lease.protocol == "upnp" and lease.control_url and lease.service_type:
+            import httpx
+
+            async with asyncio.timeout(timeout):
+                async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+                    mapped_xml = await _soap_call(
+                        client,
+                        lease.control_url,
+                        lease.service_type,
+                        "AddPortMapping",
+                        {
+                            "NewRemoteHost": "",
+                            "NewExternalPort": lease.external_port,
+                            "NewProtocol": "UDP",
+                            "NewInternalPort": lease.internal_port,
+                            "NewInternalClient": lease.local_ip,
+                            "NewEnabled": 1,
+                            "NewPortMappingDescription": "WorkStepUDPProbe",
+                            "NewLeaseDuration": max(60, lease.lease_seconds),
+                        },
+                    )
+                    if mapped_xml is not None:
+                        return lease
+    except Exception:
+        pass
+    return None
+
+
+async def run_port_mapping_renewal_loop(
+    *,
+    get_lease,
+    set_lease,
+    stop_event: asyncio.Event,
+    renew_fn=renew_udp_port_mapping,
+    min_interval: float = 15.0,
+    interval_scale: float = 0.5,
+) -> None:
+    """Periodically renew a router UDP port mapping at half-life until stop_event is set."""
+    while not stop_event.is_set():
+        lease = get_lease()
+        if lease is None:
+            return
+        delay = max(min_interval, float(lease.lease_seconds) * interval_scale)
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=delay)
+            return
+        except TimeoutError:
+            pass
+        if stop_event.is_set():
+            return
+        current = get_lease()
+        if current is None:
+            return
+        renewed = await renew_fn(current)
+        if renewed is not None and not stop_event.is_set():
+            set_lease(renewed)
 
 
 async def release_udp_port_mapping(

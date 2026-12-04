@@ -209,6 +209,7 @@ def get_available_engines() -> list[dict]:
             elif backend in {
                 "claude_agent_sdk",
                 "codex_sdk",
+                "cursor",
                 "deepseek_harness",
                 "qoder_sdk",
                 "tau",

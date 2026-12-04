@@ -46,7 +46,7 @@ async def read_message(manager, session_id: str, message_id: str, project_id: st
             )
 
             message.update(message_metadata(json.loads(row.context_json or "{}")))
-            message.update(process_metadata(row))
+            message.update(process_metadata(row, project_id=project.id, session_id=session_id))
             message["prompt"] = row.prompt
             restore_legacy_recipients(session_id, [message])
             restore_legacy_assignments(session_id, [message])

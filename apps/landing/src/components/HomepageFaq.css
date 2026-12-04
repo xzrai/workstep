@@ -1,4 +1,3 @@
-.homepage-faq-content { max-width: 900px; }
 .homepage-faq-item { border-bottom: 1px solid var(--border-soft); padding-block: 20px; }
 .homepage-faq-item summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 24px; cursor: pointer; list-style: none; color: var(--fg); font-size: 16px; font-weight: 600; line-height: 1.6; }
 .homepage-faq-item summary::-webkit-details-marker { display: none; }

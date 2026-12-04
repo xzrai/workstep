@@ -1,3 +1,4 @@
+import { waitForStylesheets } from './workspaceStyles'
 import { serveDirectResource } from '../directResourceBridge'
 import { copyText } from '../../utils/clipboard'
 import { mountDirectTestPage } from './directTestPage'
@@ -6,6 +7,9 @@ import { WebRtcConnectionError, type ConnectionSnapshot, type WebRtcConnectionSt
 import { connectionDiagnosticReport, diagnosticItems, connectionFailureMessage, type DiagnosticLabels } from '../diagnosticPresentation'
 interface BootstrapRtcMessages {
   bootstrap: {
+    retry: string
+    stageFailed: string
+    answerTimeout: string
     cancel: string
     testLink: string
     workspaceStage: string
@@ -95,7 +99,14 @@ root.innerHTML=`<div class="modal-overlay webrtc-pair-overlay"><section class="m
   <div><span class="pair-brand">WorkStep</span><h1 id="pair-title">${rtcText.connect}</h1></div>
 </header><form class="webrtc-pair-form"><label for="webrtc-remote-pair-key">${rtcText.pairKey}</label><div class="webrtc-secret-group"><input class="ws-input" id="webrtc-remote-pair-key" type="password" minlength="24" maxlength="128" autocomplete="off" required><button class="btn webrtc-secret-toggle" type="button" aria-label="${rtcText.showKey}" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="pair-mode-field"><span id="pair-mode-label">${rtcText.directMode}</span>
 <details class="pair-mode-picker"><summary aria-labelledby="pair-mode-label pair-mode-value"><span id="pair-mode-value"></span></summary>
-<div class="pair-mode-options" role="radiogroup" aria-labelledby="pair-mode-label"></div></details></div><ol class="webrtc-stage-list" hidden></ol><details class="webrtc-diagnostics" hidden><summary></summary><dl></dl></details><p class="webrtc-pair-error" role="alert" hidden></p><div class="webrtc-error-details" hidden><button class="btn copy-diagnostics" type="button"></button><span role="status"></span></div><div class="webrtc-pair-footer"><button class="btn cancel" type="button">${rtcText.bootstrap.cancel}</button><button class="btn btn-primary" type="submit" disabled>${rtcText.connect}</button></div></form></section></div>`
+<div class="pair-mode-options" role="radiogroup" aria-labelledby="pair-mode-label"></div></details></div><details class="webrtc-diagnostics" hidden>
+  <summary class="pair-stage-summary"><span class="pair-stage-name"></span><span class="pair-stage-time"></span></summary>
+  <section class="pair-diagnostic-panel">
+    <header><strong>${rtcText.diagnostics.title}</strong><button class="btn copy-diagnostics" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4"/></svg><span>${rtcText.copyDiagnostics}</span></button></header>
+    <div class="pair-diagnostic-scroll" tabindex="0"><ol class="webrtc-stage-list"></ol><dl></dl><p class="webrtc-pair-error" role="alert" hidden></p></div>
+    <span class="pair-copy-status" role="status"></span>
+  </section>
+</details><div class="webrtc-pair-footer"><button class="btn cancel" type="button">${rtcText.bootstrap.cancel}</button><button class="btn btn-primary" type="submit" disabled>${rtcText.connect}</button></div></form></section></div>`
 const testLink=document.createElement('a')
 testLink.className='btn direct-test-link';testLink.href='?direct_test=1';testLink.textContent=rtcText.bootstrap.testLink
 const pairFooter=root.querySelector('.webrtc-pair-footer')!
@@ -142,39 +153,59 @@ document.addEventListener('pointerdown',closeModePicker)
 const submit=root.querySelector<HTMLButtonElement>('button[type=submit]')!
 const error=root.querySelector<HTMLElement>('.webrtc-pair-error')!
 let originalError=''
-const copyPanel=root.querySelector<HTMLElement>('.webrtc-error-details')!
-const copyButton=copyPanel.querySelector<HTMLButtonElement>('button')!
-copyButton.textContent=rtcText.copyDiagnostics
-copyButton.onclick=async()=>{const copied=await copyText(connectionDiagnosticReport({deviceId,mode:selectedMode,error:originalError||error.textContent||'',snapshot:diagnostics,timings,pairKey:input.value}));copyPanel.querySelector('[role=status]')!.textContent=copied?rtcText.diagnosticsCopied:rtcText.diagnosticsCopyFailed}
+const copyStatus=root.querySelector<HTMLElement>('.pair-copy-status')!
+const copyButton=root.querySelector<HTMLButtonElement>('.copy-diagnostics')!
+copyButton.onclick=async()=>{
+  const copied=await copyText(connectionDiagnosticReport({deviceId,mode:selectedMode,error:originalError,snapshot:diagnostics,timings:liveTimings(),pairKey:input.value}))
+  copyStatus.textContent=copied?rtcText.diagnosticsCopied:rtcText.diagnosticsCopyFailed
+}
 const stages=root.querySelector<HTMLOListElement>('.webrtc-stage-list')!
 const overlay=root.querySelector<HTMLElement>('.webrtc-pair-overlay')!
 const viewport=()=>{overlay.style.setProperty('--app-viewport-height',`${window.visualViewport?.height||innerHeight}px`)}
 viewport();window.visualViewport?.addEventListener('resize',viewport);window.addEventListener('resize',viewport)
 const labels={...rtcText.steps,workspace:rtcText.bootstrap.workspaceStage}
 const diagnosticPanel=root.querySelector<HTMLDetailsElement>('.webrtc-diagnostics')!
-diagnosticPanel.querySelector('summary')!.textContent=rtcText.diagnostics.title
+const summary=diagnosticPanel.querySelector('summary')!
+const stageName=summary.querySelector<HTMLElement>('.pair-stage-name')!
+const stageTime=summary.querySelector<HTMLElement>('.pair-stage-time')!
+summary.title=rtcText.diagnostics.title
 let diagnostics:ConnectionSnapshot|undefined
 function renderDiagnostics(){
-  copyPanel.hidden=error.hidden
-  if(error.hidden)copyPanel.querySelector('[role=status]')!.textContent=''
-  diagnosticPanel.hidden=!diagnostics
-  if(!diagnostics)return
+  if(!diagnostics){diagnosticPanel.querySelector('dl')!.replaceChildren();return}
   diagnosticPanel.querySelector('dl')!.replaceChildren(...diagnosticItems(diagnostics,rtcText.diagnostics).map(item=>{const row=document.createElement('div'),name=document.createElement('dt'),value=document.createElement('dd');name.textContent=item.label;value.textContent=item.value;row.append(name,value);return row}))
 }
 type Timing={stage:WebRtcStageTiming['stage']|'workspace';durationMs:number}
 let abort:AbortController|undefined, timings:Timing[]=[],stageStarted=0,busy=false,connectSeq=0,disposed=false,resolvedPath=''
+function liveTimings():Timing[]{
+  return timings.map((item,index)=>busy&&index===timings.length-1?{...item,durationMs:performance.now()-stageStarted}:item)
+}
+function seconds(ms:number){return `${(ms/1000).toFixed(1)} ${rtcText.connectionTest.seconds}`}
+function renderElapsed(){
+  if(busy&&timings.length)stageTime.textContent=seconds(performance.now()-stageStarted)
+}
 function renderStages(){
-  const names=Object.keys(labels) as (keyof typeof labels)[]
-  stages.replaceChildren(...names.map(name=>{
-    const item=document.createElement('li'),label=document.createElement('span'),elapsed=document.createElement('span')
-    const index=timings.findIndex(stage=>stage.stage===name)
-    const current=index>=0&&index===timings.length-1
-    label.textContent=name==='workspace'&&resolvedPath?formatTemplate(rtcText.bootstrap.stageWithPath,{stage:labels[name],path:resolvedPath}):labels[name]
-    elapsed.textContent=index<0?'—':`${((timings[index].durationMs+(busy&&current?performance.now()-stageStarted:0))/1000).toFixed(1)} ${rtcText.connectionTest.seconds}`
-    if(index<0)item.setAttribute('data-pending','true')
-    if(current&&busy)item.setAttribute('aria-current','step')
-    if(current&&!busy&&!error.hidden)item.setAttribute('data-failed','true')
-    item.append(label,elapsed);return item
+  const current=timings.at(-1)
+  diagnosticPanel.hidden=!current&&error.hidden
+  const failed=!error.hidden
+  const label=current?.stage==='workspace'&&resolvedPath
+    ?formatTemplate(rtcText.bootstrap.stageWithPath,{stage:labels.workspace,path:resolvedPath})
+    :current?labels[current.stage]:rtcText.connect
+  let status=label
+  if(failed){
+    const answerTimedOut=current?.stage==='exchange'&&/timed out|timeout/i.test(originalError)
+    status=answerTimedOut?rtcText.bootstrap.answerTimeout:formatTemplate(rtcText.bootstrap.stageFailed,{stage:label})
+  }
+  stageName.textContent=status
+  stageTime.textContent=current?seconds(current.durationMs):''
+  renderElapsed()
+  if(busy)summary.setAttribute('aria-current','step')
+  else summary.removeAttribute('aria-current')
+  if(failed)summary.dataset.failed='true'
+  else delete summary.dataset.failed
+  stages.replaceChildren(...timings.slice(0,-1).map(timing=>{
+    const item=document.createElement('li'),name=document.createElement('span'),elapsed=document.createElement('span')
+    name.textContent=labels[timing.stage];elapsed.textContent=seconds(timing.durationMs)
+    item.append(name,elapsed);return item
   }))
 }
 input.oninput=()=>{submit.disabled=busy||!validWebRtcPairKey(input.value.trim())}
@@ -188,12 +219,12 @@ root.querySelector<HTMLButtonElement>('.cancel')!.onclick=()=>{
     window.__workstepDirect=undefined
   }
   for(const el of document.querySelectorAll('[data-workstep-workspace-asset]'))el.remove()
-  busy=false;stages.hidden=true;error.hidden=true;diagnostics=undefined;renderDiagnostics()
+  busy=false;timings=[];error.hidden=true;diagnosticPanel.open=false;diagnostics=undefined;renderDiagnostics();renderStages()
   submit.removeAttribute('aria-busy');submit.textContent=rtcText.connect;submit.disabled=!validWebRtcPairKey(input.value.trim())
   if(!wasBusy)window.WorkStepP2p?.postMessage('settings')
 }
 
-async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>,isCurrent:()=>boolean){
+async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>,isCurrent:()=>boolean,signal:AbortSignal){
   const attempt=++workspaceAttempt
   const retrySegment=attempt>1?`/__r${attempt}`:''
   const response=await handle.transport.fetch('/')
@@ -212,11 +243,15 @@ async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>
   const added:HTMLElement[]=[]
   const cleanupAdded=()=>{for(const el of added)el.remove()}
   try{
-    for(const link of documentSource.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet],link[rel=icon]')){
-      const element=document.createElement('link');element.rel=link.rel;element.href=resource(link.getAttribute('href')!);element.dataset.workstepWorkspaceAsset='true';document.head.append(element);added.push(element)
-    }
-    // The application owns the existing root; retain the peer and page URL.
     window.__workstepDirect={handle,adopted:false}
+    const links:HTMLLinkElement[]=[]
+    for(const link of documentSource.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet],link[rel=icon]')){
+      const element=document.createElement('link');element.rel=link.rel;element.href=resource(link.getAttribute('href')!);element.dataset.workstepWorkspaceAsset='true';links.push(element);added.push(element)
+    }
+    const stylesReady=waitForStylesheets(links.filter(link=>link.rel==='stylesheet'),signal,rtcText.bootstrap.workspaceAssetFailed)
+    document.head.append(...links)
+    await stylesReady
+    if(!isCurrent()){cleanupAdded();return}
     const script=document.createElement('script');script.type='module';script.src=resource(entry.getAttribute('src')!);script.dataset.workstepWorkspaceAsset='true';added.push(script)
     await new Promise<void>((resolve,reject)=>{script.onload=()=>resolve();script.onerror=()=>reject(new Error(rtcText.bootstrap.workspaceAssetFailed));document.body.append(script)})
     if(!isCurrent()){cleanupAdded();return}
@@ -230,6 +265,8 @@ async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>
     observer.observe(root,{childList:true,subtree:true})
   }catch(err){
     cleanupAdded()
+    handle.close()
+    if(window.__workstepDirect?.handle===handle)window.__workstepDirect=undefined
     throw err
   }
 }
@@ -241,13 +278,20 @@ async function connect(forceRestart=false){
   const currentAbort=new AbortController()
   abort=currentAbort
   busy=true;submit.disabled=true;submit.setAttribute('aria-busy','true');setBusyButton(submit,rtcText.connecting)
-  originalError='';resolvedPath='';error.hidden=true;stages.hidden=false;timings=[];diagnostics=undefined;diagnosticPanel.open=false;renderDiagnostics()
-  const timer=setInterval(()=>{if(seq===connectSeq&&!disposed)renderStages()},100)
+  originalError='';resolvedPath='';error.hidden=true;copyStatus.textContent='';timings=[];diagnostics=undefined;diagnosticPanel.open=false;renderDiagnostics();renderStages()
+  const timer=setInterval(()=>{if(seq===connectSeq&&!disposed)renderElapsed()},100)
   try{
     const handle=await connectP2pDirect({mode:selectedMode,deviceId,pairKey:input.value.trim(),signal:currentAbort.signal,
       onDiagnostics:snapshot=>{if(seq!==connectSeq||disposed)return;diagnostics=snapshot;renderDiagnostics()},
       onDeviceConfig:config=>{const title=root.querySelector('#pair-title');if(title)title.textContent=config.device_name||rtcText.connect},
-      onStage:stage=>{if(seq!==connectSeq||disposed)return;const now=performance.now();if(timings.length)timings.at(-1)!.durationMs=now-stageStarted;stageStarted=now;if(!timings.some(item=>item.stage===stage))timings.push({stage,durationMs:0});renderStages()}})
+      onStage:stage=>{
+        if(seq!==connectSeq||disposed||timings.at(-1)?.stage===stage)return
+        const now=performance.now()
+        if(timings.length)timings.at(-1)!.durationMs=now-stageStarted
+        stageStarted=now
+        timings.push({stage,durationMs:0})
+        renderStages()
+      }})
     if(seq!==connectSeq||disposed){handle.close();return}
     saveSessionPairKey(deviceId,input.value.trim())
     resolvedPath=describeDirectPath({transportMode:handle.transportMode,addressFamily:handle.addressFamily,testedPath:handle.candidateInfo.testedPath},rtcText)
@@ -256,17 +300,17 @@ async function connect(forceRestart=false){
     setBusyButton(submit,rtcText.bootstrap.loadingWorkspace)
     await prepareWorker()
     if(seq!==connectSeq||disposed){handle.close();return}
-    await loadWorkspace(handle,()=>seq===connectSeq&&!disposed)
-    if(seq!==connectSeq||disposed){handle.close();window.__workstepDirect=undefined;return}
+    await loadWorkspace(handle,()=>seq===connectSeq&&!disposed,currentAbort.signal)
+    if(seq!==connectSeq||disposed){handle.close();if(window.__workstepDirect?.handle===handle)window.__workstepDirect=undefined;return}
   }catch(cause){
     if(seq!==connectSeq||disposed)return
     window.__workstepDirect?.handle.close();window.__workstepDirect=undefined
-    if(!currentAbort.signal.aborted){const original=cause instanceof Error?cause.message:String(cause);originalError=original;diagnostics=cause instanceof WebRtcConnectionError?cause.diagnostics:diagnostics;const mapped=original==='udp_multi_native_required'?rtcText.udpDirectNativeRequired:original==='udp_direct_desktop_update_required'?rtcText.udpDirectDesktopUpdateRequired:original;error.textContent=diagnostics?connectionFailureMessage(diagnostics,mapped,rtcText.diagnostics):mapped;error.hidden=false;diagnosticPanel.open=Boolean(diagnostics);renderDiagnostics()}
+    if(!currentAbort.signal.aborted){const original=cause instanceof Error?cause.message:String(cause);originalError=original;diagnostics=cause instanceof WebRtcConnectionError?cause.diagnostics:diagnostics;const mapped=original==='udp_multi_native_required'?rtcText.udpDirectNativeRequired:original==='udp_direct_desktop_update_required'?rtcText.udpDirectDesktopUpdateRequired:original;error.textContent=diagnostics?connectionFailureMessage(diagnostics,mapped,rtcText.diagnostics):mapped;error.hidden=false;renderDiagnostics()}
   }finally{
     clearInterval(timer)
     if(seq!==connectSeq||disposed)return
     if(timings.length)timings.at(-1)!.durationMs+=performance.now()-stageStarted
-    busy=false;renderStages();submit.removeAttribute('aria-busy');submit.textContent=rtcText.connect;submit.disabled=!validWebRtcPairKey(input.value.trim())
+    busy=false;renderStages();submit.removeAttribute('aria-busy');submit.textContent=error.hidden?rtcText.connect:rtcText.bootstrap.retry;submit.disabled=!validWebRtcPairKey(input.value.trim())
   }
 }
 root.querySelector<HTMLFormElement>('form')!.onsubmit=event=>{event.preventDefault();void connect()}

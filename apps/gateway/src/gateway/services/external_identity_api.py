@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from gateway.services.external_identity import DisplayNameConflict, ExternalIdentityService
+from gateway.services.external_identity import DisplayNameConflict, ExternalIdentityService, UnboundRegistrationClosed
 
 from gateway.services.identity_errors import IdentityError
 from gateway.services.identity import COOKIE_NAME, IdentityService, csrf_token, public_user
@@ -26,7 +26,7 @@ from gateway.services.management_scope import organization_manager
 
 from gateway.services.identity_api import _check_csrf, _set_session_cookie, _super_admin_request
 
-from gateway.models import DirectoryDepartment, DirectoryEventReceipt, DirectorySyncState, IdentitySource, PlatformSetting
+from gateway.models import DirectoryDepartment, DirectoryEventReceipt, DirectorySyncState, ExternalIdentity, IdentitySource, PlatformSetting
 from gateway.services.organization_settings import option_key, source_options
 from gateway.services.directory_maintenance import MaintenancePolicy, saved_policy, apply_maintenance
 
@@ -133,7 +133,7 @@ class ExternalStartInput(BaseModel):
 
 
 def _service(call: GatewayCall) -> ExternalIdentityService:
-    return ExternalIdentityService(call.database)
+    return ExternalIdentityService(call.database, call.gateway_signer)
 
 
 def _connector(call: GatewayCall, provider: str):
@@ -154,7 +154,13 @@ async def _begin(call: GatewayCall, source_id: str, binding: bool, return_to: st
     source, state, nonce = await _service(call).begin(source_id, user_id, session_id, return_to)
     redirect_uri = str(call.callback_url('external_callback', source_id=source_id))
     redirect_uri = request_platform_origin(call) + urlsplit(redirect_uri).path
-    payload = {"authorization_url": _connector(call, source.provider).authorization_url(source, state, nonce, redirect_uri)}
+    connector = _connector(call, source.provider)
+    authorization_url = connector.authorization_url(source, state, nonce, redirect_uri)
+    if binding and source.provider == "google":
+        authorization_url += "&prompt=select_account%20consent"
+    elif binding and source.provider == "github":
+        authorization_url += "&prompt=select_account"
+    payload = {"authorization_url": authorization_url}
     if source.provider in {"github", "google"}:
         return JsonValue(payload, grants=[CredentialGrant("workstep_oauth_" + source_id, state, 300,
                                                          "/api/auth/external/" + source_id + "/callback")])
@@ -320,6 +326,18 @@ async def identity_sources(call: GatewayCall):
     return {"sources": [{"id": source.id, "provider": source.provider} for source, _ in sources]}
 
 
+async def account_login_sources(call: GatewayCall):
+    from gateway.services.login_policy import scan_sources
+    user, _ = await IdentityService(call.database).session_user(call.tokens.get(COOKIE_NAME))
+    async with call.database.session() as session:
+        sources = await scan_sources(session)
+        bound = dict((await session.execute(select(ExternalIdentity.source_id, ExternalIdentity.id)
+            .where(ExternalIdentity.user_id == user.id))).all())
+    return {"sources": [{"id": source.id, "provider": source.provider, "bound": source.id in bound,
+                         **({"binding_id": bound[source.id]} if source.id in bound and source.provider in ("github", "google") else {})}
+                        for source, _ in sources]}
+
+
 async def external_bind_start(call: GatewayCall, source_id: str, return_to_account: bool = False):
     return await _begin(call, source_id, True, "/account?view=security" if return_to_account or source_id in {"github", "google"} else None)
 
@@ -359,7 +377,14 @@ async def external_callback(call: GatewayCall, response: ReplyEffects, source_id
         await record_login_failure(call.database, source.provider, exc.reason, source_id=source_id)
         return_to = await _service(call).failure_return_to(source_id, state)
         if return_to:
-            failure = 'name_conflict' if isinstance(exc, DisplayNameConflict) else 'expired' if exc.reason in ('bad_input', 'unauthenticated', 'conflict') else 'denied' if exc.reason == 'forbidden' else 'unavailable'
+            if isinstance(exc, UnboundRegistrationClosed):
+                failure = 'unbound_registration_closed'
+            elif isinstance(exc, DisplayNameConflict):
+                failure = 'name_conflict'
+            elif exc.reason in ('bad_input', 'unauthenticated', 'conflict'):
+                failure = 'expired'
+            else:
+                failure = 'denied' if exc.reason == 'forbidden' else 'unavailable'
             separator = "&" if "?" in return_to else "?"
             return RedirectTarget(f'{return_to}{separator}scan_error={failure}')
         raise

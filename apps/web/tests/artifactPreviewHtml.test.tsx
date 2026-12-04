@@ -83,13 +83,18 @@ test('P2P previews render HTML obtained over the authenticated channel in an opa
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   const original = fsApi.preview
   const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => new Response('<button>Direct preview</button>', {headers:{'Content-Type':'text/html'}})
+  const entryReads: string[] = []
+  globalThis.fetch = async input => {
+    entryReads.push(String(input))
+    return new Response('unexpected')
+  }
   fsApi.preview = async () => ({ type: 'text', content: '<button>Direct preview</button>', content_type: 'text/html', extension: '.html', file_size: 31,
-    html_preview: { token: 'resource-ticket', entry: 'preview.html' } })
+    html_preview: { token: 'resource-ticket', entry: 'preview.html', document: '<button>Direct preview</button>' } })
   try {
     await act(async () => root.render(<I18nProvider><ArtifactPreview path="preview.html" projectId="project" /></I18nProvider>))
     await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20))})
     const frame = document.querySelector('iframe')!
+    assert.ok(!entryReads.some(url => url.includes('/html-resource/')))
     assert.equal(frame.getAttribute('src'), null)
     assert.ok(frame.getAttribute('srcdoc')?.includes('<button>Direct preview</button>'),frame.getAttribute('srcdoc')||'')
     assert.ok(frame.getAttribute('srcdoc')?.includes("connect-src 'none'"))

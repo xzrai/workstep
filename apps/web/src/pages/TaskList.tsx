@@ -358,7 +358,7 @@ export default function TaskList() {
       {/* Topbar */}
       {compact && <div className="mobile-task-toolbar">
         <strong>{activeWorkflowName || t('mobile.taskList')}</strong>
-        {canCreateTask && <Button className="mobile-task-new-button" variant="primary" onClick={() => openNewPanel()} disabled={!activeWorkflowId}>{t('taskList.new')}</Button>}
+        {canCreateTask && <Button data-tour="task" className="mobile-task-new-button" variant="primary" onClick={() => openNewPanel()} disabled={!activeWorkflowId}>{t('taskList.new')}</Button>}
         <button
           className="mobile-session-kebab mobile-toolbar-icon-button"
           aria-label={t('layout.moreActions')}
@@ -430,7 +430,7 @@ export default function TaskList() {
           {t('taskList.stepEdit')}
         </Button>}
         {canCreateTask && !showArchived && (
-          <Button variant="primary" onClick={() => openNewPanel()} style={{ fontSize: 'calc(13px * var(--font-scale))', gap: 5 }}>
+          <Button data-tour="task" variant="primary" onClick={() => openNewPanel()} style={{ fontSize: 'calc(13px * var(--font-scale))', gap: 5 }}>
             <Icon name="plus" size={14} strokeWidth={2.5} />
             {t('taskList.new')}
           </Button>

@@ -751,3 +751,153 @@ async def test_bulk_download_recovers_repeated_gaps_over_a_delayed_link():
         await receiver.close(notify_peer=False)
         for handle in handles:
             handle.cancel()
+
+
+def test_udp_direct_keepalive_interval_is_5s():
+    from services.webrtc_p2p.udp_direct import IDLE_TIMEOUT, KEEPALIVE_INTERVAL
+
+    assert KEEPALIVE_INTERVAL == 5.0
+    assert IDLE_TIMEOUT == 35.0
+
+
+@pytest.mark.asyncio
+async def test_udp_reliable_channel_control_text_bypasses_bulk_window_backpressure():
+    """Small control messages like p2p.pong must not starve behind a stalled bulk send_bytes."""
+    from services.webrtc_p2p.udp_direct import (
+        MAX_SEGMENT_PAYLOAD,
+        SEND_WINDOW,
+        UdpReliableChannel,
+        Wsd2Cipher,
+        Wsd2Kind,
+    )
+
+    emitted: list[bytes] = []
+    sender = UdpReliableChannel(
+        send_key=b'a' * 32,
+        recv_key=b'b' * 32,
+        send_datagram=emitted.append,
+        on_text=AsyncMock(),
+        on_bytes=AsyncMock(),
+        initial_rto=10.0,
+    )
+    peer = Wsd2Cipher(send_key=b'b' * 32, recv_key=b'a' * 32)
+    # Fill the bulk send window without ACKing so the next bulk send blocks.
+    await sender.send_bytes(b'x' * (MAX_SEGMENT_PAYLOAD * SEND_WINDOW))
+    assert len(sender._inflight) == SEND_WINDOW
+
+    bulk_task = asyncio.create_task(sender.send_bytes(b'y' * (MAX_SEGMENT_PAYLOAD * 4)))
+    await asyncio.sleep(0.02)
+    assert not bulk_task.done()
+
+    try:
+        # Control text (p2p.pong) must emit immediately instead of blocking on bulk backpressure.
+        await asyncio.wait_for(
+            sender.send_text('{"type":"p2p.pong","nonce":"n1"}'),
+            timeout=0.3,
+        )
+        decoded = [peer.open(pkt) for pkt in emitted]
+        text_payloads = [d[5] for d in decoded if d is not None and d[0] == Wsd2Kind.TEXT_END]
+        assert b'{"type":"p2p.pong","nonce":"n1"}' in text_payloads
+    finally:
+        bulk_task.cancel()
+        await asyncio.gather(bulk_task, return_exceptions=True)
+        await sender.close(notify_peer=False)
+
+
+@pytest.mark.asyncio
+async def test_udp_port_map_records_granted_lifetime_and_renews_pcp_and_nat_pmp():
+    import socket
+    import struct
+    from ipaddress import IPv4Address
+    from services.webrtc_p2p.udp_port_map import (
+        _IPV4_MAPPED_PREFIX,
+        renew_udp_port_mapping,
+        try_map_udp_port,
+    )
+
+    requests_seen: list[tuple[str, int]] = []
+
+    class FakeRouter(asyncio.DatagramProtocol):
+        def connection_made(self, transport):
+            self.transport = transport
+
+        def datagram_received(self, data: bytes, addr):
+            # PCP MAP request (version=2, opcode=1)
+            if len(data) >= 60 and data[0] == 2 and data[1] == 1:
+                req_life = struct.unpack("!I", data[4:8])[0]
+                nonce = data[24:36]
+                int_port, ext_port = struct.unpack("!HH", data[40:44])
+                requests_seen.append(("pcp", req_life))
+                granted_life = min(req_life, 90)
+                resp = (
+                    struct.pack("!BBHI", 2, 0x81, 0, granted_life)
+                    + struct.pack("!I", 1234)
+                    + bytes(12)
+                    + struct.pack("!12sB3sHH", nonce, 17, b"\x00\x00\x00", int_port, ext_port or int_port)
+                    + _IPV4_MAPPED_PREFIX
+                    + IPv4Address("93.184.216.34").packed
+                )
+                self.transport.sendto(resp, addr)
+
+    loop = asyncio.get_running_loop()
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", 0))
+    sock.setblocking(False)
+    pmp_port = sock.getsockname()[1]
+    transport, _ = await loop.create_datagram_endpoint(FakeRouter, sock=sock)
+    try:
+        lease = await try_map_udp_port(
+            41234,
+            expected_external_host="93.184.216.34",
+            gateway_info=("127.0.0.1", "127.0.0.1", None),
+            pmp_port=pmp_port,
+            enable_upnp=False,
+            timeout=1.0,
+        )
+        assert lease is not None
+        assert lease.protocol == "pcp"
+        assert requests_seen[0] == ("pcp", 600)
+        assert lease.lease_seconds == 90
+
+        renewed = await renew_udp_port_mapping(lease, pmp_port=pmp_port, timeout=1.0)
+        assert renewed is not None
+        assert renewed.external_port == lease.external_port
+        assert renewed.lease_seconds == 90
+        assert len(requests_seen) == 2
+    finally:
+        transport.close()
+
+
+@pytest.mark.asyncio
+async def test_port_mapping_renewal_loop_renews_before_expiry_and_stops_on_close():
+    from services.webrtc_p2p.udp_port_map import PortMappingLease, run_port_mapping_renewal_loop
+
+    lease = PortMappingLease(
+        protocol="pcp",
+        external_host="198.51.100.10",
+        external_port=41234,
+        internal_port=41234,
+        gateway="192.168.1.1",
+        lease_seconds=60,
+    )
+    renewals: list[int] = []
+    closed = asyncio.Event()
+
+    async def fake_renew(current: PortMappingLease) -> PortMappingLease:
+        renewals.append(current.external_port)
+        if len(renewals) >= 2:
+            closed.set()
+        return current
+
+    await asyncio.wait_for(
+        run_port_mapping_renewal_loop(
+            get_lease=lambda: lease,
+            set_lease=lambda _v: None,
+            stop_event=closed,
+            renew_fn=fake_renew,
+            min_interval=0.02,
+            interval_scale=0.0005,
+        ),
+        timeout=1.0,
+    )
+    assert renewals == [41234, 41234]

@@ -124,15 +124,10 @@
   min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--border-soft); border-radius: var(--radius-md); padding: var(--space-4);
 }
 .roundtable-card-heading, .roundtable-board-result { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.roundtable-board-field { margin-top: var(--space-2); color: var(--muted); font-size: var(--text-caption); }
 .roundtable-board-card .markdown-message { margin-block: var(--space-2); }
 .roundtable-board .markdown-message { color: var(--fg); font-size: var(--text-body); }
 .roundtable-board .markdown-message p { margin: 0; }
-.roundtable-board-assignments { margin: 0; padding: 0; list-style: none; }
-.roundtable-board-assignments > li {
-  display: grid; gap: var(--space-1); min-width: 0; padding-block: var(--space-2);
-  font-size: var(--text-body); overflow-wrap: anywhere;
-}
-.roundtable-board-assignments > li + li { border-block-start: 1px solid var(--border-soft); }
 .roundtable-board-result { flex-wrap: wrap; background: var(--surface); }
 .roundtable-board-result > .btn { background: var(--bg); }
 .roundtable-result-copy { min-width: 0; flex: 1 1 14rem; }
@@ -320,3 +315,5 @@
   .roundtable-toolbar-actions { gap: var(--space-1); }
   .roundtable-toolbar-actions > button[aria-label] > span.roundtable-toolbar-text { display: none; }
 }
+
+.roundtable-message-sender { color: var(--text-secondary); font-size: calc(11px * var(--font-scale)); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }

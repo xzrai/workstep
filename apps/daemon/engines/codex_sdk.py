@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import time
 import tomllib
 import uuid
 from contextlib import aclosing
@@ -14,6 +15,7 @@ from typing import Any, AsyncIterator
 from services.prompt_sections import prompt_section
 
 from engines.codex_compaction import compact_codex_thread
+from engines.codex_runtime_model import runtime_model_event
 from engines.codex_sdk_events import CodexSDKNotificationMapper
 from engines.codex_sdk_clients import (
     client_fingerprint,
@@ -678,6 +680,8 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                 "tool_emitted": set(),
                 "unphased": UnphasedMessageClassifier(),
             }
+            model_since = time.time()
+            codex_home = (client_config.env if client_config.env is not None else os.environ).get("CODEX_HOME")
 
             async def stream_turn(turn: Any) -> None:
                 stream = turn.stream().__aiter__()
@@ -740,6 +744,15 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                         notification_task = asyncio.create_task(anext(stream))
                     if child_reads:
                         await asyncio.gather(*child_reads)
+                    # SDK thread_start/resume discard the RPC's model field.
+                    # Use this executed turn's native evidence, including on a
+                    # retained thread; never promote the requested model.
+                    if getattr(turn, "id", None) and not state.get("rerouted_model"):
+                        model_event = await runtime_model_event(
+                            str(turn.thread_id), model_since, codex_home, turn_id=str(turn.id),
+                        )
+                        if model_event is not None:
+                            await event_queue.put(model_event)
                 finally:
                     for task in child_reads:
                         if not task.done():

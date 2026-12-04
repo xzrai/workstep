@@ -335,6 +335,7 @@ class AssistantRuntime:
         internal_event: str | None = None,
         message_context: dict | None = None,
         reserved_message_ids: tuple[str, str] | None = None,
+        preserve_whitespace: bool = False,
     ) -> AcceptedTurn:
         """Queue one turn; returns immediately with an accepted turn.
 
@@ -454,7 +455,7 @@ class AssistantRuntime:
             {
                 "role": "system" if internal_event else "user",
                 **({"context": message_context} if message_context else {}),
-                "content": normalized,
+                "content": content if preserve_whitespace else normalized,
                 "id": turn_id,
                 "created_at": utc_now().isoformat(),
                 **(

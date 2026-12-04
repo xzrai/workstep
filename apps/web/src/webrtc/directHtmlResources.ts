@@ -61,13 +61,17 @@ export class DirectHtmlResources {
   }
   private async css(source: string, base: string, ancestors: string[]): Promise<string> {
     const pattern=/url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s)]+))\s*\)|@import\s+(['"])([^'"]+)\4/g
+    const references = Array.from(source.matchAll(pattern), match => {
+      const value = match[1] || match[2] || match[3] || match[5]
+      const target = value.startsWith('data:') || value.startsWith('#') ? null : this.resolve(value, base)
+      if (target && ancestors.length < 8 && !ancestors.includes(target.href)) this.prefetch(target.href)
+      return {match, value, target}
+    })
     let out='',cursor=0
-    for(const match of source.matchAll(pattern)){
-      const value=match[1]||match[2]||match[3]||match[5]
+    for(const {match, value, target} of references){
       let resolved=value
       if(!value.startsWith('data:')&&!value.startsWith('#')){
-        const url=this.resolve(value,base)
-        resolved=url?await this.resource(url.href,ancestors):'data:,'
+        resolved=target?await this.resource(target.href,ancestors):'data:,'
       }
       out+=source.slice(cursor,match.index)+(match[5]?`@import "${resolved}"`:`url("${resolved}")`)
       cursor=match.index!+match[0].length
@@ -94,6 +98,17 @@ export class DirectHtmlResources {
     })().then(value=>{this.urls[url]=value;return value})
     this.pending.set(url,load)
     return load
+  }
+  entryDocument(url: string, html?: string): Promise<string> {
+    if (html !== undefined) {
+      const key = new URL(url)
+      key.searchParams.set('inline', 'true')
+      const body = new Blob([html], {type: 'text/html'})
+      this.bytes += body.size
+      if (this.bytes > 20 * 1024 * 1024) return Promise.reject(new Error('Preview resources exceed 20 MiB'))
+      this.reads.set(key.href, Promise.resolve(new Response(body)))
+    }
+    return this.document(url)
   }
   async document(url: string, ancestors: string[] = [url], content?: string): Promise<string> {
     if(!this.resolve(url,this.root.href))throw new Error('Preview resource denied')

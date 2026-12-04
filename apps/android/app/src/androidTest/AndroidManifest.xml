@@ -7,4 +7,7 @@
     <instrumentation
         android:name="com.workstep.android.NotificationIconsTest"
         android:targetPackage="com.workstep.android" />
+    <instrumentation
+        android:name="com.workstep.android.DownloadReceiptTest"
+        android:targetPackage="com.workstep.android" />
 </manifest>

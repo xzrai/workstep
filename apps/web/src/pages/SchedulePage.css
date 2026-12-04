@@ -90,3 +90,21 @@
 
 .schedule-save-row { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .schedule-run-now-error { color: var(--danger); font-size: calc(12px * var(--font-scale)); }
+
+.schedule-run-list {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+
+.schedule-run-pagination {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+@media (max-width: 1023px) {
+  .schedule-run-list { max-height: 50dvh; }
+}

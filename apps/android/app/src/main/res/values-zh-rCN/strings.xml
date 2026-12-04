@@ -25,4 +25,10 @@
     <string name="p2p_keepalive_channel">直连后台保活</string>
     <string name="p2p_keepalive_title">WorkStep 保持直连中</string>
     <string name="p2p_keepalive_body">短时切换应用期间维持直连，3 分钟后自动停止</string>
+    <string name="download_complete">下载完成</string>
+    <string name="saved_to_downloads">已保存到系统「下载」文件夹。</string>
+    <string name="saved_to_selected_location">已保存到你选择的位置。</string>
+    <string name="view_downloads">查看下载</string>
+    <string name="open_saved_file">打开文件</string>
+    <string name="cannot_open_download">无法打开下载内容</string>
 </resources>

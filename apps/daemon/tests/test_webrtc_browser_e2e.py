@@ -277,14 +277,14 @@ function waitForGoLine() {
       status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Signaling unavailable' }),
     }), { times: 1 });
     await page.click('.webrtc-pair-form button[type="submit"]');
-    await page.locator('.webrtc-stage-list li[data-failed="true"]').waitFor();
+    await page.locator('.pair-stage-summary[data-failed="true"]').waitFor();
     if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'p2p-pair-error-390.png') });
     await page.route('**/api/webrtc/pair', async (route) => {
       const action = page.locator('.webrtc-pair-footer button[type="submit"][aria-busy="true"]');
       await action.waitFor();
       if (await page.locator('.webrtc-pair-card .spinner').count() !== 1) throw new Error('Duplicate pairing progress indicators');
-      await page.locator('.webrtc-stage-list [aria-current="step"]').waitFor();
-      if (await page.locator('.webrtc-stage-list li:visible').count() !== 9) throw new Error('Connection steps missing while pairing');
+      await page.locator('.pair-stage-summary[aria-current="step"]').waitFor();
+      if (await page.locator('.webrtc-stage-list li:visible').count() !== 0) throw new Error('History must be collapsed while pairing');
       layoutChecks.push(...(await captureAcrossViewports(page, 'p2p-pair-connecting')));
       await route.continue();
     }, { times: 1 });
@@ -420,11 +420,11 @@ function waitForGoLine() {
     previewUrl.search = new URLSearchParams({ path: 'prototype/设计 方案/p2p-preview.html', project_id: cfg.projectId, preview_return: '1' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route('**/api/webrtc/config?device_id=*', async (route) => {
-      const elapsed = page.locator('.webrtc-stage-list [aria-current="step"] > :last-child');
+      const elapsed = page.locator('.pair-stage-summary[aria-current="step"] .pair-stage-time');
       await elapsed.waitFor({ timeout: 5000 });
       const initial = await elapsed.textContent();
       await page.waitForFunction((before) =>
-        document.querySelector('.webrtc-stage-list [aria-current="step"] > :last-child')?.textContent !== before,
+        document.querySelector('.pair-stage-summary[aria-current="step"] .pair-stage-time')?.textContent !== before,
         initial, { timeout: 5000 });
       if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'p2p-auto-connecting-390.png') });
       await route.continue();

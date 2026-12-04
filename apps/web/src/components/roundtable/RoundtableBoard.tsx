@@ -1,14 +1,13 @@
-import type { RoundtableEntry, RoundtableSnapshot } from '../../api/roundtable'
+import type { RoundtableSnapshot } from '../../api/roundtable'
 import { useI18n } from '../../i18n'
 import Button from '../Button'
 import Icon from '../Icon'
 import MarkdownMessage from '../MarkdownMessage'
 
-const evidenceKinds = ['fact', 'assumption', 'decision'] as const
-
-export default function RoundtableBoard({ topic, members, question, projectId, onLocate, onCreateTask, onExample }: {
+export default function RoundtableBoard({ topic, members, execution, question, projectId, onLocate, onCreateTask, onExample }: {
   topic: RoundtableSnapshot['topic']
   members: RoundtableSnapshot['members']
+  execution?: Pick<RoundtableSnapshot, 'active_round_id' | 'active_round_ids' | 'rounds' | 'paused' | 'resume_from_round_id'> | null
   question?: string
   projectId: string
   onLocate: (id: string) => void
@@ -27,53 +26,50 @@ export default function RoundtableBoard({ topic, members, question, projectId, o
     </div>}
   </section>
 
-  const membersById = new Map(members.map(member => [member.id, member]))
-  const assignments = (topic.assignments ?? []).flatMap(assignment => {
-    const member = membersById.get(assignment.agent_id)
-    if (!member || assignment.cancelled || !assignment.task?.trim()) return []
-    return [{ name: member.name, task: assignment.task,
-      key: JSON.stringify([assignment.round_id, assignment.agent_id, assignment.work_key]) }]
-  })
-  const isCoordinatorEntry = (entry: RoundtableEntry) => !entry.agent_id || membersById.get(entry.agent_id)?.role === 'host'
-  const conclusion = topic.entries.filter(entry => entry.kind === 'conclusion' && isCoordinatorEntry(entry))
-  const sources = (entry: RoundtableEntry) => entry.source_ids?.length ? <div className="roundtable-source-links">
-    {entry.source_ids.map((id, index) => <Button key={id} variant="ghost" size="sm" onClick={() => onLocate(id)}
-      title={id}>{t('roundtable.viewSource')}{entry.source_ids!.length > 1 ? ` ${index + 1}` : ''}<Icon name="arrow-right" /></Button>)}
-  </div> : null
+  const assignments = (topic.assignments ?? []).filter(item => !item.cancelled)
+  const deliveries = topic.entries.filter(entry => entry.kind === 'suggestion' || entry.kind === 'assumption')
+  const participants = members.filter(member => member.role !== 'host' && (
+    assignments.some(item => item.agent_id === member.id) || deliveries.some(entry => entry.agent_id === member.id)
+  ))
+  const memberNames = new Map(members.map(member => [member.id, member.name]))
+  const delivered = assignments.every(item => !item.issue && deliveries.some(entry =>
+    entry.agent_id === item.agent_id && entry.round_id === item.round_id &&
+    (entry.work_key ?? memberNames.get(item.agent_id)) ===
+      (item.work_key ?? memberNames.get(item.agent_id))))
+  const active = execution?.active_round_id || execution?.active_round_ids?.length
+  const queued = execution?.rounds.some(round => round.status === 'queued')
+  const complete = topic.goal_complete && topic.summary && delivered && !active && !queued && !execution?.resume_from_round_id
+  const goal = topic.goal || topic.round_goal || topic.board || topic.title
 
   return <section className="roundtable-board" aria-label={t('roundtable.board')}>
     <header className="roundtable-topic">
-      {icon}
-      <div><span>{t('roundtable.topic')}</span><h2>{topic.title}</h2></div>
+      {icon}<div><span>{t('roundtable.topic')}</span><h2>{topic.title}</h2></div>
     </header>
-    {(topic.board || topic.summary) && <section className="roundtable-board-shared" aria-label={t('roundtable.board')}>
-      <MarkdownMessage projectId={projectId} content={topic.board || topic.summary || ''} />
-    </section>}
-    {assignments.length > 0 && <section className="roundtable-board-section">
-      <h3>{t('roundtable.assignments')}</h3>
-      <ul className="roundtable-board-assignments" role="list">
-        {assignments.map(({ key, name, task }) => <li key={key}>
-          <strong>{name}</strong>
-          <MarkdownMessage projectId={projectId} content={task} />
-        </li>)}
-      </ul>
-    </section>}
-    {evidenceKinds.map(kind => {
-      const entries = topic.entries.filter(entry => entry.kind === kind && isCoordinatorEntry(entry))
-      return entries.length > 0 && <section key={kind} className="roundtable-board-section">
-        <h3>{t(`roundtable.${kind}`)}</h3>
-        <div className="roundtable-board-grid">{entries.map(entry => <article key={entry.id} className="roundtable-board-card">
-          {entry.status === 'stale' && <span className="roundtable-card-state">{t('roundtable.needsReview')}</span>}
-          <MarkdownMessage projectId={projectId} content={entry.content} />{sources(entry)}
-        </article>)}</div>
-      </section>
-    })}
-    {((topic.summary && topic.summary !== topic.board) || conclusion.length > 0) && <section className="roundtable-board-result">
+    <section className="roundtable-board-shared roundtable-board-section">
+      <h3>{t('roundtable.overallGoal')}</h3>
+      <MarkdownMessage projectId={projectId} content={goal} />
+    </section>
+    {complete && <section className="roundtable-board-result">
       <div className="roundtable-result-copy">
-        <h3>{t('roundtable.conclusion')}</h3>
-        {topic.summary && topic.summary !== topic.board && <MarkdownMessage projectId={projectId} content={topic.summary} />}
-        {conclusion.map(entry => <div key={entry.id}><MarkdownMessage projectId={projectId} content={entry.content} />{sources(entry)}</div>)}
+        <h3>{t('roundtable.completionSummary')}</h3>
+        <MarkdownMessage projectId={projectId} content={topic.summary!} />
       </div>
+    </section>}
+    {participants.length > 0 && <section className="roundtable-board-section">
+      <h3>{t('roundtable.assignments')}</h3>
+      <div className="roundtable-board-grid">{participants.map(member => {
+        const latest = deliveries.findLast(entry => entry.agent_id === member.id)
+        const duties = [...new Set(assignments.filter(item => item.agent_id === member.id).map(item => item.task))]
+        return <article key={member.id} className="roundtable-board-card">
+          <strong>{member.name}</strong>
+          <div className="roundtable-board-field">{t('roundtable.responsibility')}</div>
+          <MarkdownMessage projectId={projectId} content={duties.join('\n\n') || latest?.task || member.role} />
+          <div className="roundtable-board-field">{t('roundtable.latestDelivery')}</div>
+          {latest ? <><MarkdownMessage projectId={projectId} content={latest.content} />
+            <Button variant="ghost" size="sm" onClick={() => onLocate(latest.result_message_id || latest.source_ids?.[0] || latest.id)}>{t('roundtable.viewSource')}</Button></>
+            : <span>{t('roundtable.noDelivery')}</span>}
+        </article>
+      })}</div>
     </section>}
     {onCreateTask && <div><Button size="sm" onClick={onCreateTask}>
       <Icon name="plus" />{t('taskList.createTask')}

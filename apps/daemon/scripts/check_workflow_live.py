@@ -212,8 +212,13 @@ async def isolated_host(suite, engine_ids, models, providers, protocols):
         engine = await asyncio.to_thread(create_engine, identity)
         if engine is None or not await asyncio.to_thread(engine.is_installed):
             raise RuntimeError(f"Engine not installed: {identity}")
+        provider_id = engine.resolve_provider_id(providers.get(identity, ""))
+        if provider_id:
+            provider = config.config_store.get_provider(provider_id)
+            if provider is None or not provider.get("enabled", True):
+                raise ValueError(f"Engine {identity} requires an enabled provider. Check --provider {identity}=ID.")
         endpoints.append({"engine": identity, "model": models.get(identity) or config.config_store.get_engine_default_model(identity),
-                          "provider": engine.resolve_provider_id(providers.get(identity, "")), "live": engine.supports_live_step_message,
+                          "provider": provider_id, "live": engine.supports_live_step_message,
                           "resume": engine.supports_resume, "runtime_version": await asyncio.to_thread(engine.get_version)})
     def revision():
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True)
@@ -226,7 +231,7 @@ async def isolated_host(suite, engine_ids, models, providers, protocols):
     config.CONFIG_DIR = suite.output / "config"
     config.CONFIG_FILE = config.CONFIG_DIR / "config.json"
     config.config_store._cache = {key: value for key, value in source.items()
-        if key.endswith("_engine") or key.startswith("engine_") or key == "providers"}
+        if key.endswith("_engine") or key.startswith("engine_") or key in {"providers", "claude_permission_mode"}}
     config.config_store._cache.update({"execution_default_engine": engine_ids[0],
         "projects": {}, "user": {"name": "WorkflowAcceptance"},
         "device": {"device_id": "workflow-acceptance", "device_name": "WorkflowAcceptance"},

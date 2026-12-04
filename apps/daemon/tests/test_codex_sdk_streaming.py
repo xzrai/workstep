@@ -7,6 +7,14 @@ import pytest
 from engines.codex_sdk import CodexSDKEngine
 
 
+def test_model_reroute_reports_actual_destination_to_verification():
+    events = CodexSDKEngine()._map_notification(N(method='model/rerouted', payload=N(
+        from_model='requested-model', to_model='actual-fallback', reason='capacity',
+    )), {})
+    assert any(e.type == 'session_info_update' and e.data == {'model': 'actual-fallback'}
+               for e in events)
+
+
 @pytest.mark.parametrize('phase', [None, 'final_answer', 'commentary'])
 @pytest.mark.parametrize('early_delta', [False, True])
 def test_started_item_streams_before_completion_without_guessing_phase(phase, early_delta):

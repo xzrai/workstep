@@ -10,5 +10,5 @@ test('engine settings fixed appearance lives in CSS and card states use attribut
   assert.match(css, /\.engine-settings-status\[data-state="verified"\]/)
   assert.match(source, /className="engine-settings-card"/)
   assert.match(source, /data-state=\{engine\.verified/)
-  assert.equal((source.match(/style=\{/g) || []).length, 1)
+  assert.doesNotMatch(source, /style=\{/)
 })

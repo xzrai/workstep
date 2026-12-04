@@ -5,7 +5,7 @@ from agent_assistants.roundtable_avatars import AvatarShape, AvatarColor
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Body, Header, HTTPException, Query
 from pydantic import Field, field_validator, model_validator
 
 from schemas.base import BaseSchema
@@ -177,6 +177,18 @@ async def send_message(session_id: str, req: MessageRequest,
         req.draft_id, actor.user_name, req.pending_for_message_id, draft_ids=req.draft_ids, edit=True,
         immediate=req.immediate, reset_session=req.reset_session,
     )
+
+
+@router.post("/messages/text")
+async def send_text_message(
+    session_id: str, project_id: str, content: str = Body(..., media_type="text/plain", min_length=1, max_length=4096),
+    target_agent_id: str | None = None, reset_session: bool = False,
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
+):
+    return await send_message(session_id, MessageRequest(
+        project_id=project_id, content=content, target_agent_id=target_agent_id,
+        immediate=True, reset_session=reset_session,
+    ), idempotency_key)
 
 
 @router.post("/drafts")

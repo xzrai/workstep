@@ -742,6 +742,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         session_ids: list[str],
     ) -> dict:
         """Delete multiple sessions; skip (don't error on) running sessions."""
+        from .roundtable_store import RoundtableRunning
+
         if not session_ids:
             raise ValueError("session_ids must not be empty")
         deleted: list[str] = []
@@ -760,7 +762,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 continue
             with self._project_ctx(project_id):
                 row = ChatSession.get_or_none(ChatSession.id == session_id)
-                if row is None or row.kind == "roundtable":
+                if row is None:
                     skipped.append(session_id)
                     continue
                 if ChatMessage.select().where(
@@ -769,6 +771,14 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 ).exists():
                     skipped.append(session_id)
                     continue
+            if row.kind == "roundtable":
+                try:
+                    self.delete_session(project_id, session_id)
+                except RoundtableRunning:
+                    skipped.append(session_id)
+                    continue
+                deleted.append(session_id)
+                continue
             memory_key, sid = self._session_identity(project_id, session_id)
             self.reset_scoped_session(project_id, session_id, memory_key, sid)
             with self._project_ctx(project_id) as project:

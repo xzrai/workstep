@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from services.skill_center import SkillCenter, SkillSyncStatus
+from services.skill_center import SkillCenter
 from services.skill_runtime import (
     codex_skills_config,
     deepseek_skill_provider_config,
@@ -173,9 +173,28 @@ def test_source_change_auto_syncs_and_source_missing_fails_closed(
     source.rmdir()
     selection = center.runtime_selection(project)
     assert selection.enabled == ()
-    missing = next(skill for skill in selection.skills if skill.skill_id == skill.skill_id)
-    assert missing.sync_status is SkillSyncStatus.MISSING
+    assert selection.skills == ()
+    assert center.rescan(project) == []
+    manifest = json.loads(center._paths(project)[1].read_text())
+    assert skill.skill_id not in manifest["entries"]
     assert not (project / ".workstep" / "skills" / "writer").exists()
+
+
+def test_rescan_prunes_disabled_reference_without_deleting_active_variant(
+    tmp_path: Path, roots: dict[str, Path]
+) -> None:
+    obsolete = write_skill(roots["codex"] / "review", "review")
+    write_skill(roots["agents"] / "review", "review", "active")
+    center = SkillCenter(source_roots=roots)
+    project = tmp_path / "project"
+    active, stale = center.list_project(project)
+    center.set_enabled(project, active.skill_id, True)
+    (obsolete / "SKILL.md").unlink()
+    remaining = center.rescan(project)
+    assert [skill.skill_id for skill in remaining] == [active.skill_id]
+    assert remaining[0].enabled
+    assert "active" in (remaining[0].runtime_path / "SKILL.md").read_text()
+    assert stale.skill_id not in json.loads(center._paths(project)[1].read_text())["entries"]
 
 
 def test_enabled_skill_becoming_invalid_removes_runtime_copy(

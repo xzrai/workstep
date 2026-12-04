@@ -2,6 +2,17 @@
 
 import re
 
+INLINE_REPORT_LIMIT = 500
+
+
+def dependency_report_fields(content, summary=None):
+    text = content or ""
+    if len(text) > INLINE_REPORT_LIMIT:
+        return {"full_report_available": True}
+    if summary and text and text != summary:
+        return {"report": text}
+    return {}
+
 
 def unfinished_work(state, *, message_bodies=None):
     topic = state["topics"].get(state["topic_id"])
@@ -27,15 +38,18 @@ def unfinished_work(state, *, message_bodies=None):
         reply = None
         if entry:
             message_id = entry.get("result_message_id", entry["id"])
-            report = entry.get("report")
-            if not report and message_bodies and message_id in message_bodies:
-                published = (message_bodies[message_id] or "")[:500]
-                if published and published != entry["content"]:
-                    report = published
+            if entry.get("full_report_available"):
+                report_fields = {"full_report_available": True}
+            elif entry.get("report"):
+                report_fields = {"report": entry["report"]}
+            elif message_bodies and message_id in message_bodies:
+                report_fields = dependency_report_fields(message_bodies[message_id], entry["content"])
+            else:
+                report_fields = {}
             reply = {
                 "name": work_key, "content": entry["content"],
                 "kind": entry["kind"], "source_ids": [],
-                **({"report": report} if report else {}),
+                **report_fields,
                 "reference": {
                     "name": state["members"][agent_id]["name"], "agent_id": agent_id,
                     "message_id": message_id,
@@ -53,9 +67,9 @@ def unfinished_work(state, *, message_bodies=None):
 
 def pending_direct_work(state):
     work = state.get("direct_work")
-    if work and work["topic_id"] == state["topic_id"] and any(
+    if work and work["topic_id"] == state["topic_id"] and (work.get("summary_requests") or any(
         assignment["reply"] is None and not assignment.get("cancelled") for assignment in work["assignments"]
-    ):
+    )):
         return work
     return None
 

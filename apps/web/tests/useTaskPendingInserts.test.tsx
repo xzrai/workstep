@@ -42,6 +42,10 @@ test('step insert send updates optimistic history and removes only accepted queu
     assert.equal(history[0].id, 'sent-1')
     assert.equal(history[0].content, 'queued message')
     assert.deepEqual(inserts.sendingIds, [])
+    window.localStorage.setItem('workstep.immediateMessageInsert', 'true')
+    await act(async () => { assert.equal(await inserts.add('send directly'), true) })
+    assert.deepEqual(removed, ['insert-1'])
+    assert.deepEqual(history.map(message => message.content), ['queued message', 'send directly'])
   } finally {
     await act(async () => root.unmount())
     taskApi.sendStepMessage = originalSend

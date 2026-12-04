@@ -9,12 +9,19 @@ from dataclasses import dataclass, field
 from weakref import WeakValueDictionary
 
 from pydantic import ValidationError
+from services.llm_json import JsonEnvelopeError
 
-from agent_assistants import roundtable_evidence as evidence
 from agent_assistants import roundtable_store as store
 from agent_assistants import roundtable_context_handoff as context_handoff
 from agent_assistants.base import validate_provider_override
-from agent_assistants.roundtable_continuation import grounded_answer, grounded_deferral, is_continuation_nudge, pending_direct_work, unfinished_work
+from agent_assistants.roundtable_continuation import (
+    dependency_report_fields,
+    grounded_answer,
+    grounded_deferral,
+    is_continuation_nudge,
+    pending_direct_work,
+    unfinished_work,
+)
 from agent_assistants.roundtable_model import ModelResult, RoundtableModelRuntime
 from agent_assistants.roundtable_handoff import _source_current
 from models import ChatMessage, ChatSession, RoundtableRound, RoundtableInsertReceipt
@@ -32,8 +39,8 @@ MAX_INPUT = 4096
 
 
 def _is_inline_summary_request(turn, request):
-    return (request.target_agent_id == store.HOST and request.summarize and bool(turn.get("topic_id"))
-            and not turn.get("side") and not turn["target_agent_id"])
+    return (request.target_agent_id == store.HOST and request.summarize
+            and not request.depends_on and bool(turn.get("topic_id")))
 
 
 def _normalize_follow_up_target(item, members=None):
@@ -49,6 +56,21 @@ def _normalize_follow_up_target(item, members=None):
         if host_name and raw == host_name:
             return store.HOST
     return raw
+
+
+def _select_follow_up_requests(turn, requests):
+    """Use the same valid, stable target selection for budgets and persistence."""
+    selected = {}
+    for item in requests:
+        target = item.target_agent_id
+        if store.HOST in item.depends_on or (target == store.HOST and item.depends_on):
+            continue
+        previous = selected.get(target)
+        if previous is None or (
+            _is_inline_summary_request(turn, previous) and not _is_inline_summary_request(turn, item)
+        ):
+            selected[target] = item
+    return list(selected.values())
 
 
 def _scheduled_downstream_agents(assignments, work_key, claimed, replies):
@@ -414,7 +436,8 @@ class RoundtableModule:
             content = draft.get("batch_content", draft["content"])
             if status == "delivered":
                 store.finish_side_delivery(state, draft, True)
-                if (details.get("live_content") or details.get("events") or details.get("prompt")) and not (
+                split_message = bool((details.get("live_content") or "").strip())
+                if split_message and not (
                     store.has_call_message(session.id, active.round_id, active.member["id"], details["started_at"])
                 ):
                     store.add_message(session, "assistant", details.get("live_content", ""), round_id=active.round_id,
@@ -426,7 +449,7 @@ class RoundtableModule:
                                       details={"message_id": draft["id"]}, created_at=draft.get("created_at"))
                 for item in group:
                     state["drafts"].remove(item)
-                return content, source or {"message_id": draft["id"], "name": draft.get("author_name") or "", "agent_id": None}
+                return split_message, content, source or {"message_id": draft["id"], "name": draft.get("author_name") or "", "agent_id": None}
             for item in group:
                 store.finish_side_delivery(state, item, False)
                 self._release_live_draft(item)
@@ -436,16 +459,19 @@ class RoundtableModule:
             receipt = await self._update(scope, record, notify=False)
             active.live_ids.discard(message_id)
             if receipt is not None:
-                content, reference = receipt
+                split_message, content, reference = receipt
                 if reference["agent_id"]:
                     active.confirmed_inserts.add(message_id)
                 relation = store.relations(details)
                 relation["references"] = [*relation.get("references", []), reference]
                 active.member["_references"] = relation["references"]
-                active.message_ids.add(details["message_id"])
-                details.clear()
-                details.update(relation)
-                details.update(message_id=new_id(scope[0]), started_at=utc_now().isoformat(), events=[], prompt=content)
+                if split_message:
+                    active.message_ids.add(details["message_id"])
+                    details.clear()
+                    details.update(relation)
+                    details.update(message_id=new_id(scope[0]), started_at=utc_now().isoformat(), events=[], prompt=content)
+                else:
+                    details.update(relation)
                 active.member["_live_user_request"] = content
         await self._changed(scope)
 
@@ -901,11 +927,13 @@ class RoundtableModule:
                     "name": turn.target_agent_id, "agent_id": turn.target_agent_id, "task": instruction,
                     "depends_on": [], "reply": None,
                 }]
+            topic = state["topics"].get(turn.topic_id)
             return {
                 **store.round_data(turn), "side": True, "instruction": instruction,
                 "accepted_topic_id": turn.topic_id, "topic_id": turn.topic_id,
+                "previous_goal": store.assignment_goal(topic) if (not turn.target_agent_id and topic) else None,
                 "request_ref": {"message_id": request.id, "name": request.author_name or "", "agent_id": request.author_id},
-                "previous_work": work.get("assignments", []), "lineage": work.get("lineage", []),
+                "previous_work": work.get("assignments"), "lineage": work.get("lineage", []),
             }
 
         event = self._member_activity(key, store.HOST)
@@ -944,8 +972,7 @@ class RoundtableModule:
         budget = TauRoundtableBudget()
         errors = claimed["execution_errors"] = []
         try:
-            async with asyncio.timeout(budget.WALL_SECONDS * budget.MAX_COORDINATOR_REQUESTS):
-                partial = await self._run_round(key, claimed, budget)
+            partial = await self._run_round(key, claimed, budget)
             status = "partial" if partial else "succeeded"
         except asyncio.CancelledError:
             await self._finish(key, claimed["id"], "interrupted")
@@ -1031,6 +1058,7 @@ class RoundtableModule:
                     item["reply"]["reference"]["message_id"]
                     for item in previous_work
                     if item["reply"] and not item["reply"].get("report")
+                    and not item["reply"].get("full_report_available")
                     and (item["reply"].get("reference") or {}).get("message_id")
                 ]
                 if missing_report_ids:
@@ -1042,12 +1070,13 @@ class RoundtableModule:
                     previous_work = unfinished_work(state, message_bodies=bodies)
             if not previous_work:
                 state["pending_host_round_id"] = turn.id
+        topic = state["topics"].get(state["topic_id"])
         return {
             "request_ref": {"message_id": request.id, "name": request.author_name or "", "agent_id": None},
             "continuation": continuation,
             **store.round_data(turn), "accepted_topic_id": turn.topic_id, "topic_id": state["topic_id"],
             "instruction": request.content,
-            "previous_goal": (state["topics"].get(state["topic_id"]) or {}).get("round_goal") if previous_work and not turn.target_agent_id else None,
+            "previous_goal": store.assignment_goal(topic) if previous_work and topic and not turn.target_agent_id else None,
             "previous_work": previous_work,
         }
 
@@ -1061,7 +1090,7 @@ class RoundtableModule:
             ).execute()
             if side is None:
                 state["active_round_id"] = None
-            elif status == "succeeded" or (side.get("assignments") and all(
+            elif status == "succeeded" or (not side.get("summary_requests") and side.get("assignments") and all(
                 item.get("cancelled") or item["reply"] is not None for item in side["assignments"]
             )):
                 state["side_rounds"].pop(round_id)
@@ -1113,7 +1142,7 @@ class RoundtableModule:
                 active_member.update(member["_active_config"])
             elif member.get("_deferred_round_id"):
                 for field in ("_native_id", "_native_provider", "_native_stage", "_native_profile",
-                              "_native_board", "_native_baseline", "_native_compacted"):
+                              "_native_board", "_native_baseline", "_native_compacted", "_native_reply_protocol"):
                     active_member.pop(field, None)
                 active_member["_native_calls"] = 0
             if member.get("_pending_context_handoff") and member.get("_deferred_round_id") != turn["id"]:
@@ -1129,7 +1158,7 @@ class RoundtableModule:
                     freshness[source_id] = _source_current(project, key[1], source)
                 return freshness[source_id]
             for entry in topic["entries"][-5:] if topic else []:
-                projected = {k: v for k, v in entry.items() if k not in {"sources", "report"}}
+                projected = {k: v for k, v in entry.items() if k not in {"sources", "report", "full_report_available"}}
                 if not all(source_current(src) for src in entry.get("sources", [])):
                     projected.update(kind="unverified", needs_review=True)
                 entries.append(projected)
@@ -1163,10 +1192,8 @@ class RoundtableModule:
             }
         return await self._projects.run_db(key[0], read)
 
-    async def _ask(self, key, turn, agent_id, instruction, budget, stage, *, materials=None, dispatch=None, work_key=None, prior_native=None):
+    async def _ask(self, key, turn, agent_id, instruction, budget, stage, *, materials=None, dispatch=None, work_key=None):
         member, context = await self._prepare(key, turn, agent_id)
-        if prior_native and prior_native.get("_native_id"):
-            self._apply_native(member, prior_native)
         if work_key is not None:
             member["_work_key"] = work_key
         context.update(materials or {})
@@ -1175,7 +1202,14 @@ class RoundtableModule:
         dependencies = context.get("dependencies", [])
         source_by_dependency = {reply["name"]: reply["reference"] for reply in dependencies if reply.get("reference")}
         if dependencies:
-            context["dependencies"] = [{k: v for k, v in reply.items() if k != "reference"} for reply in dependencies]
+            context["dependencies"] = [
+                {
+                    **{k: v for k, v in reply.items() if k != "reference"},
+                    **({"message_id": reply["reference"]["message_id"]}
+                       if (reply.get("reference") or {}).get("message_id") else {}),
+                }
+                for reply in dependencies
+            ]
         if stage == "member" and source_by_dependency:
             upstream_messages = {ref["message_id"] for ref in source_by_dependency.values()}
             context["entries"] = [entry for entry in context["entries"]
@@ -1298,7 +1332,6 @@ class RoundtableModule:
             member["_revised_instruction"] = instruction
 
     async def _call_stage(self, key, turn, member, instruction, context, budget, stage):
-        budget.begin_call(seconds=budget.WALL_SECONDS * 8 if stage == "member" else None)
         insert_targets = []
         for attempt in range(2):
             member["_message_details"] = {"message_id": new_id(key[0]), "started_at": utc_now().isoformat(), "events": []}
@@ -1311,8 +1344,7 @@ class RoundtableModule:
             self._member_activity(key, member["id"]).set()
             try:
                 await self._changed(key)
-                async with asyncio.timeout(budget.remaining()):
-                    raw = await task
+                raw = await task
                 break
             except asyncio.CancelledError:
                 if not task.done():
@@ -1321,6 +1353,23 @@ class RoundtableModule:
                 if asyncio.current_task().cancelling():
                     raise
                 raise RoundChanged from None
+            except (ValidationError, JsonEnvelopeError) as exc:
+                if stage not in {"host", "intervention"}:
+                    raise
+                if isinstance(exc, ValidationError) and not any(
+                    error["type"] == "json_invalid" for error in exc.errors(include_input=False)
+                ):
+                    raise
+                details = member["_message_details"]
+                if content := details.get("live_content"):
+                    await self._save_member_progress(key, turn, member, details, content, status="failed")
+                if attempt or active.insert_targets or member.get("_live_user_request"):
+                    # Pydantic's default string includes the raw model output.
+                    detail = ("\n".join(error["msg"] for error in exc.errors(include_input=False))
+                              if isinstance(exc, ValidationError) else str(exc))
+                    raise ValueError(redact(detail)) from exc
+                context = {**context, "format_correction":
+                           "Write the public reply as Markdown, then append exactly one valid control JSON object for the current request. Enclose only the control object in <json> and </json>, each on its own line. Do not put the reply in a content field."}
             except RuntimeError as exc:
                 stale_history = any(reason in str(exc) for reason in (
                     "request exceeds the input limit", "Tau session does not exist",
@@ -1330,7 +1379,7 @@ class RoundtableModule:
                     raise
                 member.update(_native_id=None, _native_provider=None, _native_stage=None,
                               _native_profile=None, _native_board=None, _native_baseline=None,
-                              _native_compacted=None, _native_calls=0)
+                              _native_compacted=None, _native_reply_protocol=None, _native_calls=0)
             finally:
                 async with active.insert_lock:
                     insert_targets.extend(active.insert_targets)
@@ -1343,7 +1392,7 @@ class RoundtableModule:
         native = {
             key: raw[key]
             for key in ("_native_id", "_native_provider", "_native_stage", "_native_profile",
-                        "_native_board", "_native_baseline", "_native_compacted")
+                        "_native_board", "_native_baseline", "_native_compacted", "_native_reply_protocol")
             if key in raw
         }
         data = ModelResult.model_validate({key: value for key, value in raw.items() if not key.startswith("_")})
@@ -1387,12 +1436,12 @@ class RoundtableModule:
             current.update(_native_topic=turn["topic_id"], _native_calls=member.get("_native_calls", 0) + 1)
 
     @staticmethod
-    def _ordered(assignments):
+    def _ordered(assignments, *, completed=()):
         pending = {item.name: item for item in assignments}
         if len(pending) != len(assignments):
             raise ValueError("Duplicate roundtable assignment")
         order = []
-        seen = set()
+        seen = set(completed) - pending.keys()
         while pending:
             ready = next((item for item in pending.values() if set(item.depends_on) <= seen), None)
             if ready is None:
@@ -1484,9 +1533,19 @@ class RoundtableModule:
                 topic_id = new_id(key[0])
                 state["topics"][topic_id] = {
                     "id": topic_id, "title": result.topic, "summary": "", "board": "", "entries": [],
+                    "goal": result.board_goal or store.board_goal_or_title(result.board, result.topic),
+                    "goal_source": "coordinator" if result.board_goal else "fallback",
+                    "initial_request": goal,
                 }
                 state["topic_id"] = topic_id
                 RoundtableRound.update(topic_id=topic_id).where(RoundtableRound.id == turn["id"]).execute()
+            active_topic = state["topics"].get(state["topic_id"])
+            if active_topic and result.board_goal:
+                active_topic["goal_source"] = "coordinator"
+                if result.board_goal != active_topic.get("goal"):
+                    active_topic["goal"] = result.board_goal
+                    active_topic["goal_complete"] = False
+                    active_topic["progress_summary"] = result.summary or result.board or result.content[:600]
             dispatches = {}
             if ordered:
                 store.preserve_legacy_assignments(session.id, state["topics"][state["topic_id"]], state["members"])
@@ -1494,7 +1553,9 @@ class RoundtableModule:
                 topic.pop("pending_summary_round_id", None)
                 topic.pop("summary_requests", None)
                 topic.pop("adjusted_assignments", None)
+                topic["goal_complete"] = False
                 topic["round_goal"] = goal
+                topic["progress_summary"] = result.summary or result.board or ""
                 topic["board"] = (result.board or goal)[:1200]
                 topic["board_sources"] = []
                 assignments = []
@@ -1505,52 +1566,19 @@ class RoundtableModule:
                                         "round_id": turn["id"], "dispatch_message_id": message.id})
                 state["topics"][state["topic_id"]]["assignments"] = assignments
             self._save_member(state, {**turn, "topic_id": state["topic_id"]}, member, result, native)
-            return state["topic_id"], targets, dispatches, goal
+            active_topic = state["topics"].get(state["topic_id"])
+            topic_goal = (store.assignment_goal(active_topic) or goal) if active_topic else goal
+            return state["topic_id"], targets, dispatches, topic_goal
 
         turn["topic_id"], targets, turn["dispatch_ids"], turn["previous_goal"] = await self._update(key, commit)
         return ordered, targets
 
-    async def _read_evidence(self, key, locator, cache):
-        if locator.message_id:
-            def get(_):
-                row = ChatMessage.get_or_none(
-                    (ChatMessage.session == key[1]) & (ChatMessage.id == locator.message_id)
-                )
-                return row.content if row is not None else None
-            content = await self._projects.run_db(key[0], get)
-            if content is not None:
-                return evidence.page(locator.message_id, content, revisions={"message_id": locator.message_id})
-            return None
-        if locator.cursor:
-            prior = next((entry for entry in cache if entry["cursor"] == locator.cursor), None)
-            if prior is None:
-                return None
-            if prior.get("message_id"):
-                def get(_):
-                    row = ChatMessage.get_or_none(
-                        (ChatMessage.session == key[1]) & (ChatMessage.id == prior["message_id"])
-                    )
-                    return row.content if row is not None else None
-                content = await self._projects.run_db(key[0], get)
-            else:
-                project = await asyncio.to_thread(self._projects.get_project_by_id, key[0])
-                content = await asyncio.to_thread(evidence.read_file, project.path, prior["locator"])
-            if content is None:
-                return None
-            offset = prior["offset"] if evidence.version(content) == prior["version"] else 0
-            return evidence.page(prior["locator"], content, offset, revisions={
-                "message_id": prior["message_id"],
-            } if prior.get("message_id") else None)
-        project = await asyncio.to_thread(self._projects.get_project_by_id, key[0])
-        result = await asyncio.to_thread(evidence.locate, project.path, locator)
-        return evidence.page(*result) if result else None
-
-    async def _record_reply(self, key, turn, member, result, native, evidence_by_id, *, details, final=False, eligible=(), request_limit=MAX_FOLLOW_UPS, work_key=None, lineage=()):
+    async def _record_reply(self, key, turn, member, result, native, *, details, final=False, eligible=(), request_limit=MAX_FOLLOW_UPS, work_key=None, lineage=()):
         if not result.content.strip():
             raise ValueError("Roundtable reply is empty")
-        if not set(result.source_ids) <= evidence_by_id.keys():
-            # Keep the reply but do not attach unknown IDs as evidence.
-            result.source_ids = [source_id for source_id in result.source_ids if source_id in evidence_by_id]
+        if result.source_ids:
+            # Legacy control blocks may still cite retired lookup results.
+            result.source_ids = []
             result.finding_kind = "unverified"
 
         def save(session, state):
@@ -1559,7 +1587,7 @@ class RoundtableModule:
             user_name = None
             if turn["target_agent_id"] == member["id"]:
                 user_name = ChatMessage.get_by_id(turn["message_id"]).author_name or ""
-            candidates = {}
+            valid_requests = []
             for item in (result.follow_ups or ([legacy] if legacy else [])):
                 raw_target = item.target_agent_id
                 target_id = _normalize_follow_up_target(item, state["members"])
@@ -1569,10 +1597,9 @@ class RoundtableModule:
                     and (len(lineage) < MAX_FOLLOW_UPS or _is_inline_summary_request(turn, normalized))
                 )
                 if (is_eligible and target_id in state["members"]
-                        and state["members"][target_id].get("enabled", True)
-                        and store.HOST not in normalized.depends_on
-                        and (target_id != store.HOST or not normalized.depends_on)):
-                    candidates[target_id] = normalized
+                        and state["members"][target_id].get("enabled", True)):
+                    valid_requests.append(normalized)
+            candidates = {item.target_agent_id: item for item in _select_follow_up_requests(turn, valid_requests)}
             accepted = {}
             dispatch_count = 0
             while candidates:
@@ -1592,36 +1619,43 @@ class RoundtableModule:
             )
             self._save_member(state, turn, member, result, native)
             topic = state["topics"].get(turn["topic_id"])
-            sources = [
-                {key: item.get(key) for key in ("id", "locator", "version", "line", "message_id")}
-                for source_id in result.source_ids if (item := evidence_by_id.get(source_id))
-            ]
-            if topic:
-                if final:
-                    if topic.get("pending_summary_round_id") == turn["id"]:
-                        topic.pop("pending_summary_round_id", None)
-                        topic.pop("summary_requests", None)
-                    topic["summary"] = (result.summary or result.content)[:600]
-                    topic["board"] = (result.board or result.summary or result.content)[:1200]
-                    topic["summary_sources"] = sources
-                    topic["board_sources"] = sources
-                    self._record_findings(topic, result, message.id, member["id"], evidence_by_id, key)
-                else:
-                    topic["entries"].append({
-                        "id": message.id, "work_key": work_key, "kind": "assumption" if result.finding_kind == "unverified" else "suggestion",
-                        "content": result.summary or result.content[:480],
-                        **({"report": result.content[:500]} if result.summary and result.summary != result.content else {}),
-                        "round_id": turn["id"],
-                        "agent_id": member["id"], "source_ids": [message.id], "sources": sources,
-                    })
             direct = state.get("side_rounds", {}).get(turn["id"]) if turn.get("side") else (
                 state.get("direct_work") if turn["target_agent_id"] else None
             )
+            if topic:
+                if final:
+                    if direct is not None:
+                        direct.pop("summary_requests", None)
+                    if topic.get("pending_summary_round_id") == turn["id"]:
+                        topic.pop("pending_summary_round_id", None)
+                        topic.pop("summary_requests", None)
+                    topic["goal_complete"] = result.goal_complete
+                    topic["summary"] = (result.summary or result.content)[:600]
+                    topic["progress_summary"] = topic["summary"]
+                    topic["board"] = (result.board or result.summary or result.content)[:1200]
+                    topic["summary_sources"] = []
+                    topic["board_sources"] = []
+                    for finding in result.verified_findings:
+                        topic["entries"].append({
+                            "id": new_id(key[0]), "kind": "assumption", "content": finding.claim,
+                            "agent_id": member["id"], "source_ids": [message.id],
+                        })
+                else:
+                    topic["goal_complete"] = False
+                    report_fields = dependency_report_fields(result.content, result.summary)
+                    topic["entries"].append({
+                        "id": message.id, "work_key": work_key, "task": member.get("_dispatch", {}).get("task"), "kind": "assumption" if result.finding_kind == "unverified" else "suggestion",
+                        "content": result.summary or result.content[:480],
+                        **report_fields,
+                        "round_id": turn["id"],
+                        "agent_id": member["id"], "source_ids": [message.id], "sources": [],
+                    })
             if direct is not None and not final:
+                report_fields = dependency_report_fields(result.content, result.summary)
                 assignment = next(item for item in direct["assignments"] if item["name"] == work_key)
                 assignment["reply"] = {
                     "name": work_key, "content": (result.summary or result.content)[:500], "source_ids": [],
-                    **({"report": result.content[:500]} if result.summary and result.summary != result.content else {}),
+                    **report_fields,
                     "reference": {"name": member["name"], "agent_id": member["id"], "message_id": message.id},
                 }
                 store.record_adjusted_reply(topic, turn["id"], work_key, assignment["reply"])
@@ -1632,8 +1666,10 @@ class RoundtableModule:
             for target, ready in accepted.items():
                 if target == store.HOST:
                     if topic and _is_inline_summary_request(turn, ready):
-                        topic.setdefault("summary_requests", []).append({"task": ready.task, "reference": origin})
-                        topic["pending_summary_round_id"] = turn["id"]
+                        owner = direct if direct is not None else topic
+                        owner.setdefault("summary_requests", []).append({"task": ready.task, "reference": origin})
+                        if direct is None:
+                            topic["pending_summary_round_id"] = turn["id"]
                         continue
                     round_id = new_id(key[0])
                     RoundtableRound.create(id=round_id, session=session.id, key=round_id, message_id=message.id,
@@ -1718,6 +1754,7 @@ class RoundtableModule:
                     "work_key": name, "kind": "suggestion",
                     "content": reply["content"],
                     **({"report": reply["report"]} if reply.get("report") else {}),
+                    **({"full_report_available": True} if reply.get("full_report_available") else {}),
                     "round_id": turn["id"],
                     "agent_id": reply["reference"]["agent_id"], "source_ids": [reply["reference"]["message_id"]],
                 })
@@ -1755,14 +1792,29 @@ class RoundtableModule:
                     assignment["cancelled"] = True
         return True
 
-    async def _intervention(self, key, turn, budget):
-        if await self._forward_side_request(key, turn, store.HOST):
+    async def _intervention(self, key, turn, budget, *, blocked_work=None):
+        if not blocked_work and await self._forward_side_request(key, turn, store.HOST):
             return []
         async with self._member_slot(key, store.HOST):
             active = self._active_assignments(key)
+            recovery = {}
+            instruction = turn["instruction"]
+            completed_work = [item for item in blocked_work or () if item["reply"] is not None]
+            if blocked_work:
+                recovery = {
+                    "cancelled": [item["name"] for item in blocked_work if item.get("cancelled")],
+                    "unfinished_assignments": [
+                        {field: item[field] for field in ("name", "task", "depends_on")}
+                        for item in blocked_work if not item.get("cancelled") and item["reply"] is None
+                    ],
+                    "dependencies": [item["reply"] for item in completed_work],
+                }
+                instruction = ("Resume the unfinished assignments. A prerequisite was cancelled. "
+                               "Use completed results and adjust the remaining assignments. "
+                               "If user input is needed, ask a specific question.\n\n" + instruction)
             member, result, native, details = await self._ask(
-                key, turn, store.HOST, turn["instruction"], budget, "intervention",
-                materials={"active_assignments": [
+                key, turn, store.HOST, instruction, budget, "intervention",
+                materials={**recovery, "active_assignments": [
                     {"id": identity, "name": call.member["name"], "task": call.member.get("_dispatch", {}).get("task", "")[:160]}
                     for identity, call in active.items()
                 ]},
@@ -1771,7 +1823,7 @@ class RoundtableModule:
                     or result.action != "adjust" and (result.assignments or result.cancel_assignments)
                     or any(identity not in active for identity in result.cancel_assignments)):
                 raise ValueError("Invalid roundtable intervention")
-            ordered = self._ordered(result.assignments)
+            ordered = self._ordered(result.assignments, completed=(item["name"] for item in completed_work))
             running = self._active_assignments(key)
             selected = [running[identity] for identity in dict.fromkeys(result.cancel_assignments) if identity in running]
             cancelled = [(index, call.round_id, deepcopy(call.member)) for index, call in enumerate(selected)]
@@ -1794,7 +1846,14 @@ class RoundtableModule:
                                  "depends_on": item.depends_on, "reply": None, "dispatch": {
                                      "message_id": reply.id, "agent_id": store.HOST, "name": member["name"],
                                  }})
+                if blocked_work and not jobs:
+                    self._save_member(state, turn, member, result, native)
+                    return [], stopped
                 work["assignments"] = jobs
+                if blocked_work:
+                    new_names = {item["name"] for item in jobs}
+                    completed = [item for item in completed_work if item["name"] not in new_names]
+                    work["assignments"] = completed + jobs
                 if topic := state["topics"].get(turn["topic_id"]):
                     if jobs:
                         previous_adjustments = {
@@ -1812,11 +1871,18 @@ class RoundtableModule:
                             "round_id": turn["id"], "dispatch_message_id": reply.id,
                             **({"replacement_for": replacements[job["agent_id"]]} if job["agent_id"] in replacements else {}),
                         } for job in jobs)
+                    if result.board_goal:
+                        topic["goal_source"] = "coordinator"
+                        topic["goal"] = result.board_goal
+                    if jobs or result.board_goal:
+                        topic["goal_complete"] = False
+                    if result.summary or result.board:
+                        topic["progress_summary"] = result.summary or result.board
                     if result.board:
                         topic["board"] = result.board
                         topic["board_sources"] = []
                 self._save_member(state, turn, member, result, native)
-                return jobs, stopped
+                return work["assignments"], stopped
 
             jobs, stopped = await self._update(key, save, notify=False)
             for index in stopped:
@@ -1825,22 +1891,6 @@ class RoundtableModule:
                 call.task.cancel()
             await self._changed(key)
             return jobs
-
-    def _record_findings(self, topic, result, message_id, member_id, evidence_by_id, key):
-        from agent_assistants.roundtable_handoff import _source_current
-
-        project = self._projects.get_project_by_id(key[0])
-        for finding in result.verified_findings:
-            item = evidence_by_id.get(finding.source_id)
-            verified = item is not None and finding.quote in item["text"] and _source_current(project, key[1], item)
-            entry = {
-                "id": new_id(key[0]), "kind": "fact" if verified else "assumption",
-                "content": finding.claim, "agent_id": member_id, "source_ids": [message_id],
-            }
-            if verified:
-                entry["sources"] = [{k: item.get(k) for k in ("id", "locator", "version", "line", "message_id")}]
-                entry["verification"] = {"quote": finding.quote, "explanation": finding.explanation}
-            topic["entries"].append(entry)
 
     async def _discussion(self, key, turn, budget):
         work = turn["previous_work"]
@@ -1902,13 +1952,21 @@ class RoundtableModule:
         await self._update(key, save)
 
     async def _run_round(self, key, turn, budget):
-        pages = {}
-        tau_reads = 0
         target = turn["target_agent_id"]
         if turn.get("side") or target and target != store.HOST:
             work = turn["previous_work"]
-            if turn.get("side") and not target and not work:
+            # An empty saved list means the coordinator already answered without dispatching work.
+            if turn.get("side") and not target and work is None:
                 work = turn["previous_work"] = await self._intervention(key, turn, budget)
+            elif turn.get("side") and not target and work:
+                completed = {item["name"] for item in work if item["reply"] is not None}
+                cancelled = {item["name"] for item in work if item.get("cancelled")} - completed
+                pending = [item for item in work if item["name"] not in completed and not item.get("cancelled")]
+                if (any(cancelled.intersection(item["depends_on"]) for item in pending)
+                        and not any(completed.issuperset(item["depends_on"]) for item in pending)):
+                    work = turn["previous_work"] = await self._intervention(key, turn, budget, blocked_work=work)
+                    if not work:
+                        return True
             assignments = [(item["name"], item["agent_id"], item["task"], item["depends_on"])
                            for item in work if item["reply"] is None and not item.get("cancelled")]
             replies = {item["name"]: item["reply"] for item in work if item["reply"] is not None}
@@ -1968,17 +2026,13 @@ class RoundtableModule:
             partial = True
 
         async def execute_member(job):
-            nonlocal tau_reads, partial, follow_ups
+            nonlocal partial, follow_ups
             name, agent_id, instruction, needs = job
             source = dispatchers.get(name) or (turn["request_ref"] if target == agent_id else {
                 "agent_id": store.HOST, "name": "", "message_id": turn.get("dispatch_ids", {}).get(agent_id) or original_dispatches.get(name),
             })
             dispatch = {**source, "task": instruction}
             upstream = [replies[dependency] for dependency in needs]
-            seen_evidence = {source_id: pages[source_id] for reply in upstream for source_id in reply["source_ids"]
-                             if source_id in pages}
-            requested_reads = set()
-            final_without_lookup = False
             board_jobs = {item["name"]: (item["agent_id"], item["depends_on"])
                           for item in turn["previous_work"]}
             board_jobs.update({label: (owner, dependencies) for label, owner, _, dependencies in assignments})
@@ -1990,67 +2044,22 @@ class RoundtableModule:
                     for label, (owner, dependencies) in board_jobs.items()
                 ],
             }
-            context = {"round_board": round_board, "dependencies": upstream, "evidence": [], "evidence_refs": []}
+            context = {"round_board": round_board, "dependencies": upstream}
             if request_goal != instruction:
                 context["user_goal"] = request_goal[:500]
-            events = []
-            included_inserts = []
-            started_at = None
-            prior_native = None
             try:
-                while True:
-                    member, result, native, details = await self._ask(
-                        key, turn, agent_id, instruction, budget, "member", materials=context,
-                        dispatch=dispatch, work_key=name, prior_native=prior_native,
-                    )
-                    if native.get("_native_id"):
-                        prior_native = native
-                    instruction = member.get("_revised_instruction", instruction)
-                    included_inserts.extend(member.get("_included_insert_ids", []))
-                    events.extend(details.get("events", []))
-                    started_at = started_at or details.get("started_at")
-                    if not result.lookup:
-                        break
-                    if result.content.strip():
-                        await self._save_member_progress(key, turn, member, details, result.content, status="succeeded")
-                        events.clear()
-                        started_at = None
-                    if final_without_lookup:
-                        issues[name] = "lookup_limit"
-                        partial = True
-                        return
-                    locator = result.lookup.model_dump_json()
-                    tau = member.get("engine") == "tau"
-                    if locator in requested_reads or len(requested_reads) >= 2 or (tau and tau_reads >= 2):
-                        final_without_lookup = True
-                        context["lookup_status"] = (
-                            "No further lookup is available for this assignment. Return a final result now using "
-                            "available evidence, mark gaps unverified, and omit lookup."
-                        )
-                        continue
-                    requested_reads.add(locator)
-                    if tau:
-                        tau_reads += 1
-                    item = await self._read_evidence(key, result.lookup, list(pages.values()))
-                    if item is None:
-                        context["lookup_status"] = "Evidence not found or unavailable. Mark this unverified."
-                    else:
-                        context["lookup_status"] = "Evidence is supplied below. Use it to complete the assignment."
-                        pages[item["id"]] = item
-                        seen_evidence[item["id"]] = item
-                        context["evidence"] = [item]
-                        context["evidence_refs"] = [
-                            {k: previous[k] for k in ("id", "locator", "line", "version")}
-                            for previous in seen_evidence.values() if previous is not item
-                        ]
+                member, result, native, details = await self._ask(
+                    key, turn, agent_id, instruction, budget, "member", materials=context,
+                    dispatch=dispatch, work_key=name,
+                )
                 if result.content.strip():
-                    member["_included_insert_ids"] = included_inserts
                     lineage = lineages[name]
                     follow_up_requests = result.follow_ups or ([result.follow_up] if result.follow_up else [])
                     for item in follow_up_requests:
                         resolved_target = _normalize_follow_up_target(item)
                         if resolved_target != item.target_agent_id:
                             item.target_agent_id = resolved_target
+                    follow_up_requests = _select_follow_up_requests(turn, follow_up_requests)
                     eligible = {item.target_agent_id for item in follow_up_requests}
                     inline_summaries = {item.target_agent_id for item in follow_up_requests
                                         if _is_inline_summary_request(turn, item)}
@@ -2062,11 +2071,8 @@ class RoundtableModule:
                     follow_ups += slots
                     try:
                         requests, reply_id, issued = await self._record_reply(
-                            key, turn, member, result, native, seen_evidence,
-                            details={
-                                **details, "events": events, "started_at": started_at,
-                                "call_started_at": details.get("started_at"),
-                            },
+                            key, turn, member, result, native,
+                            details={**details, "call_started_at": details.get("started_at")},
                             eligible=eligible,
                             request_limit=slots,
                             work_key=name,
@@ -2076,9 +2082,12 @@ class RoundtableModule:
                         follow_ups -= slots
                         raise
                     reference = {"name": member["name"], "agent_id": agent_id, "message_id": reply_id}
-                    replies[name] = {"reference": reference, "name": name, "content": (result.summary or result.content)[:500],
-                                     "source_ids": result.source_ids,
-                                     **({"report": result.content[:500]} if result.summary and result.summary != result.content else {})}
+                    replies[name] = {
+                        "reference": reference, "name": name,
+                        "content": (result.summary or result.content)[:500],
+                        "source_ids": result.source_ids,
+                        **dependency_report_fields(result.content, result.summary),
+                    }
                     follow_ups += issued - slots
                     for next_name, target_id, task, dependencies, origin in requests:
                         dispatchers[next_name] = origin
@@ -2149,12 +2158,16 @@ class RoundtableModule:
                         assignment["issue"] = {"round_id": turn["id"], "reason": reason}
             await self._update(key, save_issues)
         summary_inputs = None
-        if not target and not turn.get("side") and replies:
+        if replies:
             def summary_context(_):
                 _, _, state = store.load(*key)
                 self._ensure_active(state, turn)
                 topic = state["topics"].get(turn["topic_id"])
-                if topic and topic.get("pending_summary_round_id") == turn["id"]:
+                if turn.get("side") or target:
+                    work = state["side_rounds"][turn["id"]] if turn.get("side") else state["direct_work"]
+                    if work.get("summary_requests"):
+                        return work["summary_requests"], {}, []
+                elif topic and topic.get("pending_summary_round_id") == turn["id"]:
                     cancelled = {
                         item.get("work_key") or state["members"][item["agent_id"]]["name"]: item["task"][:240]
                         for item in topic.get("assignments", []) if item.get("cancelled")
@@ -2165,7 +2178,6 @@ class RoundtableModule:
         if summary_inputs:
             summary_requests, cancelled, adjusted = summary_inputs
             completed = [*replies.values(), *(item["reply"] for item in adjusted if item.get("reply"))]
-            summary_evidence = {source_id: {**item, "text": item["text"][:320]} for source_id, item in pages.items()}
             summary_turn = {**turn, "summary_refs": [item["reference"] for item in summary_requests]}
             async with self._member_slot(key, store.HOST):
                 member, result, native, details = await self._ask(
@@ -2177,16 +2189,7 @@ class RoundtableModule:
                         "pending_adjustments": [{"name": item["work_key"], "task": item["task"][:240]}
                                                 for item in adjusted if not item.get("reply")],
                         "summary_requests": [item["task"][:300] for item in summary_requests],
-                        "source_details": [
-                            {k: item[k] for k in ("id", "locator", "line", "version", "text")}
-                            for item in summary_evidence.values()
-                        ],
                     },
                 )
-                if not result.source_ids:
-                    result.source_ids = list(dict.fromkeys(
-                        source_id for reply in replies.values() for source_id in reply["source_ids"]
-                        if source_id in summary_evidence
-                    ))
-                await self._record_reply(key, turn, member, result, native, summary_evidence, details=details, final=True)
+                await self._record_reply(key, turn, member, result, native, details=details, final=True)
         return partial

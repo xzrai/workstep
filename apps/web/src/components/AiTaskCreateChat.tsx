@@ -157,7 +157,7 @@ export default function AiTaskCreateChat({
       setSessionId(sid)
     }
     const optimisticId = useTaskDraftStore.getState().addUserMessage(sid, content)
-    setInput('')
+    if (!running || override === undefined) setInput('')
     resetEnhance()
     // 先让服务端订阅到该会话，再发起引擎调用，避免首条事件被过滤丢弃。
     flushWsSubscriptionNow()
@@ -243,6 +243,7 @@ export default function AiTaskCreateChat({
       attachmentPrefix="task-create"
       onInputChange={(value) => { enhanceInputChanged(value); setInput(value); setSendError('') }}
       onSend={content => void send(content)}
+      supportsLiveInsert
       onSendContent={(content) => send(content)}
       onStop={() => void stop()}
       enhance={enhance}

@@ -14,7 +14,9 @@ test('bottom follow coalesces updates, moves continuously and stops when settled
   try {
     followConversationBottom(container,programmatic,following)
     assert.equal(container.scrollTop,300,'initial history snaps directly to the bottom')
-    Object.assign(container,{scrollHeight:700})
+    let heightReads = 0
+    let height = 700
+    Object.defineProperty(container, 'scrollHeight', { get: () => { heightReads++; return height }, set: value => { height = value } })
     followConversationBottom(container,programmatic,following)
     followConversationBottom(container,programmatic,following)
     assert.equal(frames.size,1,'resize and token events share a single frame')
@@ -23,6 +25,7 @@ test('bottom follow coalesces updates, moves continuously and stops when settled
     assert.equal(programmatic.current,container.scrollTop)
     for(let time=32;time<1500;time+=16)tick(time)
     assert.equal(container.scrollTop,500)
+    assert.equal(heightReads, 1, 'one geometry measurement serves coalesced updates and every settling frame')
     assert.equal(frames.size,0,'settled conversations do not keep a frame loop')
     Object.assign(container,{scrollHeight:900})
     followConversationBottom(container,programmatic,following)

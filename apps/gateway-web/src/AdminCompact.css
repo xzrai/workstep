@@ -12,7 +12,7 @@
 .gateway-admin-shell .gateway-admin-page > p { color: #7d899a; font-size: 12px; margin: 0 0 16px; }
 .gateway-admin-shell .gateway-admin-page :is(input:not([type=checkbox]),select,button,.gateway-action-link) { min-height: var(--gateway-admin-control-height); font-size: 13px; border-radius: 8px; }
 .gateway-admin-shell .gateway-admin-page :is(button,.gateway-action-link) { border: 1px solid var(--gateway-admin-separator); background: #fff; color: var(--gateway-admin-secondary); padding: 4px 10px; }
-.gateway-admin-shell .gateway-admin-page :is(button,.gateway-action-link):not(:disabled):hover { background: #f3f7fc; border-color: #b7d4f6; color: var(--gateway-admin-accent); }
+.gateway-admin-shell .gateway-admin-page :is(button,.gateway-action-link):not(:disabled):hover { background: #f3f7fc; border-color: #b7d4f6; color: var(--gateway-admin-accent-text); }
 .gateway-admin-shell .gateway-admin-page :is(button[type=submit],button.gateway-admin-primary) { background: var(--gateway-admin-accent); border-color: var(--gateway-admin-accent); color: #fff; }
 .gateway-admin-shell .gateway-admin-page :is(button[type=submit],button.gateway-admin-primary):not(:disabled):hover { background: var(--gateway-admin-accent-hover); color: #fff; }
 .gateway-admin-shell .gateway-admin-page button.gateway-admin-danger { color: #c24141; }
@@ -91,7 +91,7 @@
 .gateway-admin-shell .gateway-share-management .gateway-admin-table { table-layout: auto; }
 
 .gateway-admin-shell .gateway-admin-toolbar > a { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: var(--gateway-admin-control-height); padding: 0 10px; border: 1px solid var(--gateway-admin-separator); border-radius: 8px; background: #fff; color: var(--gateway-admin-secondary); font-size: 13px; text-decoration: none; white-space: nowrap; }
-.gateway-admin-shell .gateway-admin-toolbar > a:hover { color: var(--gateway-admin-accent); border-color: #b7d4f6; background: #f3f7fc; }
+.gateway-admin-shell .gateway-admin-toolbar > a:hover { color: var(--gateway-admin-accent-text); border-color: #b7d4f6; background: #f3f7fc; }
 
 .gateway-webrtc-devices-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--gateway-admin-separator); }
 .gateway-webrtc-devices-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }

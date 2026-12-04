@@ -7,10 +7,11 @@ import { defaultUrlTransform } from 'react-markdown'
 import WorkerMarkdownBlock from '../src/components/WorkerMarkdownBlock'
 import MarkdownContent from '../src/components/MarkdownContent'
 import { I18nProvider } from '../src/i18n'
-import { parseMarkdownTree, serializeMarkdownTree } from '../src/markdown/parseMarkdownTree'
+import { StreamingMarkdownParser } from '../src/markdown/streamingMarkdown'
 
 class FakeWorker {
   static instance: FakeWorker
+  parser = new StreamingMarkdownParser()
   jobs: any[] = []
   onmessage: any
   onerror: any
@@ -20,7 +21,7 @@ class FakeWorker {
   terminate() {}
   deliver() {
     const job = this.jobs.shift()
-    this.onmessage({ data: { id: job.id, tree: serializeMarkdownTree(parseMarkdownTree(job.content)) } })
+    this.onmessage({ data: { id: job.id, patch: JSON.stringify(this.parser.parse(job.content, Boolean(job.append), job.incompleteCitation)) } })
   }
 }
 Object.defineProperty(globalThis, 'Worker', { configurable: true, value: FakeWorker })
@@ -106,5 +107,22 @@ test('streamed long tables preserve settled cells, links and native text across 
     assert.ok(host.querySelector('strong')?.firstChild === text)
     assert.ok(host.querySelector('.markdown-worker-fallback') === null)
     assert.equal(urls, 100, 'unchanged rows must not be reconverted on each worker snapshot')
+  } finally { await act(async () => root.unmount()); host.remove() }
+})
+
+test('a long growing paragraph keeps its settled inline links across revisions', async () => {
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const components = {}
+  let links = 0
+  const transform = (url: string) => { links++; return defaultUrlTransform(url) }
+  const render = (content: string) => act(async () => root.render(<WorkerMarkdownBlock content={content} components={components} urlTransform={transform}/>))
+  const prefix = '[text](/file) and **bold** '.repeat(80)
+  try {
+    await render(prefix)
+    await act(async () => FakeWorker.instance.deliver())
+    await render(prefix + 'new text')
+    await act(async () => FakeWorker.instance.deliver())
+    assert.equal(host.querySelectorAll('a').length, 80)
+    assert.equal(links, 80)
   } finally { await act(async () => root.unmount()); host.remove() }
 })

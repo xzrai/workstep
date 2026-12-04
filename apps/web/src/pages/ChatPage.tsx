@@ -616,6 +616,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         scrollKey={sessionId}
         onInputChange={handleInputChange}
         onSend={(content,ids,recent) => void send(content, content !== undefined,ids,recent)}
+        supportsLiveInsert
         onSendContent={sendPending}
         composerDisabled={composerDisabled}
         onStop={() => void stop()}

@@ -94,6 +94,37 @@ test('markdown preview renders markdown by default and can switch to source', as
   }
 })
 
+test('markdown file previews resolve linked files and images from the document directory', async () => {
+  const { window, document } = installDomEnvironment()
+  const paths: string[] = []
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const filePreview = {
+    load: async (path: string) => {
+      paths.push(path)
+      return { ...(await markdownPreviewResponse().json()), relative_path: path,
+        content: '[Report](workflow-finish/report.html)\n\n![Chart](../chart.png)' }
+    },
+    rawUrl: (path: string) => '/raw/' + path,
+  }
+  try {
+    await act(async () => root.render(<I18nProvider>
+      <MarkdownAssetUrlProvider filePreview={filePreview}>
+        <ArtifactPreview path="reports/run/guide.md" projectId="project:one" />
+      </MarkdownAssetUrlProvider>
+    </I18nProvider>))
+    const link = document.querySelector<HTMLAnchorElement>('.markdown-file-link')
+    assert.ok(link)
+    await act(async () => link.click())
+    assert.deepEqual(paths, ['reports/run/guide.md', 'reports/run/workflow-finish/report.html'])
+    assert.equal(document.querySelector('.markdown-image-click')?.getAttribute('data-image-src'), 'reports/chart.png')
+    const src = document.querySelector('.markdown-image-click img')?.getAttribute('src')
+    assert.equal(new URL(src!, 'http://localhost').searchParams.get('path'), 'reports/chart.png')
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
 test('markdown file preview renders Mermaid diagrams like chat messages', async () => {
   const { window, document } = installDomEnvironment()
   const originalFetch = globalThis.fetch
