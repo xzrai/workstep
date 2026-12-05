@@ -1,11 +1,10 @@
 """Separate public Markdown from the roundtable's trailing control object."""
 
 import json
-import re
 
 from pydantic_core import from_json
 
-from services.llm_json import JsonEnvelopeError, response_payload
+from services.llm_json import JsonEnvelopeError, response_payload, trailing_json_start
 
 _CONTROL_FIELDS = frozenset({
     "content", "action", "summary", "board", "board_goal", "goal_complete", "topic", "new_topic",
@@ -16,27 +15,6 @@ _CONTROL_FIELDS = frozenset({
 
 def _legacy_result(data):
     return isinstance(data, dict) and bool(_CONTROL_FIELDS.intersection(data))
-
-
-def _control_start(text, *, partial=False):
-    fence = None
-    offset = 0
-    for line in text.splitlines(keepends=True):
-        stripped = line.strip()
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-        if marker:
-            token = marker[1]
-            if fence is None:
-                fence = token
-            elif token[0] == fence[0] and len(token) >= len(fence) and stripped == token:
-                fence = None
-        # Four spaces or a leading tab form Markdown code, not a control tag.
-        elif fence is None and re.match(r"^ {0,3}<", line) and (stripped.startswith("<json>") or (
-            partial and stripped and "<json>".startswith(stripped) and not line.endswith("\n")
-        )):
-            return offset
-        offset += len(line)
-    return None
 
 
 def _legacy_reply(text, *, partial=False):
@@ -82,7 +60,7 @@ def _legacy_reply(text, *, partial=False):
 
 def public_text(text):
     """Extract the partial body; never expose an unfinished control tag."""
-    start = _control_start(text, partial=True)
+    start = trailing_json_start(text, partial=True)
     if start is not None:
         body = text[:start].rstrip()
         if body:
@@ -105,9 +83,9 @@ def public_text(text):
 
 def result_payload(text):
     """Produce the existing internal result schema only after commands are complete."""
-    start = _control_start(text)
+    start = trailing_json_start(text)
     if start is None:
-        if _control_start(text, partial=True) is not None:
+        if trailing_json_start(text, partial=True) is not None:
             raise JsonEnvelopeError("Incomplete roundtable control tag")
         legacy = _legacy_reply(text)
         if legacy is not None:

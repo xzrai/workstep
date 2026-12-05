@@ -18,6 +18,14 @@ test('ordinary review messages remain separate and keep the chat running until i
   assert.deepEqual(state().messages.map(m => [m.id, m.status]), [['draft','succeeded'],['review','running']])
   store.handleWsEvent({
     type:'CUSTOM', name:'workstep.chat_response_review', messageId:'review', session_id, channel,
+    value:{ content:'缺少', status:'running',
+      response_review:{kind:'review',outcome:'running',turn_id:'turn',reply_id:'draft'} },
+  })
+  assert.equal(state().messages[1]?.content,'缺少')
+  assert.equal(state().messages[1]?.status,'running')
+  assert.equal(state().running,true)
+  store.handleWsEvent({
+    type:'CUSTOM', name:'workstep.chat_response_review', messageId:'review', session_id, channel,
     value:{ content:'缺少验证结果', status:'succeeded', engine:'pydantic_ai', model:'review-model',
       response_review:{kind:'review',outcome:'rejected',turn_id:'turn',reply_id:'draft'} },
   })

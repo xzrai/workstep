@@ -5304,8 +5304,8 @@ async def test_response_review_accepts_live_insert_and_stops_if_engine_returns_a
         if system.startswith("You are the WorkStep response reviewer."):
             calls.append("review")
             assert "原始要求" in prompt and "补充要求" in prompt
-            return await return_late("review", '<json>\n{"passed":false,"reason":"Revise"}\n</json>', kwargs)
-        if system.startswith("Revise the candidate response"):
+            return await return_late("review", 'Revise\n\n<json>\n{"passed":false}\n</json>', kwargs)
+        if prompt == "Revise":
             calls.append("revision")
             return await return_late("revision", "迟到的返修正文", kwargs)
 
@@ -5372,10 +5372,10 @@ async def test_pending_inserts_take_priority_over_response_review(chat_module, m
                 calls.append("first review")
                 ready.set()
                 await release.wait()
-                return '<json>\n{"passed":false,"reason":"Revise"}\n</json>', [], None
+                return 'Revise\n\n<json>\n{"passed":false}\n</json>', [], None
             calls.append("second review")
-            return '<json>\n{"passed":true,"reason":"Complete"}\n</json>', [], None
-        if system.startswith("Revise the candidate response"):
+            return 'Complete\n\n<json>\n{"passed":true}\n</json>', [], None
+        if prompt == "Revise":
             calls.append("unexpected revision")
         if "补充一" in prompt and "补充二" in prompt:
             calls.append("second reply")
@@ -5441,10 +5441,10 @@ async def test_send_during_review_stops_old_round_and_starts_new_turn(chat_modul
                 try:
                     await asyncio.Event().wait()
                 except asyncio.CancelledError:
-                    return '<json>\n{"passed":false,"reason":"Late rejection"}\n</json>', [], None
+                    return 'Late rejection\n\n<json>\n{"passed":false}\n</json>', [], None
             calls.append("new review")
-            return '<json>\n{"passed":true,"reason":"Complete"}\n</json>', [], None
-        if system.startswith("Revise the candidate response"):
+            return 'Complete\n\n<json>\n{"passed":true}\n</json>', [], None
+        if prompt == "Late rejection":
             raise AssertionError("a stopped review started a revision")
         return ("新正文" if "补充要求" in prompt else "旧正文"), [], "native"
 
@@ -5510,7 +5510,7 @@ async def test_response_review_changes_while_main_reply_is_running(
     async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
         if kwargs.get("system_prompt", "").startswith("You are the WorkStep response reviewer."):
             reviewed.append((model, prompt))
-            return '<json>\n{"passed":true,"reason":"Complete"}\n</json>', [], "review"
+            return 'Complete\n\n<json>\n{"passed":true}\n</json>', [], "review"
         generating.set()
         await finish_reply.wait()
         return "Draft", [], "native"
@@ -5581,13 +5581,28 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
     module, bus, manager, project, _ = chat_module
     monkeypatch.setattr(main, "project_manager", manager)
     monkeypatch.setattr(main, "chat_session_module", module)
+    main_engine = FakeEngine()
+    main_engine.supports_resume = True
+    monkeypatch.setattr("agent_assistants.chat_session.create_engine", lambda _: main_engine)
     seen = []
+    main_inputs = []
     release = asyncio.Event()
     entered = asyncio.Event()
 
     async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
         system = kwargs.get("system_prompt") or ""
-        if not system.startswith(("You are the WorkStep response reviewer.", "Revise the candidate response")):
+        if prompt == "Include an owner":
+            assert session_id == "native"
+            assert not system
+            assert engine == "codex_sdk"
+            assert model == "main-model"
+            assert kwargs["interactive"] is False
+            await on_event(InternalEvent("prompt_input", {"prompt": prompt}))
+            return "Revised", [], session_id
+        if not system.startswith("You are the WorkStep response reviewer."):
+            main_inputs.append((session_id, prompt))
+            if on_event:
+                await on_event(InternalEvent("prompt_input", {"prompt": prompt}))
             return "Draft", [], "native"
         assert session_id is None
         assert kwargs["resolved_provider_id"] == ""
@@ -5599,11 +5614,6 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
                 "system_prompt": system, "prompt": prompt, "instruction_transport": "developer",
             }))
         material = json.loads(prompt.split("\n\n", 1)[1].split("\n</review_material>", 1)[0])
-        if system.startswith("Revise"):
-            assert engine == "codex_sdk"
-            assert model == "main-model"
-            assert material["review_feedback"] == "Include an owner"
-            return "Revised", [], "isolated-revision"
         assert engine == review_engine
         assert model == (review_model or None)
         if on_event:
@@ -5611,10 +5621,12 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
         body = material["candidate"]
         seen.append((model, kwargs["thinking_effort"], material["request"], material["requirements"], body))
         if body == "Draft":
+            for chunk in ("Include an", "\n\n<js", 'on>\n{"passed":false}'):
+                await on_event(InternalEvent("agent_message_chunk", {"content": {"text": chunk}}))
             entered.set()
             await release.wait()
-            return '<json>\n{"passed":false,"reason":"Include an owner"}\n</json>', [], "isolated-review"
-        return '<json>\n{"passed":true,"reason":"Complete"}\n</json>', [], "isolated-review"
+            return 'Include an owner\n\n<json>\n{"passed":false}\n</json>', [], "isolated-review"
+        return 'Complete\n\n<json>\n{"passed":true}\n</json>', [], "isolated-review"
 
     monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
     async def native_provider(engine, selected):
@@ -5661,6 +5673,12 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
             history = (await client.get(path, params={"project_id": project.id})).json()
             assert history["running"]
             assert history["messages"][-1]["response_review"]["outcome"] == "running"
+            streamed = []
+            while not queue.empty():
+                event = queue.get_nowait()
+                if event.get("name") == "workstep.chat_response_review" and event["value"]["content"]:
+                    streamed.append((event["value"]["status"], event["value"]["content"]))
+            assert streamed == [("running", "Include an")]
             assert "独立指令（developer）" in history["messages"][-1]["prompt"]
             assert "You are the WorkStep response reviewer." in history["messages"][-1]["prompt"]
             changed = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": {
@@ -5674,15 +5692,23 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
                 "A complete answer", "Draft", "Include an owner", "Revised", "Complete",
             ]
             assert [m["response_review"]["kind"] for m in history["messages"][1:]] == ["candidate", "review", "revision", "review"]
-            assert "Revise the candidate response" in history["messages"][3]["prompt"]
-            assert "Include an owner" in history["messages"][3]["prompt"]
+            from agent_assistants.prompt_input import format_prompt_input
+            assert history["messages"][3]["prompt"] == format_prompt_input({"prompt": "Include an owner"})
             assert [(m["engine"], m["model"]) for m in history["messages"][1:]] == [
                 ("codex_sdk", "main-model"), (review_engine, "review-model-runtime"),
                 ("codex_sdk", "main-model"), (review_engine, "review-model-runtime"),
             ]
             assert not history["running"]
-            again = await client.post(path + "/chat", json=req, headers={"Idempotency-Key": "review-disabled"})
-            assert await _wait_turn(module, again.json()["turn_id"]) == "completed"
+            follow_up = "请继续。\n\n保留这段原文。"
+            again = await client.post(path + "/chat", json={**req, "content": follow_up},
+                                      headers={"Idempotency-Key": "review-disabled"})
+            assert again.is_success, again.text
+            follow_up_turn = again.json()
+            assert await _wait_turn(module, follow_up_turn["turn_id"]) == "completed"
+            assert main_inputs[-1] == ("native", follow_up)
+            history = (await client.get(path, params={"project_id": project.id})).json()
+            follow_up_reply = next(m for m in history["messages"] if m["id"] == follow_up_turn["assistant_message_id"])
+            assert follow_up_reply["prompt"] == format_prompt_input({"prompt": follow_up})
             assert seen == [
                 (review_model or None, "high", "A complete answer", "Check owners", "Draft"),
                 (review_model or None, "high", "A complete answer", "Check owners", "Revised"),

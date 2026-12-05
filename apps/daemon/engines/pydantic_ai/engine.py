@@ -494,6 +494,7 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
         message_history: list | None = None,
         model_settings: dict[str, Any] | None = None,
         conversation_id: str | None = None,
+        text_only: bool = False,
     ):
         """Run one agent round and forward mapped internal events."""
         from pydantic_ai import UsageLimits
@@ -548,6 +549,9 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
                         continue
                     internal = self._map_stream_event(event, text_parts)
                     if internal is None:
+                        continue
+                    if text_only:
+                        await on_event(internal)
                         continue
                     if internal.type == "tool_call":
                         # A tool request is protocol evidence that this model
@@ -849,12 +853,20 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
         connectors_enabled: bool = False,
         plan_mode: bool = False,
         permission_mode: str | None = None,
+        response_review: bool = False,
     ) -> tuple[Any, Any]:
         """Run the agent, injecting queued live messages between rounds."""
         from pydantic_ai import Agent
         from pydantic_ai.capabilities import Thinking, WebFetch, WebSearch
         from pydantic_ai_harness import Skills
         from engines.pydantic_ai.permissions import ToolPermissions
+
+        effort = resolve_thinking_effort(thinking_effort)
+        if response_review:
+            capabilities = [Thinking(effort=False if effort == "minimal" else effort)] if effort else []
+            async with Agent(model, system_prompt=system_prompt or (), capabilities=capabilities) as agent:
+                result = await self._stream_agent_run(agent, prompt=prompt, on_event=on_event, text_only=True)
+            return result, self._accumulate_usage(None, result)
 
         self._active_sandbox = sandbox
         self._active_plan_mode = plan_mode
@@ -869,7 +881,6 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
         harness_capabilities = await asyncio.to_thread(
             self._harness_capabilities, root, session_id
         )
-        effort = resolve_thinking_effort(thinking_effort)
         # An empty SDK allowlist means unrestricted commands. Full access must
         # not retain the restricted modes' command policy.
         allowed = self._command_policy()
@@ -1327,6 +1338,8 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
                 run_kwargs["thinking_effort"] = thinking_effort
             if system_prompt is not None:
                 run_kwargs["system_prompt"] = system_prompt
+            if (config_overrides or {}).get("response_review") is True:
+                run_kwargs["response_review"] = True
             if workstep_tools:
                 run_kwargs["workstep_tools"] = True
             agent_task = asyncio.create_task(

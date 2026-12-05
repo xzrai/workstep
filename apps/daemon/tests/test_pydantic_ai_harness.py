@@ -718,6 +718,29 @@ async def test_stream_agent_run_allows_more_than_fifty_model_requests():
 
 
 @pytest.mark.anyio
+async def test_pydantic_review_forwards_text_before_the_verdict():
+    from pydantic_ai.models.function import FunctionModel
+
+    chunks = []
+
+    async def model(messages, info):
+        assert not info.function_tools
+        yield "Fix the heading."
+        assert chunks == ["Fix the heading."]
+        yield '\n\n<json>\n{"passed":false}\n</json>'
+
+    async def record(event):
+        if event.type == "agent_message_chunk":
+            chunks.append(event.data["content"]["text"])
+
+    result, _ = await PydanticAIEngine()._run_agent(
+        prompt="Review", cwd=".", add_dirs=None, model=FunctionModel(stream_function=model),
+        on_event=record, response_review=True,
+    )
+    assert result.output == "".join(chunks)
+
+
+@pytest.mark.anyio
 async def test_pydantic_stream_preserves_provider_phase_across_text_deltas():
     from contextlib import asynccontextmanager
     from types import SimpleNamespace

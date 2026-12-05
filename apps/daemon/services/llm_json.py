@@ -1,6 +1,7 @@
 """Text protocol for program-consumed JSON replies."""
 
 import json
+import re
 
 
 class JsonEnvelopeError(ValueError):
@@ -30,3 +31,25 @@ def response_payload(text: str, *, partial: bool = False) -> str:
     if "</json>" in prefix or "<json>" in suffix or "</json>" in suffix:
         raise JsonEnvelopeError("Expected exactly one <json> result")
     return body[:end]
+
+
+def trailing_json_start(text: str, *, partial: bool = False) -> int | None:
+    """Locate a standalone control tag outside Markdown code fences."""
+    fence = None
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            token = marker[1]
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence) and stripped == token:
+                fence = None
+        # Four spaces or a leading tab form Markdown code, not a control tag.
+        elif fence is None and re.match(r"^ {0,3}<", line) and (stripped.startswith("<json>") or (
+            partial and stripped and "<json>".startswith(stripped) and not line.endswith("\n")
+        )):
+            return offset
+        offset += len(line)
+    return None

@@ -31,7 +31,7 @@ from engines.codex_visualize import (
     convert_visualize_markers,
 )
 from engines.core.registry import COORDINATOR_FALLBACK_ORDER, create_engine
-from engines.core.events import reported_model
+from engines.core.events import is_commentary, reported_model
 from services.business_ids import new_id
 from services.prompt_sections import prompt_section
 from models.base import db_proxy
@@ -1245,18 +1245,34 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
     async def _invoke_response_review(self, session, turn_id, message, effort, provider, system_prompt, prompt):
         from agent_assistants.base import invoke_engine
         from main import gateway_client
+        from services.llm_json import trailing_json_start
         from services.messages import extract_usage_json
 
         provider_id, provider_snapshot = provider
         model = message["model"]
         state = self._turn_states[turn_id]
+        revision = message["response_review"]["kind"] == "revision"
+        resume_id = session.resolved_session_id if revision else None
+        review_text = ""
+        visible_text = ""
+        verdict_started = False
 
         def ensure_not_stopping():
             if state.get("status") == "stopping":
                 raise asyncio.CancelledError
 
         async def on_event(event):
+            nonlocal review_text, visible_text, verdict_started
             ensure_not_stopping()
+            if not revision and not verdict_started and event.type == "agent_message_chunk" and not is_commentary(event):
+                review_text += str((event.data.get("content") or {}).get("text", ""))
+                start = trailing_json_start(review_text, partial=True)
+                verdict_started = start is not None and review_text[start:].lstrip().startswith("<json>")
+                body = review_text[:start].strip()
+                if body != visible_text:
+                    visible_text = body
+                    await self._publish(session, message["id"], "chat_response_review", {**message, "content": body}, 0)
+                return
             if event.type == "prompt_input":
                 inspected = self._format_prompt_input(event.data)
                 if inspected:
@@ -1270,17 +1286,22 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             if resolved := reported_model(event.type, event.data):
                 message["model"] = resolved
 
-        def spawn(instance, *, config_overrides, system_prompt):
+        def spawn(instance, *, config_overrides, system_prompt=None):
+            overrides = {**(config_overrides or {}), **instance.plan_config_overrides()}
+            if not revision and message["engine"] == "pydantic_ai":
+                overrides["response_review"] = True
             return instance.spawn_coordinator_once(
-                prompt=prompt, system_prompt=system_prompt, cwd=session.cwd, model=model,
+                prompt=prompt, system_prompt=system_prompt or "", cwd=session.cwd, model=model,
                 thinking_effort=effort if instance.capabilities.supports_thinking_effort else None,
-                config_overrides={**(config_overrides or {}), **instance.plan_config_overrides()},
+                config_overrides=overrides,
+                **({"session_id": resume_id if instance.supports_resume else None,
+                    "message_history": session.engine_state} if revision else {}),
             )
 
         ensure_not_stopping()
         async with asyncio.timeout(90):
             body, events, _ = await invoke_engine(
-                message["engine"], model, session.cwd, prompt, None, on_event, spawner=spawn, system_prompt=system_prompt,
+                message["engine"], model, session.cwd, prompt, resume_id, on_event, spawner=spawn, system_prompt=system_prompt,
                 resolved_provider_id=provider_id, thinking_effort=effort, interactive=False,
                 run_key=turn_id, running_engines=self._running_engines,
                 config_overrides={"provider_id": provider_id} if provider_id else None,
@@ -1293,7 +1314,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         return body
 
     async def _after_assistant_reply(self, session, turn_id, message, *, events):
-        from services.chat_response_review import evaluate, review_reply, revise
+        from services.chat_permissions import parse_goal_command
+        from services.chat_response_review import evaluate, review_reply
 
         state = self._turn_states[turn_id]
         if not state.get("response_review_eligible") or not message["content"].strip() or any(
@@ -1363,12 +1385,13 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             )
             return await evaluate(complete, request, requirements, candidate)
 
-        async def revision(candidate, reason):
-            complete = partial(
-                self._invoke_response_review, session, turn_id, active,
-                state.get("thinking_effort"), state["provider_snapshot"],
+        async def revision(_candidate, reason):
+            if reason == "/compact" or parse_goal_command(reason) is not None:
+                raise ValueError("Response review feedback is not a chat command")
+            return await self._invoke_response_review(
+                session, turn_id, active, state.get("thinking_effort"), state["provider_snapshot"],
+                None, reason,
             )
-            return await revise(complete, request, requirements, candidate, reason)
 
         async def has_pending_input():
             return await self._project_manager.run_db(
@@ -1934,13 +1957,6 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 "",
             )
             if session.resolved_session_id:
-                for item in reversed(self._chat_prompt_history(session)):
-                    if item.get('role') != 'assistant' or item.get('status') != 'succeeded':
-                        continue
-                    if (item.get('response_review') or {}).get('kind') == 'revision':
-                        correction = prompt_section('previous_final_reply', item['content'])
-                        return 'The previous reply was revised after review. Use this version for context.\n' + correction + '\n' + prompt_section('current_request', user_message)
-                    break
                 return user_message
             if not prompt:
                 return user_message

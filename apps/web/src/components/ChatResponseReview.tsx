@@ -179,14 +179,18 @@ export function ChatResponseReviewRow({ message, sessionId, projectId, onViewPro
   const label = outcome === 'passed' ? t('chatResponseReview.resultPassed')
     : outcome === 'rejected' ? t('chatResponseReview.resultRejected')
       : outcome === 'stopped' ? t('chatResponseReview.stopped') : t('chatResponseReview.failed')
-  const content = running ? '' : '**' + label + '**' + (message.content ? '\n\n' + message.content : '')
+  const content = running ? message.content : '**' + label + '**' + (message.content ? '\n\n' + message.content : '')
+  const progress = <span className="chat-response-review-progress"><Spinner size={14}/>{t('chatResponseReview.running')}</span>
   return <ChatMessageBubble rootProps={{'data-message-id':message.id,tabIndex:-1}} role="review"
     sender={t('chatResponseReview.short')} initials={<Icon name="bot" size={18}/>} color="var(--ai-assistant)"
     badge={<span aria-label={t('chatResponseReview.short')}>R</span>} content={content} projectId={projectId}
     header={<MessageMetaBar createdAt={message.created_at} endedAt={message.ended_at} running={running}
       sessionId={sessionId} messageId={message.id} prompt={message.prompt} onViewPrompt={onViewPrompt}/>}
     streaming={running} showLoading={running}
-    loading={<span className="chat-response-review-progress"><Spinner size={14}/>{t('chatResponseReview.running')}</span>}
-    footer={<MessageResponseFooter projectId={projectId} content={content} engine={message.engine} model={message.model}
-      showDefaultModel={false} startedAt={message.created_at} running={running}/>}/>
+    loading={progress}
+    footer={<>
+      {running && content.trim() && progress}
+      <MessageResponseFooter projectId={projectId} content={content} engine={message.engine} model={message.model}
+        showDefaultModel={false} startedAt={message.created_at} running={running}/>
+    </>}/>
 }

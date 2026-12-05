@@ -2,18 +2,38 @@ import asyncio
 
 import pytest
 
-from services.chat_response_review import parse_verdict, review_reply
+from services.chat_response_review import context_messages, parse_verdict, review_reply
+
+
+def test_review_and_revision_do_not_change_main_conversation_history():
+    user = {"id": "user", "role": "user", "content": "原始请求"}
+    candidate = {"id": "draft", "role": "assistant", "content": "原始回复",
+                 "status": "succeeded", "response_review": {"kind": "candidate", "turn_id": "user"}}
+    review = {"id": "review", "role": "assistant", "content": "复核意见",
+              "status": "succeeded", "response_review": {"kind": "review", "turn_id": "user"}}
+    revision = {"id": "revision", "role": "assistant", "content": "修改稿",
+                "status": "succeeded", "response_review": {"kind": "revision", "turn_id": "user"}}
+    follow_up = {"id": "follow-up", "role": "user", "content": "新请求"}
+
+    assert context_messages([user, candidate, review, revision, follow_up]) == [user, candidate, follow_up]
 
 
 @pytest.mark.parametrize("response", [
     '{}',
-    '<json>\n{"passed":"true"}\n</json>',
-    '<json>\n{"passed":false,"reason":" "}\n</json>',
-    '<json>\n{"passed":true,"reason":42}\n</json>',
+    'Good.\n<json>\n{"passed":"true"}\n</json>',
+    '<json>\n{"passed":false}\n</json>',
+    'Fix the heading.\n<json>\n{"passed":false,"reason":42}\n</json>',
+    'Fix the heading.\n<json>\n{"passed":false}',
+    'Good.\n<json>\n{"passed":true}\n</json>\nExtra text.',
 ])
 def test_invalid_verdict(response):
     with pytest.raises(ValueError):
         parse_verdict(response)
+
+
+def test_verdict_returns_markdown_before_the_trailing_json():
+    body = "Fix the heading.\n\nUse **Summary**."
+    assert parse_verdict(body + '\n\n<json>\n{"passed":false}\n</json>') == (False, body)
 
 
 @pytest.mark.asyncio
