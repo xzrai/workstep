@@ -70,3 +70,18 @@ test('a completed live reply follows the new mention and keeps its original disp
   assert.deepEqual(ordered.map(item => item.id), ['01', '02', '04', '03'])
   assert.equal(ordered[2].dispatch?.message_id, '01')
 })
+
+test("a reserved reply ID cannot move a reply above the user supplement it consumed", () => {
+  const history = [
+    message("01", { role: "user", created_at: "2026-12-05T23:28:49Z" }),
+    message("02", { author_id: "host", created_at: "2026-12-05T23:29:25Z",
+      references: [{ agent_id: null, name: "", message_id: "01" }, { agent_id: null, name: "", message_id: "03" }] }),
+    message("03", { role: "user", target_agent_id: "host", created_at: "2026-12-05T23:29:09Z" }),
+    message("04", { author_id: "A", created_at: "2026-12-05T23:29:26Z",
+      dispatch: { agent_id: null, name: "", message_id: "01", task: "earlier assignment" } }),
+  ]
+  for (const status of ["running", "succeeded"] as const) {
+    history[1] = { ...history[1], status, created_at: status === "running" ? history[0].created_at : "2026-12-05T23:29:25Z" }
+    assert.deepEqual(orderRoundtableMessages(history).map(m => m.id), ["01", "03", "02", "04"])
+  }
+})

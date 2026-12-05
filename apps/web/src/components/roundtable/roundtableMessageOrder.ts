@@ -4,6 +4,41 @@ export function orderRoundtableMessages(
   messages: readonly AssistantChatMessage[],
   members: readonly { id: string; name: string }[] = [],
 ): AssistantChatMessage[] {
+  // Execution IDs are reserved at start. A later user insert can precede the
+  // saved reply in time even though its ID sorts after that reply.
+  let lastTime = -Infinity
+  const timeline = messages.map(message => {
+    const time = Date.parse(message.created_at || message.started_at || '')
+    if (Number.isFinite(time)) lastTime = time
+    return { message, time: lastTime }
+  }).sort((a, b) => a.time - b.time)
+  const userPositions = new Map<string, number>()
+  const groups = new Map<number, AssistantChatMessage[]>([[-1, []]])
+  timeline.forEach(({ message }, index) => {
+    if (message.role === 'user') {
+      userPositions.set(message.id, index)
+      groups.set(index, [message])
+    }
+  })
+  let latestUser = -1
+  timeline.forEach(({ message }, index) => {
+    if (message.role === 'user') {
+      latestUser = index
+      return
+    }
+    let group = Math.max(latestUser, userPositions.get(message.dispatch?.message_id ?? '') ?? -1)
+    for (const ref of message.references ?? []) {
+      group = Math.max(group, userPositions.get(ref.message_id ?? '') ?? -1)
+    }
+    groups.get(group)!.push(message)
+  })
+  return [...groups.values()].flatMap(group => orderDispatches(group, members))
+}
+
+function orderDispatches(
+  messages: readonly AssistantChatMessage[],
+  members: readonly { id: string; name: string }[],
+): AssistantChatMessage[] {
   const positions = new Map(messages.map((message, index) => [message.id, index]))
   const replies = new Map<string, AssistantChatMessage[]>()
   const roots: AssistantChatMessage[] = []
