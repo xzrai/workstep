@@ -20,6 +20,31 @@ test('request diagnostics exclude credentials and bodies and ignore deliberate a
   assert.deepEqual(browserDiagnostics.snapshot(), [])
 })
 
+test('slow responses separate time awaiting the response, reading the body and backend processing', async (t) => {
+  const originalFetch = globalThis.fetch
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  let now = 100
+  const fakeWindow = { location: new URL('http://localhost/'), workstepPerformance: { stamp: () => now, captureId: () => 1 } }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: fakeWindow })
+  browserDiagnostics.clear()
+  t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
+    else Reflect.deleteProperty(globalThis, 'window')
+    globalThis.fetch = originalFetch
+    browserDiagnostics.clear()
+  })
+  globalThis.fetch = async () => {
+    now = 5500
+    const response = Response.json({ ok: true }, { headers: { 'Server-Timing': 'other;dur=9, workstep-daemon;dur=118.4' } })
+    const read = response.json.bind(response)
+    response.json = async () => { now = 5557; return read() }
+    return response
+  }
+  assert.deepEqual(await request('/chat-sessions/private-session?token=private'), { ok: true })
+  assert.equal(browserDiagnostics.snapshot()[0].detail,
+    '慢请求 GET /chat-sessions/:id HTTP 200 5457ms\n等响应 5400ms · 读取和解析 57ms · 后台 118ms')
+})
+
 test('HTML API responses explain the backend mismatch instead of exposing a JSON parser error', async (t) => {
   const originalFetch = globalThis.fetch
   t.after(() => { globalThis.fetch = originalFetch })

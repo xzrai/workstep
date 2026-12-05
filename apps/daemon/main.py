@@ -28,6 +28,7 @@ from api.gateway_platform import router as gateway_platform_router
 from api.gateway_task_shares import router as gateway_task_shares_router
 from api.managed import router as managed_router
 from api.platform_share import router as platform_share_router
+from api.request_timing import RequestTimingMiddleware
 from api.webrtc_p2p import router as webrtc_p2p_router
 
 prepare_engine_package_dir()
@@ -436,6 +437,7 @@ decision_model_service.remote_access = remote_access_service
 app.add_middleware(DecisionProxyMiddleware, service=decision_model_service)
 from api.static_asset_compression import StaticAssetCompressionMiddleware
 app.add_middleware(StaticAssetCompressionMiddleware)
+app.add_middleware(RequestTimingMiddleware)
 
 # Register routers
 app.include_router(project_router)

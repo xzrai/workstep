@@ -7,7 +7,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import ChatPage from '../src/pages/ChatPage'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
-import { assistantApi, chatSessionApi, engineApi, providerApi } from '../src/api/client'
+import { assistantApi, chatSessionApi, engineApi, projectActionApi, providerApi } from '../src/api/client'
+import { connectorApi } from '../src/api/connectors'
+import { useUserSettingsStore } from '../src/stores/userSettingsStore'
 import { useChatListStore, useChatSessionStore } from '../src/stores/chatSessionStore'
 import { useProjectStore } from '../src/stores/projectStore'
 import { clearTaskDraft, loadTaskDraft, saveTaskDraft } from '../src/utils/chatDraft'
@@ -160,6 +162,60 @@ async function renderChat(container: HTMLElement): Promise<Root> {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
   return root
 }
+
+test('mobile chat renders history before fetching quota and action runs', async () => {
+  const { window, document } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 388, height: 797 })
+  const restoreApis = installApiStubs()
+  const { get } = chatSessionApi
+  const { list } = projectActionApi
+  const { quotas } = engineApi
+  const { available } = connectorApi
+  const settings = useUserSettingsStore.getState()
+  useUserSettingsStore.setState({ loaded: true, loading: false })
+  useProjectStore.setState({ projects: [project] as never, activeProject: project as never, loading: false })
+  useChatListStore.setState({ sessionsByProject: {}, quickButtons: [], listLoadingByProject: {} })
+  useChatSessionStore.setState({ sessions: {} })
+  const frames = new Map<number, FrameRequestCallback>()
+  let nextFrame = 0
+  globalThis.requestAnimationFrame = callback => { frames.set(++nextFrame, callback); return nextFrame }
+  globalThis.cancelAnimationFrame = frame => { frames.delete(frame) }
+  const paint = async () => {
+    const queued = [...frames.values()]
+    frames.clear()
+    await act(async () => { queued.forEach(callback => callback(performance.now())) })
+  }
+  const calls: string[] = []
+  let finishHistory!: (detail: Awaited<ReturnType<typeof get>>) => void
+  chatSessionApi.get = () => { calls.push('history'); return new Promise(resolve => { finishHistory = resolve }) }
+  connectorApi.available = async () => { calls.push('connectors'); return { connectors: [] } }
+  projectActionApi.list = async () => { calls.push('actions'); return { buttons: [], runs: [], active_action_ids: [] } }
+  engineApi.quotas = async () => { calls.push('quota'); return { engines: [], collected_at: null } as never }
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = await renderChat(container)
+  try {
+    assert.deepEqual(calls, ['history'])
+    await act(async () => finishHistory({
+      id: 'session-1', project_id: project.id, title: '对话', running: false, message_count: 1,
+      messages: [{ id: 'latest', role: 'user', content: '首屏消息', status: 'succeeded' }],
+    }))
+    assert.match(container.textContent!, /首屏消息/)
+    assert.deepEqual(calls, ['history', 'connectors'])
+    await paint()
+    assert.deepEqual(calls, ['history', 'connectors'])
+    await paint()
+    assert.deepEqual(calls.slice(2).sort(), ['actions', 'quota'])
+  } finally {
+    await act(async () => root.unmount())
+    chatSessionApi.get = get
+    projectActionApi.list = list
+    engineApi.quotas = quotas
+    connectorApi.available = available
+    useUserSettingsStore.setState({ loaded: settings.loaded, loading: settings.loading })
+    restoreApis()
+    await window.happyDOM.close()
+  }
+})
 
 test('plan mode stays in the current session and resets when switching or creating sessions', async () => {
   useLocaleStore.setState({ locale: 'zh-CN' })

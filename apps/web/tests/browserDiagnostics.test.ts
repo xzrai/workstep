@@ -72,6 +72,15 @@ test('slow requests identify the endpoint, method, response and duration', () =>
   assert.equal(diagnostics.snapshot()[0].detail, '慢请求 GET /engine/execution/config HTTP 200 3302ms')
 })
 
+test('slow requests keep measured phases on a separate line without query values', () => {
+  const diagnostics = createBrowserDiagnostics()
+  diagnostics.recordSlowRequest('/chat-sessions/private-session?project_id=private-project', 5457, 'GET', 200, {
+    waitMs: 5400, bodyMs: 57, daemonMs: 118.4,
+  })
+  assert.equal(diagnostics.snapshot()[0].detail,
+    '慢请求 GET /chat-sessions/:id HTTP 200 5457ms\n等响应 5400ms · 读取和解析 57ms · 后台 118ms')
+})
+
 
 test('digital person and speech request paths stay identifiable in log snapshots', () => {
   const diagnostics = createBrowserDiagnostics()

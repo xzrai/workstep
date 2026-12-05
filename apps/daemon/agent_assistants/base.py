@@ -823,9 +823,13 @@ class AssistantRuntime:
             raise ValueError("Chat session not found")
         if project_id is not None and session.project_id != project_id:
             raise ValueError("Chat session not found")
-        if state.get("response_review"):
-            raise ValueError("Live input is unavailable during response review.")
+        def ensure_live_input_allowed():
+            if state.get("response_review_eligible") and state.get("main_reply_finished"):
+                raise ValueError("Live input is unavailable after the main reply finishes.")
+
+        ensure_live_input_allowed()
         engine = await asyncio.to_thread(create_engine, session.engine)
+        ensure_live_input_allowed()
         capabilities = getattr(engine, "capabilities", None)
         if not getattr(capabilities, "supports_live_step_message", False):
             raise ValueError("This engine does not support message injection during execution")
@@ -862,6 +866,7 @@ class AssistantRuntime:
         session.messages.append(message)
         if self._config.persistence is not None:
             def persist(_project):
+                ensure_live_input_allowed()
                 if pending_ids:
                     from models import PendingMessageInsert
                     from services.pending_message_inserts import delete_pending_insert_batch
@@ -1723,6 +1728,8 @@ class AssistantRuntime:
                                     ).strip()
                                     ended_at = utc_now().isoformat()
                                     sealed = active_message[0]
+                                    if (sealed.get("response_review") or {}).get("kind") == "candidate":
+                                        sealed.pop("response_review")
                                     sealed.update({
                                         "role": "assistant",
                                         "content": streamed_reply,
@@ -1917,6 +1924,8 @@ class AssistantRuntime:
                         None,
                         **invoke_kwargs,
                     )
+                if turn_state.get("response_review_eligible"):
+                    turn_state["main_reply_finished"] = True
                 unmatched_inputs = list(captured_inputs)
                 for input_event in _events:
                     if input_event.get("type") != "prompt_input":

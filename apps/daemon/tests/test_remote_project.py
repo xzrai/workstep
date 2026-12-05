@@ -19,6 +19,7 @@ from api.remote_access_guard import BrowserActorMiddleware
 from api.remote_access_guard import RemoteAccessGuardMiddleware
 from streaming.remote_host import RemoteRouteDispatcher
 from api.remote_project_proxy import RemoteProjectProxyMiddleware
+from api.request_timing import RequestTimingMiddleware
 from streaming.remote_host import serve_remote_project_socket
 from services.messages import current_actor_message_fields
 from streaming.bus import EventBus
@@ -72,6 +73,7 @@ def test_network_address_selection_prefers_lan_card_over_vpn_adapter():
 
 async def test_dispatcher_runs_existing_fastapi_route_with_bound_project_and_actor():
     app = FastAPI()
+    app.add_middleware(RequestTimingMiddleware)
     router = APIRouter(prefix="/api")
 
     @router.get("/sessions")
@@ -107,6 +109,7 @@ async def test_dispatcher_runs_existing_fastapi_route_with_bound_project_and_act
 
     assert response.request_id == "req-1"
     assert response.status == 200
+    assert response.headers["server-timing"].startswith("workstep-daemon;dur=")
     assert response.json() == {
         "project_id": "owner-project",
         "actor_name": "张三",

@@ -8,12 +8,39 @@ import { useChatSessionStore } from '../stores/chatSessionStore'
 import type { AssistantChatMessage } from '../stores/assistantStore'
 import { useChatExecutionConfigStore } from '../stores/chatExecutionConfigStore'
 
-async function requestHistoryPage(sessionId: string, projectId: string, limit: number, offset: number) {
+const pendingPages = new Map<string, {
+  controller: AbortController
+  result: Promise<ChatSessionDetail>
+  consumers: number
+}>()
+
+async function requestHistoryPage(sessionId: string, projectId: string, limit: number, offset: number, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const start = runtimeStamp()
+  const key = JSON.stringify([projectId, sessionId, limit, offset])
+  let pending = pendingPages.get(key)
+  if (!pending) {
+    const controller = new AbortController()
+    pending = { controller, result: chatSessionApi.get(sessionId, projectId, limit, offset, controller.signal), consumers: 0 }
+    pendingPages.set(key, pending)
+  }
+  const page = pending
+  page.consumers++
+  let subscribed = true
+  const release = () => {
+    if (!subscribed) return
+    subscribed = false
+    if (--page.consumers !== 0 || pendingPages.get(key) !== page) return
+    pendingPages.delete(key)
+    if (signal?.aborted) page.controller.abort()
+  }
+  signal?.addEventListener('abort', release, { once: true })
   try {
-    return await chatSessionApi.get(sessionId, projectId, limit, offset)
+    return await page.result
   } finally {
-    timeRuntimeMark('chat-history-request', start)
+    signal?.removeEventListener('abort', release)
+    release()
+    if (!signal?.aborted) timeRuntimeMark('chat-history-request', start)
   }
 }
 
@@ -48,19 +75,25 @@ interface Options {
   messageSessionId?: string | null
   projectId?: string
   initialHistory?: InitialSessionHistory
+  waitForPaint?: boolean
   onLoaded: (detail: ChatSessionDetail) => void
   onMissing: () => void
 }
 
 /** Loads a selected session and its paged event details into the shared store. */
-export function useChatSessionHistory({ sessionId, messageSessionId, projectId, initialHistory, onLoaded, onMissing }: Options) {
+export function useChatSessionHistory({ sessionId, messageSessionId, projectId, initialHistory, waitForPaint, onLoaded, onMissing }: Options) {
   const [historyError, setHistoryError] = useState('')
   const [historyLoading, setHistoryLoading] = useState(false)
   const [loadedScope, setLoadedScope] = useState('')
-  const historyReady = Boolean(projectId && sessionId && loadedScope === `${projectId}/${sessionId}`)
+  const scope = projectId && sessionId ? `${projectId}/${sessionId}` : ''
+  const historyReady = Boolean(scope && loadedScope === scope)
+  const [paintedScope, setPaintedScope] = useState('')
+  const historyPainted = historyReady && paintedScope === scope
   const retryRef = useRef<() => void>(() => {})
   const retryHistory = useCallback(() => retryRef.current(), [])
-  const pageRef = useRef({ key: '', offset: 0, hasOlder: false, loading: false, limit: getMessageHistoryPageSize() })
+  const pageRef = useRef<{ key: string; offset: number; hasOlder: boolean; loading: boolean; limit: number; signal?: AbortSignal }>(
+    { key: '', offset: 0, hasOlder: false, loading: false, limit: getMessageHistoryPageSize() },
+  )
   const { t } = useI18n()
   const callbacks = useRef({ onLoaded, onMissing })
   const preparedHistory = useRef(initialHistory)
@@ -71,8 +104,9 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
     setHistoryLoading(false)
     if (!sessionId || !projectId) return
     let active = true
+    const controller = new AbortController()
     // Settings changes affect the next request without reloading the conversation.
-    const page = { limit: getMessageHistoryPageSize(), key: `${projectId}/${sessionId}`, offset: 0, hasOlder: false, loading: true }
+    const page = { limit: getMessageHistoryPageSize(), key: scope, offset: 0, hasOlder: false, loading: true, signal: controller.signal }
     pageRef.current = page
     const store = useChatSessionStore.getState()
     store.newSession(sessionId)
@@ -91,7 +125,7 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
       const firstPage = prepared ? Promise.resolve(prepared.detail) : loadMessageHistoryPageSize().then(limit => {
         page.limit = limit
         if (!active) return null
-        return requestHistoryPage(sessionId, projectId, page.limit, 0)
+        return requestHistoryPage(sessionId, projectId, page.limit, 0, page.signal)
       })
       void firstPage
         .then(async (detail) => {
@@ -117,7 +151,7 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
               unresolved.delete(row.id)
             }
             if (!unresolved.size || rows.length < page.limit || offset >= detail.message_count) break
-            const older = await requestHistoryPage(sessionId, projectId, page.limit, offset)
+            const older = await requestHistoryPage(sessionId, projectId, page.limit, offset, page.signal)
             if (!active) return
             rows = older.messages || []
           }
@@ -155,11 +189,20 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
     load()
     return () => {
       active = false
+      controller.abort()
       retryRef.current = () => {}
       window.removeEventListener('workstep:reconnected', recovered)
       pageRef.current = { key: '', offset: 0, hasOlder: false, loading: false, limit: getMessageHistoryPageSize() }
     }
-  }, [sessionId, projectId])
+  }, [sessionId, projectId, scope])
+
+  useEffect(() => {
+    if (!waitForPaint || !historyReady) return
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setPaintedScope(scope))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [scope, waitForPaint, historyReady])
 
   const loadOlderHistory = useCallback(async (beforePrepend?: () => void) => {
     const currentSessionId = messageSessionId || sessionId
@@ -170,7 +213,7 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
     try {
       page.limit = getMessageHistoryPageSize()
       const unchangedMessages = useChatSessionStore.getState().sessions[currentSessionId]?.messages ?? []
-      const detail = await requestHistoryPage(currentSessionId, projectId, page.limit, page.offset)
+      const detail = await requestHistoryPage(currentSessionId, projectId, page.limit, page.offset, page.signal)
       if (pageRef.current !== page) return
       const messages = detail.messages || []
       page.offset += messages.length
@@ -190,5 +233,5 @@ export function useChatSessionHistory({ sessionId, messageSessionId, projectId, 
 
   const loadMessageEvents = useChatMessageEvents(messageSessionId || sessionId, projectId, useChatSessionStore.getState)
 
-  return { loadMessageEvents, loadOlderHistory, historyError, historyLoading, historyReady, retryHistory }
+  return { loadMessageEvents, loadOlderHistory, historyError, historyLoading, historyReady, historyPainted, retryHistory }
 }

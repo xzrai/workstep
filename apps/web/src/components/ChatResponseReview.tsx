@@ -184,7 +184,7 @@ export function ChatResponseReviewRow({ message, sessionId, projectId, onViewPro
     sender={t('chatResponseReview.short')} initials={<Icon name="bot" size={18}/>} color="var(--ai-assistant)"
     badge={<span aria-label={t('chatResponseReview.short')}>R</span>} content={content} projectId={projectId}
     header={<MessageMetaBar createdAt={message.created_at} endedAt={message.ended_at} running={running}
-      sessionId={sessionId} messageId={message.id} onViewPrompt={onViewPrompt}/>}
+      sessionId={sessionId} messageId={message.id} prompt={message.prompt} onViewPrompt={onViewPrompt}/>}
     streaming={running} showLoading={running}
     loading={<span className="chat-response-review-progress"><Spinner size={14}/>{t('chatResponseReview.running')}</span>}
     footer={<MessageResponseFooter projectId={projectId} content={content} engine={message.engine} model={message.model}

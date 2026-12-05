@@ -4,6 +4,7 @@ import desktopPackage from '../../../desktop/package.json' with { type: 'json' }
 
 interface DiagnosticRecord { at: string; kind: 'page' | 'request'; detail: string; level: 'error' | 'warn' | 'info' }
 type PrivacyContext = () => DiagnosticPrivacyContext
+type RequestTiming = { waitMs: number; bodyMs: number; daemonMs?: number }
 
 function bounded(value: string, maxBytes = 2048): string {
   const bytes = new TextEncoder().encode(value)
@@ -39,9 +40,15 @@ export function createBrowserDiagnostics(privacy: PrivacyContext = () => ({})) {
       if (reason && typeof reason === 'object') requestErrors.set(reason, detail)
       record('request', detail)
     },
-    recordSlowRequest(path: string, ms: number, method = 'GET', status?: number) {
+    recordSlowRequest(path: string, ms: number, method = 'GET', status?: number, timing?: RequestTiming) {
+      if (!Number.isFinite(ms) || ms < 200) return
       const safeMethod = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(method) ? method : 'REQUEST'
-      if (ms >= 200) record('request', `慢请求 ${safeMethod} ${diagnosticRoute(path)} ${status ? `HTTP ${status} ` : ''}${Math.round(ms)}ms`, 'warn')
+      const summary = `慢请求 ${safeMethod} ${diagnosticRoute(path)} ${status ? `HTTP ${status} ` : ''}${Math.round(ms)}ms`
+      const phases = timing && Number.isFinite(timing.waitMs) && Number.isFinite(timing.bodyMs)
+        ? `\n等响应 ${Math.round(timing.waitMs)}ms · 读取和解析 ${Math.round(timing.bodyMs)}ms` : ''
+      const daemon = phases && timing?.daemonMs !== undefined && Number.isFinite(timing.daemonMs)
+        ? ` · 后台 ${Math.round(timing.daemonMs)}ms` : ''
+      record('request', summary + phases + daemon, 'warn')
     },
     recordSpeechTiming({ requestMs, processingMs, queuedMs }: { requestMs: number; processingMs?: number; queuedMs: number }) {
       const ms = (value: number | undefined) => typeof value === 'number' && Number.isFinite(value)

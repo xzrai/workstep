@@ -44,7 +44,7 @@ test('session chat queues drafts against the running assistant message', () => {
   assert.match(panelSource, /running && queueEnabled/)
   assert.match(actionsSource, /chatSessionApi\.sendLiveMessage\(/)
   assert.match(pageSource, /onSendContent=\{sendPending\}/)
-  assert.match(pageSource, /const sendPending = [^\n]*composerDisabled[^\n]*sendPendingContent\(content, ids\)/)
+  assert.match(pageSource, /const sendPending = useCallback\([\s\S]*?composerDisabled \? Promise\.resolve\(false\) : sendPendingContent\(content, ids\)/)
   assert.doesNotMatch(pageSource, /chatInsertQueue|loadInsertQueue|saveInsertQueue/)
 })
 

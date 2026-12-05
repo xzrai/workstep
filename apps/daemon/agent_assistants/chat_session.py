@@ -247,7 +247,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 latest = ChatMessage.select().where(ChatMessage.session == session_id).order_by(
                     ChatMessage.created_at.desc()
                 ).first()
-                if latest is None or latest.id != message_id or latest.status != "stopped":
+                if (latest is None or latest.id != message_id or latest.status != "stopped"
+                        or latest.response_review_json):
                     return None
                 trigger=ChatMessage.select().where(ChatMessage.session==session_id,
                     ChatMessage.role!='assistant').order_by(ChatMessage.created_at.desc()).first()
@@ -847,7 +848,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             ).exists()
             if not running and row.response_review_json:
                 running = any(state.get("session_id") == row.id and state.get("project_id") == project_id
-                              and state.get("response_review") and state.get("status") in {"queued", "running", "stopping"}
+                              and state.get("response_review_eligible")
+                              and state.get("status") in {"queued", "running", "stopping"}
                               for state in tuple(self._turn_states.values()))
         return {
             "id": row.id,
@@ -976,15 +978,18 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         requested_vision_model = vision_model
         requested_provider_id = provider_id
         memory_key, resolved_sid = self._session_identity(project_id, session_id)
-        review_snapshot = None
         with self._project_ctx(project_id):
             row = ChatSession.get_or_none(ChatSession.id == session_id)
             if row is None:
                 raise ValueError("Chat session not found")
             if row.kind == "roundtable":
                 raise ValueError("Roundtable conversations use the roundtable message endpoint")
-            if review_requested and row.response_review_json and not content.lstrip().startswith("/"):
-                review_snapshot = self._response_review_snapshot(row, idempotency_key, internal_event)
+            review_eligible = (
+                review_requested and not internal_event and not content.lstrip().startswith("/")
+                and (project_id, session_id, idempotency_key) not in self._turn_keys
+                and self._supports_response_review(row)
+            )
+            review_snapshot = self._enabled_response_review(row.response_review_json) if review_eligible else None
             cached = self._sessions.get(memory_key)
             if cached is not None and not cached.lock.locked():
                 stored = _load_json(row.fork_context_json, None)
@@ -1101,6 +1106,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                     **({'face_context_recent': True} if face_context_recent else {})} if face_person_ids else {}),
             } or None,
         )
+        if review_eligible:
+            self._turn_states[accepted.turn_id]["response_review_eligible"] = True
         # 字段回写独立于 engine 是否在请求中出现；省略的字段不覆盖已有值。
         # 换引擎时同时保存上面解析出的兼容配置，避免遗留旧引擎的模型/供应商。
         updates: dict[str, Any] = {}
@@ -1132,8 +1139,59 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 and channel_session_source(row.id, row.title).get("source") == "chat"
                 and not self._digital_person_session_kind(row.project_id, row.id))
 
+    async def stop_review_before_new_turn(self, project_id, session_id, turn_id):
+        for previous_turn_id, state in reversed(tuple(self._turn_states.items())):
+            if (previous_turn_id != turn_id and state.get("project_id") == project_id
+                    and state.get("session_id") == session_id and state.get("status") == "running"
+                    and state.get("review_in_progress")):
+                await self.stop_current(session_id, project_id, expected_message_id=state["assistant_message_id"])
+                break
+
+    async def send_live_message(self, session_id, content, project_id=None, pending_insert_ids=None):
+        state = next(
+            (state for state in reversed(tuple(self._turn_states.values()))
+             if state.get("session_id") == session_id
+             and (project_id is None or state.get("project_id") == project_id)
+             and state.get("status") in {"running", "queued"}),
+            None,
+        )
+        if not state or not state.get("review_in_progress"):
+            return await super().send_live_message(session_id, content, project_id, pending_insert_ids)
+
+        from models import PendingMessageInsert
+        from services.chat_submission import submit_turn
+        from services.pending_message_inserts import delete_pending_insert_batch
+        from services.remote_access import require_user_actor
+
+        if not content.strip():
+            raise ValueError("Message content cannot be empty")
+        require_user_actor()
+        project_id = state["project_id"]
+        target = state["assistant_message_id"]
+        ids = sorted(set(pending_insert_ids or ()))
+        key = f"review-insert:{target}:{','.join(ids) if ids else uuid.uuid4()}"
+
+        def submit(_project):
+            with db_proxy.atomic():
+                if ids and (PendingMessageInsert.select().where(
+                    PendingMessageInsert.target_message_id == target, PendingMessageInsert.id.in_(ids),
+                ).count() != len(ids)):
+                    raise ValueError("Pending message has already been processed")
+                accepted, _, _ = submit_turn(self, project_id, session_id, content, key, review_requested=True)
+                if ids:
+                    delete_pending_insert_batch(ids)
+                PendingMessageInsert.update(target_message_id=accepted.assistant_message_id).where(
+                    PendingMessageInsert.target_message_id == target,
+                ).execute()
+                return accepted
+
+        accepted = await self._project_manager.run_db(project_id, submit)
+        await self.stop_current(session_id, project_id, expected_message_id=target)
+        self.start_queued_turn(accepted.turn_id)
+        return {"message_id": accepted.turn_id, "assistant_message_id": accepted.assistant_message_id, "status": "queued"}
+
     def _submit_pending_insert_turn(self, session, state, content, key, username):
-        if not state.get("response_review"):
+        if not state.get("response_review_eligible"):
             return super()._submit_pending_insert_turn(session, state, content, key, username)
         config = self.get_execution_config(session.project_id, session.session_id)
         return self.submit_message(
@@ -1166,22 +1224,49 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             row.save(only=[ChatSession.response_review_json, ChatSession.updated_at])
             return self.get_execution_config(project_id, session_id)
 
-    def _response_review_snapshot(self, row, request_key, internal_event):
-        review = _load_json(row.response_review_json, None)
-        if (internal_event or not (review and review.get("enabled")) or not self._supports_response_review(row)
-                or (row.project_id, row.id, request_key) in self._turn_keys):
-            return None
-        return review
+    @staticmethod
+    def _enabled_response_review(raw):
+        review = _load_json(raw, None)
+        return review if review and review.get("enabled") else None
 
-    async def _invoke_response_review(self, session, message, effort, provider, system_prompt, prompt):
+    @staticmethod
+    def _has_pending_review_input(message_id):
+        from models import PendingMessageInsert
+
+        return PendingMessageInsert.select().where(PendingMessageInsert.target_message_id == message_id).exists()
+
+    def _load_response_review(self, project_id, session_id, message_id):
+        raw = (ChatSession.select(ChatSession.response_review_json)
+               .where(ChatSession.id == session_id, ChatSession.project_id == project_id)
+               .scalar())
+        config = self._enabled_response_review(raw)
+        return config if config and not self._has_pending_review_input(message_id) else None
+
+    async def _invoke_response_review(self, session, turn_id, message, effort, provider, system_prompt, prompt):
         from agent_assistants.base import invoke_engine
         from main import gateway_client
         from services.messages import extract_usage_json
 
         provider_id, provider_snapshot = provider
         model = message["model"]
+        state = self._turn_states[turn_id]
+
+        def ensure_not_stopping():
+            if state.get("status") == "stopping":
+                raise asyncio.CancelledError
 
         async def on_event(event):
+            ensure_not_stopping()
+            if event.type == "prompt_input":
+                inspected = self._format_prompt_input(event.data)
+                if inspected:
+                    message["prompt"] = inspected
+                    persisted = await self._persist_session(session)
+                    ensure_not_stopping()
+                    if persisted:
+                        await self._publish(session, message["id"], "chat_response_review", message, 0)
+                        ensure_not_stopping()
+                return
             if resolved := reported_model(event.type, event.data):
                 message["model"] = resolved
 
@@ -1192,10 +1277,12 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 config_overrides={**(config_overrides or {}), **instance.plan_config_overrides()},
             )
 
+        ensure_not_stopping()
         async with asyncio.timeout(90):
             body, events, _ = await invoke_engine(
                 message["engine"], model, session.cwd, prompt, None, on_event, spawner=spawn, system_prompt=system_prompt,
                 resolved_provider_id=provider_id, thinking_effort=effort, interactive=False,
+                run_key=turn_id, running_engines=self._running_engines,
                 config_overrides={"provider_id": provider_id} if provider_id else None,
             )
         usage = extract_usage_json(events)
@@ -1209,12 +1296,36 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         from services.chat_response_review import evaluate, review_reply, revise
 
         state = self._turn_states[turn_id]
-        config = state.get("response_review")
-        if not config or not message["content"].strip() or any(
+        if not state.get("response_review_eligible") or not message["content"].strip() or any(
             event.get("type") in {"async_question", "a2ui"} for event in events
         ):
             return None
-        request = next(item["content"] for item in session.messages if item["id"] == turn_id)
+        try:
+            config = await self._project_manager.run_db(
+                session.project_id,
+                lambda _: self._load_response_review(session.project_id, session.session_id, message["id"]),
+            )
+        except asyncio.CancelledError:
+            return "stopped"
+        except Exception:
+            logger.exception("Failed to load response review settings for session %s", session.session_id)
+            return "error" if state.get("response_review") else None
+        if not config:
+            state.pop("response_review", None)
+            if message.pop("response_review", None):
+                await self._persist_session(session)
+            return None
+        state["response_review"] = config
+        state["review_in_progress"] = True
+        message["response_review"] = {"kind": "candidate", "turn_id": turn_id}
+        request_ids = {turn_id}
+        for event in events:
+            data = event.get("data") or {}
+            if event.get("type") == "live_message" and data.get("status") == "delivered":
+                request_ids.add(data.get("message_id"))
+        request = "\n\n".join(
+            item["content"] for item in session.messages if item["role"] == "user" and item["id"] in request_ids
+        )
         request = re.sub(r"!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)", "", request).strip()
         requirements = config["requirements"]
         review_engine, review_model = config["engine"], config["model"] or None
@@ -1247,23 +1358,34 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             if reviewer_provider is None:
                 reviewer_provider = await self._usage_provider_snapshot(review_engine, config["provider_id"])
             complete = partial(
-                self._invoke_response_review, session, active,
+                self._invoke_response_review, session, turn_id, active,
                 config["thinking_effort"], reviewer_provider,
             )
             return await evaluate(complete, request, requirements, candidate)
 
         async def revision(candidate, reason):
             complete = partial(
-                self._invoke_response_review, session, active,
+                self._invoke_response_review, session, turn_id, active,
                 state.get("thinking_effort"), state["provider_snapshot"],
             )
             return await revise(complete, request, requirements, candidate, reason)
 
+        async def has_pending_input():
+            return await self._project_manager.run_db(
+                session.project_id, lambda _: self._has_pending_review_input(message["id"]),
+            )
+
         try:
-            _, outcome = await review_reply(message["content"], config["rounds"], review, revision, publish)
+            _, outcome = await review_reply(
+                message["content"], config["rounds"], review, revision, publish,
+                stop_requested=lambda: state.get("status") == "stopping",
+                has_pending_input=has_pending_input,
+            )
         except asyncio.CancelledError:
             outcome = "stopped"
-        return outcome
+        finally:
+            state.pop("review_in_progress", None)
+        return None if outcome == "deferred" else outcome
 
     def submit_internal_event(self, project_id, session_id, event_type, content, idempotency_key,
                               *, schedule=True, reset_context=False, reserved_message_ids=None):

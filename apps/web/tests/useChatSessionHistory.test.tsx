@@ -15,6 +15,40 @@ beforeEach(() => {
   useUserSettingsStore.setState({ loaded: true, loading: false, messageHistoryPageSize: 20 })
 })
 
+test('switching sessions cancels history only after its last consumer leaves', async () => {
+  const { window } = installDomEnvironment()
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const originalGet = chatSessionApi.get
+  const requests: Array<{ id: string; signal?: AbortSignal }> = []
+  function Pane({ id }: { id: string }) {
+    useChatSessionHistory({ sessionId: id, projectId: 'p', onLoaded() {}, onMissing() {} })
+    return null
+  }
+  const render = (left: string, right: string) => act(async () => {
+    root.render(<I18nProvider><Pane id={left} /><Pane id={right} /></I18nProvider>)
+  })
+  try {
+    chatSessionApi.get = (_id, _project, _limit, _offset, signal?: AbortSignal) => {
+      requests.push({ id: _id, signal })
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    }
+    await render('a', 'a')
+    assert.deepEqual(requests.map(request => request.id), ['a'])
+    await render('b', 'a')
+    assert.equal(requests[0].signal?.aborted, false)
+    await render('c', 'c')
+    assert.deepEqual(requests.map(request => request.id), ['a', 'b', 'c'])
+    assert.deepEqual(requests.map(request => request.signal?.aborted), [true, true, false])
+  } finally {
+    await act(async () => root.unmount())
+    chatSessionApi.get = originalGet
+    useChatSessionStore.setState({ sessions: {} })
+    await window.happyDOM.close()
+  }
+})
+
 test('the authorized first page is reused and cannot overwrite newer live content', async () => {
   const { window } = installDomEnvironment()
   const root = createRoot(document.body.appendChild(document.createElement('div')))

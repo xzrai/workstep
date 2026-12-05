@@ -70,6 +70,18 @@ test('copied reports preserve the slow request endpoint and timing', () => {
   assert.equal(JSON.parse(buildReport({}, null, logs)).logs[0].summary, logs[0].summary)
 })
 
+test('export keeps only numeric request timing from diagnostic detail', () => {
+  const summary = '慢请求 GET /chat-sessions/:id HTTP 200 5457ms'
+  const logs = [
+    { at: 1, source: 'request', level: 'warn', summary, detail: '等响应 5400ms · 读取和解析 57ms · 后台 118ms' },
+    { at: 2, source: 'request', level: 'warn', summary, detail: '等响应 5400ms · 读取和解析 57ms\nprivate' },
+    { at: 3, source: 'page', level: 'warn', summary, detail: '等响应 5400ms · 读取和解析 57ms' },
+  ]
+  assert.deepEqual(JSON.parse(buildReport({}, null, logs)).logs.map(log => log.timing), [
+    { waitMs: 5400, bodyMs: 57, daemonMs: 118 }, undefined, undefined,
+  ])
+})
+
 
 test('full reports keep non-engine request routes in copied and exported logs', () => {
   const summaries = [

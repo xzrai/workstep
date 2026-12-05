@@ -19,6 +19,7 @@ export interface ConnectionSnapshot {
   probes: { sent: number; received: number; pairs: number }
   traffic?: Partial<IceTraffic>
   remoteTraffic?: IceTraffic
+  attempts?: Record<'webrtc' | 'udp-multi', { error: string; stage?: WebRtcConnectionStage }>
   stunErrors: { server: string; code: number }[]
   families?: { local: { ipv4: number; ipv6: number; mdns: number }; remote: { ipv4: number; ipv6: number; mdns: number } }
 }

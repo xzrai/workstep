@@ -15,10 +15,12 @@ export function useChatConnectors({ enabled, projectId, sessionId, engineId, loc
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [loadedScope, setLoadedScope] = useState('')
   const active = Boolean(enabled && projectId && sessionId)
+  const scope = active ? JSON.stringify([projectId, sessionId, engineId]) : ''
   useEffect(() => {
     let current = true
-    setItems([]); setOpen(false); setError('')
+    setItems([]); setOpen(false); setError(''); setLoadedScope('')
     if (!active) return
     let pending = false, queued = false
     const refresh = () => {
@@ -31,6 +33,7 @@ export function useChatConnectors({ enabled, projectId, sessionId, engineId, loc
         .finally(() => {
           pending = false
           if (current) {
+            setLoadedScope(scope)
             setLoading(false)
             if (queued) { queued = false; refresh() }
           }
@@ -39,7 +42,7 @@ export function useChatConnectors({ enabled, projectId, sessionId, engineId, loc
     refresh()
     window.addEventListener(CONNECTORS_CHANGED, refresh)
     return () => { current = false; window.removeEventListener(CONNECTORS_CHANGED, refresh) }
-  }, [active, projectId, sessionId, engineId])
+  }, [active, projectId, sessionId, engineId, scope])
   useEffect(() => {
     if (active && !locked && /^\/(连接器|apps)\s*$/.test(value)) {
       setOpen(true); onChange('')
@@ -58,7 +61,7 @@ export function useChatConnectors({ enabled, projectId, sessionId, engineId, loc
   return {
     active,
     hasSelection: active && selected.length > 0,
-    blocked: active && (loading || saving || selected.some(item => !item.available)),
+    blocked: active && (loadedScope !== scope || loading || saving || selected.some(item => !item.available)),
     open: () => { if (!locked) setOpen(true) },
     tags: active && (selected.length > 0 || error) ? <div className="connector-tags">
       {selected.map(item => <ComposerContextChip key={item.id} className="connector-tag" name={item.name}

@@ -8,18 +8,21 @@ import { useAssistantPendingInserts } from '../src/hooks/useAssistantPendingInse
 import { I18nProvider } from '../src/i18n'
 import { usePendingMessageInsertStore } from '../src/stores/pendingMessageInsertStore'
 
-function PendingHarness({ onSendContent, status = 'running', messageId = 'running-1', sessionId = 'session-1', prepared }: {
+function PendingHarness({ onSendContent, status = 'running', messageId = 'running-1', sessionId = 'session-1', prepared, reviewing = false }: {
   onSendContent: (content: string, ids: string[]) => Promise<boolean>
   status?: 'running' | 'stopped'
   messageId?: string
   sessionId?: string
   prepared?: string
+  reviewing?: boolean
 }) {
   const [input, setInput] = useState('  稍后执行  ')
   const pending = useAssistantPendingInserts({
     projectId: 'project-1',
     sessionId,
-    messages: [{ id: messageId, role: 'assistant', status, engine: 'claude' }],
+    messages: [{ id: messageId, role: 'assistant', status, engine: 'claude', ...(reviewing ? {
+      response_review: { kind: 'review', outcome: 'running', turn_id: 'turn-1', reply_id: 'main-reply' },
+    } : {}) }],
     input,
     onInputChange: setInput,
     supportsLiveInsert: true,
@@ -34,6 +37,31 @@ function PendingHarness({ onSendContent, status = 'running', messageId = 'runnin
     {pending.panel}
   </>
 }
+
+test('pressing send from the composer during review bypasses the pending queue', async () => {
+  const { window, document } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = { ...pendingMessageInsertApi }
+  const sent: Array<[string, string[]]> = []
+  let queued = 0
+  pendingMessageInsertApi.list = async () => ({ items: [] })
+  pendingMessageInsertApi.create = async () => { queued++; throw new Error('unexpected queue') }
+  try {
+    await act(async () => root.render(<I18nProvider><PendingHarness reviewing onSendContent={async (content, ids) => {
+      sent.push([content, ids])
+      return true
+    }} /></I18nProvider>))
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-queue]')?.click())
+    assert.deepEqual(sent, [['稍后执行', []]])
+    assert.equal(queued, 0)
+    assert.equal(container.querySelector('[data-input]')?.textContent, '')
+  } finally {
+    Object.assign(pendingMessageInsertApi, original)
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
 
 for (const prepared of [undefined, '稍后执行\n\n![camera.jpg](.workstep/uploads/frame.jpg)']) test(`assistant pending insert stays queued after failed send and clears on success (camera=${Boolean(prepared)})`, async () => {
   const { window } = installDomEnvironment()

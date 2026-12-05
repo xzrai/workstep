@@ -5028,6 +5028,31 @@ async def test_shutdown_marks_active_chats_but_not_user_stopped(chat_module):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("phase", ["review", "revision"])
+async def test_restart_does_not_continue_a_response_review(chat_module, phase):
+    module, _, _, project, config = chat_module
+    config.set("auto_resume_interrupted_chats", True)
+    session = module.create_session(project.id)
+    with module._project_ctx(project.id):
+        ChatMessage.create(
+            id="complete-main", session=session["id"], role="assistant", content="完整正文",
+            status="succeeded", restart_pending=True, created_at=utc_now(),
+        )
+        ChatMessage.create(
+            id="interrupted-review", session=session["id"], role="assistant", status="running",
+            prompt="Recorded instructions", created_at=utc_now(),
+            response_review_json=json.dumps({"kind": phase, "outcome": "running"}),
+        )
+    assert module.recover_interrupted_messages() == 1
+    assert await module.resume_interrupted_chats() == 0
+    assert not module._turn_states
+    history = module.get_session(project.id, session["id"])["messages"]
+    assert [(item["status"], item["content"]) for item in history] == [("succeeded", "完整正文"), ("stopped", "")]
+    assert history[-1]["response_review"]["outcome"] == "stopped"
+    assert history[-1]["prompt"] == "Recorded instructions"
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("kind", ["stopped", "archived", "superseded", "succeeded"])
 async def test_restart_does_not_revive_ineligible_chats(chat_module, monkeypatch, kind):
     module, _, _, project, config = chat_module
@@ -5239,6 +5264,313 @@ def test_old_commentary_projection_survives_missing_journal(chat_module):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("stop_stage", ["review", "revision"])
+async def test_response_review_accepts_live_insert_and_stops_if_engine_returns_after_cancel(
+    chat_module, monkeypatch, stop_stage,
+):
+    import main
+    from services.pending_message_inserts import create_pending_insert, list_pending_inserts
+
+    module, _, manager, project, _ = chat_module
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    main_started = asyncio.Event()
+    stop_stage_started = asyncio.Event()
+    engine_stopped = asyncio.Event()
+    calls = []
+    session = module.create_session(project.id, engine="codex_sdk", model="main-model")
+    path = f"/api/chat-sessions/{session['id']}"
+
+    class SlowEngine:
+        async def stop(self):
+            engine_stopped.set()
+
+    async def return_late(stage, result, kwargs):
+        if stage != stop_stage:
+            return result, [], None
+        if stage == "revision":
+            kwargs["running_engines"][kwargs["run_key"]] = SlowEngine()
+        stop_stage_started.set()
+        try:
+            await engine_stopped.wait()
+        except asyncio.CancelledError:
+            pass
+        finally:
+            kwargs["running_engines"].pop(kwargs["run_key"], None)
+        return result, [], None
+
+    async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
+        system = kwargs.get("system_prompt") or ""
+        if system.startswith("You are the WorkStep response reviewer."):
+            calls.append("review")
+            assert "原始要求" in prompt and "补充要求" in prompt
+            return await return_late("review", '<json>\n{"passed":false,"reason":"Revise"}\n</json>', kwargs)
+        if system.startswith("Revise the candidate response"):
+            calls.append("revision")
+            return await return_late("revision", "迟到的返修正文", kwargs)
+
+        main_started.set()
+        message_id, _ = await kwargs["live_message_queue"].get()
+        delivered = InternalEvent("live_message", {"message_id": message_id, "status": "delivered"})
+        await on_event(delivered)
+        await on_event(InternalEvent("agent_message_chunk", {"content": {"text": "补充后的正文"}}))
+        return "补充后的正文", [delivered.to_dict()], None
+
+    monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
+    review = {"enabled": True, "requirements": "Check details", "engine": "codex_sdk", "provider_id": "",
+              "model": "", "thinking_effort": "", "rounds": 0, "revision": 0}
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+        saved = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": review})
+        assert saved.status_code == 200, saved.text
+        sent = await client.post(path + "/chat", json={
+            "project_id": project.id, "content": "原始要求", "response_review": True,
+        }, headers={"Idempotency-Key": "review-live-insert"})
+        assert sent.status_code == 200, sent.text
+        turn = sent.json()
+        await asyncio.wait_for(main_started.wait(), timeout=2)
+        pending = await manager.run_db(project.id, lambda _: create_pending_insert(
+            turn["assistant_message_id"], "补充要求", "测试用户",
+        ))
+        inserted = await client.post(path + "/live-message", json={
+            "project_id": project.id, "content": pending["content"], "pending_insert_ids": [pending["id"]],
+        })
+        assert inserted.status_code == 200, inserted.text
+        await asyncio.wait_for(stop_stage_started.wait(), timeout=2)
+        target = module._turn_states[turn["turn_id"]]["assistant_message_id"]
+        later = await manager.run_db(project.id, lambda _: create_pending_insert(target, "下一轮", "测试用户"))
+        stopped = await client.post(path + "/stop", params={"project_id": project.id})
+        assert stopped.json() == {"stopped": True}
+        assert await _wait_turn(module, turn["turn_id"]) == "stopped"
+        history = (await client.get(path, params={"project_id": project.id})).json()
+        assert calls == (["review", "revision"] if stop_stage == "revision" else ["review"])
+        assert engine_stopped.is_set() == (stop_stage == "revision")
+        assert history["messages"][-1]["response_review"]["outcome"] == "stopped"
+        assert any(item["content"] == "补充后的正文" for item in history["messages"])
+        assert all(item["content"] != "迟到的返修正文" for item in history["messages"])
+        assert not history["running"]
+        remaining = await manager.run_db(project.id, lambda _: list_pending_inserts(target))
+        assert [entry["id"] for entry in remaining] == [later["id"]]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("queue_during", ["main", "review"])
+async def test_pending_inserts_take_priority_over_response_review(chat_module, monkeypatch, queue_during):
+    import main
+    from services.pending_message_inserts import create_pending_insert, list_pending_inserts
+
+    module, _, manager, project, _ = chat_module
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    ready = asyncio.Event()
+    release = asyncio.Event()
+    calls = []
+
+    async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
+        system = kwargs.get("system_prompt") or ""
+        if system.startswith("You are the WorkStep response reviewer."):
+            if '"candidate": "第一份正文"' in prompt:
+                calls.append("first review")
+                ready.set()
+                await release.wait()
+                return '<json>\n{"passed":false,"reason":"Revise"}\n</json>', [], None
+            calls.append("second review")
+            return '<json>\n{"passed":true,"reason":"Complete"}\n</json>', [], None
+        if system.startswith("Revise the candidate response"):
+            calls.append("unexpected revision")
+        if "补充一" in prompt and "补充二" in prompt:
+            calls.append("second reply")
+            return "合并补充后的正文", [], "native"
+        calls.append("first reply")
+        if queue_during == "main":
+            ready.set()
+            await release.wait()
+        return "第一份正文", [], "native"
+
+    monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
+    session = module.create_session(project.id, engine="codex_sdk", model="main-model")
+    path = f"/api/chat-sessions/{session['id']}"
+    try:
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            config = {"enabled": True, "requirements": "Check", "engine": "codex_sdk", "provider_id": "",
+                      "model": "", "thinking_effort": "", "rounds": 0, "revision": 0}
+            assert (await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": config})).is_success
+            sent = await client.post(path + "/chat", headers={"Idempotency-Key": "pending-takes-priority"},
+                                     json={"project_id": project.id, "content": "原始要求", "response_review": True})
+            assert sent.is_success, sent.text
+            first = sent.json()
+            await asyncio.wait_for(ready.wait(), timeout=2)
+            await manager.run_db(project.id, lambda _: [
+                create_pending_insert(first["assistant_message_id"], content, "测试用户")
+                for content in ("补充一", "补充二")
+            ])
+            release.set()
+            assert await _wait_turn(module, first["turn_id"]) == "completed"
+            for _ in range(200):
+                if len(module._turn_states) == 2:
+                    break
+                await asyncio.sleep(0.01)
+            second = next(turn_id for turn_id in module._turn_states if turn_id != first["turn_id"])
+            assert await _wait_turn(module, second) == "completed"
+            assert await manager.run_db(project.id, lambda _: list_pending_inserts(first["assistant_message_id"])) == []
+            history = (await client.get(path, params={"project_id": project.id})).json()["messages"]
+            assert [item["content"] for item in history if item["role"] == "user"] == ["原始要求", "补充一\n\n补充二"]
+            expected = ["first reply"] + (["first review"] if queue_during == "review" else [])
+            assert calls == expected + ["second reply", "second review"]
+    finally:
+        release.set()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("entry", ["pending", "live", "chat"])
+async def test_send_during_review_stops_old_round_and_starts_new_turn(chat_module, monkeypatch, entry):
+    import main
+    from services.pending_message_inserts import create_pending_insert, list_pending_inserts
+
+    module, _, manager, project, _ = chat_module
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    reviewing = asyncio.Event()
+    calls = []
+
+    async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
+        system = kwargs.get("system_prompt") or ""
+        if system.startswith("You are the WorkStep response reviewer."):
+            if '"candidate": "旧正文"' in prompt:
+                calls.append("old review")
+                reviewing.set()
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    return '<json>\n{"passed":false,"reason":"Late rejection"}\n</json>', [], None
+            calls.append("new review")
+            return '<json>\n{"passed":true,"reason":"Complete"}\n</json>', [], None
+        if system.startswith("Revise the candidate response"):
+            raise AssertionError("a stopped review started a revision")
+        return ("新正文" if "补充要求" in prompt else "旧正文"), [], "native"
+
+    monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
+    session = module.create_session(project.id, engine="codex_sdk", model="main-model")
+    path = f"/api/chat-sessions/{session['id']}"
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+        config = {"enabled": True, "requirements": "Check", "engine": "codex_sdk", "provider_id": "",
+                  "model": "", "thinking_effort": "", "rounds": 0, "revision": 0}
+        assert (await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": config})).is_success
+        sent = await client.post(path + "/chat", headers={"Idempotency-Key": "review-interrupt"},
+                                 json={"project_id": project.id, "content": "原始要求", "response_review": True})
+        assert sent.is_success, sent.text
+        old = sent.json()
+        await asyncio.wait_for(reviewing.wait(), timeout=2)
+        pending_ids = []
+        if entry == "pending":
+            pending = await manager.run_db(project.id, lambda _: create_pending_insert(
+                old["assistant_message_id"], "补充要求", "测试用户",
+            ))
+            pending_ids = [pending["id"]]
+        if entry == "chat":
+            accepted = await client.post(path + "/chat", headers={"Idempotency-Key": "explicit-chat"},
+                                         json={"project_id": project.id, "content": "补充要求", "response_review": True})
+        else:
+            accepted = await client.post(path + "/live-message", json={
+                "project_id": project.id, "content": "补充要求", "pending_insert_ids": pending_ids,
+            })
+        assert accepted.is_success, accepted.text
+        new = accepted.json()
+        assert new["assistant_message_id"] != old["assistant_message_id"]
+        assert await _wait_turn(module, old["turn_id"]) == "stopped"
+        assert await _wait_turn(module, new.get("turn_id") or new["message_id"]) == "completed"
+        assert await manager.run_db(project.id, lambda _: list_pending_inserts(old["assistant_message_id"])) == []
+        history = (await client.get(path, params={"project_id": project.id})).json()["messages"]
+        assert [item["content"] for item in history if item["role"] == "user"] == ["原始要求", "补充要求"]
+        assert [item["response_review"]["outcome"] for item in history
+                if item.get("response_review", {}).get("kind") == "review"] == ["stopped", "passed"]
+        assert calls == ["old review", "new review"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("initially_enabled", "enabled_at_finish", "eligible"), [
+    (False, True, True),
+    (True, False, True),
+    (True, True, True),
+    (False, True, False),
+])
+async def test_response_review_changes_while_main_reply_is_running(
+    chat_module, monkeypatch, initially_enabled, enabled_at_finish, eligible,
+):
+    import main
+
+    module, _, manager, project, _ = chat_module
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    generating = asyncio.Event()
+    finish_reply = asyncio.Event()
+    reading_settings = threading.Event()
+    finish_read = threading.Event()
+    reviewed = []
+
+    async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
+        if kwargs.get("system_prompt", "").startswith("You are the WorkStep response reviewer."):
+            reviewed.append((model, prompt))
+            return '<json>\n{"passed":true,"reason":"Complete"}\n</json>', [], "review"
+        generating.set()
+        await finish_reply.wait()
+        return "Draft", [], "native"
+
+    execute_sql = project.db.execute_sql
+
+    def slow_settings_read(sql, *args, **kwargs):
+        if sql.startswith('SELECT "t1"."response_review_json" FROM "chat_sessions"'):
+            reading_settings.set()
+            finish_read.wait(timeout=2)
+        return execute_sql(sql, *args, **kwargs)
+
+    monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
+    monkeypatch.setattr(project.db, "execute_sql", slow_settings_read)
+    session = module.create_session(project.id, engine="codex_sdk", model="main-model")
+    path = f"/api/chat-sessions/{session['id']}"
+    review = {
+        "enabled": True, "requirements": "Old requirements", "engine": "codex_sdk", "provider_id": "",
+        "model": "old-model", "thinking_effort": "", "rounds": 1, "revision": 0,
+    }
+    try:
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            if initially_enabled:
+                saved = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": review})
+                assert saved.status_code == 200, saved.text
+            sent = await client.post(
+                path + "/chat",
+                json={"project_id": project.id, "content": "Question", "response_review": eligible},
+                headers={"Idempotency-Key": "live-review"},
+            )
+            assert sent.status_code == 200, sent.text
+            await asyncio.wait_for(generating.wait(), timeout=2)
+            changed = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": {
+                **review, "enabled": enabled_at_finish, "revision": int(initially_enabled),
+                "model": "new-model", "requirements": "New requirements",
+            }})
+            assert changed.status_code == 200, changed.text
+            finish_reply.set()
+            try:
+                if eligible:
+                    assert await asyncio.to_thread(reading_settings.wait, 1)
+                    assert (await asyncio.wait_for(client.get("/api/health"), timeout=0.25)).status_code == 200
+            finally:
+                finish_read.set()
+            assert await _wait_turn(module, sent.json()["turn_id"]) == "completed"
+            history = (await client.get(path, params={"project_id": project.id})).json()
+            messages = history["messages"]
+            if eligible and enabled_at_finish:
+                assert len(reviewed) == 1 and reviewed[0][0] == "new-model"
+                assert "New requirements" in reviewed[0][1]
+                assert [m["response_review"]["kind"] for m in messages[1:]] == ["candidate", "review"]
+            else:
+                assert reviewed == []
+                assert "response_review" not in messages[-1]
+    finally:
+        finish_reply.set()
+        finish_read.set()
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize(("review_engine", "review_model"), [
     ("codex_sdk", ""),
     ("pydantic_ai", "review-model"),
@@ -5262,6 +5594,10 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
         assert kwargs["interactive"] is False
         assert kwargs["spawner"] is not None
         assert kwargs.get("workstep_tools", False) is False
+        if on_event:
+            await on_event(InternalEvent("prompt_input", {
+                "system_prompt": system, "prompt": prompt, "instruction_transport": "developer",
+            }))
         material = json.loads(prompt.split("\n\n", 1)[1].split("\n</review_material>", 1)[0])
         if system.startswith("Revise"):
             assert engine == "codex_sdk"
@@ -5325,6 +5661,8 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
             history = (await client.get(path, params={"project_id": project.id})).json()
             assert history["running"]
             assert history["messages"][-1]["response_review"]["outcome"] == "running"
+            assert "独立指令（developer）" in history["messages"][-1]["prompt"]
+            assert "You are the WorkStep response reviewer." in history["messages"][-1]["prompt"]
             changed = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": {
                 **review, "revision": 1, "requirements": "New settings", "enabled": False,
             }})
@@ -5336,6 +5674,8 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
                 "A complete answer", "Draft", "Include an owner", "Revised", "Complete",
             ]
             assert [m["response_review"]["kind"] for m in history["messages"][1:]] == ["candidate", "review", "revision", "review"]
+            assert "Revise the candidate response" in history["messages"][3]["prompt"]
+            assert "Include an owner" in history["messages"][3]["prompt"]
             assert [(m["engine"], m["model"]) for m in history["messages"][1:]] == [
                 ("codex_sdk", "main-model"), (review_engine, "review-model-runtime"),
                 ("codex_sdk", "main-model"), (review_engine, "review-model-runtime"),

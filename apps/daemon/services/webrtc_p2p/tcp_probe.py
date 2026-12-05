@@ -13,6 +13,7 @@ import sys
 import re
 
 PUBLIC_TCP_STUN = {"host": "stun.nextcloud.com", "port": 443}
+_PUBLIC_DOH_URLS = ("https://dns.alidns.com/resolve", "https://dns.google/resolve")
 
 
 class MappingIPv4RequiredError(ValueError):
@@ -75,13 +76,28 @@ def parse_tcp_mapping(packet: bytes, transaction: bytes) -> dict:
 
 
 async def public_ipv4_route(host: str, port: int) -> tuple[str, int | None]:
-    """Resolve public A records; keep the diagnostic off macOS proxy/TUN routes."""
-    import httpx
-    async with httpx.AsyncClient(timeout=4, trust_env=False) as client:
-        response = await client.get("https://dns.google/resolve", params={"name": host, "type": "A"})
-        response.raise_for_status()
-        addresses = [item["data"] for item in response.json().get("Answer", [])
-                     if item.get("type") == 1 and ipaddress.IPv4Address(item["data"]).is_global]
+    """Resolve a public IPv4 address and select the physical route on macOS."""
+    loop = asyncio.get_running_loop()
+    try:
+        async with asyncio.timeout(2):
+            results = await loop.getaddrinfo(host, port, family=socket.AF_INET, type=socket.SOCK_DGRAM)
+    except (OSError, TimeoutError):
+        results = []
+    addresses = [addr[0] for _, _, _, _, addr in results if ipaddress.IPv4Address(addr[0]).is_global]
+    if not addresses:
+        import httpx
+        async with httpx.AsyncClient(trust_env=False) as client:
+            for url in _PUBLIC_DOH_URLS:
+                try:
+                    async with asyncio.timeout(2):
+                        response = await client.get(url, params={"name": host, "type": "A"})
+                        response.raise_for_status()
+                        addresses = [item["data"] for item in response.json().get("Answer", [])
+                                     if item.get("type") == 1 and ipaddress.IPv4Address(item["data"]).is_global]
+                except (httpx.HTTPError, TimeoutError, ValueError):
+                    continue
+                if addresses:
+                    break
     if not addresses:
         raise ValueError("Public TCP STUN IPv4 address unavailable")
     interface = None

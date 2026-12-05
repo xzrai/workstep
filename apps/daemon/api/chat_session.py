@@ -605,8 +605,11 @@ async def chat_message(
         ))
     except ValueError as exc:
         raise HTTPException(status_code=_error_status(exc), detail=str(exc)) from exc
+    response = accepted.to_dict()
+    if response.get("status") == "queued":
+        await _module().stop_review_before_new_turn(req.project_id, session_id, accepted.turn_id)
     _module().start_queued_turn(accepted.turn_id)
-    return {**accepted.to_dict(), "execution_config": config, **actual}
+    return {**response, "execution_config": config, **actual}
 
 
 @router.post("/reorder")

@@ -502,9 +502,10 @@ export const chatSessionApi = {
       clearTimeout(timeout)
     }
   },
-  get: (sessionId: string, projectId: string, limit = getMessageHistoryPageSize(), offset = 0) =>
+  get: (sessionId: string, projectId: string, limit = getMessageHistoryPageSize(), offset = 0, signal?: AbortSignal) =>
     request<ChatSessionDetail>(
       `/chat-sessions/${encodeURIComponent(sessionId)}?project_id=${encodeURIComponent(projectId)}&limit=${limit}&offset=${offset}`,
+      signal ? { signal } : undefined,
     ),
   messageEvents: (
     sessionId: string,
@@ -589,7 +590,7 @@ export const chatSessionApi = {
     content: string,
     pendingInsertIds: string[] = [],
   ) =>
-    request<{ message_id: string; status: string; created_at: string }>(
+    request<{ message_id: string; status: string; created_at?: string; assistant_message_id?: string }>(
       `/chat-sessions/${encodeURIComponent(sessionId)}/live-message?project_id=${encodeURIComponent(projectId)}`,
       {
         method: 'POST',

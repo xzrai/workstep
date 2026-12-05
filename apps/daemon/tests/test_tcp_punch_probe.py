@@ -155,9 +155,39 @@ def test_android_report_keeps_counts_but_never_credentials_or_log_injection():
 
 
 @pytest.mark.asyncio
+async def test_public_ipv4_route_uses_system_dns_without_google(monkeypatch):
+    import httpx
+    import socket
+    from services.webrtc_p2p import tcp_probe
+
+    def resolve(host, port, family, type, proto, flags):
+        assert (host, port, family, type) == ("stun.nextcloud.com", 443, socket.AF_INET, socket.SOCK_DGRAM)
+        return [
+            (family, type, 0, "", ("198.18.0.1", port)),
+            (family, type, 0, "", ("8.8.8.8", port)),
+        ]
+
+    def unavailable_doh(**kwargs):
+        raise httpx.ConnectTimeout("dns.google unavailable")
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(httpx, "AsyncClient", unavailable_doh)
+    monkeypatch.setattr(tcp_probe.sys, "platform", "linux")
+    assert await tcp_probe.public_ipv4_route("stun.nextcloud.com", 443) == ("8.8.8.8", None)
+
+
+@pytest.mark.asyncio
 async def test_public_dns_delay_does_not_block_event_loop(monkeypatch):
     import httpx
+    import socket
     from services.webrtc_p2p import tcp_probe
+
+    def fake_ip_answer(host, port, family, type, proto, flags):
+        import time
+        time.sleep(0.06)
+        return [(family, type, 0, "", ("198.18.0.1", port))]
+
+    queries = []
     class Response:
         def raise_for_status(self): pass
         def json(self): return {"Answer":[{"type":1,"data":"8.8.8.8"}]}
@@ -165,18 +195,23 @@ async def test_public_dns_delay_does_not_block_event_loop(monkeypatch):
         def __init__(self, **kwargs): pass
         async def __aenter__(self): return self
         async def __aexit__(self, *args): pass
-        async def get(self, *args, **kwargs):
+        async def get(self, url, **kwargs):
+            assert ticks >= 3
+            queries.append(url)
             await asyncio.sleep(0.06)
+            if len(queries) == 1:
+                raise httpx.ConnectTimeout("first resolver unavailable")
             return Response()
     monkeypatch.setattr(httpx,"AsyncClient",Client)
+    monkeypatch.setattr(socket, "getaddrinfo", fake_ip_answer)
     monkeypatch.setattr(tcp_probe.sys,"platform","linux")
     operation = asyncio.create_task(tcp_probe.public_ipv4_route("stun.nextcloud.com",443))
     ticks = 0
     while not operation.done():
         await asyncio.sleep(0.01)
         ticks += 1
-    assert ticks >= 3
     assert await operation == ("8.8.8.8",None)
+    assert queries == ["https://dns.alidns.com/resolve", "https://dns.google/resolve"]
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,4 @@
-import type { ConnectionSnapshot, WebRtcConnectionStage } from './connectionDiagnostics'
+import { WebRtcConnectionError, type ConnectionSnapshot, type WebRtcConnectionStage } from './connectionDiagnostics'
 import { hasNativeUdpDirect, type DirectConnectionMode } from './directMode'
 import { connectWebRtcDirect, type WebRtcConfigSummary, type WebRtcConnectionHandle } from './peerClient'
 import { connectUdpMultiDirect } from './udpDirectClient'
@@ -129,6 +129,13 @@ function isFatalDirectError(error: unknown, signal?: AbortSignal): boolean {
   return /Invalid device pairing key|Pairing failed|HTTP 40[134]|Device pairing configuration|offline|Signaling WebSocket|Signaling connection|Signaling error/i.test(msg)
 }
 
+function describeAttemptFailure(error: unknown) {
+  return {
+    error: error instanceof Error ? error.message : String(error),
+    stage: error instanceof WebRtcConnectionError ? error.diagnostics.stage : undefined,
+  }
+}
+
 export interface ConnectP2pDirectOptions {
   mode?: DirectConnectionMode
   deviceId: string
@@ -243,7 +250,15 @@ export async function connectP2pDirect(options: ConnectP2pDirectOptions): Promis
     const maybeSettleAllFailed = () => {
       if (settled) return
       if (webRtcStarted && webRtcDone && udpStarted && udpDone) {
-        finishError(cellular ? (udpError ?? webRtcError) : (webRtcError ?? udpError))
+        const primary = cellular ? (udpError ?? webRtcError) : (webRtcError ?? udpError)
+        const evidence = primary instanceof WebRtcConnectionError ? primary
+          : [webRtcError, udpError].find(error => error instanceof WebRtcConnectionError)
+        finishError(evidence instanceof WebRtcConnectionError
+          ? new WebRtcConnectionError(describeAttemptFailure(primary).error, {
+            ...evidence.diagnostics,
+            attempts: { webrtc: describeAttemptFailure(webRtcError), 'udp-multi': describeAttemptFailure(udpError) },
+          })
+          : primary)
       }
     }
 

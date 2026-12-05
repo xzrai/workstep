@@ -644,6 +644,7 @@ export function createAssistantStore(
           const row: AssistantChatMessage = {
             id: mid, role: 'assistant', content: value.content, status: value.status,
             engine: value.engine, model: value.model, created_at: value.created_at, ended_at: value.ended_at,
+            ...(typeof value.prompt === 'string' ? { prompt: value.prompt } : {}),
             response_review: review,
           }
           const index = findIndex(mid)
@@ -653,7 +654,7 @@ export function createAssistantStore(
           if (candidate >= 0 && messages[candidate].status === 'running') {
             messages[candidate] = { ...messages[candidate], status: 'succeeded', ended_at: row.created_at }
           }
-          running = true
+          running = row.status !== 'stopped' || messages.some(message => message.role === 'assistant' && message.status === 'running')
         } else if (isCustom(event, CUSTOM.availableCommandsUpdate)) {
           availableCommands = availableCommandInputItems(customValue(event))
           pushEvent(mid)

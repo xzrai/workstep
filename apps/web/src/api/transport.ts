@@ -97,10 +97,15 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     if (pathProject) path = await workspaceCatalogPath(path, decodeURIComponent(pathProject))
     else if (path === '/schedule/preview') path = await workspaceCatalogPath(path)
   }
+  const method = (options?.method || 'GET').toUpperCase()
   const run = async () => {
-    const started = typeof window === 'undefined' ? undefined : window.workstepPerformance?.stamp()
+    const recorder = typeof window === 'undefined' ? undefined : window.workstepPerformance
+    const started = recorder?.stamp()
+    const captureId = started === undefined ? undefined : recorder?.captureId()
+    let received: number | undefined
+    let response: Response | undefined
     try {
-      const res = await gatewayFetch(`${BASE}${path}`, {
+      response = await gatewayFetch(`${BASE}${path}`, {
         ...options,
         headers: {
           'Content-Type': 'application/json',
@@ -108,19 +113,27 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
           ...(options?.headers || {}),
         },
       })
-      const result = await readApiResponse<T>(res, path)
-      const ended = typeof window === 'undefined' ? undefined : window.workstepPerformance?.stamp()
-      if (started !== undefined && ended !== undefined) browserDiagnostics.recordSlowRequest(path, ended - started, (options?.method || 'GET').toUpperCase(), res.status)
-      return result
+      if (started !== undefined) received = recorder?.stamp()
+      return await readApiResponse<T>(response, path)
     } catch (error) {
       if (!options?.signal?.aborted && !(error instanceof Error && error.name === 'AbortError')) {
-        browserDiagnostics.recordRequestFailure(path, (options?.method || 'GET').toUpperCase(), error instanceof ApiError ? error.status : undefined, error)
+        browserDiagnostics.recordRequestFailure(path, method, error instanceof ApiError ? error.status : undefined, error)
       }
       throw error
+    } finally {
+      if (started !== undefined && received !== undefined && response && !options?.signal?.aborted) {
+        const ended = recorder?.stamp()
+        if (ended !== undefined && recorder?.captureId() === captureId && ended - started >= 200) {
+          const serverTiming = response.headers.get('Server-Timing') ?? ''
+          const daemon = [...serverTiming.matchAll(/(?:^|,)\s*workstep-daemon;dur=(\d{1,9}(?:\.\d+)?)(?=\s*(?:,|$))/g)].at(-1)
+          browserDiagnostics.recordSlowRequest(path, ended - started, method, response.status, {
+            waitMs: received - started, bodyMs: ended - received, daemonMs: daemon ? Number(daemon[1]) : undefined,
+          })
+        }
+      }
     }
   }
 
-  const method = (options?.method || 'GET').toUpperCase()
   return method === 'GET' && !options?.signal ? singleFlight(`GET ${path}`, run) : run()
 }
 

@@ -363,7 +363,7 @@ export default function AssistantChatPanel({
   const engineMessages = messages.filter((message) => message.engine !== 'action')
   const { panel: pendingPanel, error: pendingError, queueEnabled, queueCurrentInput } = useAssistantPendingInserts({
     projectId, sessionId: memberDrafts ? undefined : sessionId,
-    messages: memberDrafts ? [] : messages, input, onInputChange, onSendContent, supportsLiveInsert: supportsLiveInsert && !responseReview?.enabled,
+    messages: memberDrafts ? [] : messages, input, onInputChange, onSendContent, supportsLiveInsert,
   })
 
   const effectiveAllowSendWhileRunning = Boolean(allowSendWhileRunning || queueEnabled)

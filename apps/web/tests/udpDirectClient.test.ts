@@ -10,7 +10,8 @@ import {
 } from '../src/webrtc/directMode'
 import { connectUdpMultiDirect, deriveUdpDirectSecretHex } from '../src/webrtc/udpDirectClient'
 import { connectP2pDirect, detectCellularNetwork } from '../src/webrtc/directConnector'
-import type { ConnectionSnapshot } from '../src/webrtc/connectionDiagnostics'
+import { ConnectionDiagnostics, WebRtcConnectionError, type ConnectionSnapshot } from '../src/webrtc/connectionDiagnostics'
+import { connectionDiagnosticReport } from '../src/webrtc/diagnosticPresentation'
 import type { WebRtcConnectionHandle } from '../src/webrtc/peerClient'
 
 test('directMode persists per-device mode and falls back when native UDP bridge is absent', async () => {
@@ -323,6 +324,33 @@ test('connectP2pDirect dispatches modes and falls back from WebRTC ICE failure t
     assert.deepEqual(calls, ['webrtc'])
   } finally {
     delete window.WorkStepUdpDirect
+    await window.happyDOM.close()
+  }
+})
+
+test('auto failure report preserves both transport errors and their stages', async () => {
+  const { window } = installDomEnvironment()
+  const pairKey = 'K'.repeat(32)
+  const snapshot = new ConnectionDiagnostics('wss://gateway.example/ws').snapshot()
+  window.WorkStepUdpDirect = { postMessage() {}, onmessage: null }
+  try {
+    await assert.rejects(() => connectP2pDirect({
+      deviceId: 'dev-1', pairKey, staggerMs: 0, cellularOverride: false,
+      connectWebRtc: async () => { throw new WebRtcConnectionError('WebRTC timed out', { ...snapshot, stage: 'ice' }) },
+      connectUdpMulti: async () => { throw new WebRtcConnectionError('UDP mapping failed ' + pairKey, { ...snapshot, stage: 'exchange', transportMode: 'udp-multi' }) },
+    }), error => {
+      assert.ok(error instanceof WebRtcConnectionError)
+      assert.equal(error.message, 'WebRTC timed out')
+      const report = JSON.parse(connectionDiagnosticReport({
+        deviceId: 'dev-1', pairKey, mode: 'auto', error: error.message, snapshot: error.diagnostics, timings: [],
+      }))
+      assert.deepEqual(report.diagnostics.attempts, {
+        webrtc: { error: 'WebRTC timed out', stage: 'ice' },
+        'udp-multi': { error: 'UDP mapping failed [redacted]', stage: 'exchange' },
+      })
+      return true
+    })
+  } finally {
     await window.happyDOM.close()
   }
 })

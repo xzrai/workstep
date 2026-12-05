@@ -136,6 +136,10 @@ export function useChatSessionActions({
     try {
       const accepted = await chatSessionApi.sendLiveMessage(sessionId, projectId, content, pendingInsertIds)
       useChatSessionStore.getState().confirmUserMessage(sessionId, optimisticId, accepted.message_id, accepted.created_at)
+      if (accepted.assistant_message_id) {
+        watchAcceptedCompletion(projectId, { sessionId }, accepted.assistant_message_id)
+        onReplyAccepted?.(sessionId, accepted.assistant_message_id)
+      }
       return true
     } catch (reason) {
       const message = reason instanceof ApiError ? reason.rawMessage : reason instanceof Error ? reason.message : ''
@@ -153,7 +157,7 @@ export function useChatSessionActions({
       setSendError(message || t('chatSession.sendFailed'))
       return false
     }
-  }, [projectId, running, sendMessageNow, sessionId, prepareContent, t])
+  }, [projectId, running, sendMessageNow, sessionId, prepareContent, onReplyAccepted, t])
 
   const stop = useCallback(async () => {
     if (!sessionId || !projectId || stopping) return false

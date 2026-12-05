@@ -64,14 +64,14 @@ export function useAssistantPendingInserts({
     })
   }, [activeMessageId, actions, projectId, t])
 
-  const enqueue = useCallback(async (override?: string): Promise<boolean> => {
+  const enqueue = useCallback(async (override?: string, sendNow = false): Promise<boolean> => {
     const content = (override ?? input).trim()
     if (disabled || !content || !activeMessageId) return false
     if (addingRef.current.has(pendingKey)) return false
     addingRef.current.add(pendingKey)
     setError('')
     try {
-      if (supportsLiveInsert && immediateMessageInsertEnabled()) return await onSendContent(content, [])
+      if (sendNow || (supportsLiveInsert && immediateMessageInsertEnabled())) return await onSendContent(content, [])
       await actions.add(projectId, activeMessageId, content)
       return true
     } catch (reason) {
@@ -86,12 +86,12 @@ export function useAssistantPendingInserts({
 
   /** Queues the draft itself, clearing it only if it is still the text that was queued. */
   const queueCurrentInput = useCallback(async (override?: string): Promise<boolean> => {
-    if (!await enqueue(override)) return false
+    if (!await enqueue(override, Boolean(runningMessage?.response_review?.reply_id))) return false
     // Live delivery can replace the running reply before the request resolves.
     const current = latest.current
     if (current.projectId === projectId && current.sessionId === sessionId && current.input === input) onInputChange('')
     return true
-  }, [enqueue, input, onInputChange, projectId, sessionId])
+  }, [enqueue, input, onInputChange, projectId, runningMessage?.response_review?.reply_id, sessionId])
 
   /** Queues content from another source (voice) and leaves the draft untouched. */
   const queueContent = useCallback((content: string) => enqueue(content), [enqueue])

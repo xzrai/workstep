@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from services.chat_response_review import parse_verdict, review_reply
@@ -70,8 +72,6 @@ async def test_error_never_replays_initial_reply(broken_stage):
 
 @pytest.mark.asyncio
 async def test_unlimited_review_can_stop_after_three_rejections():
-    import asyncio
-
     events = []
     reached_fourth = asyncio.Event()
 
@@ -94,3 +94,56 @@ async def test_unlimited_review_can_stop_after_three_rejections():
         await task
     assert events.count(("review", "rejected")) == 3
     assert events[-1] == ("review", "stopped")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("revisions", "last_draft"), [
+    (["  首稿  "], "首稿"),
+    (["第二版", "首稿"], "第二版"),
+    ([" "], "首稿"),
+])
+async def test_unlimited_review_stops_when_revision_makes_no_progress(revisions, last_draft):
+    drafts = iter(revisions)
+    events = []
+
+    async def review(candidate):
+        return False, "缺少理由"
+
+    async def revise(candidate, reason):
+        return next(drafts)
+
+    async def publish(kind, status, content):
+        events.append((kind, status))
+
+    assert await review_reply("首稿", 0, review, revise, publish) == (last_draft, "error")
+    assert events.count(("review", "running")) == len(revisions)
+    assert events[-1] == ("revision", "error")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slow_stage", ["review", "revision"])
+async def test_review_total_timeout_rejects_result_even_if_engine_suppresses_cancel(monkeypatch, slow_stage):
+    monkeypatch.setattr("services.chat_response_review._REVIEW_TIMEOUT_SECONDS", 0.03)
+    events = []
+
+    async def stall():
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            pass
+
+    async def review(candidate):
+        if slow_stage == "review":
+            await stall()
+        return False, "缺少理由"
+
+    async def revise(candidate, reason):
+        await stall()
+        return "迟到的正文"
+
+    async def publish(kind, status, content):
+        events.append((kind, status))
+
+    result = await asyncio.wait_for(review_reply("首稿", 0, review, revise, publish), timeout=1)
+    assert result == ("首稿", "error")
+    assert events[-1] == (slow_stage, "error")

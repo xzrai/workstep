@@ -21,6 +21,7 @@ Return exactly one object enclosed in <json> and </json>, each on its own line, 
 Explain what must change when passed is false."""
 _REVISION_SYSTEM = """Revise the candidate response to satisfy the user's request and validated review feedback.
 Use only the supplied material. Do not call tools or take actions. Return the full revised response. Preserve supported facts and never claim additional actions were performed."""
+_REVIEW_TIMEOUT_SECONDS = 15 * 60
 
 
 def parse_verdict(response: str) -> tuple[bool, str]:
@@ -52,29 +53,59 @@ def context_messages(messages: list[dict]) -> list[dict]:
     return selected
 
 
-async def review_reply(body, limit, review, revise, publish) -> tuple[str, str]:
+async def review_reply(
+    body, limit, review, revise, publish, *, stop_requested=None, has_pending_input=None,
+) -> tuple[str, str]:
     """Review each complete candidate, keeping the last complete draft on failure."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _REVIEW_TIMEOUT_SECONDS
+    seen = {body.strip()}
     attempt = 0
+
+    def check_active():
+        if stop_requested and stop_requested():
+            raise asyncio.CancelledError
+        if loop.time() >= deadline:
+            raise TimeoutError("Response review timed out")
+
     while True:
         attempt += 1
         stage = "review"
         try:
+            check_active()
             await publish(stage, "running", "")
-            passed, reason = await review(body)
+            check_active()
+            async with asyncio.timeout_at(deadline):
+                passed, reason = await review(body)
+            check_active()
             await publish(stage, "passed" if passed else "rejected", reason)
             if passed or (limit and attempt >= limit):
                 return body, "passed" if passed else "rejected"
+            if has_pending_input and await has_pending_input():
+                check_active()
+                return body, "deferred"
             stage = "revision"
+            check_active()
             await publish(stage, "running", "")
-            revision = (await revise(body, reason)).strip()
-            if not revision:
-                raise ValueError("Empty revision")
+            check_active()
+            async with asyncio.timeout_at(deadline):
+                revision = (await revise(body, reason)).strip()
+            check_active()
+            if not revision or revision in seen:
+                raise ValueError("Revision is empty or repeats an earlier draft")
+            seen.add(revision)
             body = revision
             await publish(stage, "succeeded", body)
+            if has_pending_input and await has_pending_input():
+                check_active()
+                return body, "deferred"
         except asyncio.CancelledError:
             await publish(stage, "stopped", "")
             raise
         except Exception:
+            if stop_requested and stop_requested():
+                await publish(stage, "stopped", "")
+                raise asyncio.CancelledError
             logger.warning("Chat response %s failed", stage)
             await publish(stage, "error", "")
             return body, "error"

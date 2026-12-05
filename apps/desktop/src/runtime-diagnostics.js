@@ -115,9 +115,13 @@
       [match[1], match[2], match[3]].filter(Boolean).join(':')).slice(0, 5)
     const request = /^(慢请求 )?(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|REQUEST) (\/[a-zA-Z0-9_:/-]+)(?: HTTP ([1-5]\d{2}))?(?: (\d{1,9})ms)?(?: network failure)?$/.exec(log.summary)
     const safeRequest = request && request[3].split('/').every(segment => !segment || publicSegments.has(segment))
+    const timing = safeRequest && log.source === 'request' && request[1] && request[5] &&
+      /^等响应 (\d{1,9})ms · 读取和解析 (\d{1,9})ms(?: · 后台 (\d{1,9})ms)?$/.exec(log.detail || '')
     return {
       at: log.at, source: log.source, level: log.level,
       summary: safeRequest ? log.summary : [...new Set(signatures || [])].slice(0, 10).join(' / ') || log.level,
+      ...(timing ? { timing: { waitMs: Number(timing[1]), bodyMs: Number(timing[2]),
+        ...(timing[3] === undefined ? {} : { daemonMs: Number(timing[3]) }) } } : {}),
       ...(frames.length ? { frames } : {}),
     }
   }

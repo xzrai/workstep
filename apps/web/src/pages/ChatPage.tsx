@@ -269,7 +269,6 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
   const quickButtonsLoading = useChatListStore(s => s.quickButtonsLoadingByProject[routeProjectId])
   const quickButtonsError = useChatListStore(s => s.quickButtonsErrorByProject[routeProjectId])
   const quickButtons = useMemo(() => scopedQuickButtons || [], [scopedQuickButtons])
-  const projectActions = useProjectActions(activeProject?.id, sessionId)
   // AssistantChatPanel 的消息行是 memo 化的：copy/quickPrompts/回调必须引用稳定，
   // 否则流式期间每个 token 都会击穿 memo，历史气泡全量重渲染。
   const hasEmbeddedIntro = Boolean(embedded?.emptyContent)
@@ -350,11 +349,13 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
     }
   }, [sessionParam, activeProject?.id, resetEnhance, setSendError])
 
-  const { loadMessageEvents, loadOlderHistory, historyError, historyLoading, historyReady, retryHistory } = useChatSessionHistory({
+  const deferAuxiliaryReads = compact && !isEmbedded && Boolean(sessionParam)
+  const { loadMessageEvents, loadOlderHistory, historyError, historyLoading, historyReady, historyPainted, retryHistory } = useChatSessionHistory({
     sessionId: sessionParam,
     messageSessionId: sessionId,
     projectId: activeProject?.id,
     initialHistory: embedded?.initialHistory,
+    waitForPaint: deferAuxiliaryReads,
     onLoaded: (detail) => {
       if (!isEmbedded && routeProjectId) {
         if (detail.archived) useRecentVisitsStore.getState().removeSessions(routeProjectId, [detail.id])
@@ -370,6 +371,8 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
       navigate(`/chat?project=${encodeURIComponent(projectParam || '')}`, { replace: true })
     },
   })
+  const auxiliaryReady = !deferAuxiliaryReads || (sessionId === sessionParam && historyPainted)
+  const projectActions = useProjectActions(activeProject?.id, auxiliaryReady ? sessionId : null)
 
   useChatSessionRead(routeProjectId, sessionId===sessionParam?sessionId:null, messages, pane?.active!==false, historyReady, controlled?.readTarget)
 
@@ -515,9 +518,9 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
       prompt: button.prompt,
       content: button.content,
       kind: button.kind || 'prompt',
-      disabled: Boolean(quickButtonsLoading || quickButtonsError || !sessionId || sessionId !== sessionParam || !historyReady || handingOff || engineConfigSaving || (button.kind === 'action' ? projectActions.busy || projectActions.activeActionIds.includes(button.action_id || button.id) : running)),
+      disabled: Boolean(quickButtonsLoading || quickButtonsError || !sessionId || sessionId !== sessionParam || !historyReady || handingOff || engineConfigSaving || (button.kind === 'action' ? !auxiliaryReady || projectActions.busy || projectActions.activeActionIds.includes(button.action_id || button.id) : running)),
     })),
-    [shortcutsEnabled, quickButtons, quickButtonsLoading, quickButtonsError, projectActions.activeActionIds, projectActions.busy, can, sessionId, sessionParam, historyReady, handingOff, engineConfigSaving, running],
+    [shortcutsEnabled, quickButtons, quickButtonsLoading, quickButtonsError, projectActions.activeActionIds, projectActions.busy, can, sessionId, sessionParam, historyReady, auxiliaryReady, handingOff, engineConfigSaving, running],
   )
 
   if (!activeProject) {
@@ -582,12 +585,12 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         enabled={(!sessionParam || historyReady) && !isEmbedded && activeProject.type !== 'remote' && !projectScopedAccess && can('session.config')}>
       {roleBinding => <AssistantChatPanel
         renderMessageActions={digitalPerson ? renderDigitalFeedback : undefined}
-        connectorsEnabled={activeProject.type !== 'remote'}
+        connectorsEnabled={activeProject.type !== 'remote' && (!deferAuxiliaryReads || (sessionId === sessionParam && historyReady))}
         roleBinding={roleBinding}
         workflowSkill={!isEmbedded && activeProject.type !== 'remote' && !projectScopedAccess && can('workflow.create') && can('task.create') ? workflowSkill : undefined}
         projectId={activeProject.id}
         sessionId={sessionId}
-        quotaActive={pane?.active !== false}
+        quotaActive={pane?.active !== false && auxiliaryReady}
         headerContext={<ChannelConversationContext projectId={activeProject.id} sessionId={sessionId} />}
         title={sessionTitle || t('chatSession.title')}
         headerDrag={pane?.headerDrag}
