@@ -5239,9 +5239,12 @@ def test_old_commentary_projection_survives_missing_journal(chat_module):
 
 
 @pytest.mark.anyio
-async def test_response_review_real_chat_api(chat_module, monkeypatch):
+@pytest.mark.parametrize(("review_engine", "review_model"), [
+    ("codex_sdk", ""),
+    ("pydantic_ai", "review-model"),
+])
+async def test_response_review_real_chat_api(chat_module, monkeypatch, review_engine, review_model):
     import main
-    from services.chat_response_review import TextEndpoint
 
     module, bus, manager, project, _ = chat_module
     monkeypatch.setattr(main, "project_manager", manager)
@@ -5250,33 +5253,43 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch):
     release = asyncio.Event()
     entered = asyncio.Event()
 
-    async def invoke(*args, **kwargs):
-        return "Draft", [], "native"
-
-    def endpoint(engine, provider, model, effort=""):
-        return TextEndpoint(engine, {"id": provider}, model or "main-model", "openai_responses", effort)
-
-    async def evaluate(project_id, target, request, requirements, body):
-        seen.append((target.model, target.effort, request, requirements, body))
+    async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
+        system = kwargs.get("system_prompt") or ""
+        if not system.startswith(("You are the WorkStep response reviewer.", "Revise the candidate response")):
+            return "Draft", [], "native"
+        assert session_id is None
+        assert kwargs["resolved_provider_id"] == ""
+        assert kwargs["interactive"] is False
+        assert kwargs["spawner"] is not None
+        assert kwargs.get("workstep_tools", False) is False
+        material = json.loads(prompt.split("\n\n", 1)[1].split("\n</review_material>", 1)[0])
+        if system.startswith("Revise"):
+            assert engine == "codex_sdk"
+            assert model == "main-model"
+            assert material["review_feedback"] == "Include an owner"
+            return "Revised", [], "isolated-revision"
+        assert engine == review_engine
+        assert model == (review_model or None)
+        if on_event:
+            await on_event(InternalEvent(type="session_info_update", data={"model": "review-model-runtime"}))
+        body = material["candidate"]
+        seen.append((model, kwargs["thinking_effort"], material["request"], material["requirements"], body))
         if body == "Draft":
             entered.set()
             await release.wait()
-            return False, "Include an owner"
-        return True, "Complete"
-
-    async def revise(project_id, target, request, requirements, candidate, reason):
-        assert reason == "Include an owner"
-        return "Revised"
+            return '<json>\n{"passed":false,"reason":"Include an owner"}\n</json>', [], "isolated-review"
+        return '<json>\n{"passed":true,"reason":"Complete"}\n</json>', [], "isolated-review"
 
     monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
-    monkeypatch.setattr("services.chat_response_review.resolve_endpoint", endpoint)
-    monkeypatch.setattr("services.chat_response_review.evaluate", evaluate)
-    monkeypatch.setattr("services.chat_response_review.revise", revise)
+    async def native_provider(engine, selected):
+        assert not selected
+        return "", None
 
+    monkeypatch.setattr(module, "_usage_provider_snapshot", native_provider)
     session = module.create_session(project.id, engine="codex_sdk", model="main-model")
     path = f"/api/chat-sessions/{session['id']}"
-    review = {"enabled": True, "requirements": "Check owners", "engine": "codex_sdk", "provider_id": "review-provider",
-              "model": "review-model", "thinking_effort": "high", "rounds": 3, "revision": 0}
+    review = {"enabled": True, "requirements": "Check owners", "engine": review_engine, "provider_id": "",
+              "model": review_model, "thinking_effort": "high", "rounds": 3, "revision": 0}
     queue = bus.subscribe(lambda event: event.get("session_id") == session["id"])
     write_entered = threading.Event()
     write_release = threading.Event()
@@ -5323,16 +5336,24 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch):
                 "A complete answer", "Draft", "Include an owner", "Revised", "Complete",
             ]
             assert [m["response_review"]["kind"] for m in history["messages"][1:]] == ["candidate", "review", "revision", "review"]
+            assert [(m["engine"], m["model"]) for m in history["messages"][1:]] == [
+                ("codex_sdk", "main-model"), (review_engine, "review-model-runtime"),
+                ("codex_sdk", "main-model"), (review_engine, "review-model-runtime"),
+            ]
             assert not history["running"]
             again = await client.post(path + "/chat", json=req, headers={"Idempotency-Key": "review-disabled"})
             assert await _wait_turn(module, again.json()["turn_id"]) == "completed"
             assert seen == [
-                ("review-model", "high", "A complete answer", "Check owners", "Draft"),
-                ("review-model", "high", "A complete answer", "Check owners", "Revised"),
+                (review_model or None, "high", "A complete answer", "Check owners", "Draft"),
+                (review_model or None, "high", "A complete answer", "Check owners", "Revised"),
             ]
             events = []
             while not queue.empty():
                 events.append(queue.get_nowait())
+            reviews = [event["value"] for event in events
+                       if event.get("name") == "workstep.chat_response_review"
+                       and event["value"]["response_review"]["outcome"] in {"rejected", "passed"}]
+            assert [(item["engine"], item["model"]) for item in reviews] == [(review_engine, "review-model-runtime")] * 2
             review_ends = [event for event in events if event.get("type") == "TEXT_MESSAGE_END"
                            and event.get("messageId") == accepted["assistant_message_id"]]
             assert len(review_ends) == 1

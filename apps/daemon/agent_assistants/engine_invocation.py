@@ -49,6 +49,7 @@ async def run_engine_turn(
     capture_prompt_input: bool = False,
     internal_event: str | None = None,
     session_retention_key: str | None = None,
+    interactive: bool = True,
 ) -> tuple[str, list[dict], str | None]:
     """Run one engine turn; stream events; return (text, events, session_id).
 
@@ -64,6 +65,8 @@ async def run_engine_turn(
     custom ``spawner`` receives it as ``spawner(engine, workstep_tools=True)``.
     ``config_overrides`` merges into the engine's dynamic config (e.g. the
     built-in Pydantic AI engine's per-assistant provider).
+    Noninteractive calls cancel permission requests and questions instead of
+    waiting for input from a user.
     """
     # Reflection already identifies its purpose in the system instructions and trigger text.
     if internal_event and internal_event != 'digital_person.reflection':
@@ -209,6 +212,9 @@ async def run_engine_turn(
                 continue
             interaction_waiter: asyncio.Task | None = None
             if event.type == "interaction_request":
+                if not interactive:
+                    await engine.respond_interaction(event.data, _cancel_interaction(event.data))
+                    continue
                 interaction_id = str(
                     event.data.get("interaction_id") or uuid.uuid4()
                 )
@@ -242,18 +248,10 @@ async def run_engine_turn(
             if interaction_waiter is not None:
                 response = await wait_for_interaction_response(interaction_waiter, engine, event.data)
                 if response.get("error"):
-                    response = (
-                        {"outcome": {"outcome": "cancelled"}}
-                        if event.data.get("method") == "session/request_permission"
-                        else {"action": "cancel"}
-                    )
+                    response = _cancel_interaction(event.data)
                 delivered = await engine.respond_interaction(event.data, response)
                 if delivered is False:
-                    response = (
-                        {"outcome": {"outcome": "cancelled"}}
-                        if event.data.get("method") == "session/request_permission"
-                        else {"action": "cancel"}
-                    )
+                    response = _cancel_interaction(event.data)
                 response_event = InternalEvent(
                     type="interaction_response",
                     data={
@@ -277,3 +275,9 @@ async def run_engine_turn(
     if error:
         raise RuntimeError(error)
     return "".join(content).strip(), events, resolved_session_id
+
+
+def _cancel_interaction(data: dict) -> dict:
+    if data.get("method") == "session/request_permission":
+        return {"outcome": {"outcome": "cancelled"}}
+    return {"action": "cancel"}

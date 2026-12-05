@@ -216,6 +216,7 @@ export interface MessageResponseFooterProps {
   eventSummary?: Record<string, unknown> | null
   engine?: string | null
   model?: string | null
+  showDefaultModel?: boolean
   executionModel?: string | null
   /** 消息开始时刻：计算首 token 时延。 */
   startedAt?: DateTimeValue
@@ -236,6 +237,7 @@ export default function MessageResponseFooter({
   eventSummary,
   engine,
   model,
+  showDefaultModel = true,
   executionModel,
   startedAt,
   endedAt,
@@ -273,7 +275,7 @@ export default function MessageResponseFooter({
     [events, startedAt, eventSummary],
   )
 
-  const displayModel = model || (engine ? t('chatInput.defaultModel') : '')
+  const displayModel = model || (engine && showDefaultModel ? t('chatInput.defaultModel') : '')
 
   // 进行中也展示引擎与模型：Token 估算 · t/s · 首t · 引擎 * 模型
   const summaryParts = [

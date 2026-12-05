@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from engines.core.agui import AGUIContext, to_agui_events
-from engines.core.events import InternalEvent, is_commentary
+from engines.core.events import InternalEvent, is_commentary, reported_model
 from agent_assistants.event_journal import JournalRef, TurnEventJournal
 from agent_assistants.engine_invocation import run_engine_turn
 from agent_assistants.session_state import (
@@ -210,6 +210,7 @@ async def invoke_engine(
     capture_prompt_input: bool = False,
     internal_event: str | None = None,
     session_retention_key: str | None = None,
+    interactive: bool = True,
 ) -> tuple[str, list[dict], str | None]:
     """Compatibility entry point; the turn transport lives in engine_invocation."""
     return await run_engine_turn(
@@ -230,6 +231,7 @@ async def invoke_engine(
         plan_mode=plan_mode,
         goal_mode=goal_mode,
         workstep_tools=workstep_tools,
+        interactive=interactive,
         config_overrides=config_overrides,
         resolved_provider_id=resolved_provider_id,
         live_message_queue=live_message_queue,
@@ -1586,10 +1588,8 @@ class AssistantRuntime:
                                 )
                                 seq_holder[0] += 1
                             return
-                        if event.type in {"session_started", "session_info_update", "usage_update"}:
-                            reported_model = event.data.get("model")
-                            if isinstance(reported_model, str) and reported_model.strip():
-                                active_message[0]["model"] = reported_model.strip()
+                        if model := reported_model(event.type, event.data):
+                            active_message[0]["model"] = model
                         if event.type == "session_started":
                             resolved = str(event.data.get("session_id") or "")
                             if resolved:

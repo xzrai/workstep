@@ -2436,7 +2436,8 @@ async def test_invoke_engine_forwards_message_history_only_to_capable_engines(
 
 
 @pytest.mark.anyio
-async def test_invoke_engine_pauses_and_routes_assistant_interactions(monkeypatch):
+@pytest.mark.parametrize("interactive", [True, False])
+async def test_invoke_engine_routes_or_cancels_assistant_interactions(monkeypatch, interactive):
     """共享助手调用层也必须把交互注册到统一 intervention broker。"""
     import agent_assistants.base as assistant_base
     from engines.core.interactions import elicitation_request
@@ -2490,8 +2491,16 @@ async def test_invoke_engine_pauses_and_routes_assistant_interactions(monkeypatc
         None,
         publish,
         run_key="assistant-turn-1",
+        interactive=interactive,
     ))
     try:
+        if not interactive:
+            text, events, _ = await asyncio.wait_for(invocation, timeout=1)
+            assert text == "继续执行"
+            assert received[0][1] == {"action": "cancel"}
+            assert [event["type"] for event in events] == ["agent_message_chunk"]
+            assert "assistant-ask-1" not in intervention_manager.list_pending()
+            return
         for _ in range(20):
             if "assistant-ask-1" in intervention_manager.list_pending():
                 break

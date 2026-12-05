@@ -1291,7 +1291,7 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
         self._active_session_id = session_uuid
         self._interaction_permission_grants.clear()
         self._interaction_permission_rejects.clear()
-        yield InternalEvent(type="session_started", data={"session_id": session_uuid})
+        yield InternalEvent(type="session_started", data={"session_id": session_uuid, "model": model_name})
         yield InternalEvent(type="status", data={"status": "running"})
         agent_task: asyncio.Task | None = None
         try:
@@ -1387,6 +1387,9 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
                 yield event
 
             result, total_usage = await agent_task
+            response_model = getattr(getattr(result, "response", None), "model_name", None)
+            if response_model and response_model != model_name:
+                yield InternalEvent(type="session_info_update", data={"model": response_model})
             if not emitted_text:
                 output = str(getattr(result, "output", ""))
                 if output:

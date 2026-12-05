@@ -53,6 +53,14 @@ _ALL_EVENT_TYPES = tuple(
 )
 
 
+def reported_model(event_type: str, data: Mapping[str, Any]) -> str | None:
+    if event_type in {"session_started", "session_info_update", "usage_update"}:
+        model = data.get("model")
+        if isinstance(model, str) and model.strip():
+            return model.strip()
+    return None
+
+
 def normalize_cost(usage: Mapping[str, Any]) -> dict[str, Any] | None:
     """Extract a unified ``{amount, currency}`` cost record (订单金额) from provider usage.
 

@@ -22,6 +22,7 @@ import peewee as pw
 import uuid
 from dataclasses import dataclass
 from datetime import timezone
+from functools import partial
 from typing import Any
 
 from engines.codex_visualize import (
@@ -30,6 +31,7 @@ from engines.codex_visualize import (
     convert_visualize_markers,
 )
 from engines.core.registry import COORDINATOR_FALLBACK_ORDER, create_engine
+from engines.core.events import reported_model
 from services.business_ids import new_id
 from services.prompt_sections import prompt_section
 from models.base import db_proxy
@@ -1143,7 +1145,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         )
 
     def update_response_review(self, project_id, session_id, review):
-        from services.chat_response_review import DEFAULT_CONFIG, resolve_endpoint
+        from services.chat_response_review import DEFAULT_CONFIG
 
         with self._project_ctx(project_id):
             row = ChatSession.get_or_none(ChatSession.id == session_id, ChatSession.project_id == project_id)
@@ -1156,43 +1158,77 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             if review["enabled"]:
                 if not review["requirements"] or not review["engine"]:
                     raise ValueError("Review requirements and engine are required")
-                resolve_endpoint(review["engine"], review["provider_id"], review["model"], review["thinking_effort"])
+                if create_engine(review["engine"]) is None:
+                    raise ValueError("The review engine is unavailable.")
+                validate_provider_override(review["provider_id"], review["engine"])
             row.response_review_json = json.dumps({**review, "revision": current["revision"] + 1}, ensure_ascii=False)
             row.updated_at = utc_now()
             row.save(only=[ChatSession.response_review_json, ChatSession.updated_at])
             return self.get_execution_config(project_id, session_id)
 
     def _response_review_snapshot(self, row, request_key, internal_event):
-        from services.chat_response_review import resolve_endpoint
-
         review = _load_json(row.response_review_json, None)
         if (internal_event or not (review and review.get("enabled")) or not self._supports_response_review(row)
                 or (row.project_id, row.id, request_key) in self._turn_keys):
             return None
-        reviewer = resolve_endpoint(review["engine"], review["provider_id"], review["model"], review["thinking_effort"])
-        revisor = resolve_endpoint(row.engine, row.provider_id or "", row.model or "", row.thinking_effort or "")
-        return {"config": review, "reviewer": reviewer, "revisor": revisor}
+        return review
+
+    async def _invoke_response_review(self, session, message, effort, provider, system_prompt, prompt):
+        from agent_assistants.base import invoke_engine
+        from main import gateway_client
+        from services.messages import extract_usage_json
+
+        provider_id, provider_snapshot = provider
+        model = message["model"]
+
+        async def on_event(event):
+            if resolved := reported_model(event.type, event.data):
+                message["model"] = resolved
+
+        def spawn(instance, *, config_overrides, system_prompt):
+            return instance.spawn_coordinator_once(
+                prompt=prompt, system_prompt=system_prompt, cwd=session.cwd, model=model,
+                thinking_effort=effort if instance.capabilities.supports_thinking_effort else None,
+                config_overrides={**(config_overrides or {}), **instance.plan_config_overrides()},
+            )
+
+        async with asyncio.timeout(90):
+            body, events, _ = await invoke_engine(
+                message["engine"], model, session.cwd, prompt, None, on_event, spawner=spawn, system_prompt=system_prompt,
+                resolved_provider_id=provider_id, thinking_effort=effort, interactive=False,
+                config_overrides={"provider_id": provider_id} if provider_id else None,
+            )
+        usage = extract_usage_json(events)
+        await gateway_client.record_one_shot_usage(
+            project_id=session.project_id, model=message["model"] or "", provider=provider_snapshot,
+            usage=json.loads(usage) if usage else None,
+        )
+        return body
 
     async def _after_assistant_reply(self, session, turn_id, message, *, events):
         from services.chat_response_review import evaluate, review_reply, revise
 
-        snapshot = self._turn_states[turn_id].get("response_review")
-        if not snapshot or not message["content"].strip() or any(
+        state = self._turn_states[turn_id]
+        config = state.get("response_review")
+        if not config or not message["content"].strip() or any(
             event.get("type") in {"async_question", "a2ui"} for event in events
         ):
             return None
         request = next(item["content"] for item in session.messages if item["id"] == turn_id)
         request = re.sub(r"!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)", "", request).strip()
-        requirements = snapshot["config"]["requirements"]
+        requirements = config["requirements"]
+        review_engine, review_model = config["engine"], config["model"] or None
+        reply_engine, reply_model = message["engine"], message.get("model") or session.model
+        reviewer_provider = None
         active = None
 
         async def publish(kind, outcome, content):
             nonlocal active
             if outcome == "running":
-                endpoint = snapshot["reviewer" if kind == "review" else "revisor"]
+                engine, model = (review_engine, review_model) if kind == "review" else (reply_engine, reply_model)
                 active = {
                     "id": new_id(session.project_id), "role": "assistant", "created_at": utc_now().isoformat(),
-                    "status": "running", "content": "", "engine": endpoint.engine, "model": endpoint.model,
+                    "status": "running", "content": "", "engine": engine, "model": model,
                     "response_review": {"kind": kind, "outcome": outcome, "turn_id": turn_id, "reply_id": message["id"]},
                 }
                 session.messages.append(active)
@@ -1207,13 +1243,24 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             await self._publish(session, active["id"], "chat_response_review", active, 0)
 
         async def review(candidate):
-            return await evaluate(session.project_id, snapshot["reviewer"], request, requirements, candidate)
+            nonlocal reviewer_provider
+            if reviewer_provider is None:
+                reviewer_provider = await self._usage_provider_snapshot(review_engine, config["provider_id"])
+            complete = partial(
+                self._invoke_response_review, session, active,
+                config["thinking_effort"], reviewer_provider,
+            )
+            return await evaluate(complete, request, requirements, candidate)
 
         async def revision(candidate, reason):
-            return await revise(session.project_id, snapshot["revisor"], request, requirements, candidate, reason)
+            complete = partial(
+                self._invoke_response_review, session, active,
+                state.get("thinking_effort"), state["provider_snapshot"],
+            )
+            return await revise(complete, request, requirements, candidate, reason)
 
         try:
-            _, outcome = await review_reply(message["content"], snapshot["config"]["rounds"], review, revision, publish)
+            _, outcome = await review_reply(message["content"], config["rounds"], review, revision, publish)
         except asyncio.CancelledError:
             outcome = "stopped"
         return outcome

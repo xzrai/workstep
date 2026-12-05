@@ -188,5 +188,5 @@ export function ChatResponseReviewRow({ message, sessionId, projectId, onViewPro
     streaming={running} showLoading={running}
     loading={<span className="chat-response-review-progress"><Spinner size={14}/>{t('chatResponseReview.running')}</span>}
     footer={<MessageResponseFooter projectId={projectId} content={content} engine={message.engine} model={message.model}
-      startedAt={message.created_at} running={running}/>}/>
+      showDefaultModel={false} startedAt={message.created_at} running={running}/>}/>
 }
