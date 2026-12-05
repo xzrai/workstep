@@ -52,6 +52,7 @@ test('direct MP4 downloads continuously before offering playback and can retry a
     assert.equal(Boolean(container.querySelector('video')),false)
     await act(async()=>{body.enqueue(new Uint8Array([1,2]))})
     assert.equal(Boolean(container.querySelector('video')),false)
+    assert.match(container.querySelector('[role="status"]')?.textContent??'',/50%/)
     await act(async()=>body.close())
     assert.equal(Boolean(container.querySelector('[role="alert"]')),true)
     await act(async()=>container.querySelector<HTMLButtonElement>('[role="alert"] button')!.click())

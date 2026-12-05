@@ -1,7 +1,7 @@
 {
   "name": "workstep-gateway-web",
   "private": true,
-  "version": "1.0.31",
+  "version": "1.0.32",
   "type": "module",
   "packageManager": "yarn@1.22.22",
   "volta": {
