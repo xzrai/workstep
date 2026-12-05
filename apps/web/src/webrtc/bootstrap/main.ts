@@ -169,6 +169,7 @@ const summary=diagnosticPanel.querySelector('summary')!
 const stageName=summary.querySelector<HTMLElement>('.pair-stage-name')!
 const stageTime=summary.querySelector<HTMLElement>('.pair-stage-time')!
 summary.title=rtcText.diagnostics.title
+stageTime.title=rtcText.connectionTest.totalDuration
 let diagnostics:ConnectionSnapshot|undefined
 function renderDiagnostics(){
   if(!diagnostics){diagnosticPanel.querySelector('dl')!.replaceChildren();return}
@@ -176,12 +177,17 @@ function renderDiagnostics(){
 }
 type Timing={stage:WebRtcStageTiming['stage']|'workspace';durationMs:number}
 let abort:AbortController|undefined, timings:Timing[]=[],stageStarted=0,busy=false,connectSeq=0,disposed=false,resolvedPath=''
+let connectionStarted=0, connectionDuration=0
 function liveTimings():Timing[]{
   return timings.map((item,index)=>busy&&index===timings.length-1?{...item,durationMs:performance.now()-stageStarted}:item)
 }
 function seconds(ms:number){return `${(ms/1000).toFixed(1)} ${rtcText.connectionTest.seconds}`}
 function renderElapsed(){
-  if(busy&&timings.length)stageTime.textContent=seconds(performance.now()-stageStarted)
+  if(!busy||!timings.length)return
+  const now=performance.now()
+  stageTime.textContent=seconds(now-connectionStarted)
+  const currentStepTime=stages.lastElementChild?.lastElementChild
+  if(currentStepTime)currentStepTime.textContent=seconds(now-stageStarted)
 }
 function renderStages(){
   const current=timings.at(-1)
@@ -196,17 +202,17 @@ function renderStages(){
     status=answerTimedOut?rtcText.bootstrap.answerTimeout:formatTemplate(rtcText.bootstrap.stageFailed,{stage:label})
   }
   stageName.textContent=status
-  stageTime.textContent=current?seconds(current.durationMs):''
-  renderElapsed()
+  stageTime.textContent=current?seconds(connectionDuration):''
   if(busy)summary.setAttribute('aria-current','step')
   else summary.removeAttribute('aria-current')
   if(failed)summary.dataset.failed='true'
   else delete summary.dataset.failed
-  stages.replaceChildren(...timings.slice(0,-1).map(timing=>{
+  stages.replaceChildren(...timings.map(timing=>{
     const item=document.createElement('li'),name=document.createElement('span'),elapsed=document.createElement('span')
     name.textContent=labels[timing.stage];elapsed.textContent=seconds(timing.durationMs)
     item.append(name,elapsed);return item
   }))
+  renderElapsed()
 }
 input.oninput=()=>{submit.disabled=busy||!validWebRtcPairKey(input.value.trim())}
 root.querySelector<HTMLButtonElement>('.webrtc-secret-toggle')!.onclick=()=>{input.type=input.type==='password'?'text':'password';const toggle=root.querySelector<HTMLButtonElement>('.webrtc-secret-toggle')!;toggle.setAttribute('aria-pressed',String(input.type==='text'));toggle.setAttribute('aria-label',input.type==='text'?rtcText.hideKey:rtcText.showKey)}
@@ -244,25 +250,50 @@ async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>
   const cleanupAdded=()=>{for(const el of added)el.remove()}
   try{
     window.__workstepDirect={handle,adopted:false}
-    const links:HTMLLinkElement[]=[]
+    const styles = new Map<HTMLLinkElement, string>()
     for(const link of documentSource.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet],link[rel=icon]')){
-      const element=document.createElement('link');element.rel=link.rel;element.href=resource(link.getAttribute('href')!);element.dataset.workstepWorkspaceAsset='true';links.push(element);added.push(element)
+      const element=document.createElement('link');element.rel=link.rel;element.href=resource(link.getAttribute('href')!);element.dataset.workstepWorkspaceAsset='true';added.push(element)
+      if (link.rel === 'stylesheet') {
+        styles.set(element, link.media)
+        element.media = 'not all'
+      }
     }
-    const stylesReady=waitForStylesheets(links.filter(link=>link.rel==='stylesheet'),signal,rtcText.bootstrap.workspaceAssetFailed)
-    document.head.append(...links)
+    const stylesReady=waitForStylesheets([...styles.keys()],signal,rtcText.bootstrap.workspaceAssetFailed)
+    document.head.append(...added)
     await stylesReady
     if(!isCurrent()){cleanupAdded();return}
     const script=document.createElement('script');script.type='module';script.src=resource(entry.getAttribute('src')!);script.dataset.workstepWorkspaceAsset='true';added.push(script)
-    await new Promise<void>((resolve,reject)=>{script.onload=()=>resolve();script.onerror=()=>reject(new Error(rtcText.bootstrap.workspaceAssetFailed));document.body.append(script)})
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        observer.disconnect()
+        signal.removeEventListener('abort', onAbort)
+        script.onerror = null
+      }
+      const onAbort = () => {
+        cleanup()
+        reject(new DOMException('Aborted', 'AbortError'))
+      }
+      const observer = new MutationObserver(() => {
+        if (root.contains(overlay)) return
+        cleanup()
+        // Apply both sides of the handoff before the browser paints the new root.
+        for (const [link, media] of styles) link.media = media
+        document.getElementById('rtc-bootstrap-style')?.remove()
+        resolve()
+      })
+      observer.observe(root, { childList: true })
+      signal.addEventListener('abort', onAbort, { once: true })
+      script.onerror = () => {
+        cleanup()
+        reject(new Error(rtcText.bootstrap.workspaceAssetFailed))
+      }
+      document.body.append(script)
+    })
     if(!isCurrent()){cleanupAdded();return}
     window.removeEventListener('popstate',onPopState)
-    const observer=new MutationObserver(()=>{
-      if(document.querySelector('[data-webrtc-connected="true"]')){
-        document.getElementById('rtc-bootstrap-style')?.remove();observer.disconnect()
-        window.visualViewport?.removeEventListener('resize',viewport);window.removeEventListener('resize',viewport)
-      }
-    })
-    observer.observe(root,{childList:true,subtree:true})
+    document.removeEventListener('pointerdown',closeModePicker)
+    window.visualViewport?.removeEventListener('resize',viewport)
+    window.removeEventListener('resize',viewport)
   }catch(err){
     cleanupAdded()
     handle.close()
@@ -277,6 +308,7 @@ async function connect(forceRestart=false){
   const seq=++connectSeq
   const currentAbort=new AbortController()
   abort=currentAbort
+  connectionStarted=performance.now();connectionDuration=0
   busy=true;submit.disabled=true;submit.setAttribute('aria-busy','true');setBusyButton(submit,rtcText.connecting)
   originalError='';resolvedPath='';error.hidden=true;copyStatus.textContent='';timings=[];diagnostics=undefined;diagnosticPanel.open=false;renderDiagnostics();renderStages()
   const timer=setInterval(()=>{if(seq===connectSeq&&!disposed)renderElapsed()},100)
@@ -308,9 +340,12 @@ async function connect(forceRestart=false){
     if(!currentAbort.signal.aborted){const original=cause instanceof Error?cause.message:String(cause);originalError=original;diagnostics=cause instanceof WebRtcConnectionError?cause.diagnostics:diagnostics;const mapped=original==='udp_multi_native_required'?rtcText.udpDirectNativeRequired:original==='udp_direct_desktop_update_required'?rtcText.udpDirectDesktopUpdateRequired:original;error.textContent=diagnostics?connectionFailureMessage(diagnostics,mapped,rtcText.diagnostics):mapped;error.hidden=false;renderDiagnostics()}
   }finally{
     clearInterval(timer)
-    if(seq!==connectSeq||disposed)return
-    if(timings.length)timings.at(-1)!.durationMs+=performance.now()-stageStarted
-    busy=false;renderStages();submit.removeAttribute('aria-busy');submit.textContent=error.hidden?rtcText.connect:rtcText.bootstrap.retry;submit.disabled=!validWebRtcPairKey(input.value.trim())
+    if(seq===connectSeq&&!disposed&&root.contains(overlay)){
+      const now=performance.now()
+      connectionDuration=now-connectionStarted
+      if(timings.length)timings.at(-1)!.durationMs=now-stageStarted
+      busy=false;renderStages();submit.removeAttribute('aria-busy');submit.textContent=error.hidden?rtcText.connect:rtcText.bootstrap.retry;submit.disabled=!validWebRtcPairKey(input.value.trim())
+    }
   }
 }
 root.querySelector<HTMLFormElement>('form')!.onsubmit=event=>{event.preventDefault();void connect()}

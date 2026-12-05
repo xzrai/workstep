@@ -89,6 +89,60 @@ class ReleaseCommandTests(unittest.TestCase):
         finish.assert_called_once_with(self.root, 'owner/repo', state, path, args)
         audit.assert_not_called()
 
+    def test_status_reports_failed_candidate_run_without_changing_checkout(self):
+        """排查只查询原 Tag 和精确提交，忽略同名 Tag 的其他提交。"""
+        self.git('remote', 'add', 'origin', 'https://github.com/owner/repo.git')
+        self.write('apps/desktop/package.json', '{"version":"1.0.29"}\n')
+        sha = self.git('rev-parse', 'HEAD')
+        self.write('tmp/releases/v1.0.29/state.json', json.dumps({
+            'version': '1.0.29', 'tag': 'v1.0.29', 'commit': sha, 'stage': 'pushed',
+        }))
+        run = {'databaseId': 12, 'headBranch': 'v1.0.29', 'headSha': sha, 'status': 'completed',
+               'conclusion': 'failure', 'url': 'https://example.test/run'}
+        before = self.git('status', '--porcelain')
+        real_command = release.command
+
+        def local_command(root, *argv):
+            """为真实候选查询提供隔离的 GitHub 运行记录。"""
+            if argv[:3] == ('gh', 'release', 'view'):
+                return '{"tagName":"v1.0.28"}'
+            if argv[:3] == ('gh', 'run', 'list'):
+                return json.dumps([run, {**run, 'databaseId': 13, 'headSha': 'another-sha'}])
+            if argv[:3] == ('gh', 'run', 'view'):
+                self.assertEqual(argv[3], '12')
+                return json.dumps({'attempt': 1, 'jobs': [{'name': 'validate', 'conclusion': 'failure',
+                                   'steps': [{'name': 'Release preflight gate', 'conclusion': 'failure'}]}]})
+            return real_command(root, *argv)
+
+        with patch.object(release, 'github_auth', return_value=nullcontext()), patch.object(
+            release, 'command', side_effect=local_command,
+        ):
+            status = release.release_status(self.root, None, resume=False)
+        self.assertEqual(status['baseline'], 'v1.0.28')
+        self.assertEqual(status['stage'], 'pushed')
+        self.assertEqual(status['build']['conclusion'], 'failure')
+        self.assertEqual(status['build']['failed_jobs'], [{'name': 'validate', 'steps': ['Release preflight gate']}])
+        self.assertEqual(self.git('status', '--porcelain'), before)
+        self.assertEqual(self.git('tag', '--list'), '')
+
+    def test_status_reports_new_candidate_and_latest_public_baseline(self):
+        """新版本排查返回可用于整理说明的正式发布基线。"""
+        self.git('remote', 'add', 'origin', 'https://github.com/owner/repo.git')
+        responses = ['https://github.com/owner/repo.git', '{"tagName":"v1.0.27"}']
+        with patch.object(release, 'github_auth', return_value=nullcontext()), patch.object(
+            release, 'command', side_effect=responses,
+        ):
+            status = release.release_status(self.root, None, resume=False)
+        self.assertEqual(status, {'tag': 'v1.0.29', 'stage': 'new', 'baseline': 'v1.0.27'})
+
+    def test_explicit_release_notes_replace_an_existing_summary(self):
+        """明确提供的新说明覆盖旧摘要，自动提交清单仍会追加。"""
+        original = '# Changelog\n\n## Unreleased\n\n- Previous summary.\n'
+        updated = release.prepare_changelog(original, '1.0.29', '- Commit link', '- New user-facing summary.')
+        self.assertIn('- New user-facing summary.', updated)
+        self.assertNotIn('- Previous summary.', updated)
+        self.assertIn('- Commit link', updated)
+
     def test_release_lock_rejects_overlap_and_releases_after_exit(self):
         """另一次执行必须等现有进程持有的锁释放。"""
         with release.release_lock(self.root):

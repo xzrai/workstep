@@ -3,7 +3,7 @@ import { WebRtcDiagnostics } from './WebRtcDiagnostics'
 import { WebRtcConnectionError, type ConnectionSnapshot } from './connectionDiagnostics'
 import { connectionDiagnosticReport, connectionFailureMessage, translatedDiagnosticLabels } from './diagnosticPresentation'
 import type { TKey } from '../i18n'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n'
 import Button from '../components/Button'
 import Field from '../components/Field'
@@ -360,7 +360,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     }
   }, [clearReconnectTimer, deviceId, releaseConnection, teardownTransport])
 
-  useEffect(() => {
+  // Adopt a connection from the bootstrap page before the first pairing UI can paint.
+  useLayoutEffect(() => {
     mountedRef.current = true
     if (!active || !deviceId) return
     let mounted = true

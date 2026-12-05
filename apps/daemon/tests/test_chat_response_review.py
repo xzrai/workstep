@@ -77,17 +77,20 @@ async def test_error_never_replays_initial_reply(broken_stage):
 
     async def review(_candidate):
         if broken_stage == "review":
-            raise ValueError("invalid report")
+            raise RuntimeError("Quota exceeded. Check your plan and billing details.")
         return False, "缺少理由"
 
     async def revise(_candidate, _reason):
         raise TimeoutError
 
     async def publish(kind, status, content):
-        events.append((kind, status))
+        events.append((kind, status, content))
 
     assert await review_reply("完整首稿", 0, review, revise, publish) == ("完整首稿", "error")
-    assert events[-1] == (broken_stage, "error")
+    assert events[-1] == (broken_stage, "error", (
+        "Quota exceeded. Check your plan and billing details."
+        if broken_stage == "review" else "Response review timed out"
+    ))
 
 
 @pytest.mark.asyncio
@@ -142,12 +145,14 @@ async def test_unlimited_review_stops_when_revision_makes_no_progress(revisions,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("slow_stage", ["review", "revision"])
-async def test_review_total_timeout_rejects_result_even_if_engine_suppresses_cancel(monkeypatch, slow_stage):
-    monkeypatch.setattr("services.chat_response_review._REVIEW_TIMEOUT_SECONDS", 0.03)
+async def test_review_stop_rejects_result_even_if_engine_suppresses_cancel(slow_stage):
     events = []
+    entered = asyncio.Event()
+    stopped = asyncio.Event()
 
     async def stall():
         try:
+            entered.set()
             await asyncio.Event().wait()
         except asyncio.CancelledError:
             pass
@@ -164,6 +169,12 @@ async def test_review_total_timeout_rejects_result_even_if_engine_suppresses_can
     async def publish(kind, status, content):
         events.append((kind, status))
 
-    result = await asyncio.wait_for(review_reply("首稿", 0, review, revise, publish), timeout=1)
-    assert result == ("首稿", "error")
-    assert events[-1] == (slow_stage, "error")
+    task = asyncio.create_task(review_reply(
+        "首稿", 0, review, revise, publish, stop_requested=stopped.is_set,
+    ))
+    await asyncio.wait_for(entered.wait(), timeout=1)
+    stopped.set()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert events[-1] == (slow_stage, "stopped")

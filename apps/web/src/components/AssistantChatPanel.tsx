@@ -267,7 +267,8 @@ const MessageItem = memo(function MessageItem({
       projectId={projectId}
       error={
         message.role === 'assistant'
-          ? (revision && message.status === 'error' ? t('chatResponseReview.revisionFailed') : message.error || resolveMessageError(message.events))
+          ? (message.response_review?.error || message.error || resolveMessageError(message.events)
+            || (revision && message.status === 'error' ? t('chatResponseReview.revisionFailed') : undefined))
           : undefined
       }
       showLoading={message.role === 'assistant' && message.status === 'running'}
@@ -460,12 +461,13 @@ export default function AssistantChatPanel({
     const previousHeight = prependHeightRef.current
     if (!list || previousHeight === null) return
     const start = runtimeStamp()
-    const target = followRef.current ? Math.max(0, list.scrollHeight - list.clientHeight)
-      : list.scrollTop + list.scrollHeight - previousHeight
+    const height = list.scrollHeight
+    const target = followRef.current ? conversationBottomScrollTop(height, list.clientHeight)
+      : list.scrollTop + height - previousHeight
     list.scrollTop = target
     lastProgrammaticScrollTopRef.current = target
     lastScrollTopRef.current = target
-    lastScrollHeightRef.current = list.scrollHeight
+    lastScrollHeightRef.current = height
     prependHeightRef.current = null
     prependedRef.current = true
     timeRuntimeMark('chat-history-position', start)
@@ -503,11 +505,14 @@ export default function AssistantChatPanel({
     const initialPosition = scopeChanged || historyOpened || firstMessages
     if (initialPosition && messages.length) timeRuntimeMark('chat-history-first-layout', renderStart)
     const start = initialPosition ? runtimeStamp() : undefined
-    if (initialPosition) lastScrollHeightRef.current = list.scrollHeight
-    followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, initialPosition)
     if (initialPosition) {
+      const height = list.scrollHeight
+      lastScrollHeightRef.current = height
+      followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, true, conversationBottomScrollTop(height, list.clientHeight))
       lastScrollTopRef.current = list.scrollTop
       timeRuntimeMark('chat-history-position', start)
+    } else {
+      followConversationBottom(list, lastProgrammaticScrollTopRef, followRef)
     }
     setScrolledToBottom(true)
     setHasUnreadMessages(false)
@@ -526,8 +531,9 @@ export default function AssistantChatPanel({
     if (!list) return
     const onMediaLoad = () => {
       if (list.hidden || !followRef.current) return
-      lastScrollHeightRef.current = list.scrollHeight
-      followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, true)
+      const height = list.scrollHeight
+      lastScrollHeightRef.current = height
+      followConversationBottom(list, lastProgrammaticScrollTopRef, followRef, true, conversationBottomScrollTop(height, list.clientHeight))
       lastScrollTopRef.current = list.scrollTop
     }
     list.addEventListener('load', onMediaLoad, true)

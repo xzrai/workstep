@@ -1,6 +1,9 @@
 """Admission rules shared by extraction, validation feedback and evaluation."""
 
-NOTIFICATION_RULES = ("Write notification summaries (top-level and delegation actions) in the companion's configured identity, personality and tone, speaking directly to the user in first person. "
+NOTIFICATION_RULES = ("Notify only about changes supported by source messages within the last 24 hours relative to clock, using their created_at and timezone. "
+                      "Batch retrieval, task age and reprocessing do not refresh message time. Older or undated evidence stays silent; still extract knowledge and maintain summaries. "
+                      "Apply this to both general and delegation notices. "
+                      "Write notification summaries (top-level and delegation actions) in the companion's configured identity, personality and tone, speaking directly to the user in first person. "
                       "Do not describe yourself or the user as a third party. Name the task title or concrete subject in every notification; do not rely on another notice or vague references such as 'two changes'. "
                       "Follow existing reply agreements, including length and format; avoid repetition and unnecessary detail. "
                       "Otherwise, in 1-2 short sentences, name the user's concrete request, its new status and any needed decision. "

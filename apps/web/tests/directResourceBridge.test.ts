@@ -41,3 +41,40 @@ test('an older installed worker still receives its complete static resource resp
     assert.equal(message.stream,undefined)
   }finally{port1.close();port2.close()}
 })
+
+for (const changed of [false, true]) {
+  test(`a truncated media range ${changed ? 'rejects a changed file' : 'resumes at the next byte'}`, async () => {
+    const {port1, port2} = new MessageChannel()
+    const requests: Headers[] = []
+    const next = () => new Promise<Record<string, unknown>>(resolve => port1.once('message', resolve))
+    const pull = () => {
+      const message = next()
+      port1.postMessage({type:'pull'})
+      return message
+    }
+    try {
+      const start = next()
+      await serveDirectResource(port2 as unknown as MessagePort,{path:'/api/fs/file?path=movie.mp4',range:'bytes=10-13',streaming:true},async(_path, init) => {
+        requests.push(new Headers(init.headers))
+        const first = requests.length === 1
+        return new Response(new Uint8Array(first ? [1,2] : [3,4]), {status:206,headers:{
+          'Content-Type':'video/mp4',
+          'Content-Range':first ? 'bytes 10-13/100' : 'bytes 12-13/100',
+          'Content-Length':first ? '4' : '2',
+          ETag:!first && changed ? '"updated"' : '"original"',
+        }})
+      })
+      assert.equal((await start).status,206)
+      assert.deepEqual([...new Uint8Array((await pull()).chunk as ArrayBuffer)],[1,2])
+      const result = await pull()
+      assert.equal(requests[1]?.get('Range'),'bytes=12-13')
+      assert.equal(requests[1]?.get('If-Range'),'"original"')
+      if (changed) {
+        assert.equal(result.error,'Direct resource interrupted')
+      } else {
+        assert.deepEqual([...new Uint8Array(result.chunk as ArrayBuffer)],[3,4])
+        assert.equal((await pull()).done,true)
+      }
+    } finally { port1.close(); port2.close() }
+  })
+}

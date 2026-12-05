@@ -6,7 +6,7 @@ import Icon from './Icon'
 import OpenLocationButton from './OpenLocationButton'
 import { useProjectStore } from '../stores/projectStore'
 import { usesWebDirectoryBrowser } from '../utils/openLocation'
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode, type SyntheticEvent } from 'react'
 import {
   fsApi,
   type FilePreview,
@@ -363,14 +363,18 @@ export default function ArtifactPreview({
         setMediaBlobFallback(true)
       }
     }
+    const handleMediaStalled = (event: SyntheticEvent<HTMLMediaElement>) => {
+      // Once metadata is available, let the player recover from buffering on the seekable stream.
+      if (event.currentTarget.readyState === 0) handleMediaError()
+    }
     return (
       <div className={`artifact-media-preview artifact-${type}-preview`}>
         {fileHeader(name || filenameFromPath(view.path), <>{downloadButton}{openWindowButton}</>)}
         {type === 'video' ? (
-          <video className="artifact-video-player" src={directWorkspace ? directMedia : rawUrl} controls playsInline preload="metadata" onError={handleMediaError} />
+          <video className="artifact-video-player" src={directWorkspace ? directMedia : rawUrl} controls playsInline preload="metadata" onError={handleMediaError} onStalled={handleMediaStalled} />
         ) : (
           <div className="artifact-audio-content">
-            <audio className="artifact-audio-player" src={directWorkspace ? directMedia : rawUrl} controls preload="metadata" onError={handleMediaError} />
+            <audio className="artifact-audio-player" src={directWorkspace ? directMedia : rawUrl} controls preload="metadata" onError={handleMediaError} onStalled={handleMediaStalled} />
           </div>
         )}
         {fileFooter(content_type, file_size)}

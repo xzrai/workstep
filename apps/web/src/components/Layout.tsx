@@ -1,5 +1,6 @@
 import WorkspaceSpotlight from './WorkspaceSpotlight'
 import RuntimeDiagnosticsControl from './RuntimeDiagnosticsControl'
+import { runtimeStamp, timeRuntimeMark } from '../utils/runtimeDiagnostics'
 import DigitalPersonProactiveSpeech from './digital-person/DigitalPersonProactiveSpeech'
 import SkinWorkspaceFrame from './SkinExtensions'
 import { useSkinSidebar } from '../hooks/useSkinSidebar'
@@ -1016,12 +1017,14 @@ export default function Layout({ onSelectProject, children }: Props) {
                             e.stopPropagation()
                             if (consumeSidebarLongPressClick()) return
                             if (renameSessionId === session.id) return
+                            const started = runtimeStamp()
                             handleSelect(session.id, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey }, p.id)
                             // Only navigate on plain click (no modifiers)
                             if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
                               useSidebarActivityStore.getState().markSessionRead(session.id)
                               useRecentVisitsStore.getState().visit({ kind: 'session', id: session.id, projectId: p.id, title: session.title })
                               navigate(`/chat?project=${encodeURIComponent(p.name)}&session=${encodeURIComponent(session.id)}`, { state: { revealChatPane: true } })
+                              timeRuntimeMark('chat-navigation-handler', started)
                             }
                           }}
                           onDoubleClick={(e) => {

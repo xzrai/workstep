@@ -258,6 +258,7 @@ export interface ChatResponseReviewMessage {
   outcome?: 'running' | 'passed' | 'rejected' | 'succeeded' | 'stopped' | 'error'
   turn_id: string
   reply_id?: string
+  error?: string
 }
 
 export type ChatSessionExecutionConfig = Pick<ChatSessionDetail,

@@ -1,4 +1,5 @@
 import { useProjectProviders } from '../hooks/useProjectProviders'
+import { runtimeStamp, timeRuntimeMark } from '../utils/runtimeDiagnostics'
 import { supportsRoundtable } from '../api/roundtable'
 import NewConversationTypeDialog from '../components/roundtable/NewConversationTypeDialog'
 import DigitalPersonHome from '../components/digital-person/DigitalPersonHome'
@@ -90,6 +91,9 @@ export interface EmbeddedProjectChat {
 const EMPTY_MESSAGES: AssistantChatMessage[] = []
 
 export default function ChatPage({ embedded, pane, companionProfile }: { companionProfile?: DigitalPersonProfile; embedded?: EmbeddedProjectChat; pane?: EmbeddedProjectChat & { active?: boolean; headerDrag?: AssistantChatPanelProps['headerDrag']; headerActions?: (actions: { createSession: (onCreated: (id: string) => void) => Promise<void>; creating: boolean; canCreate: boolean }) => ReactNode; closeAction?: ReactNode } } = {}) {
+  const renderStart = runtimeStamp()
+  useLayoutEffect(() => { timeRuntimeMark('chat-page-commit', renderStart, 4) })
+
   const controlled = embedded || pane
   const isControlled = Boolean(controlled)
   const isEmbedded = Boolean(embedded)

@@ -1,4 +1,4 @@
-import { runtimeMark } from './runtimeDiagnostics'
+import { runtimeStamp, timeRuntimeMark } from './runtimeDiagnostics'
 import { conversationBottomScrollTop, hasActiveSelectionWithin } from './conversationScroll'
 
 type Ref<T> = { current: T }
@@ -26,9 +26,10 @@ export function followConversationBottom(container: HTMLElement, programmatic: R
   const state = motion
   const reduced = container.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches
   const write = (top: number) => {
+    const start = runtimeStamp()
     programmatic.current = top
     container.scrollTop = top
-    runtimeMark('chat-follow')
+    timeRuntimeMark('chat-follow', start)
   }
   if (!following.current) return
   state.target = measuredTarget
@@ -36,7 +37,10 @@ export function followConversationBottom(container: HTMLElement, programmatic: R
   if (immediate || !state.initialized || reduced || typeof requestAnimationFrame === 'undefined') {
     stopConversationFollow(container)
     state.initialized = true
-    write(targetTop())
+    const start = runtimeStamp()
+    const target = targetTop()
+    timeRuntimeMark('chat-follow-measure', start, 4)
+    write(target)
     return
   }
   if (state.frame) return
@@ -44,10 +48,12 @@ export function followConversationBottom(container: HTMLElement, programmatic: R
   const tick = (time: number) => {
     state.frame = 0
     if (!following.current || container.ownerDocument.hidden || hasActiveSelectionWithin(container, container.ownerDocument.getSelection())) return
+    const start = runtimeStamp()
     const target = targetTop()
     const dt = state.lastTime ? time - state.lastTime : 16
     state.lastTime = time
     const current = container.scrollTop
+    timeRuntimeMark('chat-follow-measure', start, 4)
     const next = current + (target - current) * (1 - Math.exp(-dt / 65))
     if (Math.abs(target - next) < 0.5) { write(target); return }
     // A subpixel step can round back to the current position.

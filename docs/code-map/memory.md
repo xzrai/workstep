@@ -117,3 +117,6 @@ CLI 技能分层：`data/skills/workstep-cli/SKILL.md` 主描述仅说明能力�
 主动思考来源与纠错：`memory_pending_queue.pending_filter` 按持久化 `main_session_id` 排除数字中枢主会话，启动检查与 `memory pending` 实际领取共用条件，不删除原消息或索引。`digital_person_runtime.notification_source_groups` 在 `_decide` 的有限纠错中及提交前校验通知只能引用一个来源会话；`memory_policy.repair_instruction` 返回按会话分组的来源 ID，并为独立委派评估固定静默信封、区分动作权限与摘要权限。`activity_failure_reason` 为委派权限、评估协议与通知来源错误提供安全固定文案，列表／详情及自动关闭通知复用，不暴露原始载荷。行为回归：`test_reflection_validation_recovery.py`、`test_reflection_failures.py`、`test_memory_pending_groups.py`。
 
 同名偏好搜索：CLI `memory preferences --sender-name` → `api/memory.py::PreferencesRequest` → `memory_query.list_preferences`，按来源消息的完整显示名去首尾空白后匹配，跨 ID 返回并逐项保留 owner/source_ids，matched_by 标明 display_name。与 sender_id/self_only 互斥；仍要求宿主查询权限，当前回合识别本机设备、宿主缓存及已认证 Gateway 宿主账户，项目身份和其他发送者拒绝跨 ID 查询。数字中枢在 ID 查询为空或用户询问跨身份偏好时指引按姓名检索；知识沿用 `memory search --person` 实体检索，不建立身份绑定或改写历史。行为入口：`test_memory_execution_context.py::test_preferences_list_is_complete_paginated_and_host_scoped`、`test_memory_cli.py`、`test_digital_person.py`。
+
+
+主动通知时效提示：`memory_policy.NOTIFICATION_RULES` 统一引导仅依据相对批次 clock 最近24小时的原消息变化发送普通及委派通知，按 created_at 与时区判断；重新领取、扫描或处理不刷新消息时间，过旧或无时间证据保持静默，知识提炼和摘要维护继续。主评估、独立委派评估及两类纠错提示共用该规则；仅调整提示词，不新增程序发送门槛或改变消息领取范围。回归：`test_companion_contact_context.py::test_notification_recency_guidance_covers_parent_reviewer_and_repairs`。

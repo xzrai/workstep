@@ -1,11 +1,51 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act, useLayoutEffect, useState } from 'react'
+import { act, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import AssistantChatPanel from '../src/components/AssistantChatPanel'
 import { I18nProvider } from '../src/i18n'
 import type { ActionRun } from '../src/api/client'
+import { useComposerOverlayClearance } from '../src/hooks/useComposerOverlayClearance'
+
+test('composer overlay only repositions the transcript when clearance changes', async () => {
+  const { window } = installDomEnvironment()
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  let reads = 0
+  Object.defineProperties(window.HTMLElement.prototype, {
+    scrollHeight: { configurable: true, get: () => { reads++; return 900 } },
+    clientHeight: { configurable: true, value: 400 },
+  })
+  function Harness({ open }: { open: boolean }) {
+    const list = useRef<HTMLDivElement>(null)
+    const follow = useRef(true)
+    const programmatic = useRef(0)
+    const height = useRef(0)
+    const { registerOverlay } = useComposerOverlayClearance({
+      scrollRef: list, followRef: follow, programmaticRef: programmatic, scrollHeightRef: height,
+    })
+    return <><div ref={list} data-transcript="" />
+      {open && <div ref={node => {
+        if (node) node.getBoundingClientRect = () => new window.DOMRect(0, 0, 100, 60)
+        registerOverlay(node)
+      }} />}
+    </>
+  }
+  try {
+    await act(async () => root.render(<Harness open={false} />))
+    assert.equal(reads, 0)
+    const transcript = host.querySelector<HTMLElement>('[data-transcript]')!
+    await act(async () => root.render(<Harness open />))
+    assert.equal(reads, 1)
+    assert.equal(transcript.scrollTop, 500)
+    await act(async () => root.render(<Harness open={false} />))
+    assert.equal(reads, 2)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
 
 test('restored history is already at the bottom in the commit that displays it', async () => {
   const { window } = installDomEnvironment()

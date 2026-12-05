@@ -4,10 +4,12 @@
     android: '安卓', notification: '通知进程', crash: '崩溃', webview: 'WebView',
     debug: '调试', info: '信息', warn: '警告', error: '错误',
     frame: '慢帧', longtask: '长任务', input: '输入延迟', resource: '慢资源请求',
+    'long-animation-frame': '长动画帧',
     'atlas-particles': '星图粒子绘制', 'atlas-markers': '星图标记更新',
     'chat-first-chunk': '发送至首个流式片段', 'chat-first-display': '首个片段至页面提交',
     'chat-history-first-layout': '聊天面板渲染至布局回调', 'chat-history-request': '历史页请求', 'chat-history-merge': '历史消息合并', 'chat-history-batch': '分批挂载消息', 'chat-history-position': '历史滚动定位',
     'chat-stream-commit': '流式提交', 'chat-react-render': '消息 React 子树渲染', 'chat-history': '历史消息加载至提交', 'chat-follow': '消息跟随滚动',
+    'chat-follow-measure': '跟随滚动测量', 'chat-navigation-handler': '会话点击处理', 'chat-page-commit': '聊天页渲染至提交',
     'markdown-queue': 'Markdown 排队', 'markdown-parse': 'Markdown Worker 解析', 'page-change': '页面切换',
   }
 
@@ -168,7 +170,7 @@
       if (missing.length) events.append(node('p', '当前环境不可用：' + missing.map(type => names[type]).join('、')))
       const visible = result.events.filter(({ type }) => {
         if (eventFilter.value === 'chat') return type.startsWith('chat-') || type.startsWith('markdown-')
-        if (eventFilter.value === 'responsive') return ['frame', 'input', 'longtask'].includes(type)
+        if (eventFilter.value === 'responsive') return ['frame', 'input', 'longtask', 'long-animation-frame'].includes(type)
         if (eventFilter.value === 'atlas') return type.startsWith('atlas-')
         return !eventFilter.value || type === eventFilter.value
       })

@@ -162,8 +162,8 @@ def commit_notes(root: Path, repo: str, baseline: str | None, head: str) -> str:
     return notes_from_commits(commits, repo)
 
 
-def prepare_changelog(source: str, version: str, commits: str, fallback: str = '') -> str:
-    """保留手写版本说明，只更新该版本的自动生成提交列表。"""
+def prepare_changelog(source: str, version: str, commits: str, supplied_notes: str = '') -> str:
+    """以显式说明更新摘要，未提供时保留手写内容，始终刷新提交列表。"""
     section_pattern = r'^## {}[^\S\n]*\n([\s\S]*?)(?=^## |\Z)'
     current = re.search(section_pattern.format(re.escape(version)), source, re.M)
     unreleased = re.search(section_pattern.format('Unreleased'), source, re.M)
@@ -175,7 +175,7 @@ def prepare_changelog(source: str, version: str, commits: str, fallback: str = '
         re.search(r'\)\)\.$', line) for line in first.splitlines()[1:]
     ):
         notes = rest.strip() if separator else ''
-    notes = notes or fallback.strip()
+    notes = supplied_notes.strip() or notes
     if commits:
         changes = f'<!-- release-commits:start -->\n### Commits\n\n{commits}\n<!-- release-commits:end -->'
         notes = '\n\n'.join(part for part in (notes, changes) if part)
@@ -344,27 +344,59 @@ def release_lock(root: Path):
         yield
 
 
+def latest_run(root: Path, repo: str, workflow: str, tag: str, sha: str, event: str, *,
+               title: str | None = None) -> dict | None:
+    """按 Tag 及提交匹配打包任务，或按标题匹配从 main 调度的官网任务。"""
+    runs = json.loads(command(root, 'gh', 'run', 'list', '--repo', repo, '--workflow', workflow,
+                              '--event', event, '--limit', '50', '--json',
+                              'databaseId,headSha,headBranch,displayTitle,status,conclusion,url'))
+    if title is None:
+        matches = [item for item in runs if item['headSha'] == sha and item.get('headBranch') == tag]
+    else:
+        matches = [item for item in runs if item.get('headBranch') == 'main' and item.get('displayTitle') == title]
+    return max(matches, key=run_id, default=None)
+
+
+def release_status(root: Path, requested: str | None, *, resume: bool) -> dict:
+    """只读查询候选、正式版基线和原 Tag 的 CI 失败步骤。"""
+    tag = 'v' + select_version(root, requested, resume=resume)
+    repo = repository(root)
+    path = root / 'tmp/releases' / tag / 'state.json'
+    state = json.loads(path.read_text()) if path.is_file() else {}
+    status = {'tag': tag, 'stage': state.get('stage', 'new')}
+    with github_auth(root, repo):
+        baseline = json.loads(command(root, 'gh', 'release', 'view', '--repo', repo, '--json', 'tagName'))
+        status['baseline'] = baseline['tagName']
+        if sha := state.get('commit'):
+            status['commit'] = sha
+            build = latest_run(root, repo, BUILD_WORKFLOW, tag, sha, 'push')
+            if build:
+                details = json.loads(command(root, 'gh', 'run', 'view', str(build['databaseId']),
+                                             '--repo', repo, '--json', 'attempt,jobs'))
+                build['attempt'] = details['attempt']
+                build['failed_jobs'] = [
+                    {'name': job['name'], 'steps': [step['name'] for step in job['steps']
+                                                   if step['conclusion'] == 'failure']}
+                    for job in details['jobs'] if job['conclusion'] == 'failure'
+                ]
+            status['build'] = build
+    return status
+
+
 def wait_run(root: Path, repo: str, workflow: str, tag: str, sha: str, event: str, timeout: int, *,
              title: str | None = None) -> int:
-    """按 Tag 及提交查找打包工作流，或按标题查找从 main 调度的官网工作流。"""
+    """等待与当前发布源码匹配的工作流执行完成。"""
     deadline = time.monotonic() + timeout
     last = ''
     while time.monotonic() < deadline:
-        runs = json.loads(command(root, 'gh', 'run', 'list', '--repo', repo, '--workflow', workflow,
-                                  '--event', event, '--limit', '50', '--json',
-                                  'databaseId,headSha,headBranch,displayTitle,status,conclusion,url'))
-        if title is None:
-            matches = [item for item in runs if item['headSha'] == sha and item.get('headBranch') == tag]
-        else:
-            matches = [item for item in runs if item.get('headBranch') == 'main' and item.get('displayTitle') == title]
-        if matches:
-            run = max(matches, key=run_id)
+        run = latest_run(root, repo, workflow, tag, sha, event, title=title)
+        if run:
             if run['status'] != last:
                 print(f"{workflow}: {run['status']} — {run['url']}", flush=True)
                 last = run['status']
             if run['status'] == 'completed':
                 if run['conclusion'] != 'success':
-                    raise ReleaseError(f"{workflow} 未通过：{run['url']}。该工作流重跑通过后，再点击发布继续当前版本。")
+                    raise ReleaseError(f"{workflow} 执行结果为 {run['conclusion']}：{run['url']}。修复失败原因后续跑当前版本。")
                 return run['databaseId']
         time.sleep(10)
     raise ReleaseError('等待 GitHub 工作流超时，再点击发布可继续当前版本。')
@@ -534,9 +566,12 @@ def publish_version(args, root: Path) -> int:
         if not args.prepare_only:
             baseline = json.loads(command(root, 'gh', 'release', 'view', '--repo', repo, '--json', 'tagName'))['tagName']
             normalize_version(baseline)
-        fallback = safe_text(args.notes.read_text(), root) if args.notes else ''
+        supplied_notes = safe_text(args.notes.read_text(encoding='utf-8'), root).strip() if args.notes else ''
+        if args.notes and not supplied_notes:
+            raise ReleaseError('--notes 文件缺少发布说明。')
         changelog = root / 'CHANGELOG.md'
-        prepared = prepare_changelog(changelog.read_text(), version, commit_notes(root, repo, baseline, head), fallback)
+        prepared = prepare_changelog(changelog.read_text(), version, commit_notes(root, repo, baseline, head),
+                                     supplied_notes)
         command(root / 'apps/desktop', 'npm', 'version', version, '--no-git-tag-version', '--allow-same-version')
         command(root, 'node', 'scripts/sync-app-version.cjs', '--all-apps')
         sync_native_versions(root, version)
@@ -576,8 +611,10 @@ def main() -> int:
     parser.add_argument('version', nargs='?', help='Release version; omitted increments the patch version')
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--include-worktree', action='store_true')
-    parser.add_argument('--dry-run', action='store_true')
-    parser.add_argument('--prepare-only', action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--dry-run', action='store_true')
+    modes.add_argument('--prepare-only', action='store_true')
+    modes.add_argument('--status', action='store_true', help='Show the current candidate and GitHub build status')
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--draft-only', action='store_true')
     parser.add_argument('--notes', type=Path)
@@ -587,6 +624,10 @@ def main() -> int:
     if not 1 <= args.keep <= 4 or args.timeout < 1:
         parser.error('--keep must be between 1 and 4; --timeout must be positive')
     try:
+        if args.status:
+            status = release_status(args.root.resolve(), args.version, resume=args.resume)
+            print(json.dumps(status, ensure_ascii=False, indent=2))
+            return 0
         return publish(args)
     except (ReleaseError, OSError, ValueError, KeyError) as exc:
         print('发布未完成：' + safe_text(str(exc), args.root), flush=True)

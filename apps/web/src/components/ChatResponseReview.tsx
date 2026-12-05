@@ -176,14 +176,16 @@ export function ChatResponseReviewRow({ message, sessionId, projectId, onViewPro
   const { t } = useI18n()
   const outcome = message.status === 'stopped' ? 'stopped' : message.response_review?.outcome
   const running = message.status === 'running'
+  const failed = outcome === 'error'
   const label = outcome === 'passed' ? t('chatResponseReview.resultPassed')
     : outcome === 'rejected' ? t('chatResponseReview.resultRejected')
       : outcome === 'stopped' ? t('chatResponseReview.stopped') : t('chatResponseReview.failed')
-  const content = running ? message.content : '**' + label + '**' + (message.content ? '\n\n' + message.content : '')
+  const content = running || failed ? message.content : '**' + label + '**' + (message.content ? '\n\n' + message.content : '')
   const progress = <span className="chat-response-review-progress"><Spinner size={14}/>{t('chatResponseReview.running')}</span>
   return <ChatMessageBubble rootProps={{'data-message-id':message.id,tabIndex:-1}} role="review"
     sender={t('chatResponseReview.short')} initials={<Icon name="bot" size={18}/>} color="var(--ai-assistant)"
     badge={<span aria-label={t('chatResponseReview.short')}>R</span>} content={content} projectId={projectId}
+    error={failed ? message.response_review?.error || label : undefined}
     header={<MessageMetaBar createdAt={message.created_at} endedAt={message.ended_at} running={running}
       sessionId={sessionId} messageId={message.id} prompt={message.prompt} onViewPrompt={onViewPrompt}/>}
     streaming={running} showLoading={running}

@@ -5578,6 +5578,16 @@ async def test_response_review_changes_while_main_reply_is_running(
 async def test_response_review_real_chat_api(chat_module, monkeypatch, review_engine, review_model):
     import main
 
+    timeout = asyncio.timeout
+    # Make the former per-call and whole-review deadlines expire immediately.
+    timeout_at = asyncio.timeout_at
+    monkeypatch.setattr(asyncio, "timeout", lambda delay: timeout(0 if delay == 90 else delay))
+
+    def shorten_review_deadline(when):
+        now = asyncio.get_running_loop().time()
+        return timeout_at(now if when is not None and 890 < when - now <= 900 else when)
+
+    monkeypatch.setattr(asyncio, "timeout_at", shorten_review_deadline)
     module, bus, manager, project, _ = chat_module
     monkeypatch.setattr(main, "project_manager", manager)
     monkeypatch.setattr(main, "chat_session_module", module)
@@ -5592,6 +5602,7 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
     async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
         system = kwargs.get("system_prompt") or ""
         if prompt == "Include an owner":
+            await asyncio.sleep(0)
             assert session_id == "native"
             assert not system
             assert engine == "codex_sdk"
@@ -5609,6 +5620,7 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
         assert kwargs["interactive"] is False
         assert kwargs["spawner"] is not None
         assert kwargs.get("workstep_tools", False) is False
+        await asyncio.sleep(0)
         if on_event:
             await on_event(InternalEvent("prompt_input", {
                 "system_prompt": system, "prompt": prompt, "instruction_transport": "developer",

@@ -1,3 +1,30 @@
+const MEDIA_READ_TIMEOUT_MS = 8000
+
+function resumableMediaRange(response: Response) {
+  if (response.status !== 206 || response.headers.has('content-encoding')
+    || !/^(audio|video)\//i.test(response.headers.get('content-type') ?? '')) return
+  const etag = response.headers.get('etag')
+  const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') ?? '')
+  if (!etag?.startsWith('"') || !range) return
+  const [start, end, total] = range.slice(1).map(Number)
+  if (![start, end, total].every(Number.isSafeInteger) || start > end || end >= total) return
+  return {start, end, total, etag}
+}
+
+async function readMediaChunk(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Direct media read stalled')), MEDIA_READ_TIMEOUT_MS)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Stream one authenticated peer response to its controlling resource worker. */
 export async function serveDirectResource(
   port: MessagePort,
@@ -6,6 +33,8 @@ export async function serveDirectResource(
 ): Promise<void> {
   const abort = new AbortController()
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  let mediaRange: ReturnType<typeof resumableMediaRange>
+  let offset = 0, retried = false
   let reading = false, closed = false, started = false
   const close = () => {
     if (closed) return
@@ -14,14 +43,43 @@ export async function serveDirectResource(
     void reader?.cancel().catch(() => undefined)
     port.close()
   }
+  const read = async (body: ReadableStreamDefaultReader<Uint8Array>): Promise<Uint8Array | undefined> => {
+    if (!mediaRange) return (await body.read()).value
+    const {end, total, etag} = mediaRange
+    if (offset > end) return
+    try {
+      const {done, value} = await readMediaChunk(body)
+      if (done) throw new Error('Direct media range ended early')
+      if (value.byteLength > end - offset + 1) throw new Error('Direct media range exceeded its length')
+      offset += value.byteLength
+      return value
+    } catch (error) {
+      if (closed || retried) throw error
+      retried = true
+      // Stop the stalled body before requesting the remaining bytes of the same file.
+      void body.cancel().catch(() => undefined)
+      const response = await fetchResource(request.path, {
+        headers: new Headers({Range:`bytes=${offset}-${end}`, 'If-Range':etag}),
+        signal: abort.signal,
+      })
+      const remaining = resumableMediaRange(response)
+      if (closed || !response.body || remaining?.start !== offset || remaining.end !== end
+        || remaining.total !== total || remaining.etag !== etag) {
+        void response.body?.cancel().catch(() => undefined)
+        throw new Error('Direct media range unavailable')
+      }
+      reader = response.body.getReader()
+      return read(reader)
+    }
+  }
   port.onmessageerror = close
   port.onmessage = event => {
     if (event.data?.type === 'cancel') { close(); return }
     if (event.data?.type !== 'pull' || reading || closed || !reader) return
     reading = true
-    void reader.read().then(({done,value}) => {
+    void read(reader).then(value => {
       if (closed) return
-      if (done) { port.postMessage({done:true}); close(); return }
+      if (!value) { port.postMessage({done:true}); close(); return }
       const chunk = value.slice().buffer
       port.postMessage({chunk}, [chunk])
     }).catch(() => {
@@ -49,6 +107,8 @@ export async function serveDirectResource(
       return
     }
     reader = response.body?.getReader()
+    mediaRange = request.range ? resumableMediaRange(response) : undefined
+    offset = mediaRange?.start ?? 0
     started = true
     port.postMessage({status:response.status, headers:responseHeaders, stream:Boolean(reader)})
     if (!reader) close()

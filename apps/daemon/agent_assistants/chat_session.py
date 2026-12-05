@@ -1299,13 +1299,12 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             )
 
         ensure_not_stopping()
-        async with asyncio.timeout(90):
-            body, events, _ = await invoke_engine(
-                message["engine"], model, session.cwd, prompt, resume_id, on_event, spawner=spawn, system_prompt=system_prompt,
-                resolved_provider_id=provider_id, thinking_effort=effort, interactive=False,
-                run_key=turn_id, running_engines=self._running_engines,
-                config_overrides={"provider_id": provider_id} if provider_id else None,
-            )
+        body, events, _ = await invoke_engine(
+            message["engine"], model, session.cwd, prompt, resume_id, on_event, spawner=spawn, system_prompt=system_prompt,
+            resolved_provider_id=provider_id, thinking_effort=effort, interactive=False,
+            run_key=turn_id, running_engines=self._running_engines,
+            config_overrides={"provider_id": provider_id} if provider_id else None,
+        )
         usage = extract_usage_json(events)
         await gateway_client.record_one_shot_usage(
             project_id=session.project_id, model=message["model"] or "", provider=provider_snapshot,
@@ -1366,7 +1365,9 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 }
                 session.messages.append(active)
             elif active and active["status"] == "running":
-                active.update(content=content, ended_at=utc_now().isoformat(),
+                if outcome == "error" and content:
+                    active["response_review"]["error"] = content
+                active.update(content="" if outcome == "error" else content, ended_at=utc_now().isoformat(),
                               status=outcome if outcome in {"error", "stopped"} else "succeeded")
                 active["response_review"]["outcome"] = outcome
             else:

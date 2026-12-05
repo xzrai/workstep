@@ -87,24 +87,23 @@ export function observeContentResize({
 }: {
   containerRef: { current: HTMLElement | null }
   contentRef: { current: HTMLElement | null }
-  onResize: (info: { height: number; prevHeight: number; viewportHeight: number; viewportChanged: boolean }) => void
+  onResize: (info: { height: number; viewportHeight: number; viewportChanged: boolean }) => void
 }): () => void {
   const container = containerRef.current
   const content = contentRef.current
   if (!container || !content || typeof ResizeObserver === 'undefined') {
     return () => { /* 无法观察时不挂监听 */ }
   }
-  let prevHeight = container.scrollHeight
-  let prevViewportHeight = 0
+  let prevHeight: number | undefined
+  let prevViewportHeight: number | undefined
   const observer = new ResizeObserver(() => {
     const height = container.scrollHeight
     const viewportHeight = container.clientHeight
-    const viewportChanged = Math.abs(viewportHeight - prevViewportHeight) >= 1
-    if (Math.abs(height - prevHeight) < 1 && !viewportChanged) return
-    const previous = prevHeight
+    const viewportChanged = prevViewportHeight === undefined || Math.abs(viewportHeight - prevViewportHeight) >= 1
+    if (prevHeight !== undefined && Math.abs(height - prevHeight) < 1 && !viewportChanged) return
     prevHeight = height
     prevViewportHeight = viewportHeight
-    onResize({ height, prevHeight: previous, viewportHeight, viewportChanged })
+    onResize({ height, viewportHeight, viewportChanged })
   })
   observer.observe(content)
   observer.observe(container)

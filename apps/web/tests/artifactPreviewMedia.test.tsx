@@ -26,7 +26,10 @@ for(const type of ['audio','video'] as const){
   })
 }
 
-test('direct video preview falls back to Blob playback if streaming URL fails on a <= 20 MiB video',async()=>{
+test('direct video preview falls back to Blob playback on stream error',()=>assertVideoFallback('error'))
+test('direct video preview falls back to Blob playback on stall before metadata',()=>assertVideoFallback('stalled'))
+
+async function assertVideoFallback(event: 'error' | 'stalled'){
   const {window}=installDomEnvironment()
   window.happyDOM.setURL('http://localhost/p2p/device/chat')
   Object.defineProperty(window.navigator,'serviceWorker',{configurable:true,value:{controller:{}}})
@@ -49,8 +52,14 @@ test('direct video preview falls back to Blob playback if streaming URL fails on
     const video=container.querySelector('video')!
     assert.match(video.getAttribute('src')||'',/^\/p2p\/device\/__host\/api\/fs\//)
     assert.equal(mediaFetches,0)
+    if(event==='stalled'){
+      Object.defineProperty(video,'readyState',{configurable:true,value:1})
+      await act(async()=>{video.dispatchEvent(new window.Event('stalled'))})
+      assert.equal(mediaFetches,0,'buffering after metadata must keep the seekable stream')
+    }
+    Object.defineProperty(video,'readyState',{configurable:true,value:0})
     await act(async()=>{
-      video.dispatchEvent(new window.Event('error'))
+      video.dispatchEvent(new window.Event(event))
       await new Promise(r=>setTimeout(r,30))
     })
     assert.equal(mediaFetches,1)
@@ -61,4 +70,4 @@ test('direct video preview falls back to Blob playback if streaming URL fails on
     URL.createObjectURL=origCreateObjUrl;URL.revokeObjectURL=origRevokeObjUrl
     await window.happyDOM.close()
   }
-})
+}

@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type RefObject,
 } from 'react'
@@ -49,6 +50,7 @@ export function useComposerOverlayClearance({
 }: UseComposerOverlayClearanceOptions) {
   const [overlayNode, setOverlayNode] = useState<HTMLDivElement | null>(null)
   const [overlayHeight, setOverlayHeight] = useState(0)
+  const previousOverlayHeight = useRef(0)
 
   useEffect(() => {
     if (!overlayNode) {
@@ -73,14 +75,14 @@ export function useComposerOverlayClearance({
   }, [overlayNode])
 
   useEffect(() => {
+    if (overlayHeight === previousOverlayHeight.current) return
+    previousOverlayHeight.current = overlayHeight
     const container = scrollRef.current
     if (!container || !followRef.current) return
-    const target = conversationBottomScrollTop(
-      container.scrollHeight,
-      container.clientHeight,
-    )
+    const height = container.scrollHeight
+    const target = conversationBottomScrollTop(height, container.clientHeight)
     programmaticRef.current = target
-    if (scrollHeightRef) scrollHeightRef.current = container.scrollHeight
+    if (scrollHeightRef) scrollHeightRef.current = height
     container.scrollTop = target
   }, [overlayHeight, scrollRef, followRef, programmaticRef, scrollHeightRef])
 

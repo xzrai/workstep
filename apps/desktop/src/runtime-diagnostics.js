@@ -5,7 +5,8 @@
     'frame', 'longtask', 'input', 'resource', 'atlas-particles', 'atlas-markers',
     'chat-first-chunk', 'chat-first-display', 'chat-stream-commit', 'chat-history', 'chat-react-render',
     'chat-history-request', 'chat-history-merge', 'chat-history-batch', 'chat-history-position', 'chat-history-first-layout',
-    'chat-follow', 'markdown-queue', 'markdown-parse', 'page-change',
+    'chat-follow', 'chat-follow-measure', 'chat-navigation-handler', 'chat-page-commit',
+    'markdown-queue', 'markdown-parse', 'page-change', 'long-animation-frame',
   ]
   const pageNames = {
     home: '工作台首页', chat: '聊天工作台', companion: '数字人', tasks: '任务',
@@ -56,7 +57,8 @@
   function explicitFeature(type) {
     if (type.startsWith('markdown-')) return 'markdown'
     if (type.startsWith('atlas-')) return 'atlas'
-    if (type.startsWith('chat-history') || type === 'chat-follow') return 'message-list'
+    if (type.startsWith('chat-history') || type.startsWith('chat-follow')) return 'message-list'
+    if (type === 'chat-navigation-handler' || type === 'chat-page-commit') return 'navigation'
     if (type.startsWith('chat-')) return 'message-stream'
   }
 
@@ -67,6 +69,32 @@
   const maxEvents = 600
   const maxLogs = 600
   const maxBytes = 2 * 1024 * 1024
+  const framePhaseKeys = [
+    'blockingMs', 'preRenderMs', 'renderBeforeLayoutMs', 'layoutToEndMs', 'longestScriptMs', 'forcedLayoutMs',
+  ]
+  const incidentalEvent = (type, duration) => type.startsWith('atlas-') ||
+    type === 'chat-stream-commit' || (type === 'chat-follow' && duration < 4)
+
+  function framePhases(entry) {
+    const { startTime, duration, renderStart, styleAndLayoutStart } = entry
+    const end = startTime + duration
+    const hasRender = renderStart > 0 && renderStart >= startTime && renderStart <= end
+    const hasLayout = hasRender && styleAndLayoutStart >= renderStart && styleAndLayoutStart <= end
+    const phases = { blockingMs: entry.blockingDuration, preRenderMs: hasRender ? renderStart - startTime : duration }
+    if (hasLayout) {
+      phases.renderBeforeLayoutMs = styleAndLayoutStart - renderStart
+      phases.layoutToEndMs = end - styleAndLayoutStart
+    }
+    for (const script of entry.scripts ?? []) {
+      if (Number.isFinite(script.duration) && script.duration >= 0) {
+        phases.longestScriptMs = Math.max(phases.longestScriptMs ?? 0, script.duration)
+      }
+      if (Number.isFinite(script.forcedStyleAndLayoutDuration) && script.forcedStyleAndLayoutDuration >= 0) {
+        phases.forcedLayoutMs = (phases.forcedLayoutMs ?? 0) + script.forcedStyleAndLayoutDuration
+      }
+    }
+    return phases
+  }
 
   function normalizeLogs(streams) {
     const logs = []
@@ -148,10 +176,13 @@
       supported: Array.isArray(recording.supported) ? recording.supported.filter(type => eventTypes.includes(type)) : undefined,
       events: recording.events.filter(event => eventTypes.includes(event.type) &&
         Number.isFinite(event.at) && Number.isFinite(event.duration)).slice(0, maxEvents)
-        .map(({ type, at, duration, page, feature, action }) => ({
+        .map(({ type, at, duration, page, feature, action, phases }) => ({
           type, at, duration, page: known(pageNames, page) ? page : undefined,
           feature: known(featureNames, feature) ? feature : undefined,
           action: known(actionNames, action) ? action : undefined,
+          ...(type === 'long-animation-frame' && phases ? { phases: Object.fromEntries(framePhaseKeys
+            .filter(key => Number.isFinite(phases[key]) && phases[key] >= 0)
+            .map(key => [key, Math.round(phases[key])])) } : {}),
         })),
     }
     const ordered = recording ? [...logs].sort((a, b) =>
@@ -222,9 +253,8 @@
           if (type.startsWith('atlas-') && duration < 4) return
           if (events.length === maxEvents) {
             truncated = true
-            const incidental = events.findIndex(event => event.type.startsWith('atlas-') ||
-              event.type === 'chat-follow' || event.type === 'chat-stream-commit')
-            if (incidental < 0 || ['chat-follow', 'chat-stream-commit'].includes(type) || type.startsWith('atlas-')) return
+            const incidental = events.findIndex(event => incidentalEvent(event.type, event.duration))
+            if (incidental < 0 || incidentalEvent(type, duration)) return
             events.splice(incidental, 1)
           }
           const offset = Math.round(at - started)
@@ -233,7 +263,7 @@
             if (pages[index].at <= offset) { page = pages[index].page; break }
           }
           let near
-          if (type === 'input' || type === 'frame' || type === 'longtask') {
+          if (type === 'input' || type === 'frame' || type === 'longtask' || type === 'long-animation-frame') {
             for (let index = actions.length - 1; index >= 0; index--) {
               const action = actions[index]
               if (action.at > at) continue
@@ -259,6 +289,7 @@
         }
         const types = [
           ['longtask', 'longtask', 50], ['event', 'input', 32], ['resource', 'resource', 200],
+          ['long-animation-frame', 'long-animation-frame', 50],
         ]
         for (const [entryType, type, minimum] of types) {
           if (!target.PerformanceObserver?.supportedEntryTypes?.includes(entryType)) continue
@@ -267,7 +298,11 @@
               if (item.startTime < started) continue
               if (type === 'resource') sample('resources', item.duration)
               if (item.duration < minimum) continue
-              if (type !== 'input') { add(type, item.startTime, item.duration); continue }
+              if (type !== 'input') {
+                const event = add(type, item.startTime, item.duration)
+                if (event && type === 'long-animation-frame') event.phases = framePhases(item)
+                continue
+              }
               const key = item.interactionId || -Math.floor(item.startTime / 8)
               const previous = interactions.get(key)
               if (previous) previous.duration = Math.max(previous.duration, Math.round(item.duration))

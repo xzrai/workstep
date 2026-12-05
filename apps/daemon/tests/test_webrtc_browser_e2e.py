@@ -222,6 +222,34 @@ function waitForGoLine() {
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await context.addInitScript(() => {
+      const append = HTMLHeadElement.prototype.append;
+      const pairStyle = () => {
+        const card = document.querySelector('.webrtc-pair-card');
+        const input = card.querySelector('.ws-input');
+        const { width, height, y } = card.getBoundingClientRect();
+        return JSON.stringify([width, height, y, getComputedStyle(card).padding, getComputedStyle(input).height]);
+      };
+      HTMLHeadElement.prototype.append = function (...nodes) {
+        if (nodes.some(node => node.rel === 'stylesheet' && node.dataset.workstepWorkspaceAsset)) {
+          window.pairStyleBeforeWorkspace = pairStyle();
+        }
+        return append.apply(this, nodes);
+      };
+      const appendBody = HTMLBodyElement.prototype.append;
+      HTMLBodyElement.prototype.append = function (...nodes) {
+        if (nodes.some(node => node.tagName === 'SCRIPT' && node.dataset.workstepWorkspaceAsset)) {
+          window.pairStyleAfterWorkspace = pairStyle();
+          const root = document.getElementById('root');
+          const bootstrapPair = root.firstElementChild;
+          const observer = new MutationObserver(() => {
+            if (root.contains(bootstrapPair)) return;
+            window.firstWorkspaceFrameConnected = Boolean(root.querySelector('[data-webrtc-connected="true"]'));
+            observer.disconnect();
+          });
+          observer.observe(root, { childList: true });
+        }
+        return appendBody.apply(this, nodes);
+      };
       window.WorkStepAndroid = { postMessage() {} };
       window.WorkStepP2p = { postMessage(value) { window.connectionAction = value; } };
       window.savedDownload = null;
@@ -286,6 +314,23 @@ function waitForGoLine() {
       await page.locator('.pair-stage-summary[aria-current="step"]').waitFor();
       if (await page.locator('.webrtc-stage-list li:visible').count() !== 0) throw new Error('History must be collapsed while pairing');
       layoutChecks.push(...(await captureAcrossViewports(page, 'p2p-pair-connecting')));
+      await page.setViewportSize({ width: 390, height: 844 });
+      const summary = page.locator('.pair-stage-summary');
+      await summary.click();
+      if (await page.locator('.webrtc-stage-list li:visible').count() < 2) throw new Error('Expanded timings must include the active step');
+      if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'p2p-pair-expanded-390.png') });
+      await summary.click();
+      await page.waitForFunction(() => parseFloat(document.querySelector('.pair-stage-time')?.textContent) >= 0.5);
+      await page.evaluate(() => {
+        const observer = new MutationObserver(() => {
+          window.pairTimingAfterStageChange = {
+            total: parseFloat(document.querySelector('.pair-stage-time').textContent),
+            active: parseFloat(document.querySelector('.webrtc-stage-list li:last-child > :last-child').textContent),
+          };
+          observer.disconnect();
+        });
+        observer.observe(document.querySelector('.pair-stage-name'), { childList: true });
+      });
       await route.continue();
     }, { times: 1 });
     await page.click('.webrtc-pair-form button[type="submit"]');
@@ -298,6 +343,13 @@ function waitForGoLine() {
       console.error('UI ERROR TEXT:', JSON.stringify(uiErr), 'STATUS:', JSON.stringify(statusTxt));
       throw err;
     }
+    const pairStyleStable = await page.evaluate(() => Boolean(window.pairStyleBeforeWorkspace)
+      && window.pairStyleBeforeWorkspace === window.pairStyleAfterWorkspace);
+    const timings = await page.evaluate(() => window.pairTimingAfterStageChange);
+    if (!(timings?.total - timings?.active >= 0.4)) throw new Error(`Expected total elapsed to include prior steps: ${JSON.stringify(timings)}`);
+    if (!pairStyleStable) throw new Error('Workspace CSS changed the pairing card before the workspace mounted');
+    if (!await page.evaluate(() => window.firstWorkspaceFrameConnected)) throw new Error('Workspace briefly rendered a second pairing screen');
+    if (await page.locator('#rtc-bootstrap-style').count()) throw new Error('Bootstrap CSS remained after workspace mount');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForFunction(() => {
       const buttons = [...document.querySelectorAll('.layout-sidebar-actions button')].filter(button => button.offsetHeight);

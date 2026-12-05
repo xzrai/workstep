@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { followConversationBottom, stopConversationFollow } from '../src/utils/smoothConversationFollow'
+import type { RuntimeMark } from '../src/utils/runtimeDiagnostics'
+
+test('measures scroll geometry and writes independently without extra DOM reads', () => {
+  const previousWindow = globalThis.window
+  let now = 10
+  let heightReads = 0
+  const marks: Array<[RuntimeMark, number, number]> = []
+  globalThis.window = { workstepPerformance: {
+    stamp: () => now,
+    mark: (type: RuntimeMark, at: number, duration: number) => marks.push([type, at, duration]),
+  } } as unknown as Window & typeof globalThis
+  const container = {
+    get scrollHeight() { heightReads++; now += 12; return 500 },
+    clientHeight: 200,
+    set scrollTop(_value: number) { now += 8 },
+    ownerDocument: { defaultView: null },
+  } as unknown as HTMLElement
+  try {
+    followConversationBottom(container, { current: 0 }, { current: true }, true)
+    assert.equal(heightReads, 1)
+    assert.deepEqual(marks, [['chat-follow-measure', 10, 12], ['chat-follow', 22, 8]])
+  } finally {
+    globalThis.window = previousWindow
+  }
+})
 
 test('bottom follow coalesces updates, moves continuously and stops when settled or interrupted', () => {
   const original = { request:globalThis.requestAnimationFrame, cancel:globalThis.cancelAnimationFrame }

@@ -49,6 +49,23 @@ def test_notification_voice_applies_to_general_and_delegation_summaries_includin
     assert 'Do not describe yourself or the user as a third party' in NOTIFICATION_RULES
 
 
+def test_notification_recency_guidance_covers_parent_reviewer_and_repairs():
+    from services.digital_person_assessment import instruction, delegation_instruction
+    from services.digital_person import DigitalPersonProfile
+    from services.memory_policy import NOTIFICATION_RULES, repair_instruction
+    profile = DigitalPersonProfile()
+    for prompt in (instruction(profile), delegation_instruction(profile),
+                   repair_instruction('invalid evidence', {}),
+                   repair_instruction('invalid evidence', {'_delegation_review_mode': True})):
+        assert NOTIFICATION_RULES in prompt
+        assert 'source messages within the last 24 hours relative to clock' in prompt
+        assert 'created_at and timezone' in prompt
+        assert 'reprocessing do not refresh message time' in prompt
+        assert 'Older or undated evidence stays silent' in prompt
+        assert 'still extract knowledge and maintain summaries' in prompt
+        assert 'both general and delegation notices' in prompt
+
+
 def test_contact_timing_distinguishes_attempt_and_user_response():
     from services.digital_person_companion import snapshot
     now=datetime(2026,11,15,12,tzinfo=timezone.utc)

@@ -1,6 +1,7 @@
 export type RuntimeMark = 'chat-first-chunk' | 'chat-first-display' | 'chat-stream-commit' |
   'chat-history-request' | 'chat-history-merge' | 'chat-history-batch' | 'chat-history-position' | 'chat-history-first-layout' |
-  'chat-history' | 'chat-react-render' | 'chat-follow' | 'markdown-queue' | 'markdown-parse'
+  'chat-history' | 'chat-react-render' | 'chat-follow' | 'chat-follow-measure' |
+  'chat-navigation-handler' | 'chat-page-commit' | 'markdown-queue' | 'markdown-parse'
 
 interface CaptureStatus { recording: boolean; result: object | null }
 interface Recorder {
@@ -54,9 +55,10 @@ export function runtimeMark(type: RuntimeMark, start = runtimeStamp(), duration 
   if (start !== undefined) window.workstepPerformance?.mark(type, start, duration)
 }
 
-export function timeRuntimeMark(type: RuntimeMark, start: number | undefined) {
+export function timeRuntimeMark(type: RuntimeMark, start: number | undefined, minimum = 0) {
+  if (start === undefined) return
   const now = runtimeStamp()
-  if (start !== undefined && now !== undefined) runtimeMark(type, start, now - start)
+  if (now !== undefined && now - start >= minimum) runtimeMark(type, start, now - start)
 }
 
 function retain(map: Map<string, number>, key: string, at: number) {

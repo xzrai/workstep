@@ -4,8 +4,43 @@ import {
   conversationBottomScrollTop,
   isAutoShrinkClamp,
   isNearConversationBottom,
+  observeContentResize,
   shouldPauseConversationFollow,
 } from '../src/utils/conversationScroll'
+
+test('resize observation waits for its first delivery before reading layout', () => {
+  const original = globalThis.ResizeObserver
+  let deliver = () => {}
+  let disconnects = 0
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) { deliver = callback }
+    observe() {}
+    disconnect() { disconnects++ }
+  } as unknown as typeof ResizeObserver
+  let height = 900
+  let reads = 0
+  const container = {
+    get scrollHeight() { reads++; return height },
+    clientHeight: 400,
+  } as HTMLElement
+  const changes: Array<[number, boolean]> = []
+  try {
+    const stop = observeContentResize({
+      containerRef: { current: container }, contentRef: { current: container },
+      onResize: ({ height, viewportChanged }) => changes.push([height, viewportChanged]),
+    })
+    assert.equal(reads, 0)
+    deliver()
+    deliver()
+    height = 1000
+    deliver()
+    assert.deepEqual(changes, [[900, true], [1000, false]])
+    stop()
+    assert.equal(disconnects, 1)
+  } finally {
+    globalThis.ResizeObserver = original
+  }
+})
 
 test('only follows new messages while the reader stays near the bottom', () => {
   assert.equal(isNearConversationBottom(1000, 620, 300), true)

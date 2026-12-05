@@ -6,6 +6,7 @@ import logging
 import re
 
 from services.llm_json import trailing_json_start
+from services.memory_secrets import redact
 from services.prompt_sections import prompt_context
 from services.providers import text_completion
 
@@ -26,7 +27,6 @@ Add the release version.
 <json>
 {"passed": false}
 </json>"""
-_REVIEW_TIMEOUT_SECONDS = 15 * 60
 
 
 def parse_verdict(response: str) -> tuple[bool, str]:
@@ -57,16 +57,12 @@ async def review_reply(
     body, limit, review, revise, publish, *, stop_requested=None, has_pending_input=None,
 ) -> tuple[str, str]:
     """Review each complete candidate, keeping the last complete draft on failure."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + _REVIEW_TIMEOUT_SECONDS
     seen = {body.strip()}
     attempt = 0
 
     def check_active():
         if stop_requested and stop_requested():
             raise asyncio.CancelledError
-        if loop.time() >= deadline:
-            raise TimeoutError("Response review timed out")
 
     while True:
         attempt += 1
@@ -75,8 +71,7 @@ async def review_reply(
             check_active()
             await publish(stage, "running", "")
             check_active()
-            async with asyncio.timeout_at(deadline):
-                passed, reason = await review(body)
+            passed, reason = await review(body)
             check_active()
             await publish(stage, "passed" if passed else "rejected", reason)
             if passed or (limit and attempt >= limit):
@@ -88,8 +83,7 @@ async def review_reply(
             check_active()
             await publish(stage, "running", "")
             check_active()
-            async with asyncio.timeout_at(deadline):
-                revision = (await revise(body, reason)).strip()
+            revision = (await revise(body, reason)).strip()
             check_active()
             if not revision or revision in seen:
                 raise ValueError("Revision is empty or repeats an earlier draft")
@@ -102,12 +96,15 @@ async def review_reply(
         except asyncio.CancelledError:
             await publish(stage, "stopped", "")
             raise
-        except Exception:
+        except Exception as exc:
             if stop_requested and stop_requested():
                 await publish(stage, "stopped", "")
                 raise asyncio.CancelledError
             logger.warning("Chat response %s failed", stage)
-            await publish(stage, "error", "")
+            detail = str(exc).strip()
+            if not detail and isinstance(exc, TimeoutError):
+                detail = "Response review timed out"
+            await publish(stage, "error", redact(detail)[:2000])
             return body, "error"
 
 

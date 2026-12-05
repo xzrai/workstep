@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const { createPerformanceRecorder } = require('../../desktop/src/runtime-diagnostics.js')
 
-function fixture(eventTiming = false) {
+function fixture(eventTiming = false, longFrames = false) {
   let now = 100
   let frame
   let timeout
@@ -16,7 +16,9 @@ function fixture(eventTiming = false) {
     scripts: [{ src: 'https://example.test/assets/index-build123.js' }],
   })
   class Observer {
-    static supportedEntryTypes = eventTiming ? ['longtask', 'event', 'resource'] : ['longtask', 'resource']
+    static supportedEntryTypes = [
+      'longtask', ...(eventTiming ? ['event'] : []), 'resource', ...(longFrames ? ['long-animation-frame'] : []),
+    ]
     constructor(receive) { this.receive = receive; observers.push(this) }
     observe({ type }) { this.type = type }
     disconnect() { this.disconnected = true }
@@ -105,4 +107,31 @@ test('exports distinct chat history phases on the same timeline as long tasks', 
   const report = JSON.parse(require('../../desktop/src/runtime-diagnostics.js').buildReport({}, recorder.snapshot().result, []))
   assert.deepEqual(report.recording.events.filter(e => e.feature === 'message-list').map(e => e.type), phases)
   assert.ok(report.recording.events.some(e => e.type === 'longtask' && e.at === 30))
+})
+
+test('exports long-frame timings and chat probes without source URLs or message data', () => {
+  const { recorder, observers, expire } = fixture(false, true)
+  recorder.start()
+  const marks = ['chat-navigation-handler', 'chat-page-commit', 'chat-follow-measure', 'chat-follow']
+  marks.forEach((type, index) => recorder.mark(type, 120 + index * 10, 6 + index))
+  observers.find(observer => observer.type === 'long-animation-frame').receive({ getEntries: () => [{
+    startTime: 115, duration: 100, blockingDuration: 54, renderStart: 180, styleAndLayoutStart: 190,
+    scripts: [
+      { duration: 60, forcedStyleAndLayoutDuration: 18, sourceURL: 'https://test/private', sourceFunctionName: 'secret' },
+      { duration: 9, forcedStyleAndLayoutDuration: 3 },
+    ],
+  }, { startTime: 220, duration: 52, renderStart: 0, styleAndLayoutStart: 0, scripts: [] }] })
+  expire()
+  const report = JSON.parse(require('../../desktop/src/runtime-diagnostics.js').buildReport({}, recorder.snapshot().result, []))
+  assert.ok(report.recording.supported.includes('long-animation-frame'))
+  assert.deepEqual(report.recording.events.filter(e => marks.includes(e.type)).map(e => [e.type, e.feature, e.duration]), [
+    ['chat-navigation-handler', 'navigation', 6], ['chat-page-commit', 'navigation', 7],
+    ['chat-follow-measure', 'message-list', 8], ['chat-follow', 'message-list', 9],
+  ])
+  const frames = report.recording.events.filter(e => e.type === 'long-animation-frame')
+  assert.deepEqual(frames.map(e => [e.at, e.duration, e.phases]), [[15, 100, {
+    blockingMs: 54, preRenderMs: 65, renderBeforeLayoutMs: 10, layoutToEndMs: 25,
+    longestScriptMs: 60, forcedLayoutMs: 21,
+  }], [120, 52, { preRenderMs: 52 }]])
+  assert.doesNotMatch(JSON.stringify(report), /private|secret/)
 })

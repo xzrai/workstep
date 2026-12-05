@@ -33,6 +33,13 @@ test('ordinary review messages remain separate and keep the chat running until i
   assert.equal(state().messages[1]?.model,'review-model')
   assert.equal(state().messages[1]?.prompt,'Captured reviewer instructions')
   assert.equal(state().running,true)
+  store.handleWsEvent({
+    type:'CUSTOM', name:'workstep.chat_response_review', messageId:'revision', session_id, channel,
+    value:{ content:'', status:'error',
+      response_review:{kind:'revision',outcome:'error',turn_id:'turn',reply_id:'draft',error:'Quota exceeded.'} },
+  })
+  assert.equal(state().messages[2]?.response_review?.error, 'Quota exceeded.')
+  assert.equal(state().messages[2]?.content, '')
   store.handleWsEvent({ type:'TEXT_MESSAGE_END', messageId:'draft', session_id, channel, status:'succeeded' })
   assert.equal(state().running,false)
 })
