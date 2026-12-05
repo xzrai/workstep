@@ -4,9 +4,8 @@ import { workflowApi } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import type { StepData } from './TaskDetailView'
 import Button from './Button'
-import MarkdownEditor from './MarkdownEditor'
 import ResizablePanel from './ResizablePanel'
-import StepPromptVariablesHint from './StepPromptVariablesHint'
+import StepPromptInput from './StepPromptInput'
 import ConfirmDialog from './ConfirmDialog'
 import { taskWorkflowApi, type TaskWorkflowConfiguration } from '../api/taskWorkflow'
 
@@ -119,7 +118,7 @@ export default function StepPromptEditor({ project, step, projectId, workflowId,
         <Button variant="icon" disabled={saving} onClick={close}>✕</Button>
       </div>
       <div className="step-prompt-editor-body">
-        <MarkdownEditor
+        <StepPromptInput
           value={draft}
           disabled={!loaded || saving || !editable}
           onChange={setDraft}
@@ -130,7 +129,6 @@ export default function StepPromptEditor({ project, step, projectId, workflowId,
           autoFocus
           ariaLabel={t('taskDetail.stepPromptAria', { step: step.label })}
         />
-        <StepPromptVariablesHint />
         {error && <div role="alert" className="step-prompt-editor-error">{localizeErrorDisplay(error)}</div>}
       </div>
       <div className="dialog-footer">

@@ -207,7 +207,9 @@ def trivy_findings(report: dict) -> list[dict]:
                 issues.append({'kind': 'missing_license', 'target': target, 'package': item.get('Name'), 'version': item.get('Version')})
         for item in result.get('Licenses') or []:
             if str(item.get('Category', 'unknown')).lower() in {'forbidden', 'restricted', 'reciprocal', 'unknown'}:
-                issues.append({'kind': 'license', 'target': target, 'package': item.get('PkgName'), 'license': item.get('Name'), 'category': item.get('Category')})
+                license_target = (item.get('FilePath') or target) if result.get('Class') == 'license-file' else target
+                issues.append({'kind': 'license', 'target': license_target, 'package': item.get('PkgName'),
+                               'license': item.get('Name'), 'category': item.get('Category')})
         for item in result.get('Vulnerabilities') or []:
             if item.get('Severity') in {'HIGH', 'CRITICAL', 'UNKNOWN'}:
                 issues.append({'kind': 'vulnerability', 'target': target, 'package': item.get('PkgName'),

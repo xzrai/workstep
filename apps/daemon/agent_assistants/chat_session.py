@@ -1266,7 +1266,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             ensure_not_stopping()
             if not revision and not verdict_started and event.type == "agent_message_chunk" and not is_commentary(event):
                 review_text += str((event.data.get("content") or {}).get("text", ""))
-                start = trailing_json_start(review_text, partial=True)
+                start = trailing_json_start(review_text, partial=True, allow_fenced=True)
                 verdict_started = start is not None and review_text[start:].lstrip().startswith("<json>")
                 body = review_text[:start].strip()
                 if body != visible_text:
@@ -1344,10 +1344,11 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             data = event.get("data") or {}
             if event.get("type") == "live_message" and data.get("status") == "delivered":
                 request_ids.add(data.get("message_id"))
-        request = "\n\n".join(
-            item["content"] for item in session.messages if item["role"] == "user" and item["id"] in request_ids
-        )
-        request = re.sub(r"!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)", "", request).strip()
+        user_messages = [
+            re.sub(r"!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)", "", item["content"]).strip()
+            for item in session.messages if item["role"] == "user" and item["id"] in request_ids
+        ]
+        request = user_messages.pop() if user_messages else ""
         requirements = config["requirements"]
         review_engine, review_model = config["engine"], config["model"] or None
         reply_engine, reply_model = message["engine"], message.get("model") or session.model
@@ -1384,7 +1385,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 self._invoke_response_review, session, turn_id, active,
                 config["thinking_effort"], reviewer_provider,
             )
-            return await evaluate(complete, request, requirements, candidate)
+            return await evaluate(complete, request, requirements, candidate, prior_user_messages=user_messages)
 
         async def revision(_candidate, reason):
             if reason == "/compact" or parse_goal_command(reason) is not None:

@@ -1,5 +1,5 @@
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { fsApi } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { formatMarkdownAttachment } from '../utils/markdownAttachment'
@@ -28,6 +28,8 @@ interface MarkdownEditorProps {
   showAttachmentHint?: boolean
   /** Prompt assets can opt out of project-scoped attachment upload. */
   allowAttachments?: boolean
+  /** Inserts literal text into the Markdown source at its current selection. */
+  insertTextRef?: Ref<(text: string) => void>
 }
 
 function readAsDataUrl(file: File): Promise<string> {
@@ -56,6 +58,7 @@ export default function MarkdownEditor({
   maxLength,
   showAttachmentHint = false,
   allowAttachments = true,
+  insertTextRef,
 }: MarkdownEditorProps) {
   const { t } = useI18n()
   const { can } = useGatewayProjectPermissions(projectId)
@@ -69,10 +72,22 @@ export default function MarkdownEditor({
   const imageInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const valueRef = useRef(value)
+  const sourceFocused = useRef(false)
+  const previewSelection = useRef<[number, number] | null>(null)
+  const insertionCaret = useRef<number | null>(null)
 
   useEffect(() => {
     valueRef.current = value
   }, [value])
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current
+    const caret = insertionCaret.current
+    if (!textarea || caret === null) return
+    insertionCaret.current = null
+    textarea.focus({ preventScroll: true })
+    textarea.setSelectionRange(caret, caret)
+  }, [value, mode])
 
   const replaceValue = (next: string, cursor?: number) => {
     valueRef.current = next
@@ -95,6 +110,29 @@ export default function MarkdownEditor({
     replaceValue(current.slice(0, start) + inserted + current.slice(end), start + inserted.length)
     return { marker: snippet, cursor: start + separator.length }
   }
+
+  const insertInline = (text: string) => {
+    if (disabled || readOnly) return
+    const current = valueRef.current
+    const textarea = textareaRef.current
+    const pending = insertionCaret.current
+    const [start, end] = pending !== null ? [pending, pending]
+      : textarea && sourceFocused.current ? [textarea.selectionStart, textarea.selectionEnd]
+        : previewSelection.current ?? [current.length, current.length]
+    const next = current.slice(0, start) + text + current.slice(end)
+    if (maxLength !== undefined && next.length > maxLength) return
+    const caret = start + text.length
+    if (textarea && next === current) {
+      textarea.focus({ preventScroll: true })
+      textarea.setSelectionRange(caret, caret)
+      return
+    }
+    insertionCaret.current = caret
+    previewSelection.current = null
+    setMode('edit')
+    replaceValue(next)
+  }
+  useImperativeHandle(insertTextRef, () => insertInline)
 
   const replaceUploadMarker = (marker: string, replacement: string, cursor: number, fromImagePicker: boolean) => {
     const current = valueRef.current
@@ -219,6 +257,7 @@ export default function MarkdownEditor({
             value={value}
             maxLength={maxLength}
             disabled={disabled}
+            onFocus={() => { sourceFocused.current = true }}
             onChange={(event) => {
               valueRef.current = event.target.value
               onChange(event.target.value)
@@ -230,7 +269,10 @@ export default function MarkdownEditor({
           />
         ) : (
           <div className="markdown-editor-preview" style={{ minHeight: contentMinHeight, maxHeight, height: expanded ? maxHeight : undefined }}>
-            <MarkdownPreviewEditor id={id} value={value} onChange={next => replaceValue(next)}
+            <MarkdownPreviewEditor id={id} value={value} onChange={next => {
+              previewSelection.current = null
+              replaceValue(next)
+            }}
               projectId={projectId} readOnly={readOnly || disabled} maxLength={maxLength}
               label={ariaLabel ?? t('md.ariaLabel')} onPaste={handlePaste} />
           </div>
@@ -282,7 +324,14 @@ export default function MarkdownEditor({
             disabled={disabled}
             aria-label={mode === 'edit' ? t('md.previewAria') : t('md.editAria')}
             title={mode === 'edit' ? t('md.previewAria') : t('md.editAria')}
-            onClick={() => setMode((current) => current === 'edit' ? 'preview' : 'edit')}
+            onClick={() => {
+              const textarea = textareaRef.current
+              previewSelection.current = textarea && sourceFocused.current
+                ? [textarea.selectionStart, textarea.selectionEnd]
+                : null
+              sourceFocused.current = false
+              setMode(mode === 'edit' ? 'preview' : 'edit')
+            }}
           >
             <Icon name="eye" size={14} strokeWidth={1.8} />
           </button>

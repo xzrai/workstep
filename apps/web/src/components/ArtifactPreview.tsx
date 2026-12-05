@@ -12,6 +12,7 @@ import {
   type FilePreview,
 } from '../api/client'
 import Button, { ButtonLink } from './Button'
+import Spinner from './Spinner'
 import { useI18n } from '../i18n'
 import MarkdownMessage from './MarkdownMessage'
 import CodeFilePreview from './CodeFilePreview'
@@ -25,7 +26,7 @@ import { downloadWebRtcFile } from '../webrtc/downloadFile'
 import { useTaskFilePreview } from '../contexts/MarkdownAssetUrlContext'
 import { HtmlPreviewFrame } from './HtmlPreviewFrame'
 import MobilePreviewImage from './MobilePreviewImage'
-import { useDirectResource } from '../webrtc/useDirectResource'
+import { useDirectResourceState } from '../webrtc/useDirectResource'
 import { retryWebRtcTransfer } from '../webrtc/retryTransfer'
 import './ArtifactPreview.css'
 
@@ -157,13 +158,20 @@ export default function ArtifactPreview({
   const directWorkspace = webrtcWorkspacePath()
   const [downloadError, setDownloadError] = useState('')
 
-  const [preview, setPreview] = useState<FilePreview | null>(null)
+  const [filePreview, setFilePreview] = useState<{path:string;projectId?:string;data:FilePreview}>()
+  const preview = filePreview?.path === view.path && filePreview?.projectId === projectId ? filePreview?.data : undefined
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [mediaBlobFallback, setMediaBlobFallback] = useState(false)
-  const mediaPath = preview?.content_type === 'application/pdf' || preview?.type === 'audio' || preview?.type === 'video'
+  const mediaLimit = 20 * 1024 * 1024
+  const bufferVideo = Boolean(directWorkspace && preview?.type === 'video' && preview.content_type === 'video/mp4'
+    && preview.file_size > 0 && preview.file_size <= mediaLimit)
+  const mediaPath = view.kind === 'file' && (preview?.content_type === 'application/pdf' || preview?.type === 'audio' || preview?.type === 'video')
     ? (taskFilePreview ? taskFilePreview.rawUrl(view.path) : fsApi.previewFileUrl(view.path, projectId)) : ''
-  const directMedia = useDirectResource(mediaPath, {stream: (preview?.type === 'audio' || preview?.type === 'video') && !mediaBlobFallback})
+  const {url:directMedia,failed:mediaLoadFailed,percent:mediaPercent,retry:retryMedia} = useDirectResourceState(mediaPath, {
+    stream: (preview?.type === 'audio' || preview?.type === 'video') && !mediaBlobFallback && !bufferVideo,
+    bufferLimit: bufferVideo ? mediaLimit : undefined,
+  })
 
   // Reset the view when the artifact changes.
   useEffect(() => {
@@ -202,10 +210,10 @@ export default function ArtifactPreview({
           },controller.signal)
           if (!active) return
           imageUrl = URL.createObjectURL(blob)
-          setPreview({ ...data, content: imageUrl })
+          setFilePreview({path:view.path,projectId,data:{ ...data, content: imageUrl }})
           return
         }
-        if (active) setPreview(data)
+        if (active) setFilePreview({path:view.path,projectId,data})
       })
       .catch((e) => {
         if (active) {
@@ -359,7 +367,7 @@ export default function ArtifactPreview({
 
   if (type === 'video' || type === 'audio') {
     const handleMediaError = () => {
-      if (directWorkspace && !mediaBlobFallback && (file_size ?? 0) <= 20 * 1024 * 1024) {
+      if (directWorkspace && !bufferVideo && !mediaBlobFallback && (file_size ?? 0) <= mediaLimit) {
         setMediaBlobFallback(true)
       }
     }
@@ -370,7 +378,19 @@ export default function ArtifactPreview({
     return (
       <div className={`artifact-media-preview artifact-${type}-preview`}>
         {fileHeader(name || filenameFromPath(view.path), <>{downloadButton}{openWindowButton}</>)}
-        {type === 'video' ? (
+        {bufferVideo && !directMedia ? (
+          mediaLoadFailed ? (
+            <div className="artifact-media-status" role="alert">
+              <span>{t('artifact.loadFallbackError')}</span>
+              <Button variant="ghost" onClick={retryMedia}>{t('common.retry')}</Button>
+            </div>
+          ) : (
+            <div className="artifact-media-status" role="status">
+              <Spinner />
+              <span>{t('common.loading')}{mediaPercent !== undefined && ` ${mediaPercent}%`}</span>
+            </div>
+          )
+        ) : type === 'video' ? (
           <video className="artifact-video-player" src={directWorkspace ? directMedia : rawUrl} controls playsInline preload="metadata" onError={handleMediaError} onStalled={handleMediaStalled} />
         ) : (
           <div className="artifact-audio-content">

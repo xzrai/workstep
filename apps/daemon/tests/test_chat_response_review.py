@@ -25,15 +25,19 @@ def test_review_and_revision_do_not_change_main_conversation_history():
     'Fix the heading.\n<json>\n{"passed":false,"reason":42}\n</json>',
     'Fix the heading.\n<json>\n{"passed":false}',
     'Good.\n<json>\n{"passed":true}\n</json>\nExtra text.',
+    'Good.\n```json\n{"passed":"true"}\n```',
+    'Good.\n```json\n{"passed":true}\n```\nExtra text.',
+    'Good.\n```\n```json\n{"passed":true}\n```',
 ])
 def test_invalid_verdict(response):
     with pytest.raises(ValueError):
         parse_verdict(response)
 
 
-def test_verdict_returns_markdown_before_the_trailing_json():
+@pytest.mark.parametrize("opening, closing", [("<json>", "</json>"), ("```json", "```")])
+def test_verdict_returns_markdown_before_the_trailing_json(opening, closing):
     body = "Fix the heading.\n\nUse **Summary**."
-    assert parse_verdict(body + '\n\n<json>\n{"passed":false}\n</json>') == (False, body)
+    assert parse_verdict(body + f'\n\n{opening}\n{{"passed":false}}\n{closing}') == (False, body)
 
 
 @pytest.mark.asyncio

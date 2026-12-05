@@ -43,12 +43,16 @@ test('loads the bound workflow and saves only its selected prompt', async () => 
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, 'new')
       editor.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
+    editor.focus()
+    editor.setSelectionRange(3, 3)
+    const template = container.querySelectorAll<HTMLButtonElement>('.step-prompt-template-button')[4]
+    await act(async () => template.click())
     const saveButton = container.querySelector<HTMLButtonElement>('.dialog-footer button:last-child')
     assert.ok(saveButton)
     await act(async () => saveButton.click())
     assert.equal(saved.length, 1)
     assert.equal(saved[0].projectId, project.id)
-    assert.deepEqual(saved[0], { workflowId: 'selected-flow', projectId: project.id, stepKey: 'build', prompt: 'new' })
+    assert.deepEqual(saved[0], { workflowId: 'selected-flow', projectId: project.id, stepKey: 'build', prompt: 'new{task_title}' })
     assert.equal(published[0].nodes[1].prompt, 'latest')
     assert.equal(published.length, 1)
     assert.equal(closed, 1)
@@ -75,6 +79,7 @@ test('missing bound workflow disables saving instead of falling back to default'
       onSaved={() => assert.fail('must not save')} onClose={() => {}}
     /></I18nProvider>))
     assert.equal(container.querySelector<HTMLButtonElement>('.dialog-footer button:last-child')!.disabled, true)
+    assert.equal(container.querySelectorAll('.step-prompt-template-button:disabled').length, 9)
     assert.match(container.querySelector('[role="alert"]')?.textContent || '', /Workflow not found/)
   } finally {
     workflowApi.get = originalGet

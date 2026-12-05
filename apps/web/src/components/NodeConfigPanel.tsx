@@ -13,7 +13,7 @@ import Select from './Select'
 import MarkdownEditor from './MarkdownEditor'
 import EngineSelect from './EngineSelect'
 import StepConfigFields from './StepConfigFields'
-import StepPromptVariablesHint from './StepPromptVariablesHint'
+import StepPromptInput from './StepPromptInput'
 import WorkflowQuickButtonsSection from './WorkflowQuickButtonsSection'
 import './NodeExecutionSettings.css'
 import './NodeConfigPanel.css'
@@ -334,9 +334,10 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
             </div>
           </div>
           <div>
-            <label htmlFor="step-type" style={{ fontSize: 'calc(13px * var(--font-scale))', fontWeight: 500, color: 'var(--fg-2)', display: 'block', marginBottom: 4 }}>
-              {t('flow.stepKey')}<span style={{ color: 'var(--danger)' }}> *</span>
-            </label>
+            <div className="node-step-key-heading">
+              <label htmlFor="step-type">{t('flow.stepKey')}<span> *</span></label>
+              {!keyError && <span id="step-type-help" className="node-step-setting-help">{t('flow.keyHelp')}</span>}
+            </div>
             <div className="node-step-key-row">
               <Input
                 id="step-type"
@@ -349,41 +350,36 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
                 style={keyError ? { borderColor: 'var(--danger)' } : undefined}
                 placeholder="frontend"
               />
-              <label className="node-execution-settings-toggle">
-                <input
-                type="checkbox"
-                checked={Boolean(draft.autoStart)}
-                onChange={(e) => {
-                  const updated = { ...draft, autoStart: e.target.checked }
-                  setDraft(updated)
-                  if (!configError) onSave({ ...updated, key: normalizedKey })
-                }}
-                />
-                <span>{t('flow.autoStart')}</span>
-              </label>
+              <div className="node-step-toggles">
+                <label className="node-execution-settings-toggle">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.autoStart)}
+                    onChange={(e) => {
+                      const updated = { ...draft, autoStart: e.target.checked }
+                      setDraft(updated)
+                      if (!configError) onSave({ ...updated, key: normalizedKey })
+                    }}
+                  />
+                  <span>{t('flow.autoStart')}</span>
+                </label>
+                <label className="node-execution-settings-toggle" htmlFor="step-reuse-success">
+                  <input id="step-reuse-success" type="checkbox"
+                    checked={draft.reuseSuccess === true}
+                    onChange={(event) => updateDraft('reuseSuccess', event.target.checked)}
+                    aria-describedby="step-reuse-success-help" />
+                  <span>{t('flow.reuseSuccess')}</span>
+                </label>
+              </div>
             </div>
-            <div
-              id={keyError ? 'step-type-error' : 'step-type-help'}
-              style={{ marginTop: 4, fontSize: 'calc(11px * var(--font-scale))', color: keyError ? 'var(--danger)' : 'var(--fg-3)', lineHeight: 1.4 }}
-            >
-              {keyError || t('flow.keyHelp')}
-            </div>
-          </div>
-          <div className="node-step-reuse-setting">
-              <label className="node-execution-settings-toggle" htmlFor="step-reuse-success" title={t('flow.reuseSuccessHint')}>
-                <input id="step-reuse-success" type="checkbox"
-                  checked={draft.reuseSuccess === true}
-                  onChange={(event) => updateDraft('reuseSuccess', event.target.checked)}
-                  aria-describedby="step-reuse-success-help" />
-                <span>{t('flow.reuseSuccess')}</span>
-              </label>
-            <div id="step-reuse-success-help" className="node-step-reuse-help">（{t('flow.reuseSuccessHint')}）</div>
+            {keyError && <div id="step-type-error" className="node-step-setting-help node-step-key-error">{keyError}</div>}
+            <div id="step-reuse-success-help" className="node-step-setting-help node-step-reuse-help">{t('flow.reuseSuccessHint')}</div>
           </div>
         </div>
         </div>
           <div className="flow-node-config-section">
             <div className="flow-node-config-section-title">{t('flow.prompt')}</div>
-            <MarkdownEditor
+            <StepPromptInput
               value={draft.prompt}
               onChange={(v) => updateDraft('prompt', v)}
               projectId={projectId}
@@ -391,7 +387,6 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
               placeholder={t('flow.promptPlaceholder')}
               ariaLabel={t('flow.stepPromptAria')}
             />
-            <StepPromptVariablesHint />
           </div>
           <div className="flow-node-config-section">
           <InputEditor

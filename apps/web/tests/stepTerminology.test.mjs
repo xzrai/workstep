@@ -4,7 +4,7 @@ import { test } from 'node:test'
 
 test('workflow-domain source files and exported symbols use Step names', () => {
   const expectedFiles = [
-    'src/components/StepPromptVariablesHint.tsx',
+    'src/components/StepPromptInput.tsx',
     'src/components/StepConfigFields.tsx',
     'src/components/TaskStepConfigController.tsx',
     'src/components/TaskStepProgressGraph.tsx',

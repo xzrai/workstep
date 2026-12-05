@@ -85,6 +85,30 @@ class ReleaseChecksTests(unittest.TestCase):
         self.assertTrue(checks.trivy_findings({}))
         self.assertTrue(checks.trivy_findings({'Results': []}))
 
+    def test_trivy_loose_license_findings_bind_to_individual_files(self):
+        """独立文件许可必须按实际文件复核，不能用汇总目标覆盖其他文件。"""
+        first = self.write('vendor/first/LICENSE', 'First license text')
+        second = self.write('vendor/second/LICENSE', 'Second license text')
+        evidence = self.write('legal/first.txt', 'Verified first license')
+        report = {'Results': [
+            {'Target': 'yarn.lock', 'Packages': [{'Name': 'a', 'Version': '1', 'Licenses': ['MIT']}]},
+            {'Target': 'Loose File License(s)', 'Class': 'license-file', 'Licenses': [
+                {'FilePath': path, 'Name': 'Example-License', 'Category': 'unknown'}
+                for path in (first, second)
+            ]},
+        ]}
+        findings = checks.trivy_findings(report)
+        self.assertEqual([item['target'] for item in findings], [first, second])
+        unresolved, _ = checks.review_dependency_licenses(self.root, findings, {})
+        key = unresolved[0]['review_id']
+        pending, accepted = checks.review_dependency_licenses(self.root, findings, {key: {
+            'target_sha256': checks.file_hash(self.root / first), 'license_id': 'MIT',
+            'evidence_file': evidence, 'source': 'https://example.org/first',
+            'reviewer': 'Maintainer', 'reason': '核对第一份许可正文',
+        }})
+        self.assertEqual([item['target'] for item in accepted], [first])
+        self.assertEqual([item['target'] for item in pending], [second])
+
     def test_license_review_is_specific_and_cannot_suppress_vulnerabilities(self):
         """许可分类误报可以具名复核，但锁文件变化后失效且不影响漏洞。"""
         target = self.write('yarn.lock', 'component@1')
@@ -154,6 +178,31 @@ class ReleaseChecksTests(unittest.TestCase):
         ):
             self.assertTrue(preflight.run(self.root, self.root, 'full')['release_ready'])
             self.assertFalse(preflight.run(self.root, self.root, 'full')['release_ready'])
+
+    def test_missing_comments_are_reported_without_blocking_full_preflight(self):
+        """注释缺口留在报告中，真实发布门禁仍由阻塞项决定。"""
+        comment = {'kind': 'missing_chinese_comment', 'path': 'apps/example.py', 'line': 1}
+        with patch.object(checks, 'function_comments', return_value=([comment], 1)), \
+                patch.object(preflight, 'inventory', return_value=[]), \
+                patch.object(preflight, 'external_checks', return_value=([], [])), \
+                patch.object(sys, 'argv', ['release_preflight.py', '--root', str(self.root)]):
+            self.assertEqual(preflight.main(), 0)
+        output = self.root / 'tmp/release-preflight'
+        report = json.loads((output / 'report.json').read_text())
+        self.assertTrue(report['release_ready'])
+        self.assertEqual(report['findings'], [])
+        self.assertEqual(report['advisories'], [comment])
+        self.assertIn('| missing_chinese_comment | Advisory | 1 |', (output / 'summary.md').read_text())
+
+    def test_comment_scan_parser_errors_still_block_preflight(self):
+        """源码解析失败与缺少说明的情况有不同的验收结果。"""
+        error = {'kind': 'parse_error', 'path': 'apps/example.py'}
+        with patch.object(checks, 'function_comments', return_value=([error], 1)), \
+                patch.object(preflight, 'inventory', return_value=[]), \
+                patch.object(preflight, 'external_checks', return_value=([], [])):
+            result = preflight.run(self.root, self.root, 'full')
+        self.assertFalse(result['release_ready'])
+        self.assertEqual(result['findings'], [error])
 
     def test_every_release_job_is_transitively_gated(self):
         """真实工作流中的镜像和安装包任务必须经过统一校验任务。"""

@@ -130,7 +130,7 @@ def run(root: Path, output: Path, mode: str) -> dict:
     policy = read_json(TOOLS / 'policy.json')
     source = [path for path in paths if checks.is_first_party(path)]
     report = {'source_sha256': digest, 'mode': mode, 'release_ready': False,
-              'created_at': datetime.now(timezone.utc).isoformat(), 'findings': [], 'commands': []}
+              'created_at': datetime.now(timezone.utc).isoformat(), 'findings': [], 'advisories': [], 'commands': []}
     report['tools'] = {'trivy_image': TRIVY_IMAGE,
                        'node_tools': read_json(TOOLS / 'package.json').get('devDependencies', {}),
                        'python_tools': {name: metadata.version(name) for name in ('tree-sitter-language-pack', 'bandit')}}
@@ -145,7 +145,9 @@ def run(root: Path, output: Path, mode: str) -> dict:
     try:
         comments, count = checks.function_comments(root, source)
         report['functions_scanned'] = count
-        report['findings'].extend(comments)
+        for finding in comments:
+            category = 'advisories' if finding['kind'] == 'missing_chinese_comment' else 'findings'
+            report[category].append(finding)
     except Exception as exc:
         report['findings'].append({'kind': 'comment_scanner_failed', 'error': str(exc)})
     try:
@@ -185,11 +187,13 @@ def write_reports(report: dict, output: Path, root: Path = ROOT):
     report = safe_structure(report, root)
     (output / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     counts = {}
-    for finding in report['findings']:
-        counts[finding['kind']] = counts.get(finding['kind'], 0) + 1
+    for field, severity in (('findings', 'Blocking'), ('advisories', 'Advisory')):
+        for finding in report.get(field, []):
+            key = (finding['kind'], severity)
+            counts[key] = counts.get(key, 0) + 1
     lines = ['# Release preflight', '', f"Source SHA-256: `{report['source_sha256']}`", '',
-             f"Release ready: **{report['release_ready']}**", '', '| Finding | Count |', '| --- | ---: |']
-    lines.extend(f'| {name} | {count} |' for name, count in sorted(counts.items()))
+             f"Release ready: **{report['release_ready']}**", '', '| Finding | Severity | Count |', '| --- | --- | ---: |']
+    lines.extend(f'| {name} | {severity} | {count} |' for (name, severity), count in sorted(counts.items()))
     lines.extend(['', 'See report.json and per-tool logs. A static-only run is never release approval.'])
     (output / 'summary.md').write_text('\n'.join(lines) + '\n')
 
@@ -228,7 +232,8 @@ def main() -> int:
         report = {'source_sha256': '', 'mode': args.mode, 'release_ready': False,
                   'findings': [{'kind': 'preflight_failed', 'error': str(exc)}]}
     write_reports(report, output, root)
-    print(f"Release ready: {report['release_ready']}; findings: {len(report['findings'])}; report: {(output / 'report.json').relative_to(root)}")
+    print(f"Release ready: {report['release_ready']}; blocking: {len(report['findings'])}; "
+          f"advisories: {len(report.get('advisories', []))}; report: {(output / 'report.json').relative_to(root)}")
     return 1 if report['findings'] else 0
 
 

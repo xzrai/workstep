@@ -5303,7 +5303,9 @@ async def test_response_review_accepts_live_insert_and_stops_if_engine_returns_a
         system = kwargs.get("system_prompt") or ""
         if system.startswith("You are the WorkStep response reviewer."):
             calls.append("review")
-            assert "原始要求" in prompt and "补充要求" in prompt
+            material = json.loads(prompt.split("\n\n", 1)[1].split("\n</review_material>", 1)[0])
+            assert material["request"] == "补充要求"
+            assert material["prior_user_messages"] == ["原始要求"]
             return await return_late("review", 'Revise\n\n<json>\n{"passed":false}\n</json>', kwargs)
         if prompt == "Revise":
             calls.append("revision")
@@ -5578,6 +5580,7 @@ async def test_response_review_changes_while_main_reply_is_running(
 async def test_response_review_real_chat_api(chat_module, monkeypatch, review_engine, review_model):
     import main
 
+    review_tags = {"codex_sdk": ("```json", "```"), "pydantic_ai": ("<json>", "</json>")}
     timeout = asyncio.timeout
     # Make the former per-call and whole-review deadlines expire immediately.
     timeout_at = asyncio.timeout_at
@@ -5633,11 +5636,12 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
         body = material["candidate"]
         seen.append((model, kwargs["thinking_effort"], material["request"], material["requirements"], body))
         if body == "Draft":
-            for chunk in ("Include an", "\n\n<js", 'on>\n{"passed":false}'):
+            opening, closing = review_tags[review_engine]
+            for chunk in ("Include an", "\n\n" + opening[:3], opening[3:] + '\n{"passed":false}', "\n" + closing):
                 await on_event(InternalEvent("agent_message_chunk", {"content": {"text": chunk}}))
             entered.set()
             await release.wait()
-            return 'Include an owner\n\n<json>\n{"passed":false}\n</json>', [], "isolated-review"
+            return f'Include an owner\n\n{opening}\n{{"passed":false}}\n{closing}', [], "isolated-review"
         return 'Complete\n\n<json>\n{"passed":true}\n</json>', [], "isolated-review"
 
     monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
