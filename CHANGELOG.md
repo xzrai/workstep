@@ -4,6 +4,62 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 
 ## Unreleased
 
+## 1.0.31
+
+### Highlights
+
+- Send a new message during automatic chat review to stop the current review and start the next turn. Inspect the captured prompt for completed review and revision messages.
+- Open recent mobile conversations sooner by loading chat history before background connector and quota requests.
+- Diagnose slow requests with separate wait, response-processing, and server timings. Direct connection diagnostics retain both WebRTC and UDP attempt failures.
+
+- Run automatic chat review and revisions through the shared engine adapters. Choose an engine with native sign-in or a configured provider, and see the model reported for each review or revision.
+
+- Turn on automatic review in a regular chat to have a selected model check each response against your instructions and request revisions when needed.
+- Keep roundtable history attributable after a member is removed, place inactive members after active members, and make streamed messages easier to follow.
+- Keep the workbench visible during WebRTC reconnection and show each connection stage, elapsed time, and a retry action if reconnection fails. Zoom in on file and artifact images with a double-click or double-tap.
+- Let users unlink their own GitHub or Google account in the gateway. Administrators can manage linked accounts with password verification and safeguards that preserve a sign-in method.
+- Load website manual translations on demand and show the homepage styles in the initial response.
+- Update the HTML sanitizer used by Mermaid diagrams and rich-text rendering.
+- Dismiss the mobile keyboard after sending a chat message, preserve input-method composition on send, and keep existing replies stable while editing a draft.
+- Keep Android diagnostic logs available when the workbench page does not respond, and offer the native log viewer if the diagnostics screen does not load.
+
+### Downloads
+
+- Build the desktop installers, Android APK, iOS device app, Web bundles, and server source bundle from the same release tag.
+- The Android APK and iOS device app require signing before installation. The legacy mobile client has been retired. The native Android and iOS apps remain available.
+
+<!-- release-commits:start -->
+### Commits
+
+- fix: improve chat review flow and connection diagnostics ([24929bfa](https://github.com/xzregg/workstep/commit/24929bfa896721d2e03fb16b5e9566f250b3ab1f)).
+- release: v1.0.30 ([f1fde57f](https://github.com/xzregg/workstep/commit/f1fde57fa38b6237a0f252c46a20c2f6afe4ee98)).
+- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzregg/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
+- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzregg/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
+- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzregg/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
+- release: v1.0.29 ([0dae719c](https://github.com/xzregg/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
+- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzregg/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
+- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzregg/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
+- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzregg/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
+- feat: automate unified application releases ([f3d1ec91](https://github.com/xzregg/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
+- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzregg/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
+- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzregg/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
+- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzregg/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
+- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzregg/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
+- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzregg/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
+- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzregg/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
+- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzregg/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
+- Merge branch 'dev' ([bf35954e](https://github.com/xzregg/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
+- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzregg/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
+- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzregg/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
+- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzregg/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
+- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzregg/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
+- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzregg/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
+- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzregg/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
+- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzregg/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
+- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzregg/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
+- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzregg/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
+<!-- release-commits:end -->
+
 ## 1.0.30
 
 ### Highlights
