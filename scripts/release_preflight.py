@@ -33,7 +33,7 @@ def inventory(root: Path) -> list[str]:
 
 
 def read_json(path: Path) -> dict:
-    """缺少人工复核记录时返回空对象，由门禁报告缺失而非默认批准。"""
+    """读取扫描工具的 JSON 配置或报告。"""
     return json.loads(path.read_text()) if path.is_file() else {}
 
 
@@ -158,7 +158,6 @@ def run(root: Path, output: Path, mode: str) -> dict:
     report['fonts'] = fonts
     report['findings'].extend(issues)
     if mode == 'full':
-        report['findings'].extend(checks.manual_review(read_json(root / checks.REVIEW_PATH), digest))
         issues, commands = external_checks(root, output)
         issues, accepted = checks.review_dependency_licenses(root, issues, policy.get('reviewed_dependency_licenses', {}))
         report['reviewed_dependency_licenses'] = accepted
@@ -201,7 +200,7 @@ def main() -> int:
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--output', type=Path, default=Path('tmp/release-preflight'))
     parser.add_argument('--mode', choices=('static', 'full'), default='full')
-    parser.add_argument('--source-hash', action='store_true', help='Print the hash used by the manual review record')
+    parser.add_argument('--source-hash', action='store_true', help='Print the source snapshot hash')
     parser.add_argument('--prepare', action='store_true', help='Install frozen audit/application dependencies and verify the gate before scanning')
     args = parser.parse_args()
     root = args.root.resolve()

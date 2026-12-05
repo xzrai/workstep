@@ -3,7 +3,9 @@
 import hashlib
 import io
 import json
+import os
 from argparse import Namespace
+from contextlib import nullcontext
 from pathlib import Path
 import shutil
 import subprocess
@@ -62,6 +64,63 @@ class ReleaseCommandTests(unittest.TestCase):
         self.assertEqual(release.select_version(self.root, None, resume=False), '1.0.29')
         self.assertEqual(release.select_version(self.root, '1.1.0', resume=False), '1.1.0')
 
+    def test_omitted_version_resumes_an_unfinished_release(self):
+        """重复点击同一个按钮应续跑已提交版本，发布完成后才自动加一。"""
+        self.write('apps/desktop/package.json', '{"version":"1.0.29"}\n')
+        state = {'tag': 'v1.0.29', 'version': '1.0.29', 'commit': self.git('rev-parse', 'HEAD')}
+        for stage in ('committed', 'branches_pushed', 'tagged', 'pushed', 'published'):
+            self.write('tmp/releases/v1.0.29/state.json', json.dumps({**state, 'stage': stage}))
+            self.assertEqual(release.select_version(self.root, None, resume=False), '1.0.29')
+        self.write('tmp/releases/v1.0.29/state.json', json.dumps({**state, 'stage': 'complete'}))
+        self.assertEqual(release.select_version(self.root, None, resume=False), '1.0.30')
+
+    def test_release_button_resumes_without_preparing_or_rechecking_the_candidate(self):
+        """模拟快捷按钮重跑；已提交的版本直接进入现有续跑链路。"""
+        self.git('remote', 'add', 'origin', 'https://github.com/owner/repo.git')
+        self.write('apps/desktop/package.json', '{"version":"1.0.29"}\n')
+        state = {'tag': 'v1.0.29', 'version': '1.0.29', 'commit': self.git('rev-parse', 'HEAD'), 'stage': 'pushed'}
+        path = self.root / 'tmp/releases/v1.0.29/state.json'
+        self.write(path.relative_to(self.root), json.dumps(state))
+        args = Namespace(root=self.root, version=None, dry_run=False, prepare_only=False, resume=False)
+        with patch.object(release, 'github_auth', return_value=nullcontext()), patch.object(
+            release, 'command', side_effect=['https://github.com/owner/repo.git', '{"isPrivate":false}'],
+        ), patch.object(release, 'preflight') as audit, patch.object(release, 'finish') as finish:
+            self.assertEqual(release.publish(args), 0)
+        finish.assert_called_once_with(self.root, 'owner/repo', state, path, args)
+        audit.assert_not_called()
+
+    def test_release_lock_rejects_overlap_and_releases_after_exit(self):
+        """另一次执行必须等现有进程持有的锁释放。"""
+        with release.release_lock(self.root):
+            with self.assertRaisesRegex(release.ReleaseError, '发布正在运行'):
+                with release.release_lock(self.root):
+                    self.fail('unexpected concurrent release')
+        with release.release_lock(self.root):
+            pass
+
+    def test_interrupted_release_does_not_leave_an_active_lock(self):
+        """发布进程被强制终止后，操作系统应释放锁。"""
+        script = (
+            "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+            "from release import release_lock; "
+            "lock = release_lock(Path(sys.argv[2])); lock.__enter__(); "
+            "print('locked', flush=True); sys.stdin.read()"
+        )
+        with subprocess.Popen(
+            [sys.executable, '-c', script, str(Path(release.__file__).parent), str(self.root)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        ) as child:
+            try:
+                self.assertEqual(child.stdout.readline().strip(), 'locked')
+                with self.assertRaisesRegex(release.ReleaseError, '发布正在运行'):
+                    with release.release_lock(self.root):
+                        self.fail('unexpected concurrent release')
+            finally:
+                child.kill()
+                child.wait(timeout=5)
+        with release.release_lock(self.root):
+            pass
+
     def test_changelog_uses_english_commits_without_an_llm(self):
         """中文提交保留可追溯链接，不能生成不合规范的中文发布正文。"""
         body = release.notes_from_commits([('a' * 40, 'Fix streaming'), ('b' * 40, '修复聊天')], 'owner/repo')
@@ -71,6 +130,23 @@ class ReleaseCommandTests(unittest.TestCase):
         updated = release.prepare_changelog((self.root / 'CHANGELOG.md').read_text(), '1.0.29', body)
         self.assertEqual(updated.count('## 1.0.29\n'), 1)
         self.assertEqual(release.prepare_changelog(updated, '1.0.29', body), updated)
+
+    def test_release_notes_list_commits_after_previous_tag_and_preserve_manual_text(self):
+        """上一版本的提交不重复列出，更新提交列表时保留手写说明。"""
+        self.git('tag', 'v1.0.28')
+        self.git('commit', '--allow-empty', '-m', 'Fix connection recovery')
+        body = release.commit_notes(self.root, 'owner/repo', 'v1.0.28', 'HEAD')
+        self.assertIn('Fix connection recovery', body)
+        self.assertNotIn('Initial release source', body)
+        original = '# Changelog\n\n## Unreleased\n\n- Handwritten notes.\n'
+        prepared = release.prepare_changelog(original, '1.0.29', body)
+        self.assertIn('- Handwritten notes.', prepared)
+        self.assertIn('Fix connection recovery', prepared)
+        self.assertEqual(prepared, release.prepare_changelog(prepared, '1.0.29', body))
+        revised = release.prepare_changelog(prepared, '1.0.29', '- New commit link')
+        self.assertIn('- Handwritten notes.', revised)
+        self.assertIn('- New commit link', revised)
+        self.assertNotIn('Fix connection recovery', revised)
 
     def test_native_versions_only_advance_build_numbers_once(self):
         """重复准备同一版本不能重复增加 Android 和 iOS 构建号。"""
@@ -98,6 +174,35 @@ class ReleaseCommandTests(unittest.TestCase):
             self.assertNotIn(forbidden, serialized)
         self.assertIn('<repo>', serialized)
 
+    def test_github_auth_reuses_git_helper_only_for_gh(self):
+        """缺少 gh 登录时使用目标仓库的 Git 凭据，向其他子进程隔离凭据。"""
+        token = 'fixture-' + 'git-helper-token'
+        failure = subprocess.CompletedProcess([], 1, '', f'error {token}')
+        with patch.dict(os.environ, {}, clear=True), patch.object(release.subprocess, 'run', side_effect=[
+            failure, subprocess.CompletedProcess([], 0, f'username=fixture\npassword={token}\n', ''),
+            failure, subprocess.CompletedProcess([], 0, 'ok', ''),
+        ]) as run:
+            with release.github_auth(self.root, 'owner/repo'):
+                with self.assertRaises(release.ReleaseError) as error:
+                    release.command(self.root, 'gh', 'api', 'repos/owner/repo')
+                self.assertNotIn(token, str(error.exception))
+                self.assertNotIn('GH_TOKEN', os.environ)
+            release.command(self.root, 'gh', 'api', 'repos/owner/repo')
+        probe, helper, gh, after = run.call_args_list
+        self.assertEqual(probe.args[0], ['gh', 'auth', 'status', '--hostname', 'github.com', '--active'])
+        self.assertEqual(helper.args[0], ['git', 'credential', 'fill'])
+        self.assertEqual(helper.kwargs['input'], 'url=https://github.com/owner/repo.git\n\n')
+        self.assertEqual(helper.kwargs['env']['GIT_TERMINAL_PROMPT'], '0')
+        self.assertEqual(gh.kwargs['env']['GH_TOKEN'], token)
+        self.assertNotIn('GH_TOKEN', after.kwargs['env'])
+
+    def test_github_auth_keeps_existing_gh_authentication(self):
+        """GitHub CLI 已登录时不调用 Git 凭据助手。"""
+        with patch.object(release.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run:
+            with release.github_auth(self.root, 'owner/repo'):
+                pass
+        self.assertEqual(run.call_count, 1)
+
     def test_native_validation_does_not_partially_write(self):
         """iOS 配置不一致时，Android 的构建号也不能被提前增加。"""
         original = "versionCode 91\nversionName '1.0.90'\n"
@@ -108,15 +213,14 @@ class ReleaseCommandTests(unittest.TestCase):
         self.assertEqual((self.root / 'apps/android/app/build.gradle').read_text(), original)
 
     def test_checked_git_tree_matches_source_hash(self):
-        """真正提交的树必须与审核过的内容相同，包括人工复核记录。"""
-        self.write('.github/release-review.json', '{"reviewer":"Maintainer"}')
+        """真正提交的树必须与自动检查覆盖的内容相同。"""
+        self.write('app.txt', 'release source')
         self.git('add', '.')
         tree = self.git('write-tree')
-        digest, review = release.git_snapshot(self.root, tree)
-        self.assertEqual(digest, release.working_snapshot(self.root)[0])
-        self.assertEqual(review, hashlib.sha256(b'{"reviewer":"Maintainer"}').hexdigest())
+        digest = release.git_snapshot(self.root, tree)
+        self.assertEqual(digest, release.working_snapshot(self.root))
         self.write('apps/desktop/package.json', '{"version":"9.9.9"}')
-        self.assertNotEqual(digest, release.working_snapshot(self.root)[0])
+        self.assertNotEqual(digest, release.working_snapshot(self.root))
 
     def test_retention_never_deletes_drafts_or_newest_versions(self):
         """默认保留四个正式版本，不清理其他正在构建的草稿。"""
@@ -161,8 +265,8 @@ class ReleaseCommandTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertFalse(any('commit' in call or 'push' in call or 'tag' in call for call in calls))
 
-    def test_prepare_candidate_is_local_and_idempotent(self):
-        """真实运行版本准备两次，无须认证，不提交或改 Tag，并保持全部应用一致。"""
+    def test_prepare_candidate_then_publish_without_local_review_file(self):
+        """准备版本可重复执行，实际发布直接运行自动检查并提交候选。"""
         self.git('remote', 'add', 'origin', 'https://github.com/owner/repo.git')
         self.git('branch', 'main')
         for ref in ('origin/main', 'origin/dev'):
@@ -192,23 +296,46 @@ class ReleaseCommandTests(unittest.TestCase):
         self.assertEqual(self.git('tag', '--list'), '')
         release.validate_application_versions(self.root, '1.0.29')
 
-    def test_review_record_cannot_change_during_preflight(self):
-        """检查源码时也绑定人工记录本身，避免扫描期间替换批准内容。"""
-        self.write('.github/release-review.json', '{"reviewer":"Maintainer"}')
+        self.git('tag', 'v1.0.28', head)
+        real_command = release.command
+
+        def local_command(root, *argv):
+            """模拟 GitHub 只读查询，版本准备和候选提交使用真实 Git。"""
+            if argv[:3] == ('git', 'fetch', 'origin'):
+                return ''
+            if argv[:3] == ('gh', 'repo', 'view'):
+                return '{"isPrivate":false}'
+            if argv[:3] == ('gh', 'release', 'view'):
+                return '{"tagName":"v1.0.28"}'
+            return real_command(root, *argv)
+
+        args.prepare_only = False
+        with patch.object(release, 'github_auth', return_value=nullcontext()), patch.object(
+            release, 'command', side_effect=local_command,
+        ), patch.object(release, 'preflight', side_effect=lambda root, _output: release.working_snapshot(root)) as audit, \
+                patch.object(release, 'finish') as finish, patch('sys.stdout', new_callable=io.StringIO):
+            self.assertEqual(release.publish(args), 0)
+        audit.assert_called_once()
+        finish.assert_called_once()
+        self.assertEqual(self.git('log', '-1', '--format=%s'), 'release: v1.0.29')
+
+    def test_source_cannot_change_during_preflight(self):
+        """本地预检报告通过后，发布仍须核对同一份源码。"""
+        self.write('app.txt', 'original')
         output = self.root / 'tmp/audit'
-        digest = release.working_snapshot(self.root)[0]
+        digest = release.working_snapshot(self.root)
 
         def runner(_command, **_kwargs):
-            """模拟工具报告通过，但复核记录被另一进程改写。"""
+            """模拟工具报告通过，但源码被另一进程改写。"""
             (output / 'report.json').write_text(json.dumps({'release_ready': True, 'source_sha256': digest}))
-            self.write('.github/release-review.json', '{"reviewer":"Changed"}')
+            self.write('app.txt', 'changed')
             return 0
 
         with self.assertRaises(release.ReleaseError):
             release.preflight(self.root, output, runner=runner)
 
-    def test_main_is_pushed_before_tag_is_created(self):
-        """使用本地裸仓库验证发布顺序：先远端 main，再基于 main 切 Tag。"""
+    def test_main_is_pushed_before_tag_is_created_and_release_is_published(self):
+        """使用本地裸仓库和模拟 GitHub 验证分支、Tag、验收、公开及清理的顺序。"""
         remote = self.root / 'tmp/origin.git'
         remote.parent.mkdir()
         self.git('init', '--bare', str(remote))
@@ -219,21 +346,56 @@ class ReleaseCommandTests(unittest.TestCase):
         self.git('add', 'release.txt')
         self.git('commit', '-m', 'Release candidate')
         sha = self.git('rev-parse', 'HEAD')
-        state = {'tag': 'v1.0.29', 'commit': sha, 'stage': 'committed'}
+        state = {'tag': 'v1.0.29', 'commit': sha, 'stage': 'committed', 'baseline': 'v1.0.28'}
         path = self.root / 'tmp/state.json'
         real_command = release.command
+        steps = []
 
         def checked_command(root, *args):
             """切 Tag 的瞬间检查 main 已推送，且显式以 main 为标签来源。"""
             if args[:3] == ('git', 'tag', '-a'):
                 self.assertEqual(args[-1], 'main')
                 self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/main').split()[0], sha)
+                steps.append('tag')
+            if args[:3] == ('gh', 'workflow', 'run'):
+                if args[3] == 'pages.yml':
+                    self.assertEqual(args[6:], ('--ref', 'main', '-f', 'release_tag=v1.0.29', '-f', f'release_sha={sha}'))
+                steps.append('dispatch')
+                return ''
+            if args[:3] == ('gh', 'release', 'edit'):
+                steps.append('public')
+                return ''
+            if args[:2] == ('gh', 'api'):
+                return json.dumps([[{'tag_name': f'v1.0.{number}', 'draft': False,
+                                     'published_at': f'2026-12-{number:02d}T00:00:00Z'}
+                                    for number in range(25, 30)]])
+            if args[:3] == ('gh', 'release', 'delete'):
+                steps.append(('delete', args[3]))
+                return ''
             return real_command(root, *args)
 
+        def completed_run(_root, _repo, workflow, _tag, _sha, event, _timeout, *, title=None):
+            """工作流验收入口只能读取已经推送的同一个 Tag。"""
+            self.assertEqual(self.git('ls-remote', 'origin', 'refs/tags/v1.0.29^{}').split()[0], sha)
+            if workflow == 'pages.yml':
+                self.assertEqual(event, 'workflow_dispatch')
+                self.assertEqual(title, f'Pages v1.0.29 ({sha})')
+            steps.append(workflow)
+            return 1
+
+        def verified_assets(*_args):
+            """通过制品校验后才能公开构建完成的草稿。"""
+            steps.append('assets')
+            return {'isDraft': True}
+
         with patch.object(release, 'command', side_effect=checked_command), \
-                patch.object(release, 'wait_run', return_value=1), \
-                patch.object(release, 'verify_assets', return_value={}), patch('sys.stdout', new_callable=io.StringIO):
-            release.finish(self.root, 'owner/repo', state, path, Namespace(timeout=1, draft_only=True))
+                patch.object(release, 'wait_run', side_effect=completed_run), \
+                patch.object(release, 'verify_assets', side_effect=verified_assets), patch('sys.stdout', new_callable=io.StringIO):
+            release.finish(self.root, 'owner/repo', state, path, Namespace(timeout=1, draft_only=False, keep=4))
+        self.assertEqual(steps, ['tag', release.BUILD_WORKFLOW, 'assets', 'dispatch', 'linux-desktop-acceptance.yml',
+                                 'dispatch', 'pages.yml', 'assets', 'public', ('delete', 'v1.0.25')])
+        self.assertEqual(json.loads(path.read_text())['stage'], 'complete')
+        self.assertTrue(json.loads(path.read_text())['pages_dispatched'])
         self.assertEqual(self.git('rev-parse', 'main'), sha)
         self.assertEqual(self.git('rev-parse', 'v1.0.29^{}'), sha)
         self.assertEqual(self.git('ls-remote', 'origin', 'refs/tags/v1.0.29^{}').split()[0], sha)
@@ -252,6 +414,20 @@ class ReleaseCommandTests(unittest.TestCase):
         with self.assertRaises(release.ReleaseError):
             release.finish(self.root, 'owner/repo', state, self.root / 'tmp/state.json', Namespace(timeout=1, draft_only=True))
         self.assertEqual(self.git('tag', '--list'), '')
+
+    def test_pages_wait_matches_main_dispatch_of_the_exact_release_source(self):
+        """官网工作流的运行提交可以晚于发布 Tag，通过标题核对实际发布源码。"""
+        title = 'Pages v1.0.29 (release-sha)'
+        runs = [
+            {'databaseId': 11, 'headBranch': 'main', 'displayTitle': 'Pages v1.0.29 (other-sha)'},
+            {'databaseId': 12, 'headBranch': 'other', 'displayTitle': title},
+            {'databaseId': 13, 'headBranch': 'main', 'headSha': 'newer-main', 'displayTitle': title,
+             'status': 'completed', 'conclusion': 'success', 'url': 'https://example.test/run'},
+        ]
+        with patch.object(release, 'command', return_value=json.dumps(runs)), patch('sys.stdout', new_callable=io.StringIO):
+            self.assertEqual(release.wait_run(
+                self.root, 'owner/repo', 'pages.yml', 'v1.0.29', 'release-sha', 'workflow_dispatch', 1, title=title,
+            ), 13)
 
 
 if __name__ == '__main__':

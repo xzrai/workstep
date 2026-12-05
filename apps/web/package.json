@@ -54,7 +54,7 @@
     "vite": "^8.1.1"
   },
   "resolutions": {
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "mermaid/katex": "^0.18.2"
   },
   "volta": {

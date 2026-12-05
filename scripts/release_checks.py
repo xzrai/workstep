@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-from datetime import date
 from functools import lru_cache
 import hashlib
 import json
@@ -11,7 +10,6 @@ import re
 import subprocess
 from pathlib import Path
 
-MANUAL_CHECKS = ('dead_code', 'fonts', 'routes', 'comments', 'licenses', 'vulnerabilities')
 LANGUAGES = {'.py': 'python', '.ts': 'typescript', '.tsx': 'tsx', '.js': 'javascript',
              '.jsx': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript',
              '.java': 'java', '.swift': 'swift', '.sh': 'bash', '.ps1': 'powershell'}
@@ -24,7 +22,6 @@ WRAPPERS = {'export_statement', 'lexical_declaration', 'variable_declarator',
             'variable_declaration', 'decorated_definition', 'assignment', 'expression_statement'}
 CHINESE = re.compile(r'[\u3400-\u9fff]')
 FONT_EXTENSIONS = {'.ttf', '.otf', '.woff', '.woff2', '.eot', '.ttc'}
-REVIEW_PATH = '.github/release-review.json'
 
 
 def file_hash(path: Path) -> str:
@@ -33,9 +30,9 @@ def file_hash(path: Path) -> str:
 
 
 def source_digest(root: Path, paths: list[str]) -> str:
-    """绑定源码、策略和锁文件；复核记录本身不参与摘要，避免循环依赖。"""
+    """绑定源码、策略和锁文件的内容。"""
     digest = hashlib.sha256()
-    for path in sorted(set(paths) - {REVIEW_PATH}):
+    for path in sorted(set(paths)):
         target = root / path
         if target.is_symlink():
             raise ValueError(f'Symlink requires review: {path}')
@@ -194,23 +191,6 @@ def font_inventory(root: Path, paths: list[str], reviews: dict) -> tuple[list[di
         if re.search(r'fonts\.(?:googleapis|gstatic)\.com|@font-face\s*\{[^}]*https?://', text, re.I | re.S):
             issues.append({'kind': 'remote_font_requires_vendoring', 'path': path})
     return fonts, issues
-
-
-def manual_review(review: dict, digest: str) -> list[dict]:
-    """验证具名人工复核及逐项证据，源码变化后旧记录自动失效。"""
-    issues = []
-    try:
-        valid_date = date.fromisoformat(str(review.get('reviewed_at', ''))) <= date.today()
-    except ValueError:
-        valid_date = False
-    if (review.get('source_sha256') != digest or not str(review.get('reviewer', '')).strip()
-            or not valid_date):
-        issues.append({'kind': 'manual_review_missing_or_stale'})
-    for name in MANUAL_CHECKS:
-        item = review.get('checks', {}).get(name, {})
-        if item.get('approved') is not True or not str(item.get('evidence', '')).strip():
-            issues.append({'kind': 'manual_review_incomplete', 'check': name})
-    return issues
 
 
 def trivy_findings(report: dict) -> list[dict]:

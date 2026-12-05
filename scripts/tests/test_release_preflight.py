@@ -1,6 +1,5 @@
-"""发布前检查必须发现缺口，不能把工具失败或过期复核当成通过。"""
+"""发布前检查必须发现缺口和扫描期间的源码变化。"""
 
-import json
 from pathlib import Path
 import sys
 import tempfile
@@ -70,21 +69,6 @@ class ReleaseChecksTests(unittest.TestCase):
         self.write(font, 'different font')
         self.assertTrue(checks.font_inventory(self.root, [font, license_path, css], review)[1])
 
-    def test_manual_review_is_invalidated_by_source_changes(self):
-        """复核记录只认可完全相同的源码内容。"""
-        source = self.write('app.py', '# source')
-        digest = checks.source_digest(self.root, [source])
-        review = {'source_sha256': digest, 'reviewer': 'Maintainer', 'reviewed_at': '2026-12-04',
-                  'checks': {name: {'approved': True, 'evidence': 'review record'} for name in checks.MANUAL_CHECKS}}
-        self.assertFalse(checks.manual_review(review, digest))
-        self.write(source, '# changed')
-        self.assertTrue(checks.manual_review(review, checks.source_digest(self.root, [source])))
-        review['checks']['fonts']['approved'] = False
-        self.assertTrue(checks.manual_review(review, digest))
-        review['checks']['fonts']['approved'] = True
-        review['reviewed_at'] = '2999-01-01'
-        self.assertTrue(checks.manual_review(review, digest))
-
     def test_trivy_reports_unknown_licenses_and_high_vulnerabilities(self):
         """许可证缺失和高危漏洞不能依靠退出码被遗漏。"""
         report = {'Results': [{'Target': 'yarn.lock', 'Packages': [
@@ -129,19 +113,15 @@ class ReleaseChecksTests(unittest.TestCase):
         self.assertEqual(execute.call_count, 1)
 
     def test_source_change_during_full_audit_invalidates_approval(self):
-        """扫描期间发生改动时，先前有效的人工记录也不能批准新源码。"""
+        """扫描期间发生改动时，必须以同一份源码重新检查。"""
         source = self.write('app.py', '# old')
-        digest = checks.source_digest(self.root, [source])
-        review = {'source_sha256': digest, 'reviewer': 'Maintainer', 'reviewed_at': '2026-12-04',
-                  'checks': {name: {'approved': True, 'evidence': 'review record'} for name in checks.MANUAL_CHECKS}}
-        self.write(checks.REVIEW_PATH, json.dumps(review))
 
         def change_source(*_args):
             """模拟另一会话在扫描尚未完成时修改源码。"""
             self.write(source, '# new')
             return [], []
 
-        with patch.object(preflight, 'inventory', return_value=[source, checks.REVIEW_PATH]), \
+        with patch.object(preflight, 'inventory', return_value=[source]), \
                 patch.object(preflight, 'external_checks', side_effect=change_source):
             result = preflight.run(self.root, self.root, 'full')
         self.assertFalse(result['release_ready'])
@@ -152,6 +132,14 @@ class ReleaseChecksTests(unittest.TestCase):
         with patch.object(preflight, 'inventory', return_value=[]):
             result = preflight.run(self.root, self.root, 'static')
         self.assertFalse(result['release_ready'])
+
+    def test_full_preflight_requires_automatic_checks_only(self):
+        """本地全量检查不需要人工记录，真实检查发现仍阻断发布。"""
+        with patch.object(preflight, 'inventory', return_value=[]), patch.object(
+            preflight, 'external_checks', side_effect=[([], []), ([{'kind': 'vulnerability'}], [])],
+        ):
+            self.assertTrue(preflight.run(self.root, self.root, 'full')['release_ready'])
+            self.assertFalse(preflight.run(self.root, self.root, 'full')['release_ready'])
 
     def test_every_release_job_is_transitively_gated(self):
         """真实工作流中的镜像和安装包任务必须经过统一校验任务。"""
@@ -167,6 +155,20 @@ class ReleaseChecksTests(unittest.TestCase):
             return any(gated(parent) for parent in needs)
 
         self.assertTrue(all(gated(name) for name in jobs))
+        self.assertEqual(jobs['publish-draft']['environment'], 'release')
+
+    def test_pages_release_builds_tag_from_main_dispatch(self):
+        """官网部署遵守 main 分支限制，并核对 Tag 的实际提交。"""
+        import yaml
+        workflow = yaml.load((SCRIPTS.parent / '.github/workflows/pages.yml').read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(workflow['on']['push']['branches'], ['main'])
+        self.assertNotIn('tags', workflow['on']['push'])
+        self.assertEqual(set(workflow['on']['workflow_dispatch']['inputs']), {'release_tag', 'release_sha'})
+        steps = workflow['jobs']['deploy']['steps']
+        self.assertIn("format('refs/tags/{0}', inputs.release_tag)", steps[0]['with']['ref'])
+        self.assertIn('refs/heads/main', steps[1]['run'])
+        self.assertIn('test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"', steps[1]['run'])
+        self.assertIn('git merge-base --is-ancestor HEAD FETCH_HEAD', steps[1]['run'])
 
 
 if __name__ == '__main__':

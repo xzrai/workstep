@@ -1022,6 +1022,10 @@ UDP 多端口诊断（APK 1.0.74）：`UdpMultiProbe.java` 拥有最多 256 个�
 APK 1.0.79 的「IPv4 直连测试」默认选择 UDP。`UdpMultiProbe.prepare` 对两个本地套接字各做两处 STUN 观察，`TcpProbeBridge` / `tcpProbeClient.ts` 将去重后的同 IP 端口列表随 offer 传给 `client.py::_run_udp_probe`。后台校验最多四个候选，兼容旧版单端口，`udp_multi_probe.py` 等速轮询后锁定认证来源。诊断回传候选数和实际对端。回归见 `test_second_observed_port_opens_the_only_bidirectional_path`、`udpMultiProbeClient.test.ts`。
 ## 发布前自动化门禁
 
-入口 `scripts/release_preflight.py`；纯规则由 `scripts/release_checks.py` 持有，JS/TS 注释解析归 `scripts/release_function_comments.mjs`，工具版本、锁文件、Knip 入口和逐项复核策略位于 `scripts/release-audit/`。输出统一写入根 `tmp/release-preflight/`，人工复核记录固定为 `.github/release-review.json` 并绑定源码内容摘要。`.github/workflows/desktop-release.yml` 的 `validate` 在任何打包／推送镜像前调用完整门禁，失败时上传证据。行为测试入口为 `scripts/tests/test_release_preflight.py`；使用流程及覆盖限制见 [发布规范](../releasing.md#统一发布前检查)。
+入口 `scripts/release_preflight.py`；纯规则由 `scripts/release_checks.py` 持有，JS/TS 注释解析归 `scripts/release_function_comments.mjs`，工具版本、锁文件、Knip 入口和逐项复核策略位于 `scripts/release-audit/`。输出统一写入根 `tmp/release-preflight/`，检查报告绑定源码内容摘要，人工复核使用 GitHub `release` 环境审批。`.github/workflows/desktop-release.yml` 的 `validate` 在任何打包／推送镜像前调用完整门禁，失败时上传证据。行为测试入口为 `scripts/tests/test_release_preflight.py`；使用流程及覆盖限制见 [发布规范](../releasing.md#统一发布前检查)。
 
 一键发布入口 `scripts/release.py` 持有可选版本号（省略时补丁号递增并复用候选）、Android/iOS 幂等构建号、源码快照核对、dev/main 原子推送后从 main 创建不可变 Tag、工作流等待、清单校验及最新四个公开 Release 保留策略；`scripts/sync-app-version.cjs --all-apps` 同步其他应用元数据，保留共享库版本。`scripts/package_application_bundles.py` 复用 `package_payload.py` 生成 Web／过滤服务端源码包和九应用清单，桌面发布工作流额外构建未签名 iOS 设备包，Pages 支持 Tag 部署。`scripts/release_privacy.py` 统一隐藏日志中的个人目录和凭据，不写入认证配置。行为回归：`scripts/tests/test_release_command.py`、`test_application_bundles.py`、`sync-app-version.test.cjs`；项目发布快捷按钮通过 `scripts/release-action.sh` 调用同一发布入口。
+
+`scripts/release.py::github_auth` 优先使用 GitHub CLI 的现有认证，否则调用 Git 凭据助手查询 origin 对应的 GitHub 仓库。回退凭据仅用于本次发布的 `gh` 子进程，Git 和前置检查保持各自的运行环境。覆盖见 `scripts/tests/test_release_command.py` 的认证回退和脱敏测试。
+
+`release_lock` 在选择版本前取得随进程退出自动释放的文件锁。`commit_notes` 和 `prepare_changelog` 将上一个正式发布后的提交加入描述并保留手写内容；`select_version` 和 `publish_version` 让快捷按钮续跑已提交的候选。并发点击、中断释放、提交列表及按钮续跑由 `scripts/tests/test_release_command.py` 覆盖。

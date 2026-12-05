@@ -8,7 +8,7 @@ draft release.
 
 ## 一键发布
 
-入口为 `scripts/release.py`，不调用 LLM。一次性安装 Git、GitHub CLI、Node 24、Python 3.12、Yarn、uv、Docker，并通过 `gh auth login` 登录具有仓库发布权限的账号。脚本自动读取 origin，不需要填写仓库、令牌或个人目录。
+入口为 `scripts/release.py`，不调用 LLM。一次性安装 Git、GitHub CLI、Node 24、Python 3.12、Yarn、uv、Docker。脚本从 origin 识别仓库，优先使用 GitHub CLI 的现有认证，也可复用该仓库的本机 Git 凭据。两者都不可用时，通过 `gh auth login --hostname github.com` 登录具有仓库发布权限的账号。
 
 ```bash
 # 自动递增补丁版本，一键发布（例如 1.0.28 → 1.0.29）。
@@ -17,27 +17,27 @@ python scripts/release.py --include-worktree
 # 只查看计划，不改文件、不登录 GitHub、不提交或推送。
 python scripts/release.py --dry-run
 
-# 准备版本和变更日志，供人工复核；未提交、未推送，也不需要 GitHub 登录。
+# 单独准备版本和变更日志；未提交、未推送，也不需要 GitHub 登录。
 python scripts/release.py 1.0.29 --include-worktree --prepare-only
 
-# 完成下文的具名人工复核后，一键发布。
+# 指定版本，一键执行自动检查、提交、打包和发布。
 python scripts/release.py 1.0.29 --include-worktree
 
-# 网络中断或 CI 重跑成功后，继续同一个 Tag，不重新增加构建号。
+# 网络中断或 CI 重跑成功后，可再次点击发布，也可显式续跑同一个 Tag。
 python scripts/release.py 1.0.29 --resume
 ```
 
 从 `dev` 执行。`--include-worktree` 明确包含本批所有未忽略的工作区修改；未指定时，有未提交改动就停止。`apps/mobile` 已退役，不恢复、不参与版本同步或发布。main 和远端分支必须可快进到 dev，否则先解决分支分歧；脚本不会强推或自动解决冲突。
 
-流程为：统一版本与原生构建号 → 准备英文 CHANGELOG → 完整前置检查 → 核对暂存树与已检查源码一致 → 提交 → 快进 main → 原子推送 main、dev → 确认远端 main 提交 → 从 main 创建并推送不可变 Tag → 仅检出该 Tag 打包 → 核对清单和 SHA-256 → Linux 安装升级验收及 Tag 官网部署 → 公开 Release → 默认只保留最新四个公开 Release。main 推送失败时不创建 Tag，CI 另行校验 Tag 提交属于远端 main 历史。清理删除旧 Release 及其附件，保留 Git Tag 和草稿；`--keep` 可在 1–4 之间调整保留数量。`--draft-only` 在草稿包就绪后停止。
+流程为：统一版本与原生构建号 → 生成英文 CHANGELOG 及自上一个正式发布以来的提交列表 → 完整前置检查 → 核对暂存树与已检查源码一致 → 提交 → 快进 main → 原子推送 main、dev → 确认远端 main 提交 → 从 main 创建并推送不可变 Tag → 仅检出该 Tag 打包 → 核对清单和 SHA-256 → Linux 安装升级验收及 Tag 官网部署 → 公开 Release → 默认只保留最新四个公开 Release。main 推送失败时不创建 Tag，CI 另行校验 Tag 提交属于远端 main 历史。清理删除旧 Release 及其附件，保留 Git Tag 和草稿；`--keep` 可在 1–4 之间调整保留数量。`--draft-only` 在草稿包就绪后停止。
 
-版本号可省略，默认在当前统一版本的补丁位加一；显式传入版本时按指定值处理。已有同一 HEAD 的已准备候选版本会复用，避免连续点击导致版本或原生构建号反复增加。上次已提交但尚未完成发布时停止并提示 `--resume`，不另起新版本。项目“发布新版本”快捷按钮以项目根目录为工作目录、保留点击确认，调用 `scripts/release-action.sh` → `python scripts/release.py --include-worktree`，不依赖 LLM。
+版本号可省略，默认在当前统一版本的补丁位加一；显式传入版本时按指定值处理。项目“发布新版本”快捷按钮以项目根目录为工作目录、保留点击确认，调用 `scripts/release-action.sh` → `python scripts/release.py --include-worktree`。同一候选继续使用原版本和原生构建号。上次已提交但尚未完成发布时，再点击按钮会续跑原版本。本机已有发布进程时，重复点击提示查看原任务。发布进程退出时，操作系统会释放锁。
 
-所有应用从同一 Tag 构建：Windows/macOS/Linux 桌面包、Android 未签名 APK、iOS 未签名设备 `.app.zip`、Web 两种模式、Gateway Web、官网及包含 daemon/Gateway/独立信令服务的过滤源码包。Docker 镜像仍通过现有多架构任务发布到 GHCR。`WorkStep-release-manifest.json` 记录版本、源码提交和九个应用的附件映射；共享库保留自身版本。iOS 包需要自行签名及描述文件，**不是可直接安装的 IPA**，脚本不上传 App Store。
+所有应用从同一 Tag 构建：Windows/macOS/Linux 桌面包、Android 未签名 APK、iOS 未签名设备 `.app.zip`、Web 两种模式、Gateway Web、官网及包含 daemon/Gateway/独立信令服务的过滤源码包。官网部署从 `main` 调度 Pages 工作流，检出并校验同一个 Tag 和源码提交，遵守 `github-pages` 环境只允许 `main` 部署的规则。Docker 镜像仍通过现有多架构任务发布到 GHCR。`WorkStep-release-manifest.json` 记录版本、源码提交和九个应用的附件映射；共享库保留自身版本。iOS 包需要自行签名及描述文件，**不是可直接安装的 IPA**，脚本不上传 App Store。
 
-检查是发布的必经步骤，没有跳过参数。先 `--prepare-only` 再按下文填写复核记录，可避免版本变更使复核摘要失效；重复准备同一版本不会重复增加原生构建号。CI 的 `release` / `github-pages` Environment 如配置了人工批准，仍须在 GitHub 批准，脚本会等待。CI 失败时保留原 Tag，在 GitHub 对同一提交重跑任务，成功后 `--resume`；源码修复应使用新版本，不移动已推送 Tag。
+点击按钮会直接准备候选并执行完整扫描。仓库的 `release` Environment 承接人工复核，维护者可查看工作流上传的脱敏检查报告与构建证据，脚本会等待 GitHub 审批。CI 失败时保留原 Tag，在 GitHub 对同一提交重跑任务，成功后再点击发布；源码修复应使用新版本，不移动已推送 Tag。
 
-认证交由 Git credential helper、GitHub CLI 和 CI 自带 `GITHUB_TOKEN`，脚本不保存或生成令牌、签名密钥，不读取个人 `.env`、SSH 密钥或 Xcode 签名配置。路径根据脚本和 Git 运行时确定，未硬编码个人绝对目录；日志隐藏当前仓库／用户目录、凭据 URL 和已识别令牌。状态与脱敏报告只放在已忽略的根 `tmp/releases/`；预检报告不上传为公开 Release 附件，CI 审计附件上传前再次脱敏。安装包在干净 CI 检出中构建，并沿用发布内容过滤及密钥检查。
+本机发布回退使用 Git 凭据助手时，凭据只传给本次发布的 `gh` 子进程。CI 继续使用自带的 `GITHUB_TOKEN`。脚本不保存或生成令牌和签名密钥，不读取个人 `.env`、SSH 密钥或 Xcode 签名配置。路径根据脚本和 Git 运行时确定，未硬编码个人绝对目录；日志隐藏当前仓库／用户目录、凭据 URL 和已识别令牌。状态与脱敏报告只放在已忽略的根 `tmp/releases/`；预检报告不上传为公开 Release 附件，CI 审计附件上传前再次脱敏。安装包在干净 CI 检出中构建，并沿用发布内容过滤及密钥检查。
 
 ## 统一发布前检查
 
@@ -55,7 +55,7 @@ python scripts/release_preflight.py --prepare --mode full
 # 日常离线静态预检；首次解析器缓存准备仍需要网络。
 uv run --project scripts/release-audit --frozen python scripts/release_preflight.py --mode static
 
-# 正式发布门禁：静态检查、死代码、源码安全、许可证、漏洞、密钥历史及人工复核。
+# 正式发布门禁：静态检查、死代码、源码安全、许可证、漏洞和密钥历史。
 uv run --project scripts/release-audit --frozen python scripts/release_preflight.py --mode full
 ```
 
@@ -74,17 +74,9 @@ uv run --project scripts/release-audit --frozen python scripts/release_preflight
 
 ### 人工复核与发布顺序
 
-1. 先运行预检，修复报告中的问题；按需删除确认废弃的代码、字体和路由，补写有意义的中文注释，并同步测试。已有缺口不会生成宽泛基线或自动豁免。
-2. 将 `.github/release-review.example.json` 复制为 `.github/release-review.json`。维护者填写姓名、真实日期、六项 `approved` 与各自证据。使用下列命令取得当前内容摘要，写入 `source_sha256`：
-
-   ```bash
-   uv run --project scripts/release-audit --frozen python scripts/release_preflight.py --source-hash
-   ```
-
-   该摘要覆盖源码、锁文件、策略及其他 Git 文件，只排除复核记录本身；任何内容修改都要重新检查、更新复核。JSON 是具名复核记录，不是数字签名，应通过受保护分支的维护者审查确认；脚本不会替人签字。
-3. 完整门禁通过后，将源码、版本号、变更日志和复核记录一起提交、合并 main，再创建并推送与统一应用版本一致的 `vX.Y.Z` 标签。不要在完成复核后再改版本或变更日志，否则摘要会失效。
-4. 推送标签自动执行现有 GitHub 流程：门禁 → 镜像／各平台打包与安装验收 → 校验和与 SBOM → GitHub 草稿。失败报告以 `release-preflight` artifact 保留。手工调度旧标签同样需要该标签包含检查脚本和有效复核记录，不通过移动旧标签补齐。
-5. 维护者在提交复核记录前完成本文要求的资源与脱敏截图复核；脚本等待现有平台验收通过才公开。需要先人工安装候选包时用 `--draft-only`，完成验收后 `--resume`；脚本不会生成个人验收声明。
+1. 按钮运行自动预检。遇到问题时按报告修复，确认废弃的代码、字体和路由后再清理，并补写有效的中文注释。
+2. 自动检查通过后，脚本核对待提交树的源码摘要，推送版本提交及 `vX.Y.Z` 标签。CI 对该 Tag 再次运行检查，并将脱敏证据上传为 `release-preflight` artifact。
+3. 维护者在该次 GitHub 工作流的 `release` Environment 审批中复核资源、授权、脱敏截图和构建证据。脚本等待审批及平台验收后公开版本。需要先人工安装候选包时可用 `--draft-only`。
 
 工具行为参考：[Knip 入口与生产模式](https://knip.dev/features/production-mode)、[Trivy 许可证扫描](https://trivy.dev/docs/latest/guide/scanner/license/)、[Bandit 检查级别](https://bandit.readthedocs.io/en/latest/man/bandit.html)。
 

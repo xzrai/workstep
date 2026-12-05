@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
+import errno
 import hashlib
+import html
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -15,12 +19,13 @@ import time
 import tomllib
 from urllib.parse import urlparse
 
-from release_checks import REVIEW_PATH, source_digest
+from release_checks import source_digest
 from release_preflight import inventory
 from release_privacy import safe_text, run_sanitized
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_WORKFLOW = 'desktop-release.yml'
+_GITHUB_TOKEN: ContextVar[str] = ContextVar('release_github_token', default='')
 REQUIRED_ASSETS = {
     'WorkStep-windows-x64.exe', 'WorkStep-macos-arm64.dmg', 'WorkStep-macos-x64.dmg',
     'WorkStep-macos-arm64.zip', 'WorkStep-macos-x64.zip', 'WorkStep-linux-x64.AppImage',
@@ -36,10 +41,44 @@ class ReleaseError(RuntimeError):
 
 def command(root: Path, *args: str) -> str:
     """通过参数数组调用 Git 和 gh，不在参数中传令牌，也不打印原始命令。"""
-    result = subprocess.run(list(args), cwd=root, capture_output=True, text=True)
+    env = None
+    token = ''
+    if args[0] == 'gh':
+        env = dict(os.environ, GH_HOST='github.com', GH_PROMPT_DISABLED='1')
+        token = _GITHUB_TOKEN.get()
+        if token:
+            env['GH_TOKEN'] = token
+    result = subprocess.run(list(args), cwd=root, capture_output=True, text=True, env=env)
     if result.returncode:
-        raise ReleaseError(safe_text((result.stderr or result.stdout)[-1500:], root))
+        error = result.stderr or result.stdout
+        if token:
+            error = error.replace(token, '[redacted]')
+        raise ReleaseError(safe_text(error[-1500:], root))
     return result.stdout.rstrip('\n')
+
+
+@contextmanager
+def github_auth(root: Path, repo: str):
+    """优先使用已有 gh 登录，再按目标仓库向 Git 凭据助手请求认证。"""
+    status = subprocess.run(['gh', 'auth', 'status', '--hostname', 'github.com', '--active'],
+                            cwd=root, capture_output=True, text=True)
+    if status.returncode == 0:
+        yield
+        return
+    credential = subprocess.run(
+        ['git', 'credential', 'fill'], cwd=root, capture_output=True, text=True,
+        input=f'url=https://github.com/{repo}.git\n\n',
+        env=dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never', GIT_ASKPASS=''),
+    )
+    password = next((line.removeprefix('password=') for line in credential.stdout.splitlines()
+                     if line.startswith('password=')), '')
+    if credential.returncode or not password:
+        raise ReleaseError('本机 Git 和 GitHub CLI 均未提供可用认证。请运行 gh auth login --hostname github.com。')
+    context = _GITHUB_TOKEN.set(password)
+    try:
+        yield
+    finally:
+        _GITHUB_TOKEN.reset(context)
 
 
 def normalize_version(value: str) -> str:
@@ -73,7 +112,9 @@ def select_version(root: Path, requested: str | None, *, resume: bool) -> str:
                 raise ReleaseError('候选版本准备后分支已更新，请显式指定目标版本重新检查。')
             return current
         if state.get('stage') != 'complete':
-            raise ReleaseError(f'当前版本尚未完成，请运行 python scripts/release.py {current} --resume。')
+            if state.get('commit'):
+                return current
+            raise ReleaseError('上次发布状态缺少提交号，请核对本地候选记录。')
     if resume:
         raise ReleaseError('没有找到当前版本的发布状态，请显式指定要续跑的版本号。')
     major, minor, patch = map(int, current.split('.'))
@@ -98,23 +139,53 @@ def repository(root: Path) -> str:
 
 def notes_from_commits(commits: list[tuple[str, str]], repo: str) -> str:
     """直接生成可追溯的英文提交清单，中文标题使用提交链接而不是自动翻译。"""
-    lines = ['- Publish all application bundles from the same Git tag.']
+    lines = []
     for sha, title in commits:
-        label = title.strip() if not re.search(r'[\u3400-\u9fff]', title) else f'Change recorded in commit {sha[:8]}'
+        label = title.strip()
+        if not label or re.search(r'[\u3400-\u9fff]', label):
+            label = f'Change recorded in commit {sha[:8]}'
+        label = html.escape(label, quote=False)
         lines.append(f'- {label} ([{sha[:8]}](https://github.com/{repo}/commit/{sha})).')
     return '\n'.join(lines)
 
 
-def prepare_changelog(source: str, version: str, fallback: str) -> str:
-    """保留已有版本说明，否则将 Unreleased 或提交清单移入新版本章节。"""
-    if re.search(r'^## ' + re.escape(version) + r'\s*$', source, re.M):
-        return source
-    match = re.search(r'^## Unreleased\s*\n([\s\S]*?)(?=^## |\Z)', source, re.M)
+def commit_notes(root: Path, repo: str, baseline: str | None, head: str) -> str:
+    """列出最新正式发布以来的提交；离线准备时选取已合入的最新稳定 Tag。"""
+    if not baseline:
+        tags = command(root, 'git', 'tag', '--merged', head, '--sort=-version:refname', '--list', 'v[0-9]*')
+        baseline = next((tag for tag in tags.splitlines() if re.fullmatch(r'v\d+\.\d+\.\d+', tag)), None)
+    revision = f'refs/tags/{baseline}..{head}' if baseline else head
+    commits = []
+    for line in command(root, 'git', 'log', '--format=%H%x09%s', revision, '--').splitlines():
+        sha, title = line.split('\t', 1)
+        commits.append((sha, safe_text(title, root)))
+    return notes_from_commits(commits, repo)
+
+
+def prepare_changelog(source: str, version: str, commits: str, fallback: str = '') -> str:
+    """保留手写版本说明，只更新该版本的自动生成提交列表。"""
+    section_pattern = r'^## {}[^\S\n]*\n([\s\S]*?)(?=^## |\Z)'
+    current = re.search(section_pattern.format(re.escape(version)), source, re.M)
+    unreleased = re.search(section_pattern.format('Unreleased'), source, re.M)
+    match = current or unreleased
     notes = match.group(1).strip() if match else ''
+    notes = re.sub(r'(?ms)^<!-- release-commits:start -->\n.*?^<!-- release-commits:end -->\n?', '', notes).strip()
+    first, separator, rest = notes.partition('\n\n')
+    if first.startswith('- Publish all application bundles from the same Git tag.\n') and all(
+        re.search(r'\)\)\.$', line) for line in first.splitlines()[1:]
+    ):
+        notes = rest.strip() if separator else ''
     notes = notes or fallback.strip()
-    if not notes or re.search(r'[\u3400-\u9fff]', notes):
+    if commits:
+        changes = f'<!-- release-commits:start -->\n### Commits\n\n{commits}\n<!-- release-commits:end -->'
+        notes = '\n\n'.join(part for part in (notes, changes) if part)
+    if not notes:
+        notes = '- Publish all application bundles from the same Git tag.'
+    if re.search(r'[\u3400-\u9fff]', notes):
         raise ReleaseError('发布说明必须为非空英文；请填写 CHANGELOG 的 Unreleased 或提供 --notes。')
-    section = f'## Unreleased\n\n## {version}\n\n{notes}\n\n'
+    section = f'## {version}\n\n{notes}\n\n'
+    if not current:
+        section = '## Unreleased\n\n' + section
     if match:
         return source[:match.start()] + section + source[match.end():]
     position = source.find('\n## ')
@@ -158,10 +229,9 @@ def sync_native_versions(root: Path, version: str):
     generator.write_text(generator_data)
 
 
-def working_snapshot(root: Path) -> tuple[str, str]:
-    """绑定检查时的源码及人工记录，避免其他会话的改动混入发版提交。"""
-    review = root / REVIEW_PATH
-    return source_digest(root, inventory(root)), hashlib.sha256(review.read_bytes()).hexdigest() if review.is_file() else ''
+def working_snapshot(root: Path) -> str:
+    """绑定检查时的源码，避免其他会话的改动混入发版提交。"""
+    return source_digest(root, inventory(root))
 
 
 def validate_application_versions(root: Path, version: str):
@@ -186,10 +256,10 @@ def validate_application_versions(root: Path, version: str):
         raise ReleaseError('iOS 版本与 Tag 不一致。')
 
 
-def git_snapshot(root: Path, ref: str) -> tuple[str, str]:
+def git_snapshot(root: Path, ref: str) -> str:
     """从真实 Git 树读取内容摘要，防止暂存区或提交钩子改动未经检查的源码。"""
     process = subprocess.Popen(['git', 'archive', '--format=tar', ref], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    hashes, review = {}, ''
+    hashes = {}
     try:
         with tarfile.open(fileobj=process.stdout, mode='r|') as archive:
             for item in archive:
@@ -198,11 +268,7 @@ def git_snapshot(root: Path, ref: str) -> tuple[str, str]:
                 if not item.isfile():
                     continue
                 with archive.extractfile(item) as content:
-                    value = hashlib.sha256(content.read()).digest()
-                if item.name == REVIEW_PATH:
-                    review = value.hex()
-                else:
-                    hashes[item.name] = value
+                    hashes[item.name] = hashlib.sha256(content.read()).digest()
         error = process.stderr.read().decode(errors='replace')
         if process.wait():
             raise ReleaseError(safe_text(error, root))
@@ -215,7 +281,7 @@ def git_snapshot(root: Path, ref: str) -> tuple[str, str]:
     digest = hashlib.sha256()
     for name in sorted(hashes):
         digest.update(name.encode() + b'\0' + hashes[name])
-    return digest.hexdigest(), review
+    return digest.hexdigest()
 
 
 def preflight(root: Path, output: Path, runner=run_sanitized):
@@ -225,9 +291,9 @@ def preflight(root: Path, output: Path, runner=run_sanitized):
     result = runner(['python', 'scripts/release_preflight.py', '--prepare', '--mode', 'full',
                      '--output', output.relative_to(root).as_posix()], cwd=root)
     if result:
-        raise ReleaseError(f'前置检查未通过；报告：{output.relative_to(root)}/report.json。未提交或推送。')
+        raise ReleaseError(f'自动发布检查未通过。请查看 {output.relative_to(root)}/summary.md。')
     report = json.loads((output / 'report.json').read_text())
-    if (report.get('release_ready') is not True or report.get('source_sha256') != approved[0]
+    if (report.get('release_ready') is not True or report.get('source_sha256') != approved
             or working_snapshot(root) != approved):
         raise ReleaseError('检查结果未批准当前源码，已停止。')
     return approved
@@ -257,27 +323,40 @@ def save_state(path: Path, state: dict):
 
 @contextmanager
 def release_lock(root: Path):
-    """阻止两个本机发布同时修改版本、分支和 Tag。"""
-    path = root / 'tmp/releases/.publish-lock'
+    """使用进程退出后自动释放的文件锁，保护分支、版本与 Tag。"""
+    path = root / 'tmp/releases/.publish.lock'
     path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        path.mkdir()
-    except FileExistsError:
-        raise ReleaseError('已有发布锁；确认上次进程已退出后再清理 tmp/releases/.publish-lock。') from None
-    try:
+    if path.with_name('.publish-lock').exists():
+        raise ReleaseError('检测到旧版发布锁。请先查看上一次发布任务的状态。')
+    with path.open('a+b') as lock:
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
+                raise ReleaseError('发布正在运行，请查看原任务的进度。') from None
+            raise
         yield
-    finally:
-        path.rmdir()
 
 
-def wait_run(root: Path, repo: str, workflow: str, tag: str, sha: str, event: str, timeout: int) -> int:
-    """只等待当前 Tag、源码提交和事件对应的工作流，失败不自动发布。"""
+def wait_run(root: Path, repo: str, workflow: str, tag: str, sha: str, event: str, timeout: int, *,
+             title: str | None = None) -> int:
+    """按 Tag 及提交查找打包工作流，或按标题查找从 main 调度的官网工作流。"""
     deadline = time.monotonic() + timeout
     last = ''
     while time.monotonic() < deadline:
         runs = json.loads(command(root, 'gh', 'run', 'list', '--repo', repo, '--workflow', workflow,
-                                  '--event', event, '--limit', '50', '--json', 'databaseId,headSha,headBranch,status,conclusion,url'))
-        matches = [item for item in runs if item['headSha'] == sha and item.get('headBranch') == tag]
+                                  '--event', event, '--limit', '50', '--json',
+                                  'databaseId,headSha,headBranch,displayTitle,status,conclusion,url'))
+        if title is None:
+            matches = [item for item in runs if item['headSha'] == sha and item.get('headBranch') == tag]
+        else:
+            matches = [item for item in runs if item.get('headBranch') == 'main' and item.get('displayTitle') == title]
         if matches:
             run = max(matches, key=run_id)
             if run['status'] != last:
@@ -285,10 +364,10 @@ def wait_run(root: Path, repo: str, workflow: str, tag: str, sha: str, event: st
                 last = run['status']
             if run['status'] == 'completed':
                 if run['conclusion'] != 'success':
-                    raise ReleaseError(f"{workflow} 未通过：{run['url']}；修复后用 --resume 继续。")
+                    raise ReleaseError(f"{workflow} 未通过：{run['url']}。该工作流重跑通过后，再点击发布继续当前版本。")
                 return run['databaseId']
         time.sleep(10)
-    raise ReleaseError('等待 GitHub 工作流超时；可用 --resume 继续，不会重打 Tag。')
+    raise ReleaseError('等待 GitHub 工作流超时，再点击发布可继续当前版本。')
 
 
 def run_id(item: dict) -> int:
@@ -376,7 +455,12 @@ def finish(root: Path, repo: str, state: dict, path: Path, args):
         save_state(path, state)
     wait_run(root, repo, 'linux-desktop-acceptance.yml', tag, sha, 'workflow_dispatch', args.timeout)
     if not state.get('private'):
-        wait_run(root, repo, 'pages.yml', tag, sha, 'push', args.timeout)
+        if not state.get('pages_dispatched'):
+            command(root, 'gh', 'workflow', 'run', 'pages.yml', '--repo', repo, '--ref', 'main',
+                    '-f', f'release_tag={tag}', '-f', f'release_sha={sha}')
+            state['pages_dispatched'] = True
+            save_state(path, state)
+        wait_run(root, repo, 'pages.yml', tag, sha, 'workflow_dispatch', args.timeout, title=f'Pages {tag} ({sha})')
     info = verify_assets(root, repo, tag, sha, path.parent)
     if info['isDraft']:
         command(root, 'gh', 'release', 'edit', tag, '--repo', repo, '--draft=false', '--latest')
@@ -401,6 +485,13 @@ def require_remote_main(root: Path, sha: str):
 def publish(args) -> int:
     """检查通过后提交并推送 main，再从 main 创建不可变 Tag 触发打包。"""
     root = args.root.resolve()
+    lock = nullcontext() if args.dry_run else release_lock(root)
+    with lock:
+        return publish_version(args, root)
+
+
+def publish_version(args, root: Path) -> int:
+    """在发布锁内选择候选版本，已提交的候选直接续跑。"""
     version = select_version(root, args.version, resume=args.resume)
     tag = 'v' + version
     current = json.loads((root / 'apps/desktop/package.json').read_text())['version']
@@ -414,16 +505,18 @@ def publish(args) -> int:
                                     'build all application packages on GitHub', 'Linux and Pages acceptance',
                                     'publish release', f'keep newest {args.keep} public releases']}, indent=2))
         return 0
-    info = {'isPrivate': False}
-    if not args.prepare_only:
-        command(root, 'gh', 'auth', 'status')
-        info = json.loads(command(root, 'gh', 'repo', 'view', repo, '--json', 'isPrivate'))
     directory = root / 'tmp/releases' / tag
-    directory.mkdir(parents=True, exist_ok=True)
     path = directory / 'state.json'
-    state = json.loads(path.read_text()) if path.is_file() else {}
-    with release_lock(root):
-        if args.resume and state.get('commit'):
+    auth = nullcontext() if args.prepare_only else github_auth(root, repo)
+    with auth:
+        directory.mkdir(parents=True, exist_ok=True)
+        info = {'isPrivate': False}
+        if not args.prepare_only:
+            info = json.loads(command(root, 'gh', 'repo', 'view', repo, '--json', 'isPrivate'))
+        state = json.loads(path.read_text()) if path.is_file() else {}
+        if state.get('commit'):
+            if args.prepare_only:
+                raise ReleaseError('此候选版本已提交，再点击发布可从当前阶段继续。')
             finish(root, repo, state, path, args)
             return 0
         if command(root, 'git', 'branch', '--show-current') != 'dev':
@@ -441,10 +534,9 @@ def publish(args) -> int:
         if not args.prepare_only:
             baseline = json.loads(command(root, 'gh', 'release', 'view', '--repo', repo, '--json', 'tagName'))['tagName']
             normalize_version(baseline)
-        fallback = args.notes.read_text() if args.notes else notes_from_commits(
-            [(line.split('\t', 1)[0], line.split('\t', 1)[1]) for line in command(root, 'git', 'log', '-30', '--format=%H%x09%s').splitlines()], repo)
+        fallback = safe_text(args.notes.read_text(), root) if args.notes else ''
         changelog = root / 'CHANGELOG.md'
-        prepared = prepare_changelog(changelog.read_text(), version, fallback)
+        prepared = prepare_changelog(changelog.read_text(), version, commit_notes(root, repo, baseline, head), fallback)
         command(root / 'apps/desktop', 'npm', 'version', version, '--no-git-tag-version', '--allow-same-version')
         command(root, 'node', 'scripts/sync-app-version.cjs', '--all-apps')
         sync_native_versions(root, version)
@@ -455,8 +547,9 @@ def publish(args) -> int:
                  'private': info['isPrivate'], 'stage': 'prepared'}
         save_state(path, state)
         if args.prepare_only:
-            print(f'版本已准备，未提交或推送。人工复核所需源码摘要：{working_snapshot(root)[0]}')
+            print(f'版本已准备，未提交或推送。源码摘要：{working_snapshot(root)}')
             return 0
+        print(f'{tag} 开始发布前检查，报告目录：{directory.relative_to(root)}/preflight', flush=True)
         approved = preflight(root, directory / 'preflight')
         if command(root, 'git', 'rev-parse', 'HEAD') != head:
             raise ReleaseError('检查期间分支提交发生变化，请重新检查。')
