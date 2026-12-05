@@ -18,6 +18,13 @@
 .webrtc-reconnect-dialog:focus { outline: none; }
 .webrtc-reconnect-dialog::backdrop { background: rgb(17 24 39 / 37%); }
 html:has(.webrtc-reconnect-dialog[open]) { overflow: hidden; }
+.webrtc-reconnect-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
 .webrtc-reconnect-heading h2 {
   margin: 0;
   font-size: var(--text-title-2);
@@ -40,10 +47,9 @@ html:has(.webrtc-reconnect-dialog[open]) { overflow: hidden; }
 .webrtc-reconnect-stage > :first-child { flex: none; color: var(--text-accent); }
 .webrtc-reconnect-stage[data-failed] > :first-child { color: var(--danger); }
 .webrtc-reconnect-stage-label { overflow-wrap: anywhere; }
-.webrtc-reconnect-elapsed {
-  flex: none;
-  margin-inline-start: auto;
-  color: var(--text-muted);
+.webrtc-reconnect-total {
+  color: var(--text-tertiary);
+  font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

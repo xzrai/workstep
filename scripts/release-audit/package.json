@@ -1,7 +1,0 @@
-{
-  "name": "workstep-release-audit",
-  "private": true,
-  "license": "Apache-2.0",
-  "packageManager": "yarn@1.22.22",
-  "devDependencies": { "knip": "6.51.1", "typescript": "6.0.2" }
-}

@@ -3,7 +3,7 @@ import { useI18n } from '../i18n'
 import { WEBRTC_CONNECTION_STAGES, type WebRtcStageTiming } from './peerClient'
 import './WebRtcConnectionTimings.css'
 
-export function WebRtcStageElapsed({ startedAt, durationMs, className }: {
+export function WebRtcElapsed({ startedAt, durationMs, className }: {
   startedAt?: number
   durationMs?: number
   className?: string
@@ -38,7 +38,7 @@ export function WebRtcConnectionTimings({ timings, startedAt, failed = false }: 
           <li key={stage} aria-current={current ? 'step' : undefined} data-failed={current && failed || undefined}
             data-pending={timing === undefined || undefined}>
             <span>{t(`webrtcP2p.steps.${stage}`)}</span>
-            <WebRtcStageElapsed startedAt={current && !failed ? startedAt : undefined} durationMs={timing?.durationMs} />
+            <WebRtcElapsed startedAt={current && !failed ? startedAt : undefined} durationMs={timing?.durationMs} />
           </li>
         )
       })}

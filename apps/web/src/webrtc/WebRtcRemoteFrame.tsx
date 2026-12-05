@@ -62,6 +62,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const [originalError, setOriginalError] = useState('')
   const [diagnostics, setDiagnostics] = useState<ConnectionSnapshot | null>(null)
   const [progress, setProgress] = useState<{ timings: WebRtcStageTiming[]; startedAt: number } | null>(null)
+  const [reconnectTiming, setReconnectTiming] = useState<{ startedAt: number; endedAt?: number } | null>(null)
   const [handle, setHandle] = useState<WebRtcConnectionHandle | null>(null)
   const [softReloadNonce, setSoftReloadNonce] = useState(0)
   const latencyMs = useWebRtcConnectionStore((state) => state.latencyMs)
@@ -109,6 +110,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     reconnectStoppedRef.current = keepWorkspace
     // A mounted workbench must keep routing background requests through the direct transport.
     if (!keepWorkspace) {
+      setReconnectTiming(null)
       restoreTransportRef.current?.()
       restoreTransportRef.current = null
       for (const blobUrl of blobCacheRef.current.values()) URL.revokeObjectURL(blobUrl)
@@ -156,6 +158,12 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     const isAutoReconnect = Boolean(options?.isAutoReconnect)
     if (!deviceId || !validWebRtcPairKey(trimmed)) return
 
+    const beginReconnect = () => {
+      const startedAt = performance.now()
+      setReconnectTiming(current => current && current.endedAt === undefined ? current : { startedAt })
+      setPhase('reconnecting')
+    }
+
     manualDisconnectedRef.current = false
     reconnectStoppedRef.current = false
     clearReconnectTimer()
@@ -172,7 +180,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     } else {
       teardownTransport()
     }
-    setPhase(hasConnectedRef.current ? 'reconnecting' : 'connecting')
+    if (hasConnectedRef.current) beginReconnect()
+    else setPhase('connecting')
     useWebRtcConnectionStore.setState((prev) => ({
       connected: false,
       reconnecting: hasConnectedRef.current,
@@ -194,6 +203,10 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       const keepWorkspace = !requiresPairing && compactRef.current && hasConnectedRef.current && Boolean(loadSessionPairKey(deviceId))
       hasConnectedRef.current = keepWorkspace
       teardownTransport(keepWorkspace)
+      if (keepWorkspace) {
+        const endedAt = performance.now()
+        setReconnectTiming(current => current && { ...current, endedAt })
+      }
       setPhase(keepWorkspace ? 'reconnectFailed' : 'error')
       setErrorText(message)
     }
@@ -207,7 +220,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         return
       }
       autoRetryCountRef.current = retryIdx + 1
-      setPhase('reconnecting')
+      beginReconnect()
       setProgress(null)
       useWebRtcConnectionStore.setState((prev) => ({
         connected: false,
@@ -308,6 +321,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       setDeviceOnline(true)
       setHandle(nextHandle)
       setPhase('connected')
+      setReconnectTiming(null)
       setProgress(null)
       useWebRtcConnectionStore.setState({
         connected: true,
@@ -678,7 +692,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         {showReconnectDialog && (
           <WebRtcReconnectDialog
             stage={progress?.timings.at(-1)}
-            startedAt={progress?.startedAt}
+            timing={reconnectTiming}
             failure={phase === 'reconnectFailed' ? errorText : undefined}
             onRetry={() => {
               autoRetryCountRef.current = 0

@@ -75,7 +75,7 @@ test('WebRtcRemoteFrame requires the device key even when gateway claims session
   }
 })
 
-test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench DOM during auto-reconnect', async () => {
+test('WebRtcRemoteFrame preserves the workbench and shows total reconnect time across stages', async (context) => {
   assert.equal(ICE_DISCONNECT_GRACE_MS, 8000)
 
   const { window } = installDomEnvironment()
@@ -91,6 +91,12 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
   const activePeers: Array<{ pc: FakePeerConnection; channel: FakeChannel }> = []
   let pairCount = 0
   const pendingPair = Promise.withResolvers<void>()
+  const pendingAnswer = Promise.withResolvers<void>()
+  const pendingRetry = Promise.withResolvers<void>()
+  let now = 1000
+  context.mock.method(performance, 'now', () => now)
+  const elapsed = () => document.querySelector('.webrtc-reconnect-elapsed')?.textContent
+  const tickElapsed = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
 
   class FakeChannel {
     readyState: RTCDataChannelState = 'connecting'
@@ -154,6 +160,7 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
     }
 
     async setRemoteDescription(): Promise<void> {
+      if (pairCount === 2) await pendingAnswer.promise
       this.iceConnectionState = 'connected'
       queueMicrotask(() => {
         if (this.channel && this.channel.readyState !== 'closed') {
@@ -227,8 +234,10 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
       pairCount += 1
       if (pairCount === 2) await pendingPair.promise
       if (pairCount === 3) {
+        now += 2000
         return new Response(JSON.stringify({ detail: 'relay not allowed' }), { status: 500 })
       }
+      if (pairCount === 4) await pendingRetry.promise
       if (pairCount >= 5) {
         return new Response(JSON.stringify({ detail: 'Invalid pairing key' }), { status: 403 })
       }
@@ -284,10 +293,12 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog[open]')), true)
     assert.match(document.querySelector('.webrtc-reconnect-dialog')?.textContent ?? '', /等待重试/)
+    assert.equal(elapsed(), '0毫秒')
     const cancel = new Event('cancel', { cancelable: true, bubbles: true })
     await act(async () => { document.querySelector('.webrtc-reconnect-dialog')?.dispatchEvent(cancel) })
     assert.equal(cancel.defaultPrevented, true)
 
+    now = 2500
     for (let i = 0; i < 30 && pairCount < 2; i++) {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 60))
@@ -296,13 +307,22 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
     assert.equal(pairCount >= 2, true)
     assert.equal(document.querySelector('.webrtc-reconnect-stage-label')?.textContent, '请求设备配对')
     assert.equal(document.querySelectorAll('.webrtc-reconnect-stage').length, 1)
-    assert.match(document.querySelector('.webrtc-reconnect-elapsed')?.textContent ?? '', /毫秒|秒/)
+    await tickElapsed()
+    assert.equal(elapsed(), '1.5秒')
     await act(async () => { window.happyDOM.setWindowSize({ width: 1024, height: 844 }) })
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
     await act(async () => { window.happyDOM.setWindowSize({ width: 1023, height: 844 }) })
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog[open]')), true)
+    now = 3500
     await act(async () => { pendingPair.resolve() })
+    await tickElapsed()
+    assert.notEqual(document.querySelector('.webrtc-reconnect-stage-label')?.textContent, '请求设备配对')
+    assert.equal(document.querySelectorAll('.webrtc-reconnect-elapsed').length, 1)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-stage .webrtc-reconnect-elapsed')), false)
+    assert.match(document.querySelector('.webrtc-reconnect-total')?.textContent ?? '', /^总耗时/)
+    assert.equal(elapsed(), '2.5秒')
+    await act(async () => { pendingAnswer.resolve() })
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
     assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
@@ -314,9 +334,10 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
     assert.match(document.querySelector('.webrtc-reconnect-dialog[open]')?.textContent ?? '', /重连失败/)
     assert.equal(document.querySelector('.webrtc-reconnect-stage-label')?.textContent, '请求设备配对')
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
-    const stoppedElapsed = document.querySelector('.webrtc-reconnect-elapsed')?.textContent
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
-    assert.equal(document.querySelector('.webrtc-reconnect-elapsed')?.textContent, stoppedElapsed)
+    assert.equal(elapsed(), '2.0秒')
+    now = 15000
+    await tickElapsed()
+    assert.equal(elapsed(), '2.0秒')
     await assert.rejects(fetch('/api/tasks'), /DataChannel is disconnected/)
     assert.equal(pairCount, 3)
 
@@ -324,6 +345,8 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
       document.querySelector<HTMLButtonElement>('.webrtc-reconnect-dialog button')?.click()
     })
     assert.equal(pairCount, 4)
+    assert.equal(elapsed(), '0毫秒')
+    await act(async () => { pendingRetry.resolve() })
     assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)

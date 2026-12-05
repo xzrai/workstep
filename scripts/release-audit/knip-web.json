@@ -1,5 +1,0 @@
-{
-  "entry": ["src/main.tsx!", "src/webrtc/bootstrap/main.ts!", "src/webrtc/bootstrap/*Entry.ts!", "src/webrtc/bootstrap/worker.js!", "src/markdown/markdown.worker.ts!"],
-  "project": ["src/**/*.{ts,tsx,js}!"],
-  "paths": { "@workstep/gateway-ui/*": ["../../packages/gateway-ui/src/*"] }
-}

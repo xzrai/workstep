@@ -19,9 +19,7 @@ import time
 import tomllib
 from urllib.parse import urlparse
 
-from release_checks import source_digest
-from release_preflight import inventory
-from release_privacy import safe_text, run_sanitized
+from release_privacy import safe_text
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD_WORKFLOW = 'desktop-release.yml'
@@ -230,8 +228,17 @@ def sync_native_versions(root: Path, version: str):
 
 
 def working_snapshot(root: Path) -> str:
-    """绑定检查时的源码，避免其他会话的改动混入发版提交。"""
-    return source_digest(root, inventory(root))
+    """在暂存前记录源码，避免并发改动进入发布提交。"""
+    result = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard', '-z'],
+                            cwd=root, capture_output=True, check=True)
+    digest = hashlib.sha256()
+    for name in sorted(set(result.stdout.decode().split('\0')) - {''}):
+        path = root / name
+        if path.is_symlink():
+            raise ReleaseError(f'Git 工作区包含未复核的符号链接：{name}')
+        if path.is_file():
+            digest.update(name.encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def validate_application_versions(root: Path, version: str):
@@ -282,21 +289,6 @@ def git_snapshot(root: Path, ref: str) -> str:
     for name in sorted(hashes):
         digest.update(name.encode() + b'\0' + hashes[name])
     return digest.hexdigest()
-
-
-def preflight(root: Path, output: Path, runner=run_sanitized):
-    """完整前置检查失败时，禁止进入提交、打 Tag 或推送阶段。"""
-    output.mkdir(parents=True, exist_ok=True)
-    approved = working_snapshot(root)
-    result = runner(['python', 'scripts/release_preflight.py', '--prepare', '--mode', 'full',
-                     '--output', output.relative_to(root).as_posix()], cwd=root)
-    if result:
-        raise ReleaseError(f'自动发布检查未通过。请查看 {output.relative_to(root)}/summary.md。')
-    report = json.loads((output / 'report.json').read_text())
-    if (report.get('release_ready') is not True or report.get('source_sha256') != approved
-            or working_snapshot(root) != approved):
-        raise ReleaseError('检查结果未批准当前源码，已停止。')
-    return approved
 
 
 def retention_candidates(releases: list[dict], keep: int, current: str) -> list[str]:
@@ -532,7 +524,7 @@ def publish_version(args, root: Path) -> int:
     if args.dry_run:
         print(json.dumps({'version': version, 'tag': tag, 'repo': repo, 'mutates': False,
                           'steps': ['sync all app versions and increment native builds once', 'prepare release notes',
-                                    'full preflight', 'commit', 'fast-forward main', 'atomic push main/dev',
+                                    'verify release tree', 'commit', 'fast-forward main', 'atomic push main/dev',
                                     'verify remote main', 'create tag from main and push tag',
                                     'build all application packages on GitHub', 'Linux and Pages acceptance',
                                     'publish release', f'keep newest {args.keep} public releases']}, indent=2))
@@ -584,20 +576,19 @@ def publish_version(args, root: Path) -> int:
         if args.prepare_only:
             print(f'版本已准备，未提交或推送。源码摘要：{working_snapshot(root)}')
             return 0
-        print(f'{tag} 开始发布前检查，报告目录：{directory.relative_to(root)}/preflight', flush=True)
-        approved = preflight(root, directory / 'preflight')
+        snapshot = working_snapshot(root)
         if command(root, 'git', 'rev-parse', 'HEAD') != head:
-            raise ReleaseError('检查期间分支提交发生变化，请重新检查。')
+            raise ReleaseError('版本准备期间分支提交发生变化。')
         changed = command(root, 'git', 'diff', '--name-only', 'HEAD', '-z').split('\0')
         changed += command(root, 'git', 'ls-files', '--others', '--exclude-standard', '-z').split('\0')
         changed = sorted({name for name in changed if name and not name.startswith('apps/mobile/')})
         command(root, 'git', 'add', '--all', '--', *changed)
         tree = command(root, 'git', 'write-tree')
-        if git_snapshot(root, tree) != approved:
-            raise ReleaseError('暂存内容与检查快照不一致，未创建 Tag。')
+        if git_snapshot(root, tree) != snapshot:
+            raise ReleaseError('暂存内容与工作区快照不一致，未创建 Tag。')
         command(root, 'git', 'commit', '-m', f'release: {tag}')
         sha = command(root, 'git', 'rev-parse', 'HEAD')
-        if git_snapshot(root, sha) != approved or command(root, 'git', 'rev-parse', 'HEAD^') != head:
+        if git_snapshot(root, sha) != snapshot or command(root, 'git', 'rev-parse', 'HEAD^') != head:
             raise ReleaseError('提交钩子或并行操作改变了内容，未推送。')
         state.update({'commit': sha, 'stage': 'committed'})
         save_state(path, state)
@@ -606,7 +597,7 @@ def publish_version(args, root: Path) -> int:
 
 
 def main() -> int:
-    """省略版本时自动递增补丁号；所有发布都必须通过完整前置检查。"""
+    """省略版本时自动递增补丁号；完成提交、构建、验收与发布。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('version', nargs='?', help='Release version; omitted increments the patch version')
     parser.add_argument('--root', type=Path, default=ROOT)

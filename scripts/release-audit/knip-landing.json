@@ -1,5 +1,0 @@
-{
-  "entry": ["src/main.tsx!", "src/prerender.tsx!"],
-  "project": ["src/**/*.{ts,tsx}!"],
-  "vite": { "config": ["vite.config.ts!"] }
-}

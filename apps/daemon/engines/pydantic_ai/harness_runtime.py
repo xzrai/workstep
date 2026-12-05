@@ -120,30 +120,28 @@ class PydanticAIHarnessRuntime:
         try:
             conn = sqlite3.connect(str(db))
             try:
-                run_ids = [
-                    r[0]
-                    for r in conn.execute(
-                        "SELECT run_id FROM runs WHERE conversation_id = ?",
-                        (session_id,),
-                    )
-                ]
-                if run_ids:
-                    ph = ",".join("?" * len(run_ids))
+                conn.execute("BEGIN IMMEDIATE")
+                if conn.execute(
+                    "SELECT 1 FROM runs WHERE conversation_id = ? LIMIT 1",
+                    (session_id,),
+                ).fetchone():
                     conn.execute(
-                        f"DELETE FROM tool_effects WHERE run_id IN ({ph})", run_ids
+                        "DELETE FROM tool_effects WHERE run_id IN "
+                        "(SELECT run_id FROM runs WHERE conversation_id = ?)",
+                        (session_id,),
                     )
                     if conn.execute(
                         "SELECT 1 FROM sqlite_master WHERE type = 'table' "
                         "AND name = 'snapshot_idempotency_keys'"
                     ).fetchone():
                         conn.execute(
-                            f"DELETE FROM snapshot_idempotency_keys WHERE run_id IN ({ph})", run_ids
+                            "DELETE FROM snapshot_idempotency_keys WHERE run_id IN "
+                            "(SELECT run_id FROM runs WHERE conversation_id = ?)",
+                            (session_id,),
                         )
-                for table in ("runs", "events", "snapshots"):
-                    conn.execute(
-                        f"DELETE FROM {table} WHERE conversation_id = ?",
-                        (session_id,),
-                    )
+                conn.execute("DELETE FROM runs WHERE conversation_id = ?", (session_id,))
+                conn.execute("DELETE FROM events WHERE conversation_id = ?", (session_id,))
+                conn.execute("DELETE FROM snapshots WHERE conversation_id = ?", (session_id,))
                 conn.commit()
                 conn.execute("VACUUM")
             finally:

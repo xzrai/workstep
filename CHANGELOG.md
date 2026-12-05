@@ -6,27 +6,15 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 
 ## 1.0.32
 
-### Conversations and workspace
-
-- Add optional review for regular chat replies. Choose a review model, see its decisions and failures, and retry a failed review from the conversation. Review follows the latest request and includes earlier messages from the same turn.
-- Preserve roundtable history for removed members, place disabled members after active members, and improve streaming, reconnect, scrolling, and input-method handling.
-- Discover project-authored skills during a rescan and manage their enabled state per project while preserving the source files.
-- Insert workflow variables at the cursor when editing step prompts in the workflow canvas or a task. Keep automatic start and successful-step reuse together in step settings.
-
-### Direct access and diagnostics
-
-- Show total and per-stage connection times during direct pairing, and recover stalled audio or video previews where the available response supports it.
-- Show download progress and let users retry small MP4 previews over a direct connection before playback.
-- Add long-frame timing and connection failure details to runtime diagnostics, and improve the Android fallback when the diagnostics page cannot load.
-
-### Accounts and documentation
-
-- Add tools for unlinking social sign-in accounts with account-recovery safeguards.
-- Improve website loading and load manual translations on demand.
+- Add optional review and retry for chat replies. Preserve roundtable history and improve streaming and reconnects.
+- Discover project skills and insert workflow variables directly into step prompts.
+- Show direct connection timings and download progress, and make media preview recovery easier.
+- Add safeguards for unlinking social accounts and speed up the website and manual.
 
 <!-- release-commits:start -->
 ### Commits
 
+- 1 ([1cbd8c67](https://github.com/xzregg/workstep/commit/1cbd8c6726f8a535c4e1703d3154d83d6f70c00c)).
 - chore: prepare WorkStep 1.0.32 release candidate ([94f8848d](https://github.com/xzregg/workstep/commit/94f8848de33de374a59ab8e4b772a2eae9ca5a3f)).
 - fix: refine workflow prompt editing, review context, and release checks ([fdeee809](https://github.com/xzregg/workstep/commit/fdeee809848b9491c8e6be770476a4513ae2b8f8)).
 - fix: discover project skills and stabilize chat input ([88d00341](https://github.com/xzregg/workstep/commit/88d003411ee170fdf411aa72ec17271840f63c85)).

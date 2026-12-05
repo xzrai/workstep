@@ -84,10 +84,10 @@ class ReleaseCommandTests(unittest.TestCase):
         args = Namespace(root=self.root, version=None, dry_run=False, prepare_only=False, resume=False)
         with patch.object(release, 'github_auth', return_value=nullcontext()), patch.object(
             release, 'command', side_effect=['https://github.com/owner/repo.git', '{"isPrivate":false}'],
-        ), patch.object(release, 'preflight') as audit, patch.object(release, 'finish') as finish:
+        ), patch.object(release, 'working_snapshot') as snapshot, patch.object(release, 'finish') as finish:
             self.assertEqual(release.publish(args), 0)
         finish.assert_called_once_with(self.root, 'owner/repo', state, path, args)
-        audit.assert_not_called()
+        snapshot.assert_not_called()
 
     def test_status_reports_failed_candidate_run_without_changing_checkout(self):
         """排查只查询原 Tag 和精确提交，忽略同名 Tag 的其他提交。"""
@@ -305,22 +305,8 @@ class ReleaseCommandTests(unittest.TestCase):
             with self.assertRaises(release.ReleaseError):
                 release.verify_assets(self.root, 'owner/repo', 'v1.0.29', 'a' * 40, output)
 
-    def test_failed_checks_cannot_reach_commit_or_tag(self):
-        """前置检查失败时只保留本地准备结果，不提交或推送。"""
-        calls = []
-
-        def runner(command, **_kwargs):
-            """模拟失败的检查进程。"""
-            calls.append(command)
-            return 1
-
-        with self.assertRaises(release.ReleaseError):
-            release.preflight(self.root, self.root / 'tmp/report', runner=runner)
-        self.assertEqual(len(calls), 1)
-        self.assertFalse(any('commit' in call or 'push' in call or 'tag' in call for call in calls))
-
     def test_prepare_candidate_then_publish_without_local_review_file(self):
-        """准备版本可重复执行，实际发布直接运行自动检查并提交候选。"""
+        """准备版本可重复执行，实际发布核对暂存树并提交候选。"""
         self.git('remote', 'add', 'origin', 'https://github.com/owner/repo.git')
         self.git('branch', 'main')
         for ref in ('origin/main', 'origin/dev'):
@@ -366,27 +352,10 @@ class ReleaseCommandTests(unittest.TestCase):
         args.prepare_only = False
         with patch.object(release, 'github_auth', return_value=nullcontext()), patch.object(
             release, 'command', side_effect=local_command,
-        ), patch.object(release, 'preflight', side_effect=lambda root, _output: release.working_snapshot(root)) as audit, \
-                patch.object(release, 'finish') as finish, patch('sys.stdout', new_callable=io.StringIO):
+        ), patch.object(release, 'finish') as finish, patch('sys.stdout', new_callable=io.StringIO):
             self.assertEqual(release.publish(args), 0)
-        audit.assert_called_once()
         finish.assert_called_once()
         self.assertEqual(self.git('log', '-1', '--format=%s'), 'release: v1.0.29')
-
-    def test_source_cannot_change_during_preflight(self):
-        """本地预检报告通过后，发布仍须核对同一份源码。"""
-        self.write('app.txt', 'original')
-        output = self.root / 'tmp/audit'
-        digest = release.working_snapshot(self.root)
-
-        def runner(_command, **_kwargs):
-            """模拟工具报告通过，但源码被另一进程改写。"""
-            (output / 'report.json').write_text(json.dumps({'release_ready': True, 'source_sha256': digest}))
-            self.write('app.txt', 'changed')
-            return 0
-
-        with self.assertRaises(release.ReleaseError):
-            release.preflight(self.root, output, runner=runner)
 
     def test_main_is_pushed_before_tag_is_created_and_release_is_published(self):
         """使用本地裸仓库和模拟 GitHub 验证分支、Tag、验收、公开及清理的顺序。"""

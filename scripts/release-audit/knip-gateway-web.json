@@ -1,5 +1,0 @@
-{
-  "entry": ["src/main.tsx!"],
-  "project": ["src/**/*.{ts,tsx}!"],
-  "paths": { "@workstep/gateway-ui/*": ["../../packages/gateway-ui/src/*"] }
-}
