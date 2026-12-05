@@ -438,6 +438,11 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
     setSendError('')
   }, [enhanceInputChanged])
 
+  const composerDisabled = handingOff || engineConfigSaving || Boolean(sessionParam && !historyReady)
+  const sendPending = useCallback((content: string, ids: string[]) => (
+    composerDisabled ? Promise.resolve(false) : sendPendingContent(content, ids)
+  ), [composerDisabled, sendPendingContent])
+
   const createSession = useCallback(async (onCreated?: (id: string) => void, kind: ChatSessionKind = 'ordinary') => {
     if (!can('session.create')) return
     if (!activeProject?.id || creatingRef.current) return
@@ -569,8 +574,6 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
     )
   }
 
-  const composerDisabled = handingOff || engineConfigSaving || Boolean(sessionParam && !historyReady)
-  const sendPending = (content: string, ids: string[]) => composerDisabled ? Promise.resolve(false) : sendPendingContent(content, ids)
   const conversation = (
     <>
       {sessionTypeDialog}

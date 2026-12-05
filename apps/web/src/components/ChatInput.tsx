@@ -15,7 +15,6 @@ import VoiceInputControls, { VoiceMicrophone } from './VoiceInputControls'
 import { useChatInputAttachments } from '../hooks/useChatInputAttachments'
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent,
@@ -346,15 +345,6 @@ function ChatInput({
   const imageSegmentRefs = useRef(new Map<number, HTMLButtonElement>())
   const inputFocusedRef = useRef(false)
   const composingFieldRef = useRef<EventTarget | null>(null)
-  const sentFromField = useRef<HTMLTextAreaElement | null>(null)
-  useLayoutEffect(() => {
-    const previous = sentFromField.current
-    sentFromField.current = null
-    // Clearing a draft with inline images can unmount the focused text segment.
-    if (!value && previous && !previous.isConnected && previous.ownerDocument.activeElement === previous.ownerDocument.body) {
-      segmentRefs.current.get(0)?.focus({ preventScroll: true })
-    }
-  }, [value])
   const [configOpen, setConfigOpen] = useState(false)
   const [configFocus, setConfigFocus] = useState<'model' | 'reasoning' | null>(null)
   const reopenSignal = config?.reopenSignal ?? 0
@@ -712,10 +702,10 @@ function ChatInput({
     if (stopped) onStop?.()
     else if (canSend) {
       const field = document.activeElement
-      if (isCompact && running && allowSendWhileRunning && field instanceof HTMLTextAreaElement && composerRoot.current?.contains(field)) {
-        sentFromField.current = field
-      }
       onSend()
+      if (isCompact && field instanceof HTMLTextAreaElement && composerRoot.current?.contains(field)) {
+        field.blur()
+      }
     }
   }
 
@@ -1533,10 +1523,10 @@ function ChatInput({
             data-state={stopped ? 'stopped' : showVoiceButton ? 'voice' : canSend ? 'active' : 'idle'}
             // Keep the tap target in place until release. Focusing the button
             // on press can dismiss the IME and move it before the click lands.
-            onMouseDown={isCompact && running && allowSendWhileRunning ? (event) => {
+            onMouseDown={isCompact && !stopped ? (event) => {
               if (event.button === 0 && inputFocusedRef.current) event.preventDefault()
             } : undefined}
-            onMouseUp={isCompact && running && allowSendWhileRunning ? (event) => {
+            onMouseUp={isCompact && !stopped ? (event) => {
               const field = composingFieldRef.current
               if (event.button !== 0 || !(field instanceof HTMLTextAreaElement) || field.ownerDocument.activeElement !== field) return
               // End the active candidate before click reads the committed draft.

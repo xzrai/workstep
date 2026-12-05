@@ -133,7 +133,7 @@ for (const width of [320, 390, 1023]) {
   })
 }
 
-test('mobile follow-up tap commits a candidate once and keeps the editor focused', async () => {
+test('mobile follow-up tap commits a candidate once and dismisses the keyboard after sending', async () => {
   const { window, document } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width: 390 })
   const container = document.body.appendChild(document.createElement('div'))
@@ -164,20 +164,22 @@ test('mobile follow-up tap commits a candidate once and keeps the editor focused
     assert.ok(document.activeElement === field)
     await act(async () => button.click())
     assert.deepEqual(sent, ['补充说明'])
+    assert.ok(document.activeElement !== field)
     let blurs = 0
     field.addEventListener('blur', () => { blurs++ })
+    await act(async () => field.focus())
     await act(async () => { button.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true })) })
     await act(async () => { button.dispatchEvent(new window.MouseEvent('mouseup', { bubbles: true })) })
     await act(async () => button.click())
-    assert.equal(blurs, 0, 'a follow-up without an active candidate keeps the IME attached')
-    assert.ok(document.activeElement === field)
+    assert.equal(blurs, 1, 'a follow-up without an active candidate dismisses the IME on click')
+    assert.ok(document.activeElement !== field)
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()
   }
 })
 
-test('mobile follow-up continues in the remaining text field after an inline image draft clears', async () => {
+test('mobile follow-up does not reopen the keyboard after an inline image draft clears', async () => {
   const { window, document } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width: 390 })
   const container = document.body.appendChild(document.createElement('div'))
@@ -192,7 +194,7 @@ test('mobile follow-up continues in the remaining text field after an inline ima
     await act(async () => fields[1].focus())
     await act(async () => container.querySelector<HTMLButtonElement>('.chat-input-send')!.click())
     assert.equal(fields[1].isConnected, false)
-    assert.ok(document.activeElement === container.querySelector('textarea'))
+    assert.ok(document.activeElement !== container.querySelector('textarea'))
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()

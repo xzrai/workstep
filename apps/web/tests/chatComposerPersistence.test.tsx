@@ -256,6 +256,42 @@ test('chat draft survives leaving and returning to the page', async () => {
   }
 })
 
+test('changing the draft during a reply leaves unchanged message rows alone', async () => {
+  const { window, document } = installDomEnvironment()
+  const restoreApis = installApiStubs(true)
+  useProjectStore.setState({ projects: [project] as never, activeProject: project as never, loading: false })
+  useChatListStore.setState({ sessionsByProject: {}, quickButtons: [], listLoadingByProject: {} })
+  useChatSessionStore.setState({ sessions: {} })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = await renderChat(container)
+  try {
+    let rowReads = 0
+    const reply = {
+      id: 'running-reply', role: 'assistant' as const, status: 'running', content: '正在回复',
+      get event_detail() { rowReads++; return undefined },
+    }
+    await act(async () => {
+      useChatSessionStore.setState(state => ({
+        sessions: { ...state.sessions, 'session-1': { ...state.sessions['session-1'], messages: [reply] } },
+      }))
+    })
+    assert.ok(rowReads > 0, 'the reply must render before the draft changes')
+    const previousReads = rowReads
+    const field = container.querySelector('textarea')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field, '继续输入')
+      field.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    assert.equal(field.value, '继续输入')
+    assert.equal(localStorage.getItem('workstep-chat-draft:session-1'), '继续输入')
+    assert.equal(rowReads, previousReads)
+  } finally {
+    await act(async () => root.unmount())
+    restoreApis()
+    await window.happyDOM.close()
+  }
+})
+
 test('chat draft survives switching to another workflow and back', async () => {
   const window = new Window({ url: 'http://localhost/' })
   Object.assign(globalThis, {

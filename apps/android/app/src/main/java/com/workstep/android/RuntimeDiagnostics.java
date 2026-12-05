@@ -10,11 +10,15 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
+import android.view.Gravity;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.ByteArrayInputStream;
@@ -39,6 +43,8 @@ import org.json.JSONObject;
 final class RuntimeDiagnostics {
     private static final int SAVE_REQUEST = 1027;
     private static final int REPORT_LIMIT = 2 * 1024 * 1024;
+    private static final long PAGE_LOG_TIMEOUT_MS = 400;
+    private static final long VIEW_START_TIMEOUT_MS = 1500;
     private static final String BASE = "https://appassets.androidplatform.net/runtime-diagnostics/";
     private static final String HOME = BASE + "runtime-diagnostics.html";
     private static final List<String> ASSETS = Arrays.asList(HOME, BASE + "runtime-diagnostics.js",
@@ -96,19 +102,40 @@ final class RuntimeDiagnostics {
                 return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
             }
         });
-        view.addJavascriptInterface(new Bridge(view), "androidRuntimeDiagnostics");
+        FrameLayout content = new FrameLayout(activity);
+        content.addView(view, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        Button localLogs = new Button(activity);
+        localLogs.setText(R.string.view_logs);
+        localLogs.setVisibility(View.GONE);
+        localLogs.setOnClickListener(unused -> CrashReports.showLogs(activity));
+        content.addView(localLogs, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        Runnable showLocalLogs = () -> {
+            if (viewer == view) localLogs.setVisibility(View.VISIBLE);
+        };
+        view.addJavascriptInterface(new Bridge(view, () ->
+                view.postVisualStateCallback(0, new WebView.VisualStateCallback() {
+                    @Override public void onComplete(long requestId) {
+                        if (viewer != view) return;
+                        view.removeCallbacks(showLocalLogs);
+                        localLogs.setVisibility(View.GONE);
+                    }
+                })), "androidRuntimeDiagnostics");
         dialog = new Dialog(activity, android.R.style.Theme_Material_Light_NoActionBar);
-        dialog.setContentView(view);
+        dialog.setContentView(content);
         dialog.setOnDismissListener(unused -> {
             if (viewer != view) return;
             viewer = null;
             dialog = null;
+            view.removeCallbacks(showLocalLogs);
             view.removeJavascriptInterface("androidRuntimeDiagnostics");
             view.stopLoading();
             view.destroy();
         });
         view.loadUrl(HOME);
         dialog.show();
+        view.postDelayed(showLocalLogs, VIEW_START_TIMEOUT_MS);
     }
 
     void close() { if (dialog != null) dialog.dismiss(); }
@@ -121,10 +148,16 @@ final class RuntimeDiagnostics {
 
     private final class Bridge {
         private final WebView view;
-        Bridge(WebView view) { this.view = view; }
+        private final Runnable onReady;
+        private boolean ready;
+        Bridge(WebView view, Runnable onReady) { this.view = view; this.onReady = onReady; }
         @JavascriptInterface public void invoke(int id, String action, String value) {
             activity.runOnUiThread(() -> {
                 if (viewer != view || !HOME.equals(view.getUrl())) return;
+                if (!ready) {
+                    ready = true;
+                    onReady.run();
+                }
                 try {
                     switch (action) {
                         case "status" -> reply(view, id, status(), false);
@@ -160,8 +193,18 @@ final class RuntimeDiagnostics {
         JSONObject state = status();
         WebView page = workbench.get();
         if (page == null) { readFiles(view, id, state, null); return; }
-        page.evaluateJavascript(sameOrigin("window.workstepRuntimeLogSnapshot?.() ?? []"),
-                result -> readFiles(view, id, state, page == workbench.get() ? result : null));
+        boolean[] replied = {false};
+        Runnable timeout = () -> {
+            replied[0] = true;
+            if (viewer == view) readFiles(view, id, state, null);
+        };
+        view.postDelayed(timeout, PAGE_LOG_TIMEOUT_MS);
+        page.evaluateJavascript(sameOrigin("window.workstepRuntimeLogSnapshot?.() ?? []"), result -> {
+            if (replied[0] || viewer != view) return;
+            replied[0] = true;
+            view.removeCallbacks(timeout);
+            readFiles(view, id, state, page == workbench.get() ? result : null);
+        });
     }
 
     private void readFiles(WebView view, int id, JSONObject state, String browser) {
