@@ -65,7 +65,7 @@ app_configs = configurations("app", {
     "PRODUCT_BUNDLE_IDENTIFIER": "com.workstep.ios", "PRODUCT_NAME": "$(TARGET_NAME)",
     "INFOPLIST_FILE": "WorkStep/Info.plist", "GENERATE_INFOPLIST_FILE": "NO", "CODE_SIGN_STYLE": "Automatic",
     "TARGETED_DEVICE_FAMILY": "1,2", "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator", "SUPPORTS_MACCATALYST": "NO",
-    "MARKETING_VERSION": "1.0.29", "CURRENT_PROJECT_VERSION": "4", "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+    "MARKETING_VERSION": "1.0.30", "CURRENT_PROJECT_VERSION": "5", "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
     "LD_RUNPATH_SEARCH_PATHS": ["$(inherited)", "@executable_path/Frameworks"],
 })
 app = add("app-target", isa="PBXNativeTarget", buildConfigurationList=app_configs,
