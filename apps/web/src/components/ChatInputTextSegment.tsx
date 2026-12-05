@@ -61,6 +61,7 @@ export interface ChatInputTextSegmentProps {
   onCommitText: (text: string, localCursor: number) => void
   /** Caret moves from click/selection — suppressed while composing. */
   onCursorMove: (localCursor: number) => void
+  onCompositionFieldChange?: (element: HTMLTextAreaElement | null) => void
   onFocusElement: (element: HTMLTextAreaElement) => void
   onBlurElement: (element: HTMLTextAreaElement, relatedTarget: EventTarget | null) => void
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void
@@ -79,6 +80,7 @@ export default function ChatInputTextSegment({
   onElement,
   onCommitText,
   onCursorMove,
+  onCompositionFieldChange,
   onFocusElement,
   onBlurElement,
   onKeyDown,
@@ -147,6 +149,12 @@ export default function ChatInputTextSegment({
     if (readOnly) return
     const element = event.currentTarget
     const next = element.value
+    const input = event.nativeEvent as InputEvent
+    if (composingRef.current && input.isComposing === false && input.inputType && input.inputType !== 'insertCompositionText') {
+      // The IME can resume ordinary editing without delivering compositionend.
+      composingRef.current = false
+      onCompositionFieldChange?.(null)
+    }
     if (composingRef.current) {
       // Local-only update: the pre-edit text is not committed, the composer does
       // not re-render, and the rendered value keeps matching the DOM value.
@@ -161,11 +169,13 @@ export default function ChatInputTextSegment({
 
   const handleCompositionStart = (event: CompositionEvent<HTMLTextAreaElement>) => {
     composingRef.current = true
+    onCompositionFieldChange?.(event.currentTarget)
     setDraft(event.currentTarget.value)
   }
 
   const handleCompositionEnd = (event: CompositionEvent<HTMLTextAreaElement>) => {
     composingRef.current = false
+    onCompositionFieldChange?.(null)
     const element = event.currentTarget
     const next = element.value
     // Same batch: the draft is dropped and the parent echoes the final text back,

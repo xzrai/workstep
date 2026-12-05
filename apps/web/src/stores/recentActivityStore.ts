@@ -86,7 +86,8 @@ export const useRecentActivityStore = create<RecentActivityState>((set, get) => 
       const next = targets.map(target => previous.find(item =>
         item.kind === target.kind && item.id === target.id && item.projectId === target.projectId,
       ) || target)
-      if (next.length === previous.length && next.every((item, i) => item === previous[i])) return
+      // Display order belongs to recentVisitsStore. Subscriptions only depend on membership.
+      if (next.length === previous.length && previous.every(item => next.includes(item))) return
       const keys = new Set(next.filter(item => item.kind === 'task').map(recentActivityKey))
       const retain = <T,>(values: Record<string, T>) => Object.fromEntries(
         Object.entries(values).filter(([key]) => keys.has(key)),

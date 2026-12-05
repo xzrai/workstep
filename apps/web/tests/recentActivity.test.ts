@@ -7,6 +7,22 @@ const target = { kind: 'task' as const, projectId: 'p', id: 't' }
 const event = { type: 'CUSTOM', name: 'workstep.status', task_id: 't', project_id: 'p', value: { status: 'paused' } }
 const settle = () => new Promise<void>(resolve => setImmediate(resolve))
 
+test('reordering recent visits does not publish a new subscription target list', () => {
+  const a = { kind: 'session' as const, projectId: 'p', id: 'a' }
+  const b = { kind: 'session' as const, projectId: 'p', id: 'b' }
+  const store = useRecentActivityStore.getState()
+  let updates = 0
+  const unsubscribe = useRecentActivityStore.subscribe(() => { updates++ })
+  try {
+    store.setTargets([a, b])
+    store.setTargets([{ ...b }, { ...a }])
+    assert.equal(updates, 1)
+    store.setTargets([a, { ...b, projectId: 'other' }])
+    assert.equal(updates, 2)
+    assert.equal(useRecentActivityStore.getState().targets[1].projectId, 'other')
+  } finally { unsubscribe(); store.setTargets([]) }
+})
+
 test('recent task requests deduplicate and discard snapshots invalidated by a status event', async () => {
   const original = taskApi.get
   const reads: Array<(task: Task) => void> = []

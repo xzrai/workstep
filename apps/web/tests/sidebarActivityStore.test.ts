@@ -93,6 +93,22 @@ test('completed workflow and chat session remain unread until opened', () => {
   assert.deepEqual(useSidebarActivityStore.getState().completedSessions, {})
 })
 
+test('reopening an acknowledged session only publishes when it has a new completion', () => {
+  const store = useSidebarActivityStore.getState()
+  const id = 'repeat-acknowledgement'
+  let updates = 0
+  const unsubscribe = useSidebarActivityStore.subscribe(() => { updates++ })
+  try {
+    store.markSessionRead(id)
+    store.markSessionRead(id)
+    assert.equal(updates, 1)
+    store.markSessionCompleted(id)
+    store.markSessionRead(id)
+    assert.equal(updates, 3)
+    assert.equal(useSidebarActivityStore.getState().completedSessions[id], undefined)
+  } finally { unsubscribe(); store.markSessionStarted(id) }
+})
+
 test('opening a project clears every completed workflow notice in that project', () => {
   useSidebarActivityStore.setState({ completedWorkflows: {}, completedSessions: {} })
   const store = useSidebarActivityStore.getState()

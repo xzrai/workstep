@@ -271,3 +271,34 @@ test('typing measures the height once per change and never re-attaches the ref',
     await window.happyDOM.close()
   }
 })
+
+test('ordinary input resumes draft updates after an interrupted IME composition', async () => {
+  const { window } = installDomEnvironment()
+  window.innerWidth = 390
+  const committed: string[] = []
+  const { root } = await renderHarness(window, value => committed.push(value))
+  try {
+    const field = window.document.querySelector('textarea') as HTMLTextAreaElement
+    await act(async () => {
+      field.focus()
+      dispatch(field, 'compositionstart')
+      setNativeValue(window, field, 'nihao')
+      field.dispatchEvent(new window.InputEvent('input', {
+        bubbles: true, isComposing: true, inputType: 'insertCompositionText',
+      }))
+    })
+    assert.deepEqual(committed, [])
+
+    await act(async () => {
+      setNativeValue(window, field, '你好！')
+      field.dispatchEvent(new window.InputEvent('input', {
+        bubbles: true, isComposing: false, inputType: 'insertText',
+      }))
+    })
+    assert.equal(committed.at(-1), '你好！')
+    assert.ok(window.document.activeElement === field)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

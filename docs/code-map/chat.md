@@ -144,6 +144,8 @@ Web 的作者展示由 `src/utils/actorDisplay.ts` 统一计算：缺失作者�
 
 消息列表几何测量由 `AssistantChatPanel.tsx` 在首次定位、历史前插和晚到媒体时复用同一次高度读取。`conversationScroll.ts` 的尺寸观察在首次通知时建立基准，`useComposerOverlayClearance.ts` 只在留白变化时重新定位。无新 API。回归：`conversationScroll.test.ts`、`chatSessionHistoryScroll.test.tsx`。
 
+会话导航的最近访问顺序由 `recentVisitsStore.ts` 更新。`recentActivityStore.ts` 只在订阅目标集合变化时通知 `useWebSocket.ts`，避免列表换序触发重发；`sidebarActivityStore.ts` 跳过已经生效且无新完成状态的本地已读标记。无新 API。回归：`recentActivity.test.ts`、`sidebarActivityStore.test.ts`。
+
 移动端普通会话先取历史。由 `ChatPage.tsx` 在历史就绪后读取已选连接器，并在首屏有机会绘制后读取配额与快捷动作记录。`useChatSessionHistory.ts` 按项目、会话和分页参数共享在途请求，最后一个消费者离开时取消请求。行为入口：`chatComposerPersistence.test.tsx`、`useChatSessionHistory.test.tsx`。
 | 工作区侧栏会话操作 | `src/hooks/useSidebarSessionActions.ts` 持有新建、改名、归档、删除、列表更新、错误恢复和当前会话移除后的导航；`src/components/Layout.tsx` 持有侧栏菜单、内联改名输入及确认弹框 | `api/chat_session.py`、`agent_assistants/chat_session.py` 提供会话操作 | `apps/web/tests/sidebarSessionActions.test.tsx`、`sidebarSectionStateUi.test.mjs` |
 远程项目每次 HTTP 请求的作者归属由 `api/remote_project_proxy.py` 从已认证 actor 上下文写入 `RemoteHttpRequest.actor`，`services/remote_project.py` 随普通或分块请求传输，`streaming/remote_host.py::RemoteRouteDispatcher` 在执行路由时替换作者 ID、名称和用户名，避免长连接把不同网关用户记为设备用户。设备身份、项目范围、访问级别仍取自连接凭据，不能由归属字段扩大权限；旧客户端缺少该字段时兼容原连接作者。链路测试覆盖同一连接多个网关用户、消息作者字段及分块请求；身份测试覆盖权限保持和旧协议回退。A、B 两端均须更新才能保留每次请求作者。

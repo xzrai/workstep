@@ -344,7 +344,7 @@ function ChatInput({
   const inputSegmentRefs = useRef(new Map<number, HTMLTextAreaElement>())
   const imageSegmentRefs = useRef(new Map<number, HTMLButtonElement>())
   const inputFocusedRef = useRef(false)
-  const composingFieldRef = useRef<EventTarget | null>(null)
+  const composingFieldRef = useRef<HTMLTextAreaElement | null>(null)
   const [configOpen, setConfigOpen] = useState(false)
   const [configFocus, setConfigFocus] = useState<'model' | 'reasoning' | null>(null)
   const reopenSignal = config?.reopenSignal ?? 0
@@ -1000,8 +1000,6 @@ function ChatInput({
         )}
         <div
           className="chat-input-editor"
-          onCompositionStartCapture={event => { composingFieldRef.current = event.target }}
-          onCompositionEndCapture={() => { composingFieldRef.current = null }}
           onBlurCapture={() => { composingFieldRef.current = null }}
           data-context-chips={Boolean(roleBinding?.name || connectors.hasSelection) || undefined}
           data-voice-mode={voice.mode || undefined}
@@ -1137,6 +1135,7 @@ function ChatInput({
                       inputSegmentRefs.current.delete(segmentIndex)
                     }
                   }}
+                  onCompositionFieldChange={field => { composingFieldRef.current = field }}
                   onCommitText={(text, localCursor) => updateTextSegment(segment, text, localCursor)}
                   onCursorMove={(localCursor) => setSlashCursor(segment.start + localCursor)}
                   onFocusElement={(element) => {
@@ -1528,7 +1527,7 @@ function ChatInput({
             } : undefined}
             onMouseUp={isCompact && !stopped ? (event) => {
               const field = composingFieldRef.current
-              if (event.button !== 0 || !(field instanceof HTMLTextAreaElement) || field.ownerDocument.activeElement !== field) return
+              if (event.button !== 0 || !field || field.ownerDocument.activeElement !== field) return
               // End the active candidate before click reads the committed draft.
               field.blur()
               field.focus({ preventScroll: true })

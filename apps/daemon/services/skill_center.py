@@ -134,7 +134,13 @@ class SkillCenter:
             dirs[:] = sorted(
                 name for name in dirs if not (Path(current) / name).is_symlink()
             )
+            if source == "project" and ".workstep-managed" in files:
+                dirs[:] = []
+                continue
             if "SKILL.md" not in files:
+                continue
+            if source == "project" and (Path(current) / "SKILL.md").is_symlink():
+                dirs[:] = []
                 continue
             skill_root = Path(current).resolve()
             name, description, ui, error = self._parse_frontmatter(skill_root / "SKILL.md")
@@ -155,6 +161,12 @@ class SkillCenter:
             )
             dirs[:] = []
         return found
+
+    @staticmethod
+    def _mirrored_source(entry: Mapping[str, Any]) -> bool:
+        # Legacy project entries own their runtime directory. Project .agents
+        # entries instead own an external source that must never be moved.
+        return bool(entry.get("local_source")) or entry.get("source") not in ("project", "gateway")
 
     def discover(self) -> list[SkillDescriptor]:
         found: list[SkillDescriptor] = []
@@ -273,7 +285,7 @@ class SkillCenter:
         for skill_id, entry in manifest["entries"].items():
             if not entry.get("enabled"):
                 continue
-            if entry.get("source") in ("project", "gateway"):
+            if not self._mirrored_source(entry):
                 local = skills_root / str(entry.get("destination") or entry.get("name"))
                 if local.is_dir():
                     entry["sync_status"] = SkillSyncStatus.SYNCED.value
@@ -323,6 +335,9 @@ class SkillCenter:
     def _rescan_locked(self, project_root: Path) -> tuple[dict[str, Any], list[SkillDescriptor]]:
         manifest = self._load_manifest(project_root)
         discovered_list = self.discover()
+        local_root = project_root / ".agents" / "skills"
+        if local_root.resolve().is_relative_to(project_root):
+            discovered_list.extend(self._discover_root("project", local_root))
         discovered = {skill.skill_id: skill for skill in discovered_list}
         # Bundled skills move with the application. Collapse historical path IDs
         # before syncing, otherwise a missing old source can delete the new mirror.
@@ -346,7 +361,7 @@ class SkillCenter:
                 del entries[key]
         stale_ids = {
             key for key, entry in entries.items()
-            if key not in discovered and entry.get("source") not in ("project", "gateway")
+            if key not in discovered and self._mirrored_source(entry)
         }
         skills_root = self._paths(project_root)[0]
         active_destinations = {
@@ -389,6 +404,7 @@ class SkillCenter:
                 "description": skill.description,
                 "source": skill.source,
                 "source_path": skill.source_path,
+                "local_source": skill.source == "project",
                 "valid": skill.valid,
                 "error": skill.error,
                 "ui": skill.ui,
@@ -458,11 +474,11 @@ class SkillCenter:
             name = str(entry.get("name") or "")
             if enabled:
                 descriptor = discovered.get(skill_id)
-                if entry.get("source") != "project" and descriptor is None:
+                if self._mirrored_source(entry) and descriptor is None:
                     raise ValueError("The skill source no longer exists")
                 # Prepare the selected version first. Only after a successful
                 # copy do we commit the same-name selection change.
-                if entry.get("source") != "project":
+                if self._mirrored_source(entry):
                     destination = skills_root / name
                     local_variant = next((
                         other
@@ -470,6 +486,7 @@ class SkillCenter:
                         if other_id != skill_id
                         and other.get("name") == name
                         and other.get("source") == "project"
+                        and not other.get("local_source")
                         and other.get("enabled")
                     ), None)
                     preserved: Path | None = None
@@ -507,7 +524,7 @@ class SkillCenter:
                 entry["sync_status"] = SkillSyncStatus.DISABLED.value
                 destination = skills_root / str(entry.get("destination") or name)
                 if destination.is_dir():
-                    if entry.get("source") == "project":
+                    if entry.get("source") == "project" and not entry.get("local_source"):
                         disabled_root.mkdir(parents=True, exist_ok=True)
                         target = disabled_root / f"{name}-{skill_id[:8]}"
                         if target.exists():
@@ -547,7 +564,7 @@ class SkillCenter:
                     raise ValueError(f"Invalid skill cannot be enabled: {entry.get('name') or skill_id}")
                 if (
                     enabled
-                    and entry.get("source") != "project"
+                    and self._mirrored_source(entry)
                     and skill_id not in discovered
                 ):
                     raise ValueError(f"Skill source no longer exists: {entry.get('name') or skill_id}")
@@ -565,7 +582,10 @@ class SkillCenter:
             disabled_source_paths=tuple(
                 Path(skill.source_path)
                 for skill in skills
-                if skill.source != "project" and not skill.enabled and skill.source_path
+                if not skill.enabled and skill.source_path and (
+                    skill.source != "project"
+                    or Path(skill.source_path).is_relative_to(root / ".agents" / "skills")
+                )
             ),
         )
 

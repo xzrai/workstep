@@ -118,8 +118,18 @@ def prepare_codex_skills(selection: ProjectSkillSelection) -> tuple[Path, str]:
         source = _projection_source(skill)
         if not source:
             continue
+        # Project-authored skills already live in Codex's discovery root.
+        # Use their original path; never replace them or mark them as managed.
+        original = Path(skill.source_path)
+        if skill.source == "project" and original.is_relative_to(skills_root):
+            enabled_paths.append(original / "SKILL.md")
+            continue
         directory = skill.name
         destination = skills_root / directory
+        if destination.exists() and not (destination / ".workstep-managed").is_file():
+            # Keep an authored same-name variant intact, including when disabled.
+            directory = f"workstep-{skill.skill_id}"
+            destination = skills_root / directory
         marker = destination / ".workstep-managed"
         if destination.exists() and not marker.is_file():
             raise ValueError(f"Codex skill directory already exists and does not belong to WorkStep: {destination}")

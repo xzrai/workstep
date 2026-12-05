@@ -199,13 +199,13 @@ export const useSidebarActivityStore = create<SidebarActivityState>((set, get) =
   })),
 
   markSessionRead: (sessionId) => {
-    set((state) => {
-      const completedSessions = { ...state.completedSessions }
-      delete completedSessions[sessionId]
-      return {
-        completedSessions,
-        readFailedSessions: { ...state.readFailedSessions, [sessionId]: true },
-      }
+    const current = get()
+    if (!current.completedSessions[sessionId] && current.readFailedSessions[sessionId]) return
+    const completedSessions = { ...current.completedSessions }
+    delete completedSessions[sessionId]
+    set({
+      completedSessions,
+      readFailedSessions: { ...current.readFailedSessions, [sessionId]: true },
     })
     persistReadMarkers(get)
   },

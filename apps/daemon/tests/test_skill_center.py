@@ -495,3 +495,98 @@ def test_builtin_stable_choice_wins_over_duplicate_legacy_records(tmp_path: Path
     assert skills[0].enabled is False
     assert skills[0].conflict is False
     assert set(json.loads(manifest_path.read_text())["entries"]) == {skill.skill_id}
+
+
+def test_project_agents_skills_are_discovered_without_managed_projections(tmp_path, roots):
+    project = tmp_path / "project"
+    local = write_skill(project / ".agents/skills/group/video", "video")
+    write_skill(local / "references/nested", "nested")
+    managed = write_skill(project / ".agents/skills/copied", "copied")
+    (managed / ".workstep-managed").write_text('{}')
+    write_skill(tmp_path / "other/.agents/skills/private", "private")
+    center = SkillCenter(source_roots=roots)
+
+    skills = center.list_project(project)
+    assert [(s.name, s.source, s.source_path) for s in skills] == [("video", "project", str(local))]
+    assert not skills[0].enabled
+    assert center.list_project(tmp_path / "other")[0].name == "private"
+
+
+def test_project_agents_toggle_sync_and_codex_preserve_original(tmp_path, roots):
+    project = tmp_path / "project"
+    local = write_skill(project / ".agents/skills/video", "video", "first")
+    center = SkillCenter(source_roots=roots)
+    skill = center.list_project(project)[0]
+    center.set_enabled(project, skill.skill_id, True)
+    selection = center.runtime_selection(project)
+    assert selection.enabled[0].runtime_path.joinpath("SKILL.md").read_text() == (local / "SKILL.md").read_text()
+    _, config = prepare_codex_skills(selection)
+    assert str(local / "SKILL.md") in config
+    assert not (local / ".workstep-managed").exists()
+
+    write_skill(local, "video", "updated")
+    assert center.runtime_selection(project).enabled[0].description == "updated"
+    center.set_enabled(project, skill.skill_id, False)
+    selection = center.runtime_selection(project)
+    _, config = prepare_codex_skills(selection)
+    assert local.joinpath("SKILL.md").is_file()
+    assert local in selection.disabled_source_paths
+    assert 'enabled=false' in config
+    assert not (project / ".workstep/skills/video").exists()
+    center.set_enabled(project, skill.skill_id, True)
+    (local / "SKILL.md").unlink()
+    assert center.rescan(project) == []
+    assert not (project / ".workstep/skills/video").exists()
+
+
+def test_project_agents_same_name_switch_keeps_local_source(tmp_path, roots):
+    project = tmp_path / "project"
+    local = write_skill(project / ".agents/skills/review", "review", "local")
+    write_skill(roots["agents"] / "review", "review", "personal")
+    center = SkillCenter(source_roots=roots)
+    variants = center.list_project(project)
+    local_skill = next(s for s in variants if s.source == "project")
+    personal = next(s for s in variants if s.source == "agents")
+    center.set_enabled(project, local_skill.skill_id, True)
+    center.set_enabled(project, personal.skill_id, True)
+    _, config = prepare_codex_skills(center.runtime_selection(project))
+    assert "description: local" in (local / "SKILL.md").read_text()
+    assert str(local / "SKILL.md") in config
+    assert 'enabled=false' in config
+    assert len(center.rescan(project)) == 2
+    center.set_enabled(project, local_skill.skill_id, True)
+    assert center.runtime_selection(project).enabled[0].skill_id == local_skill.skill_id
+    assert "description: local" in (local / "SKILL.md").read_text()
+
+
+def test_project_agents_rejects_escaping_source_and_invalid_skill(tmp_path, roots):
+    project = tmp_path / "project"
+    outside = write_skill(tmp_path / "outside", "outside")
+    local_root = project / ".agents/skills"
+    local_root.mkdir(parents=True)
+    (local_root / "linked").symlink_to(outside, target_is_directory=True)
+    invalid = local_root / "broken"
+    invalid.mkdir()
+    (invalid / "SKILL.md").write_text("missing frontmatter")
+    center = SkillCenter(source_roots=roots)
+    skills = center.list_project(project)
+    assert len(skills) == 1 and not skills[0].valid
+    with pytest.raises(ValueError, match="Invalid"):
+        center.set_enabled(project, skills[0].skill_id, True)
+    (invalid / "SKILL.md").unlink()
+    (invalid / "SKILL.md").symlink_to(outside / "SKILL.md")
+    assert center.rescan(project) == []
+
+
+def test_project_agents_source_escape_fails_closed_without_altering_original(tmp_path, roots):
+    project = tmp_path / "project"
+    local = write_skill(project / ".agents/skills/video", "video")
+    secret = tmp_path / "private.txt"
+    secret.write_text("private")
+    (local / "escape.txt").symlink_to(secret)
+    center = SkillCenter(source_roots=roots)
+    skill = center.list_project(project)[0]
+    with pytest.raises(ValueError, match="symbolic link"):
+        center.set_enabled(project, skill.skill_id, True)
+    assert (local / "SKILL.md").is_file()
+    assert not center.runtime_selection(project).enabled

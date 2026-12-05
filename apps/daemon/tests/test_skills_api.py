@@ -16,15 +16,17 @@ async def test_slow_skill_scan_does_not_block_other_requests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project = SimpleNamespace(id="p1", name="Demo", path=tmp_path / "project")
-    center = SkillCenter(source_roots={})
+    _write_skill(project.path / ".agents/skills/video", "video")
+    center = SkillCenter(source_roots={"agents": tmp_path / "home/skills"})
     manager = SimpleNamespace(get_project_by_id=lambda _project_id: project)
-    original_list = center.list_project
+    original_discover = center._discover_root
 
-    def slow_list(project_root):
-        time.sleep(0.25)
-        return original_list(project_root)
+    def slow_discover(source, root):
+        if source == "project":
+            time.sleep(0.25)
+        return original_discover(source, root)
 
-    monkeypatch.setattr(center, "list_project", slow_list)
+    monkeypatch.setattr(center, "_discover_root", slow_discover)
     monkeypatch.setattr(skills_api, "project_manager", manager)
     monkeypatch.setattr(skills_api, "skill_center", center)
     app = FastAPI()
@@ -46,6 +48,7 @@ async def test_slow_skill_scan_does_not_block_other_requests(
 
     assert health_response.status_code == 200
     assert listed.status_code == 200
+    assert listed.json()["skills"][0]["source"] == "project"
     assert elapsed < 0.15
 
 
@@ -105,3 +108,26 @@ async def test_skill_api_lists_toggles_and_rejects_unknown_project(
         assert missing.status_code == 404
         no_project = await client.get("/api/skills")
         assert no_project.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_api_rescans_and_enables_only_the_selected_projects_local_skills(tmp_path, monkeypatch):
+    project = SimpleNamespace(id="p1", name="Demo", path=tmp_path / "project")
+    other = SimpleNamespace(id="p2", name="Other", path=tmp_path / "other")
+    center = SkillCenter(source_roots={"agents": tmp_path / "home/skills"})
+    manager = SimpleNamespace(get_project_by_id=lambda key: {"p1": project, "p2": other}.get(key))
+    monkeypatch.setattr(skills_api, "project_manager", manager)
+    monkeypatch.setattr(skills_api, "skill_center", center)
+    app = FastAPI()
+    app.include_router(skills_api.router)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get("/api/skills", params={"project_id": "p1"})).json()["skills"] == []
+        _write_skill(project.path / ".agents/skills/video", "video")
+        scanned = await client.post("/api/skills/rescan", params={"project_id": "p1"})
+        skill = scanned.json()["skills"][0]
+        assert skill["source"] == "project" and not skill["enabled"]
+        assert (await client.get("/api/skills", params={"project_id": "p2"})).json()["skills"] == []
+        response = await client.put("/api/skills/projects/p1", json={"skill_id": skill["skill_id"], "enabled": True})
+        assert response.status_code == 200
+        assert response.json()["skills"][0]["enabled"]
+        assert (project.path / ".agents/skills/video/SKILL.md").is_file()
