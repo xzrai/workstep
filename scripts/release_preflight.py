@@ -16,7 +16,7 @@ import sys
 import time
 
 import release_checks as checks
-from release_privacy import safe_structure, safe_text, run_sanitized
+from release_privacy import safe_structure, safe_text, run_sanitized, write_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / 'scripts/release-audit'
@@ -63,7 +63,7 @@ def prepare_environment(root: Path, output: Path) -> list[dict]:
     commands.extend(['uv', 'sync', '--project', str(root / 'apps' / app), '--frozen', '--inexact', '--group', 'dev']
                     for app in ('daemon', 'gateway'))
     commands.append(['uv', 'run', '--project', str(TOOLS), '--frozen', 'python', '-m',
-                     'unittest', 'scripts.tests.test_release_preflight'])
+                     'unittest', 'discover', '-s', str(ROOT / 'scripts/tests'), '-p', 'test_release_preflight.py'])
     runs = []
     for index, command in enumerate(commands):
         result = execute(command, root, output / f'prepare-{index + 1}.log')
@@ -177,11 +177,11 @@ def write_reports(report: dict, output: Path, root: Path = ROOT):
         if path.suffix == '.json':
             try:
                 value = json.loads(path.read_text())
-                path.write_text(json.dumps(safe_structure(value, root), ensure_ascii=False, indent=2) + '\n')
+                write_evidence(path, json.dumps(safe_structure(value, root), ensure_ascii=False, indent=2) + '\n')
                 continue
             except (ValueError, UnicodeDecodeError):
                 pass
-        path.write_text(safe_text(path.read_text(errors='replace'), root))
+        write_evidence(path, safe_text(path.read_text(errors='replace'), root))
     report = safe_structure(report, root)
     (output / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     counts = {}

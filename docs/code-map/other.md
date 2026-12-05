@@ -1029,3 +1029,5 @@ APK 1.0.79 的「IPv4 直连测试」默认选择 UDP。`UdpMultiProbe.prepare` 
 `scripts/release.py::github_auth` 优先使用 GitHub CLI 的现有认证，否则调用 Git 凭据助手查询 origin 对应的 GitHub 仓库。回退凭据仅用于本次发布的 `gh` 子进程，Git 和前置检查保持各自的运行环境。覆盖见 `scripts/tests/test_release_command.py` 的认证回退和脱敏测试。
 
 `release_lock` 在选择版本前取得随进程退出自动释放的文件锁。`commit_notes` 和 `prepare_changelog` 将上一个正式发布后的提交加入描述并保留手写内容；`select_version` 和 `publish_version` 让快捷按钮续跑已提交的候选。并发点击、中断释放、提交列表及按钮续跑由 `scripts/tests/test_release_command.py` 覆盖。
+
+发布 CI 从 `github.workflow_sha` 加载审计工具，审计对象仍为应用 Tag。报告由 `scripts/release_privacy.py::write_evidence` 在原目录原子替换，允许 runner 脱敏容器写出的只读报告。跨版本调度及报告权限回归见 `scripts/tests/test_release_preflight.py`。

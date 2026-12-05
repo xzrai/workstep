@@ -1,5 +1,6 @@
 """发布前检查必须发现缺口和扫描期间的源码变化。"""
 
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -10,6 +11,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 import release_checks as checks
 import release_preflight as preflight
+from release_privacy import sanitize_directory
 
 
 class ReleaseChecksTests(unittest.TestCase):
@@ -105,6 +107,18 @@ class ReleaseChecksTests(unittest.TestCase):
         result = preflight.execute(['workstep-deliberately-missing-tool'], self.root, self.root / 'tool.log')
         self.assertEqual(result['exit_code'], -1)
 
+    def test_read_only_container_report_is_redacted_and_preserved(self):
+        """容器拥有报告文件时，runner 仍可通过自己的目录替换脱敏后的文件。"""
+        output = self.root / 'tmp/preflight'
+        path = self.root / self.write('tmp/preflight/security.json', json.dumps({'path': str(self.root / 'app.py')}))
+        path.chmod(0o444)
+        preflight.write_reports({'source_sha256': 'fixture', 'release_ready': False, 'findings': []}, output, self.root)
+        self.assertEqual(json.loads(path.read_text())['path'], '<repo>/app.py')
+        path.chmod(0o444)
+        sanitize_directory(output, self.root)
+        self.assertEqual(json.loads(path.read_text())['path'], '<repo>/app.py')
+        self.assertTrue((output / 'summary.md').is_file())
+
     def test_preparation_stops_before_using_a_failed_environment(self):
         """安装失败后不能继续运行扫描或依赖旧环境。"""
         with patch.object(preflight, 'execute', return_value={'exit_code': 1}) as execute:
@@ -156,6 +170,9 @@ class ReleaseChecksTests(unittest.TestCase):
 
         self.assertTrue(all(gated(name) for name in jobs))
         self.assertEqual(jobs['publish-draft']['environment'], 'release')
+        preflight_step = next(step for step in jobs['validate']['steps'] if step.get('name') == 'Release preflight gate')
+        self.assertIn('github.workflow_sha', preflight_step['env']['WORKFLOW_SHA'])
+        self.assertIn('--root "$GITHUB_WORKSPACE"', preflight_step['run'])
 
     def test_pages_release_builds_tag_from_main_dispatch(self):
         """官网部署遵守 main 分支限制，并核对 Tag 的实际提交。"""

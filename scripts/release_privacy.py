@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from check_secrets import PATTERNS
 
@@ -54,6 +55,18 @@ def run_sanitized(command: list[str], *, cwd: Path) -> int:
     return result.returncode
 
 
+def write_evidence(path: Path, content: str):
+    """由 runner 在报告目录内原子替换文件，避免修改容器创建的只读文件。"""
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as output:
+        temp = Path(output.name)
+        try:
+            output.write(content)
+            output.close()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
 def sanitize_directory(directory: Path, root: Path):
     """上传审计附件前再次脱敏，包括扫描中断时留下的工具报告。"""
     if not directory.resolve().is_relative_to(root.resolve() / 'tmp'):
@@ -73,15 +86,16 @@ def sanitize_directory(directory: Path, root: Path):
                 content = safe_text(content, root)
         else:
             content = safe_text(content, root)
-        path.write_text(content)
+        write_evidence(path, content)
 
 
 def main():
     """CI 在上传附件前使用统一脱敏入口，不访问用户配置目录。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
+    root = args.root.resolve()
     sanitize_directory(root / args.directory, root)
 
 

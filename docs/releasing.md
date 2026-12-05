@@ -146,7 +146,8 @@ bypass operating-system security prompts. Publishing the draft is an explicit re
 
 When packaging an existing application tag through `workflow_dispatch`, the image
 acceptance script is loaded from the immutable `github.workflow_sha` revision.
-The application checkout remains the requested tag. This allows corrections to
+The release preflight tools also run from that workflow revision and inspect
+the requested tag's application checkout. This allows corrections to
 release verification without moving an application tag or including later dev
 changes. Image acceptance separately checks the host workbench assets and the
 signaling-only P2P bootstrap JS, CSS and worker, then retains the existing STUN,
