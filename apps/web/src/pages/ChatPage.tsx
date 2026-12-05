@@ -32,6 +32,7 @@ import Icon from '../components/Icon'
 import Spinner from '../components/Spinner'
 import MobileSheet from '../components/MobileSheet'
 import ConversationTitleActions from '../components/ConversationTitleActions'
+import { ChatResponseReviewDialog, useChatResponseReview } from '../components/ChatResponseReview'
 import MobileOpenLocationButton from '../components/MobileOpenLocationButton'
 import ProjectDirectoryBrowserDialog from '../components/ProjectDirectoryBrowserDialog'
 import ProjectSettingsPanel from '../components/ProjectSettingsPanel'
@@ -144,6 +145,8 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
   const [showMobileDirectoryBrowser, setShowMobileDirectoryBrowser] = useState(false)
   const compact = useCompactLayout()
   const { can, canOpenSettings, bound: projectScopedAccess } = useGatewayProjectPermissions(activeProject?.id)
+  const responseReview = useChatResponseReview(routeProjectId, sessionParam,
+    !isEmbedded && !companionProfile && can('session.config'))
 
   // Engine/model picker (session-scoped, mirrors the flow assistant wiring).
   const isDigitalPersonWorkspace = Boolean(activeProject?.is_default_workspace && activeProject.type !== 'remote' && !projectScopedAccess && !isEmbedded)
@@ -220,7 +223,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
     sendMessageNow, sendPendingContent, stop, continueGoal, endGoal, sendError, setSendError, stopping,
   } = useChatSessionActions({
     sessionId, projectId: activeProject?.id, running, engineConfig,
-    permissionMode, planMode, goalMode, effectiveEngine,
+    permissionMode, planMode, goalMode, effectiveEngine, reviewRequested: Boolean(responseReview.control),
     onSessionIdChange: setSessionId, onTitleChange: setSessionTitle, prepareContent: prepareCameraContent,
     onReplyAccepted: actionSourceEnabled ? onCompanionReplyAccepted : undefined,
   })
@@ -361,6 +364,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
       }
       setSessionTitle(detail.title || '')
       restoreSession(detail)
+      responseReview.loaded(detail)
     },
     onMissing: () => {
       navigate(`/chat?project=${encodeURIComponent(projectParam || '')}`, { replace: true })
@@ -620,6 +624,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         onSendContent={sendPending}
         composerDisabled={composerDisabled}
         onStop={() => void stop()}
+        responseReview={historyReady ? responseReview.control : undefined}
         onAttachmentError={setSendError}
         onLoadMessageEvents={loadMessageEvents}
         onLoadOlderHistory={loadOlderHistory}
@@ -709,6 +714,11 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
       </DigitalPersonCamera>
 
       {transitionDialogs}
+
+      {responseReview.isOpen && sessionParam && <ChatResponseReviewDialog key={`response-review:${routeProjectId}/${sessionParam}`}
+        projectId={routeProjectId} sessionId={sessionParam} saved={responseReview.saved}
+        engines={sharedEngines} providers={providers}
+        defaultEngine={effectiveEngine} onClose={responseReview.close}/>}
 
       {can('session.manage') && renameOpen && <ChatSessionRenameDialog
         projectId={activeProject.id}

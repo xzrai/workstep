@@ -23,6 +23,7 @@ interface TerminalEvent {
   task_id?: string
   messageId?: string
   status?: string
+  review_outcome?: string
   step_key?: string
   sequence?: number
 }
@@ -47,7 +48,8 @@ export function completionNotice(event: TerminalEvent): CompletionNotice | null 
   const taskId = event.channel === 'session_chat' && event.session_id ? null : event.task_id || null
   if (!event.session_id && !taskId) return null
   if (event.status !== 'succeeded' && event.status !== 'failed' && event.status !== 'error') return null
-  const outcome = event.status === 'succeeded' ? 'succeeded' : 'failed'
+  if (event.review_outcome === 'stopped') return null
+  const outcome = event.status === 'succeeded' && !['rejected', 'error'].includes(event.review_outcome || '') ? 'succeeded' : 'failed'
   return {
     id: `${event.project_id}:${event.session_id || event.task_id}:${event.messageId}`,
     projectId: event.project_id,

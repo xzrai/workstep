@@ -14,6 +14,7 @@ from services.business_ids import new_id
 from models.chat_session import ChatMessage, ChatSession
 from models.fields import utc_now
 from services.chat_permissions import is_valid_permission_mode, validate_permission_selection
+from services.chat_response_review import context_messages
 from services.engine_efforts import is_supported_effort
 
 logger = logging.getLogger(__name__)
@@ -37,10 +38,15 @@ class ChatSessionTransitions:
                     "thinking_effort", "service_tier", "execution_config_revision", "permission_mode",
                 )},
                 "pending_handoff": self._pending_handoff_view(row),
+                **({"response_review": _load_json(row.response_review_json, None)} if row.response_review_json else {}),
             }
 
     def update_execution_config(self, project_id: str, session_id: str, changes: dict) -> dict:
         """Patch only explicitly changed model/options; endpoint changes use handoff."""
+        if "response_review" in changes:
+            if len(changes) != 1 or not isinstance(changes["response_review"], dict):
+                raise ValueError("Save review settings separately from reply engine settings.")
+            return self.update_response_review(project_id, session_id, changes["response_review"])
         allowed = {"model", "fast_model", "vision_model", "thinking_effort", "service_tier"}
         if set(changes) - allowed:
             raise ValueError("Endpoint changes require handoff")
@@ -226,7 +232,7 @@ class ChatSessionTransitions:
             metadata = append_handoff_log(
                 project.workstep_dir,
                 session_id,
-                messages,
+                context_messages(messages),
                 source_engine=source_engine,
                 target_engine=engine,
                 mode=context_mode,
@@ -393,7 +399,7 @@ class ChatSessionTransitions:
                 effective_context_mode = "none"
         else:
             package = compile_handoff(
-                messages,
+                context_messages(messages),
                 context_mode,
                 source_session_id=source_session_id,
                 forked_from_message_id=fork_point,
@@ -449,9 +455,14 @@ class ChatSessionTransitions:
                     )
                     target.save()
                     if effective_context_mode != "none":
+                        copied_ids = {item["id"]: new_id(project_id) for item in messages}
                         for item in messages:
+                            review = item.get("response_review")
+                            if review:
+                                review = {**review, **{key: copied_ids.get(review[key], review[key])
+                                                      for key in ("turn_id", "reply_id") if key in review}}
                             ChatMessage.create(
-                                id=new_id(project_id),
+                                id=copied_ids[item["id"]],
                                 session=target,
                                 role=item["role"],
                                 content=item.get("content", ""),
@@ -469,6 +480,7 @@ class ChatSessionTransitions:
                                 status=item.get("status"),
                                 engine=item.get("engine"),
                                 model=item.get("model"),
+                                response_review_json=json.dumps(review) if review else None,
                                 created_at=_from_iso(item.get("created_at")) or utc_now(),
                                 ended_at=_from_iso(item.get("ended_at")),
                             )

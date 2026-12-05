@@ -9,7 +9,7 @@ import { a2uiActionMessageParams, stripA2uiBlocks } from '../../utils/a2ui'
 import type { FileChangesQuery } from '../../utils/messageFileChanges'
 import ChatMessageBubble from '../ChatMessageBubble'
 import { CUSTOM, customValue, isCustom } from '../../utils/agui'
-import ConversationUserHeader, { ConversationTargetTag } from '../ConversationUserHeader'
+import ConversationUserHeader from '../ConversationUserHeader'
 import Icon from '../Icon'
 import MessageMetaBar from '../MessageMetaBar'
 import MessageResponseFooter, { usageFromEvents } from '../MessageResponseFooter'
@@ -120,7 +120,6 @@ export default memo(function RoundtableMessageRow({
         sessionId={sessionId}
         messageId={message.id}
         projectId={projectId}
-        recipient={recipient && !message.target_agent_id ? <ConversationTargetTag label={`@${recipient}`} /> : undefined}
       />
         {!!(replies.size || mention) && <div className="roundtable-message-relations">
           {!!replies.size && <div className="roundtable-reference-links">

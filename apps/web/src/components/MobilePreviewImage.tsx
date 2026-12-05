@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { imagePreviewSwipeDirection } from '../utils/imagePreviewSwipe'
+import './MobilePreviewImage.css'
 
 type Point = { x: number; y: number }
 type View = Point & { scale: number }
@@ -103,7 +104,7 @@ export default function MobilePreviewImage({ src, alt, onSwipe }: {
     if (gesture) gesture.moved = true
   }
 
-  return <div ref={viewport} className="image-preview-viewport"
+  return <div ref={viewport} className="image-preview-viewport" data-zoomed={view.scale > 1 ? '' : undefined}
     onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
     onLostPointerCapture={end}
     onDoubleClick={event => { if (Date.now() - lastTouch.current > 500) toggleZoom({ x: event.clientX, y: event.clientY }) }}>

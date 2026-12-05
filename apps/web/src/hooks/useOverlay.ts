@@ -7,8 +7,21 @@ let skippingPop = 0
 let baseOverflow = ''
 const marker = '__workstepOverlay'
 
+function pushOverlayEntry(entry: Entry) {
+  if (history.state?.[marker] !== entry.id) {
+    history.pushState({ ...history.state, [marker]: entry.id }, '')
+  }
+}
+
 function onPop(event: PopStateEvent) {
-  if (skippingPop) { skippingPop--; event.stopImmediatePropagation(); return }
+  if (skippingPop) {
+    skippingPop--
+    event.stopImmediatePropagation()
+    // A sheet can close and open a dialog in the same render.
+    const next = stack.at(-1)
+    if (!skippingPop && next?.withHistory) pushOverlayEntry(next)
+    return
+  }
   const arrivedMarker = event.state?.[marker]
   if (arrivedMarker && !stack.some(entry => entry.id === arrivedMarker)) {
     event.stopImmediatePropagation(); history.back(); return
@@ -22,7 +35,7 @@ function onPop(event: PopStateEvent) {
   // Restore the same URL while a dirty editor decides whether it may close.
   // Disposal consumes this entry after the user confirms.
   event.stopImmediatePropagation()
-  history.pushState({ ...history.state, [marker]: top.id }, '')
+  pushOverlayEntry(top)
   top.close()
 }
 
@@ -51,7 +64,7 @@ export function useOverlay(open: boolean, onClose: () => void, ref: RefObject<HT
     if (withHistory) {
       window.addEventListener('popstate', onPop, true)
       queueMicrotask(() => {
-        if (!disposed) history.pushState({ ...history.state, [marker]: entry.id }, '')
+        if (!disposed && !skippingPop) pushOverlayEntry(entry)
       })
     }
     document.body.style.overflow = 'hidden'

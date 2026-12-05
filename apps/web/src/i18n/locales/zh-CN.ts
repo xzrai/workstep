@@ -3359,6 +3359,7 @@ export const zhCN = {
       generateHint: '生成分享链接后，其他设备可导入此项目。',
     },
   },
+  chatResponseReview: {"engineRequired": "请选择引擎", "roundsInvalid": "请输入 0～{max} 的整数", "title": "自动复核", "short": "复核", "enable": "启用自动复核", "requirements": "复核要求", "rounds": "复核轮数", "unlimited": "不限", "more": "增加复核轮数", "fewer": "减少复核轮数", "resultPassed": "复核结果：通过", "resultRejected": "复核结果：未通过", "failed": "复核失败", "stopped": "复核已停止", "running": "复核中", "revising": "正在修改", "revisionFailed": "修改失败"},
   chatSession: {
     welcome: '你想在 {project} 中完成什么？',
     ordinaryTabShort: '普通',
@@ -3668,6 +3669,9 @@ export const zhCN = {
     "connecting": "正在建立直连…",
     "retry": "重试",
     "reconnect": "重连",
+    "reconnecting": "正在重连桌面…",
+    "reconnectWaiting": "等待重试…",
+    "reconnectFailed": "重连失败",
     "disconnect": "断开",
     "timings": "连接耗时",
     "steps": {"configuration": "读取网关配置", "pairing": "请求设备配对", "signaling": "建立信令连接", "exchange": "等待桌面应答", "ice": "检测网络直连", "dtls": "建立加密连接", "channel": "打开数据通道", "authentication": "验证设备密钥"},

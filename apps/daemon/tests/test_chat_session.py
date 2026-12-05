@@ -5236,3 +5236,116 @@ def test_old_commentary_projection_survives_missing_journal(chat_module):
                            event_log_path="event_logs/missing/reply.jsonl", event_summary_json=json.dumps(summary), created_at=utc_now())
     restored = module.get_session(project.id, session["id"], limit=20)["messages"][-1]
     assert restored["event_summary"] == summary
+
+
+@pytest.mark.anyio
+async def test_response_review_real_chat_api(chat_module, monkeypatch):
+    import main
+    from services.chat_response_review import TextEndpoint
+
+    module, bus, manager, project, _ = chat_module
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    seen = []
+    release = asyncio.Event()
+    entered = asyncio.Event()
+
+    async def invoke(*args, **kwargs):
+        return "Draft", [], "native"
+
+    def endpoint(engine, provider, model, effort=""):
+        return TextEndpoint(engine, {"id": provider}, model or "main-model", "openai_responses", effort)
+
+    async def evaluate(project_id, target, request, requirements, body):
+        seen.append((target.model, target.effort, request, requirements, body))
+        if body == "Draft":
+            entered.set()
+            await release.wait()
+            return False, "Include an owner"
+        return True, "Complete"
+
+    async def revise(project_id, target, request, requirements, candidate, reason):
+        assert reason == "Include an owner"
+        return "Revised"
+
+    monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
+    monkeypatch.setattr("services.chat_response_review.resolve_endpoint", endpoint)
+    monkeypatch.setattr("services.chat_response_review.evaluate", evaluate)
+    monkeypatch.setattr("services.chat_response_review.revise", revise)
+
+    session = module.create_session(project.id, engine="codex_sdk", model="main-model")
+    path = f"/api/chat-sessions/{session['id']}"
+    review = {"enabled": True, "requirements": "Check owners", "engine": "codex_sdk", "provider_id": "review-provider",
+              "model": "review-model", "thinking_effort": "high", "rounds": 3, "revision": 0}
+    queue = bus.subscribe(lambda event: event.get("session_id") == session["id"])
+    write_entered = threading.Event()
+    write_release = threading.Event()
+    execute_sql = project.db.execute_sql
+
+    def slow_config_save(sql, *args, **kwargs):
+        if sql.startswith('UPDATE "chat_sessions" SET "response_review_json" =') and not write_entered.is_set():
+            write_entered.set()
+            write_release.wait(timeout=2)
+        return execute_sql(sql, *args, **kwargs)
+
+    monkeypatch.setattr(project.db, "execute_sql", slow_config_save)
+    try:
+        async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            saving = asyncio.create_task(client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": review}))
+            try:
+                assert await asyncio.to_thread(write_entered.wait, 1)
+                assert (await asyncio.wait_for(client.get("/api/health"), timeout=0.25)).status_code == 200
+            finally:
+                write_release.set()
+            saved = await saving
+            assert saved.status_code == 200, saved.text
+            assert saved.json()["response_review"]["revision"] == 1
+            stale = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": review})
+            assert stale.status_code == 409
+            req = {"project_id": project.id, "content": "A complete answer", "response_review": True}
+            response = await client.post(path + "/chat", json=req, headers={"Idempotency-Key": "review-one"})
+            assert response.status_code == 200, response.text
+            accepted = response.json()
+            await asyncio.wait_for(entered.wait(), timeout=3)
+            duplicate = await client.post(path + "/chat", json=req, headers={"Idempotency-Key": "review-one"})
+            assert duplicate.json()["assistant_message_id"] == accepted["assistant_message_id"]
+            history = (await client.get(path, params={"project_id": project.id})).json()
+            assert history["running"]
+            assert history["messages"][-1]["response_review"]["outcome"] == "running"
+            changed = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": {
+                **review, "revision": 1, "requirements": "New settings", "enabled": False,
+            }})
+            assert changed.status_code == 200, changed.text
+            release.set()
+            assert await _wait_turn(module, accepted["turn_id"]) == "completed"
+            history = (await client.get(path, params={"project_id": project.id})).json()
+            assert [m["content"] for m in history["messages"]] == [
+                "A complete answer", "Draft", "Include an owner", "Revised", "Complete",
+            ]
+            assert [m["response_review"]["kind"] for m in history["messages"][1:]] == ["candidate", "review", "revision", "review"]
+            assert not history["running"]
+            again = await client.post(path + "/chat", json=req, headers={"Idempotency-Key": "review-disabled"})
+            assert await _wait_turn(module, again.json()["turn_id"]) == "completed"
+            assert seen == [
+                ("review-model", "high", "A complete answer", "Check owners", "Draft"),
+                ("review-model", "high", "A complete answer", "Check owners", "Revised"),
+            ]
+            events = []
+            while not queue.empty():
+                events.append(queue.get_nowait())
+            review_ends = [event for event in events if event.get("type") == "TEXT_MESSAGE_END"
+                           and event.get("messageId") == accepted["assistant_message_id"]]
+            assert len(review_ends) == 1
+            assert review_ends[0]["review_outcome"] == "passed"
+            restored = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": {
+                **review, "revision": 2,
+            }})
+            assert restored.status_code == 200
+            internal_style = await client.post(path + "/chat", json={"project_id": project.id, "content": "Other entry"},
+                                               headers={"Idempotency-Key": "other-entry"})
+            assert await _wait_turn(module, internal_style.json()["turn_id"]) == "completed"
+            assert len(seen) == 2
+    finally:
+        write_release.set()
+        release.set()
+        bus.unsubscribe(queue)

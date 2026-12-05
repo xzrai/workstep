@@ -377,7 +377,7 @@ Markdown 图片选择：`MarkdownEditor.tsx` 在工具区首位使用与 `ChatIn
 
 成员栏与点名入口的 `RoundtableAvatar` 对已启用成员启用 `RobotAvatar.ambient`，以成员 ID 作为独立节奏种子；`robotAvatarMotion.ts` 的 `ambientFace` 按周期变化轻微转头、视线与眨眼，不伪装执行状态。消息中的 `RoundtableShapeAvatar` 默认不启用装饰动效，仍用实际 AG-UI 状态驱动。减少动态效果、离屏、页面后台与卸载沿用公共暂停／清理路径。禁用成员保持静止。回归见 `robotAvatar.test.tsx` 的成员独立节奏与历史静止用例，以及 `roundtableChat.test.tsx`。
 
-`RoundtableMessageRow.tsx` 在每条助手消息头部显示 11px 成员名（包含协调），位于公共耗时／事件元信息上方；样式由 `RoundtableChat.css` 的 `.roundtable-message-sender` 持有，长名可换行，用户消息沿用公共用户署名。回归见 `roundtableChat.test.tsx`。
+`RoundtableMessageRow.tsx` 在每条助手消息头部显示 11px 成员名（包含协调），位于公共耗时／事件元信息上方；样式由 `RoundtableChat.css` 的 `.roundtable-message-sender` 持有，长名可换行，用户消息沿用公共用户署名。助手回应用户时，元信息不重复显示 `@我` 等收件人标签，正文上方保留来源引用；成员之间的主动点名仍由正文点名行展示。回归见 `roundtableChat.test.tsx`。
 
 圆桌附件入口与任务详情共用 `ChatInput` 和 `useChatInputAttachments`：`RoundtableChat` 不启用 `AssistantChatPanel.textOnly`，加号菜单提供添加图片、添加文件与摄像头；上传沿用项目 `fsApi`，Markdown 附件进入同一草稿与圆桌发送路径，错误由 `onAttachmentError` 进入现有错误区。回归见 `roundtableChat.test.tsx` 的手机附件上传与发送用例及 `chatInputImages.test.mjs`。
 
@@ -390,3 +390,4 @@ Markdown 图片选择：`MarkdownEditor.tsx` 在工具区首位使用与 `ChatIn
 圆桌看板的分工卡片由 `RoundtableBoard.tsx` 按成员 ID 汇总，已禁用或删除的成员名、负责事项正文和最近成果正文加删除线，卡片排在活动成员之后。删除已有议题记录的成员时，`roundtable.py::delete_member` 在议题的 `departed_member_names` 保留其名称。覆盖见 `test_roundtable_integration.py` 和 `roundtableChat.test.tsx`。
 
 圆桌成员栏排序由 `RoundtableHistoryAside.tsx` 持有：启用的协调在前，其余启用成员随后，禁用成员统一置后；重新启用后恢复到启用分区。回归见 `roundtableChat.test.tsx` 的禁用成员设置与排序用例。
+普通对话自动复核：`ChatPage.tsx` 按会话来源与用途接入 `ChatResponseReview.tsx`，`ChatInput.tsx` 按输入栏宽度显示「复核」或「＋」菜单入口，设置沿用 `CoordinatorConfigBar` 的引擎、供应商、推理模型与思考强度。底部开关即时提交，修改字段后关闭弹窗时保存，校验和失败恢复由 `ChatResponseReview.tsx` 处理。`api/chat_session.py` 通过已有 `execution-config` 按会话保存配置版本，`services/chat_submission.py` 只为普通对话发送入口开启复核资格。`agent_assistants/chat_session.py` 在主回复完整落库后启动 `services/chat_response_review.py`，串行执行独立文本复核与返修。候选、复核、修改各自有消息 ID，停止、刷新及历史都使用 `chat_messages` 的复核元数据；AG-UI `workstep.chat_response_review` 更新阶段消息，整轮保留一个结束事件。任务、渠道、圆桌及数字员工继续各自的链路。回归入口为 daemon `test_chat_response_review.py`、`test_chat_session.py` 和 Web `chatResponseReview.test.ts`。

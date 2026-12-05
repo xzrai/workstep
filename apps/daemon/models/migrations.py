@@ -89,6 +89,7 @@ _ADDITIVE_COLUMNS = {
         "artifact_round": "INTEGER",
     },
     "chat_messages": {
+        "response_review_json": "TEXT",
         "identity_source": "TEXT",
         "access_source": "TEXT",
         "initiated_by_name": "TEXT",
@@ -114,6 +115,7 @@ _ADDITIVE_COLUMNS = {
         "reviewer_device_name": "TEXT",
     },
     "chat_sessions": {
+        "response_review_json": "TEXT",
         "kind": "TEXT NOT NULL DEFAULT 'ordinary'",
         "session_provider": "TEXT",
         "thinking_effort": "TEXT",

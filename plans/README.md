@@ -14,6 +14,7 @@
 
 ## 功能方案与待验收边界
 
+- [普通对话自动复核](chat-response-review.md) — 已实现，保留外部模型账号联调边界。
 - [系统日历接入](native-calendar.md) — 原生接入代码已实现；保留真实授权、系统提醒及签名安装包验收。
 - [语音输入](voice-input.md) — 轻量本地首期已接入，保留真机权限验收、上下文联想、云端和更多模型的后续范围。
 - [数字员工与记忆迭代架构图](digital-employee-architecture.html)（[可编辑源图](digital-employee-architecture.drawio)）— 方向草图；以项目作为员工，展示有容量上限的短记忆、历史检索、按需技能及验证后迭代的闭环，图中标明现有基础与规划能力。

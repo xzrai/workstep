@@ -37,6 +37,7 @@ export interface MessageEventDetail extends MessageEventSummary {
 }
 
 export interface WorkflowGenHistoryMessage {
+  response_review?: ChatResponseReviewMessage
   id: string
   role: 'user' | 'assistant'
   content: string
@@ -187,6 +188,7 @@ export const taskDraftApi = {
 export type ChatSessionKind = 'ordinary' | 'roundtable'
 
 export interface ChatSessionSummary {
+  response_review?: ChatResponseReviewConfig
   kind?: ChatSessionKind
   id: string
   project_id: string
@@ -240,12 +242,30 @@ export interface ChatSessionDetail extends ChatSessionSummary {
   } | null
 }
 
+export interface ChatResponseReviewConfig {
+  enabled: boolean
+  requirements: string
+  engine: string
+  provider_id: string
+  model: string
+  thinking_effort: string
+  rounds: number
+  revision: number
+}
+
+export interface ChatResponseReviewMessage {
+  kind: 'candidate' | 'review' | 'revision'
+  outcome?: 'running' | 'passed' | 'rejected' | 'succeeded' | 'stopped' | 'error'
+  turn_id: string
+  reply_id?: string
+}
+
 export type ChatSessionExecutionConfig = Pick<ChatSessionDetail,
   'id' | 'project_id' | 'engine' | 'provider_id' | 'model' | 'fast_model' | 'vision_model'
-  | 'thinking_effort' | 'service_tier' | 'execution_config_revision' | 'pending_handoff' | 'permission_mode'>
+  | 'thinking_effort' | 'service_tier' | 'execution_config_revision' | 'pending_handoff' | 'permission_mode' | 'response_review'>
 
 export type ChatExecutionConfigPatch = Partial<Pick<ChatSessionExecutionConfig,
-  'model' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier'>>
+  'model' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier' | 'response_review'>>
 
 export interface ChatQuickButton {
   enabled?: boolean
@@ -437,6 +457,7 @@ export interface ChatSessionHandoffInput {
 }
 
 export interface ChatMessageOptions {
+  response_review?: boolean
   face_person_ids?: string[]
   face_context_recent?: boolean
   /** Legacy callers may pass these; shared execution config is configured separately. */
@@ -554,6 +575,7 @@ export const chatSessionApi = {
       body: JSON.stringify({
         project_id: projectId,
         content,
+        response_review: options.response_review || undefined,
         face_person_ids: options.face_person_ids?.length?options.face_person_ids:undefined,
         face_context_recent: options.face_person_ids?.length&&options.face_context_recent?true:undefined,
         permission_mode: options.permission_mode || undefined,

@@ -336,6 +336,7 @@ class AssistantRuntime:
         message_context: dict | None = None,
         reserved_message_ids: tuple[str, str] | None = None,
         preserve_whitespace: bool = False,
+        response_review: dict | None = None,
     ) -> AcceptedTurn:
         """Queue one turn; returns immediately with an accepted turn.
 
@@ -489,6 +490,7 @@ class AssistantRuntime:
                 "role": "assistant",
                 "content": "",
                 "id": assistant_message_id,
+                **({"response_review": {"kind": "candidate", "turn_id": turn_id}} if response_review else {}),
                 "engine": session.engine,
                 "model": session.model,
                 "author_id": session.engine or "assistant",
@@ -541,6 +543,7 @@ class AssistantRuntime:
             "reset_context": bool(reset_context),
             "internal_event": internal_event,
             "live_message_queue": asyncio.Queue(),
+            **({"response_review": response_review} if response_review else {}),
         }
         if schedule:
             self.start_queued_turn(turn_id)
@@ -688,24 +691,8 @@ class AssistantRuntime:
                 return None
             actor = pending_insert_actor(target_message_id)
             with replayed_actor_context(actor):
-                accepted = AssistantRuntime.submit_message(
-                    self,
-                    session.project_id,
-                    content,
-                    f"pending-insert:{target_message_id}:{','.join(ids)}",
-                    session_id=session.session_id,
-                    memory_key=memory_key,
-                    scope_key=session.scope_key,
-                    engine=session.engine,
-                    model=session.model,
-                    fast_model=session.fast_model,
-                    vision_model=session.vision_model,
-                    provider_id=state.get("provider_id"),
-                    steps=session.steps,
-                    extra=session.extra,
-                    schedule=False,
-                    author_name=username,
-                    replay_pending=True,
+                accepted = self._submit_pending_insert_turn(
+                    session, state, content, f"pending-insert:{target_message_id}:{','.join(ids)}", username,
                 )
             delete_pending_insert_batch(ids)
             return accepted
@@ -723,6 +710,15 @@ class AssistantRuntime:
             return
         if accepted is not None:
             self.start_queued_turn(accepted.turn_id)
+
+    def _submit_pending_insert_turn(self, session, state, content, key, username):
+        return AssistantRuntime.submit_message(
+            self, session.project_id, content, key, session_id=session.session_id,
+            memory_key=state["memory_key"], scope_key=session.scope_key, engine=session.engine,
+            model=session.model, fast_model=session.fast_model, vision_model=session.vision_model,
+            provider_id=state.get("provider_id"), steps=session.steps, extra=session.extra,
+            schedule=False, author_name=username, replay_pending=True,
+        )
 
     async def stop_current(self, session_id: str, project_id: str | None = None, *, expected_message_id: str | None = None) -> bool:
         """Stop session turns, optionally restricted to one assistant reply."""
@@ -825,6 +821,8 @@ class AssistantRuntime:
             raise ValueError("Chat session not found")
         if project_id is not None and session.project_id != project_id:
             raise ValueError("Chat session not found")
+        if state.get("response_review"):
+            raise ValueError("Live input is unavailable during response review.")
         engine = await asyncio.to_thread(create_engine, session.engine)
         capabilities = getattr(engine, "capabilities", None)
         if not getattr(capabilities, "supports_live_step_message", False):
@@ -1330,6 +1328,10 @@ class AssistantRuntime:
     def _record_successful_turn_context(self, session: AssistantSession, message: dict) -> None:
         pass
 
+    async def _after_assistant_reply(self, session, turn_id: str, message: dict, *, events: list) -> str | None:
+        """Allow assistant-specific completion work before the terminal event."""
+        return None
+
     def _capture_prompt_input(self) -> bool:
         return self._config.system_prompt_transport or self._system_prompt_each_turn()
 
@@ -1476,6 +1478,7 @@ class AssistantRuntime:
                     )
                     self._turn_states[turn_id]["status"] = "completed"
                     return
+
                 turn_state = self._turn_states[turn_id]
                 provider_snapshot = await self._resolve_turn_provider(session.engine, turn_state)
                 turn_state["provider_snapshot"] = provider_snapshot
@@ -2026,14 +2029,15 @@ class AssistantRuntime:
                     {"content": reply},
                     seq_holder[0],
                 )
+                outcome = await self._after_assistant_reply(session, turn_id, active_message[0], events=_events)
                 seq_holder[0] = await self._publish(
                     session,
                     active_message_id[0],
                     "message_completed",
-                    {"status": "succeeded", "content": reply},
+                    {"status": "succeeded", "content": reply, **({"review_outcome": outcome} if outcome else {})},
                     seq_holder[0],
                 )
-                self._turn_states[turn_id]["status"] = "completed"
+                self._turn_states[turn_id]["status"] = "stopped" if outcome == "stopped" else "completed"
             except asyncio.CancelledError:
                 idle_message = self._turn_states.get(turn_id, {}).pop(
                     "idle_timeout_message", None

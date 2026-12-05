@@ -133,7 +133,7 @@ for (const width of [320, 390, 1023]) {
   })
 }
 
-test('mobile follow-up tap defers keyboard dismissal until release and sends the committed candidate once', async () => {
+test('mobile follow-up tap commits a candidate once and keeps the editor focused', async () => {
   const { window, document } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width: 390 })
   const container = document.body.appendChild(document.createElement('div'))
@@ -161,9 +161,38 @@ test('mobile follow-up tap defers keyboard dismissal until release and sends the
     assert.equal(document.activeElement, field)
     assert.deepEqual(sent, [])
     await act(async () => { button.dispatchEvent(new window.MouseEvent('mouseup', { bubbles: true })) })
-    assert.equal(document.activeElement, button)
+    assert.ok(document.activeElement === field)
     await act(async () => button.click())
     assert.deepEqual(sent, ['补充说明'])
+    let blurs = 0
+    field.addEventListener('blur', () => { blurs++ })
+    await act(async () => { button.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true })) })
+    await act(async () => { button.dispatchEvent(new window.MouseEvent('mouseup', { bubbles: true })) })
+    await act(async () => button.click())
+    assert.equal(blurs, 0, 'a follow-up without an active candidate keeps the IME attached')
+    assert.ok(document.activeElement === field)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('mobile follow-up continues in the remaining text field after an inline image draft clears', async () => {
+  const { window, document } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 390 })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const render = (value: string) => root.render(<I18nProvider><ChatInput
+    value={value} running allowSendWhileRunning onChange={render} onSend={() => render('')}
+  /></I18nProvider>)
+  try {
+    await act(async () => render('前段![图片](https://example.org/image.png)后段'))
+    const fields = container.querySelectorAll('textarea')
+    assert.equal(fields.length, 2)
+    await act(async () => fields[1].focus())
+    await act(async () => container.querySelector<HTMLButtonElement>('.chat-input-send')!.click())
+    assert.equal(fields[1].isConnected, false)
+    assert.ok(document.activeElement === container.querySelector('textarea'))
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()

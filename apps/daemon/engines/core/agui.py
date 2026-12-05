@@ -20,6 +20,7 @@ _RUN_FINISHED_STATUSES = {"done", "passed", "ready", "succeeded", "completed", "
 _RUN_ERROR_STATUSES = {"failed", "cancelled", "error"}
 
 _CUSTOM_NAMES: dict[str, str] = {
+    "chat_response_review": "workstep.chat_response_review",
     "async_question": "workstep.async_question",
     "interaction_request": "workstep.interaction_request",
     "interaction_response": "workstep.interaction_response",
@@ -305,6 +306,7 @@ def to_agui_events(
                 **({"content": data["content"]} if data.get("content") is not None else {}),
                 **({"error": data["error"]} if data.get("error") is not None else {}),
                 **({"ended_at": data["ended_at"]} if data.get("ended_at") is not None else {}),
+                **({"review_outcome": data["review_outcome"]} if data.get("review_outcome") is not None else {}),
             },
         )]
     if event_type == "subagent" and isinstance(data.get("event"), Mapping):

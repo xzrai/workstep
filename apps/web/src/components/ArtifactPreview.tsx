@@ -24,6 +24,7 @@ import { webrtcWorkspacePath } from '../webrtc/webrtcLocation'
 import { downloadWebRtcFile } from '../webrtc/downloadFile'
 import { useTaskFilePreview } from '../contexts/MarkdownAssetUrlContext'
 import { HtmlPreviewFrame } from './HtmlPreviewFrame'
+import MobilePreviewImage from './MobilePreviewImage'
 import { useDirectResource } from '../webrtc/useDirectResource'
 import { retryWebRtcTransfer } from '../webrtc/retryTransfer'
 import './ArtifactPreview.css'
@@ -379,15 +380,9 @@ export default function ArtifactPreview({
 
   if (isImage) {
     return (
-      <div className="artifact-image-preview" style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', padding: 16 }}>
+      <div className="artifact-image-preview">
         {fileHeader(t('artifact.imageAlt'), <>{downloadButton}{openWindowButton}</>)}
-        <div style={{ flex: 1, overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface)', borderRadius: 8 }}>
-          <img
-            src={content}
-            alt={t('artifact.imageAlt')}
-            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-          />
-        </div>
+        <MobilePreviewImage key={view.path} src={content} alt={t('artifact.imageAlt')} />
         {fileFooter(content_type, file_size)}
       </div>
     )

@@ -134,6 +134,8 @@ class ChatRowPersistence(PersistenceAdapter):
                 message['internal_event']=item.author_username
             if item.status:
                 message["status"] = item.status
+            if item.response_review_json:
+                message["response_review"] = _load_json(item.response_review_json, None)
             if item.engine:
                 message["engine"] = item.engine
             if item.model:
@@ -242,6 +244,7 @@ class ChatRowPersistence(PersistenceAdapter):
                 "role": item.get("role", "assistant"),
                 "content": item.get("content", ""),
                 "context_json": json.dumps(item['context'], ensure_ascii=False) if item.get('context') else None,
+                "response_review_json": self._dump_state(item.get("response_review")),
                 "author_id": item.get("author_id"),
                 "author_username": item.get("author_username"),
                 "author_name": item.get("author_name"),

@@ -39,7 +39,7 @@ test('roundtable shows one reference per source and opens the most recent linked
   try {
     await act(async () => root.render(<I18nProvider><RoundtableMessageRow
       message={{
-        id: 'reply', role: 'assistant', status: 'running', content: '按周筛选，并记录入选股票。',
+        id: 'reply', role: 'assistant', status: 'running', content: '按周筛选，并记录入选股票。', target_user_name: '谢钊荣',
         dispatch: { agent_id: null, name: '谢钊荣', message_id: 'original', task: '按周选股' },
         references: [
           { agent_id: null, name: '谢钊荣', message_id: 'original' },
@@ -47,12 +47,14 @@ test('roundtable shows one reference per source and opens the most recent linked
           { agent_id: null, name: '谢钊荣', message_id: 'supplement' },
         ],
       }}
-      sender="协调" coordinatorTarget={false} locale="zh-CN" projectId="fixture" sessionId="fixture"
+      sender="协调" recipient="我" coordinatorTarget={false} locale="zh-CN" projectId="fixture" sessionId="fixture"
       compact stale={false} onViewPrompt={() => {}} loadMessageEvents={async () => {}}
       onLocate={id => { visited.push(id) }}
     /></I18nProvider>))
     const refs = [...container.querySelectorAll<HTMLButtonElement>('.roundtable-reference-link')]
     assert.deepEqual(refs.map(ref => ref.textContent), ['谢钊荣', '核验'])
+    assert.equal(Boolean(container.querySelector('.task-message-target-tag')), false)
+    assert.equal(Boolean(container.querySelector('.roundtable-message-mention')), false)
     refs.forEach(ref => ref.click())
     assert.deepEqual(visited, ['supplement', 'independent'])
   } finally {
@@ -796,7 +798,7 @@ test('roundtable deep link uses its own history and routes host, member and pend
     assert.equal(container.querySelector('[data-message-id="opinion"] svg.robot-avatar--shape')?.getAttribute('data-state'), 'done')
     assert.equal(container.querySelector('[data-message-id="opinion"] .roundtable-message-sender')?.textContent, '研发')
     assert.equal(container.querySelector('[data-message-id="request"] .task-message-target-tag')?.textContent, '@研发')
-    assert.equal(container.querySelector('[data-message-id="opinion"] .task-message-target-tag')?.textContent, '@我')
+    assert.equal(Boolean(container.querySelector('[data-message-id="opinion"] .task-message-target-tag')), false)
     const reply = container.querySelector('[data-message-id="opinion"]')!
     const trace = reply.querySelector<HTMLElement>('.process-trace-session-summary')!
     assert.equal(trace.getAttribute('aria-expanded'), 'false')

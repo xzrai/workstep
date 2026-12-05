@@ -1,0 +1,39 @@
+.chat-response-review-form { display:grid; gap:var(--space-2); }
+.chat-response-review-dialog .confirm-dialog-footer { margin-top:0; padding-block:var(--space-2); }
+.chat-response-review-switch { width:100%; min-height:var(--mobile-control-regular,32px); display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); }
+.chat-response-review-switch .settings-switch { flex:none; }
+.chat-response-review-switch .settings-switch[aria-checked='true'] { background:var(--accent); }
+.chat-response-review-switch .settings-switch[aria-checked='false'] { background:var(--border); }
+.chat-response-review-rounds.field { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:var(--space-1) var(--space-3); }
+.chat-response-review-rounds .field-label-row { margin:0; }
+.chat-response-review-rounds .field-hint { grid-column:1 / -1; }
+.chat-response-review-form .field-hint:empty { display:none; }
+.chat-response-review-round-controls { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.chat-response-review-stepper,.chat-response-review-step-buttons { display:flex; align-items:center; }
+.chat-response-review-stepper { gap:var(--space-1); }
+.chat-response-review-stepper .ws-input { width:64px; appearance:textfield; }
+.chat-response-review-stepper input::-webkit-inner-spin-button,.chat-response-review-stepper input::-webkit-outer-spin-button { appearance:none; margin:0; }
+.chat-response-review-step-buttons .btn { padding:0; }
+.chat-response-review-up { transform:rotate(180deg); }
+.chat-response-review-round-controls--slider { flex-wrap:nowrap; }
+.chat-response-review-rounds .chat-response-review-slider {
+  flex:1;
+  min-width:0;
+  width:auto;
+  height:var(--mobile-control-touch,44px);
+  margin:0;
+  padding:0;
+  accent-color:var(--accent);
+  touch-action:pan-y;
+}
+.chat-response-review-unlimited[aria-pressed='true'] { color:var(--accent); border-color:var(--accent); }
+.chat-response-review-progress { display:inline-flex; align-items:center; gap:var(--space-2); }
+.chat-response-review-toolbar-label { display:grid; }
+.chat-response-review-toolbar-label span { grid-area:1 / 1; }
+.chat-response-review-toolbar-label span[aria-hidden] { visibility:hidden; }
+.chat-input-pill[data-kind='response-review'] .chat-response-review-toolbar-label { color:var(--accent); }
+.chat-response-review-menu-active { margin-left:auto; }
+@media (max-width:1023px) {
+  .chat-response-review-form { --chat-response-review-editor-min:calc(4lh + 18px); }
+  .chat-response-review-form .coordinator-config--menu .chat-input-config-row { min-height:var(--mobile-control-regular); }
+}

@@ -952,19 +952,13 @@
     font-size: 12px;
   }
 
-  .image-preview-viewport {
+  .image-preview-window .image-preview-viewport {
     flex: 0 1 auto;
-    min-width: 0;
-    min-height: 0;
     max-width: 100%;
-    overflow: hidden;
-    touch-action: none;
-    user-select: none;
-    overscroll-behavior: contain;
     border-radius: 10px 10px 0 0;
   }
 
-  .image-preview-viewport > img {
+  .image-preview-window .image-preview-viewport > img {
     display: block;
     width: auto;
     height: auto;

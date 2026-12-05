@@ -16,6 +16,7 @@ import { preserveFirstOutput } from '../utils/firstOutput'
 import { create } from 'zustand'
 import { useUserSettingsStore } from './userSettingsStore.ts'
 import type { EngineInputItem } from '../api/client.ts'
+import type { ChatResponseReviewMessage } from '../api/conversations.ts'
 import {
   CUSTOM,
   appendMessageContent,
@@ -72,6 +73,7 @@ export interface AssistantChatEvent {
 }
 
 export interface AssistantChatMessage {
+  response_review?: ChatResponseReviewMessage
   /** Validated proposal cards owned by this reply, including historical turns. */
   proposals?: AssistantProposalCard[]
   /** Validated structured result owned by this reply. */
@@ -634,7 +636,25 @@ export function createAssistantStore(
           }
         }
 
-        if (isCustom(event, CUSTOM.availableCommandsUpdate)) {
+        if (event.channel === 'session_chat' && isCustom(event, 'workstep.chat_response_review') && mid) {
+          const value = customValue(event) as Partial<AssistantChatMessage>
+          const review = value.response_review
+          if (!review || !['review', 'revision'].includes(review.kind) || typeof value.content !== 'string'
+            || !value.status || !['running', 'succeeded', 'stopped', 'error'].includes(value.status)) return s
+          const row: AssistantChatMessage = {
+            id: mid, role: 'assistant', content: value.content, status: value.status,
+            engine: value.engine, model: value.model, created_at: value.created_at, ended_at: value.ended_at,
+            response_review: review,
+          }
+          const index = findIndex(mid)
+          if (index < 0) messages.push(row)
+          else messages[index] = { ...messages[index], ...row }
+          const candidate = findIndex(review.reply_id)
+          if (candidate >= 0 && messages[candidate].status === 'running') {
+            messages[candidate] = { ...messages[candidate], status: 'succeeded', ended_at: row.created_at }
+          }
+          running = true
+        } else if (isCustom(event, CUSTOM.availableCommandsUpdate)) {
           availableCommands = availableCommandInputItems(customValue(event))
           pushEvent(mid)
         } else if (event.type === 'TEXT_MESSAGE_START' && mid) {

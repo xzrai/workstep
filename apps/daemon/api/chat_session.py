@@ -78,6 +78,7 @@ class ChatMessageRequest(BaseSchema):
     content: str
     face_person_ids: list[str] = Field(default_factory=list, max_length=8)
     face_context_recent: bool = False
+    response_review: bool = Field(default=False, strict=True)
     engine: str | None = None
     model: str | None = None
     fast_model: str | None = None
@@ -90,6 +91,18 @@ class ChatMessageRequest(BaseSchema):
     goal_mode: bool | None = None
 
 
+class ChatResponseReviewRequest(BaseSchema):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = Field(strict=True)
+    requirements: str = Field(max_length=20000)
+    engine: str = Field(max_length=128)
+    provider_id: str = Field(max_length=128)
+    model: str = Field(max_length=256)
+    thinking_effort: str = Field(max_length=64)
+    rounds: int = Field(strict=True, ge=0, le=9007199254740991)
+    revision: int = Field(strict=True, ge=0)
+
+
 class ChatExecutionConfigRequest(BaseSchema):
     model_config = ConfigDict(extra="forbid")
     project_id: str
@@ -98,6 +111,7 @@ class ChatExecutionConfigRequest(BaseSchema):
     vision_model: str | None = None
     thinking_effort: str | None = None
     service_tier: str | None = None
+    response_review: ChatResponseReviewRequest | None = None
 
 
 class ChatLiveMessageRequest(BaseSchema):
@@ -151,7 +165,7 @@ def _error_status(exc: ValueError) -> int:
     message = str(exc)
     if "not found" in message:
         return 404
-    if "running" in message:
+    if "running" in message or "changed in another window" in message:
         return 409
     return 400
 
@@ -529,6 +543,10 @@ async def get_execution_config(session_id: str, project_id: str = Query(...)):
 
 @router.patch("/{session_id}/execution-config")
 async def update_execution_config(session_id: str, req: ChatExecutionConfigRequest):
+    if "response_review" in req.model_fields_set:
+        from services.remote_access import has_project_edit_scope
+        if not has_project_edit_scope(req.project_id):
+            raise HTTPException(status_code=403, detail="Project scope denied")
     try:
         config = await _run_db(req.project_id, lambda: _module().update_execution_config(
             req.project_id, session_id, req.model_dump(exclude_unset=True, exclude={"project_id"}),
@@ -583,6 +601,7 @@ async def chat_message(
             goal_mode=req.goal_mode,
             face_person_ids=req.face_person_ids,
             face_context_recent=req.face_context_recent,
+            review_requested=req.response_review,
         ))
     except ValueError as exc:
         raise HTTPException(status_code=_error_status(exc), detail=str(exc)) from exc

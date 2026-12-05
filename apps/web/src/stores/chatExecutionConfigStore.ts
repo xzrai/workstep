@@ -25,6 +25,8 @@ export const useChatExecutionConfigStore = create<State>((set, get) => ({
       permission_mode: config.permission_mode !== undefined ? config.permission_mode
         : current && current.engine === config.engine ? current.permission_mode : undefined,
       execution_config_revision: config.execution_config_revision ?? 0, pending_handoff: config.pending_handoff ?? null,
+      response_review: (config.response_review?.revision ?? -1) >= (current?.response_review?.revision ?? -1)
+        ? config.response_review : current?.response_review,
     }
     set(state => ({ configs: { ...state.configs, [key]: next } }))
     return next

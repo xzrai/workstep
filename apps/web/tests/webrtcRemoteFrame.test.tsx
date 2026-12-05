@@ -11,7 +11,7 @@ import WebRtcRemoteFrame, {
 import GatewayConnectionStatus from '../src/components/GatewayConnectionStatus'
 import { useWebRtcConnectionStore } from '../src/webrtc/webrtcConnectionStore'
 import { ICE_DISCONNECT_GRACE_MS } from '../src/webrtc/peerClient'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 
 test('WebRtcRemoteFrame requires the device key even when gateway claims session_authorized', async () => {
   const { window } = installDomEnvironment()
@@ -79,8 +79,10 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
   assert.equal(ICE_DISCONNECT_GRACE_MS, 8000)
 
   const { window } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 390, height: 844 })
   window.happyDOM.setURL('https://gateway.example.com/p2p/dev-reconn-1/tasks')
   sessionStorage.setItem('workstep-webrtc-pair-key:dev-reconn-1', 'local-secret-1234567890-abcdef')
+  useLocaleStore.getState().setLocale('zh-CN')
 
   const originalFetch = globalThis.fetch
   const originalRtc = globalThis.RTCPeerConnection
@@ -88,6 +90,7 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
 
   const activePeers: Array<{ pc: FakePeerConnection; channel: FakeChannel }> = []
   let pairCount = 0
+  const pendingPair = Promise.withResolvers<void>()
 
   class FakeChannel {
     readyState: RTCDataChannelState = 'connecting'
@@ -222,6 +225,13 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
     }
     if (url === '/api/webrtc/pair') {
       pairCount += 1
+      if (pairCount === 2) await pendingPair.promise
+      if (pairCount === 3) {
+        return new Response(JSON.stringify({ detail: 'relay not allowed' }), { status: 500 })
+      }
+      if (pairCount >= 5) {
+        return new Response(JSON.stringify({ detail: 'Invalid pairing key' }), { status: 403 })
+      }
       return new Response(JSON.stringify({
         session_id: `sess-${pairCount}`,
         session_token: `tok-${pairCount}`,
@@ -239,7 +249,7 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
       root.render(
         <I18nProvider>
           <WebRtcRemoteFrame>
-            <div data-testid="workbench-child">remote-content</div>
+            <textarea data-testid="workbench-child" defaultValue="remote draft" />
           </WebRtcRemoteFrame>
         </I18nProvider>,
       )
@@ -252,8 +262,9 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
 
     assert.equal(pairCount, 1)
     assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
-    const childEl = document.querySelector('[data-testid="workbench-child"]')
+    const childEl = document.querySelector<HTMLTextAreaElement>('[data-testid="workbench-child"]')
     assert.equal(childEl !== null, true)
+    await act(async () => { window.dispatchEvent(new Event('resize')) })
 
     // Brief ICE 'disconnected' flicker that recovers immediately does NOT drop connection.
     await act(async () => {
@@ -264,12 +275,18 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
       activePeers[0].pc.oniceconnectionstatechange?.()
     })
     assert.equal(pairCount, 1)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
 
     // Unexpected DataChannel close triggers automatic reconnect while keeping workbench child mounted.
     await act(async () => {
       activePeers[0].channel.close()
     })
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog[open]')), true)
+    assert.match(document.querySelector('.webrtc-reconnect-dialog')?.textContent ?? '', /等待重试/)
+    const cancel = new Event('cancel', { cancelable: true, bubbles: true })
+    await act(async () => { document.querySelector('.webrtc-reconnect-dialog')?.dispatchEvent(cancel) })
+    assert.equal(cancel.defaultPrevented, true)
 
     for (let i = 0; i < 30 && pairCount < 2; i++) {
       await act(async () => {
@@ -277,8 +294,46 @@ test('WebRtcRemoteFrame tolerates brief ICE disconnect and preserves workbench D
       })
     }
     assert.equal(pairCount >= 2, true)
+    assert.equal(document.querySelector('.webrtc-reconnect-stage-label')?.textContent, '请求设备配对')
+    assert.equal(document.querySelectorAll('.webrtc-reconnect-stage').length, 1)
+    assert.match(document.querySelector('.webrtc-reconnect-elapsed')?.textContent ?? '', /毫秒|秒/)
+    await act(async () => { window.happyDOM.setWindowSize({ width: 1024, height: 844 }) })
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
+    assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
+    await act(async () => { window.happyDOM.setWindowSize({ width: 1023, height: 844 }) })
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog[open]')), true)
+    await act(async () => { pendingPair.resolve() })
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
     assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
+
+    await act(async () => {
+      window.dispatchEvent(new Event('workstep:webrtc-reconnect'))
+    })
+    assert.equal(pairCount, 3)
+    assert.match(document.querySelector('.webrtc-reconnect-dialog[open]')?.textContent ?? '', /重连失败/)
+    assert.equal(document.querySelector('.webrtc-reconnect-stage-label')?.textContent, '请求设备配对')
+    assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
+    const stoppedElapsed = document.querySelector('.webrtc-reconnect-elapsed')?.textContent
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
+    assert.equal(document.querySelector('.webrtc-reconnect-elapsed')?.textContent, stoppedElapsed)
+    await assert.rejects(fetch('/api/tasks'), /DataChannel is disconnected/)
+    assert.equal(pairCount, 3)
+
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('.webrtc-reconnect-dialog button')?.click()
+    })
+    assert.equal(pairCount, 4)
+    assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
+    assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
+    assert.equal(childEl?.value, 'remote draft')
+
+    await act(async () => {
+      window.dispatchEvent(new Event('workstep:webrtc-reconnect'))
+    })
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
+    assert.equal(Boolean(document.getElementById('webrtc-remote-pair-key')), true)
   } finally {
     await act(async () => root.unmount())
     globalThis.fetch = originalFetch
@@ -672,7 +727,7 @@ test('global WebRTC fetch waits for reconnect instead of immediately throwing Da
   }
 })
 
-test('WebRtcRemoteFrame runs fast resume probe on workstep:resume, reconnects on single failure, and shields concurrent fetch', async () => {
+test('WebRtcRemoteFrame retries the resume probe before reconnecting and shields concurrent fetches', async () => {
   const { WEBRTC_RESUME_PROBE_TIMEOUT_MS } = await import('../src/webrtc/WebRtcRemoteFrame')
   assert.equal(WEBRTC_RESUME_PROBE_TIMEOUT_MS, 800)
 
@@ -692,6 +747,8 @@ test('WebRtcRemoteFrame runs fast resume probe on workstep:resume, reconnects on
     bufferedAmount = 0
     binaryType: BinaryType = 'arraybuffer'
     dropAll = false
+    dropNextPing = false
+    pingCount = 0
     onopen: ((ev: Event) => unknown) | null = null
     onclose: ((ev: Event) => unknown) | null = null
     onerror: ((ev: RTCErrorEvent) => unknown) | null = null
@@ -706,8 +763,12 @@ test('WebRtcRemoteFrame runs fast resume probe on workstep:resume, reconnects on
         })
         return
       }
-      if (this.dropAll) return
       if (frame.type === 'p2p.ping') {
+        this.pingCount += 1
+        if (this.dropAll || this.dropNextPing) {
+          this.dropNextPing = false
+          return
+        }
         queueMicrotask(() => {
           if (this.readyState === 'open') {
             this.onmessage?.({ data: JSON.stringify({ type: 'p2p.pong', nonce: frame.nonce }) } as MessageEvent)
@@ -715,6 +776,7 @@ test('WebRtcRemoteFrame runs fast resume probe on workstep:resume, reconnects on
         })
         return
       }
+      if (this.dropAll) return
       if (frame.type === 'http.request') {
         const payload = frame.payload as Record<string, unknown>
         if (payload.phase === 'start') {
@@ -858,9 +920,24 @@ test('WebRtcRemoteFrame runs fast resume probe on workstep:resume, reconnects on
     assert.equal(pairCount, 1)
     assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
 
-    // Advance past the 500ms initial-connect guard, then simulate silent zombie channel in background.
+    // Advance past the initial-connect guard before dispatching foreground events.
     await act(async () => { await new Promise(r => setTimeout(r, 550)) })
-    activePeers[0].channel.dropAll = true
+    const channel = activePeers[0].channel
+    const initialPingCount = channel.pingCount
+    channel.dropNextPing = true
+
+    await act(async () => {
+      window.dispatchEvent(new Event('workstep:resume'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      const response = await globalThis.fetch('/api/sessions')
+      assert.equal(response.status, 200)
+    })
+    assert.equal(channel.pingCount - initialPingCount, 2, 'foreground events share one probe sequence')
+    assert.equal(pairCount, 1, 'the second reply keeps the original connection')
+    assert.equal(channel.readyState, 'open')
+
+    const healthyPingCount = channel.pingCount
+    channel.dropAll = true
 
     // Simulate returning from another Android app: workstep:resume + immediate chat GET refresh.
     const startedAt = Date.now()
@@ -875,7 +952,8 @@ test('WebRtcRemoteFrame runs fast resume probe on workstep:resume, reconnects on
     })
 
     const elapsedMs = Date.now() - startedAt
-    assert.equal(pairCount, 2, 'single failed resume probe must trigger immediate reconnect')
+    assert.equal(channel.pingCount - healthyPingCount, 2, 'the silent channel gets two probes')
+    assert.equal(pairCount, 2, 'two failed resume probes trigger one reconnect')
     assert.ok(elapsedMs < 3500, `expected fast resume recovery (<3.5s), took ${elapsedMs}ms`)
     assert.equal(shieldedRes.status, 200, 'concurrent fetch on resume must be transparently shielded')
   } finally {

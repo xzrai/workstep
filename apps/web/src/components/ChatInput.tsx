@@ -4,6 +4,7 @@ import { useChatConnectors } from './connectors/useChatConnectors'
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
 import ChatInputCamera from './ChatInputCamera'
 import ResponsivePopover from './ResponsivePopover'
+import type { ChatResponseReviewControl } from './ChatResponseReview'
 import Icon from './Icon'
 import SkinnedComposerSendIcon from './ComposerSendIcon'
 import { useCompactLayout } from '../hooks/useCompactLayout'
@@ -14,6 +15,7 @@ import VoiceInputControls, { VoiceMicrophone } from './VoiceInputControls'
 import { useChatInputAttachments } from '../hooks/useChatInputAttachments'
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent,
@@ -268,6 +270,7 @@ export interface ChatInputProps {
   quotaRefreshing?: boolean
   /** Plan-mode toggle (Codex-style lightbulb, left side). */
   plan?: ChatInputPlan
+  responseReview?: ChatResponseReviewControl
   goal?: ChatInputPlan
   /** One-shot reset-step toggle, rendered immediately after attachments. */
   resetStep?: ChatInputResetStep
@@ -316,6 +319,7 @@ function ChatInput({
   onRefreshQuota,
   quotaRefreshing = false,
   plan,
+  responseReview,
   goal,
   resetStep,
   mentions,
@@ -341,6 +345,16 @@ function ChatInput({
   const inputSegmentRefs = useRef(new Map<number, HTMLTextAreaElement>())
   const imageSegmentRefs = useRef(new Map<number, HTMLButtonElement>())
   const inputFocusedRef = useRef(false)
+  const composingFieldRef = useRef<EventTarget | null>(null)
+  const sentFromField = useRef<HTMLTextAreaElement | null>(null)
+  useLayoutEffect(() => {
+    const previous = sentFromField.current
+    sentFromField.current = null
+    // Clearing a draft with inline images can unmount the focused text segment.
+    if (!value && previous && !previous.isConnected && previous.ownerDocument.activeElement === previous.ownerDocument.body) {
+      segmentRefs.current.get(0)?.focus({ preventScroll: true })
+    }
+  }, [value])
   const [configOpen, setConfigOpen] = useState(false)
   const [configFocus, setConfigFocus] = useState<'model' | 'reasoning' | null>(null)
   const reopenSignal = config?.reopenSignal ?? 0
@@ -363,6 +377,21 @@ function ChatInput({
   }, [reopenSignal, configOwner])
   const [statusOpen, setStatusOpen] = useState(false)
   const isCompact = useCompactLayout()
+  const composerRoot = useRef<HTMLDivElement>(null)
+  const [reviewWide, setReviewWide] = useState(false)
+  const measureReview = Boolean(responseReview) && !isCompact
+  useEffect(() => {
+    const element = composerRoot.current
+    if (!element || !measureReview) return
+    const measure = () => setReviewWide(element.clientWidth >= 600)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [measureReview])
+  const showReviewDirect = measureReview && reviewWide
+  const replacePlanWithReview = responseReview?.enabled && !showReviewDirect
   const permissionMenu = useFloatingMenu()
   const [permissionField, setPermissionField] = useState<string | null>(null)
   const permissionButtonRef = useRef<HTMLButtonElement>(null)
@@ -681,7 +710,13 @@ function ChatInput({
 
   const handleClick = () => {
     if (stopped) onStop?.()
-    else if (canSend) onSend()
+    else if (canSend) {
+      const field = document.activeElement
+      if (isCompact && running && allowSendWhileRunning && field instanceof HTMLTextAreaElement && composerRoot.current?.contains(field)) {
+        sentFromField.current = field
+      }
+      onSend()
+    }
   }
 
   const showVoiceButton = isCompact && voiceAllowed && !stopped && !running && !value.trim()
@@ -856,7 +891,7 @@ function ChatInput({
   )
 
   return (
-    <div className="chat-input-root">
+    <div className="chat-input-root" ref={composerRoot}>
       {(roleBinding?.error || roleBinding?.missing) && <div className="chat-role-binding-error" role="alert">
         {roleBinding.error || t('roleCenter.missingChatRole')}
         {roleBinding.error && <button type="button" onClick={roleBinding.onRetry} disabled={roleBinding.loading}>{t('roleCenter.retry')}</button>}
@@ -975,6 +1010,9 @@ function ChatInput({
         )}
         <div
           className="chat-input-editor"
+          onCompositionStartCapture={event => { composingFieldRef.current = event.target }}
+          onCompositionEndCapture={() => { composingFieldRef.current = null }}
+          onBlurCapture={() => { composingFieldRef.current = null }}
           data-context-chips={Boolean(roleBinding?.name || connectors.hasSelection) || undefined}
           data-voice-mode={voice.mode || undefined}
           data-all-selected={allSelected || undefined}
@@ -1147,7 +1185,7 @@ function ChatInput({
                 requestAnimationFrame(() => focusMarkdownCursor(value, slashCursor))
               }}><Icon name="at-sign" /></button>}
             {connectors.control}
-            {(imageAttach || roleBinding || workflowSkill || connectors.active || camera) && (
+            {(imageAttach || roleBinding || workflowSkill || connectors.active || camera || (responseReview && !showReviewDirect)) && (
             <>
               {imageAttach && <>
               <input
@@ -1209,6 +1247,12 @@ function ChatInput({
                 </button>
                 {attachMenuOpen && (
                   <ResponsivePopover title={t('chatInput.attachMenuTitle')} onClose={() => setAttachMenuOpen(false)} className="chat-input-menu chat-input-attach-menu">
+                      {responseReview && !showReviewDirect && <button type="button" className="chat-input-menu-item"
+                        data-selected={responseReview.enabled} onClick={() => { setAttachMenuOpen(false); responseReview.open() }}>
+                        <span className="chat-input-menu-icon"><Icon name="shield" size={14} strokeWidth={1.8}/></span>
+                        <span className="chat-input-menu-name">{t('chatResponseReview.title')}</span>
+                        {responseReview.enabled && <Icon name="check" size={13} className="chat-input-menu-check-icon"/>}
+                      </button>}
                       {imageAttach && <>
                       <button
                         type="button"
@@ -1329,7 +1373,15 @@ function ChatInput({
             {workflowSkill.loading ? <span className="task-status-spinner" aria-hidden="true" /> : <Icon name="workflow" size={12} strokeWidth={1.8} />}
             <span>{t('chatInput.workflowMode')}</span><Icon name="x" size={11} />
           </button>}
-          {plan && (
+          {replacePlanWithReview && responseReview ? (
+            <button type="button" className="chat-input-pill" data-kind="response-review" data-active="true"
+              aria-label={t('chatResponseReview.title')} onClick={responseReview.open}>
+              <Icon name="shield" size={12} strokeWidth={1.8}/>
+              <span className="chat-response-review-toolbar-label">
+                <span aria-hidden="true">{t('chatInput.planMode')}</span><span>{t('chatResponseReview.short')}</span>
+              </span>
+            </button>
+          ) : plan && (
             <button
               type="button"
               className="chat-input-pill"
@@ -1346,6 +1398,11 @@ function ChatInput({
               </span>
             </button>
           )}
+          {showReviewDirect && responseReview && <button type="button" className="chat-input-pill"
+            data-kind="response-review" data-active={responseReview.enabled} aria-label={t('chatResponseReview.title')}
+            onClick={responseReview.open}>
+            <Icon name="shield" size={12} strokeWidth={1.8}/><span>{t('chatResponseReview.short')}</span>
+          </button>}
           <div className="chat-input-toolbar-spacer" />
           <ChatInputUsage
             managed={quota === undefined && !(projectId || imageAttach?.projectId || config?.projectId || '').startsWith('share:')}
@@ -1480,7 +1537,11 @@ function ChatInput({
               if (event.button === 0 && inputFocusedRef.current) event.preventDefault()
             } : undefined}
             onMouseUp={isCompact && running && allowSendWhileRunning ? (event) => {
-              if (event.button === 0 && inputFocusedRef.current) event.currentTarget.focus({ preventScroll: true })
+              const field = composingFieldRef.current
+              if (event.button !== 0 || !(field instanceof HTMLTextAreaElement) || field.ownerDocument.activeElement !== field) return
+              // End the active candidate before click reads the committed draft.
+              field.blur()
+              field.focus({ preventScroll: true })
             } : undefined}
             onClick={showVoiceButton ? () => void voice.start() : handleClick}
             disabled={buttonDisabled}

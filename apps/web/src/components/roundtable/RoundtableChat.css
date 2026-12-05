@@ -98,8 +98,8 @@
   color: var(--text-secondary); background: transparent; border: 0;
   border-radius: 0; padding: var(--roundtable-reference-padding); font: inherit; font-weight: 600;
 }
-.roundtable-reference-link svg { flex: none; color: var(--text-primary); }
-.roundtable-reference-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roundtable-reference-link svg { flex: none; color: var(--text-muted); }
+.roundtable-reference-link span { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-message-row .roundtable-reference-links button.roundtable-reference-link:hover { color: var(--text-primary); background: var(--border-soft); }
 .roundtable-message-mention { color: var(--text-accent); font-weight: 600; overflow-wrap: anywhere; }
 .roundtable-chat [data-roundtable-message] :has(> .roundtable-message-relations) + .chat-bubble--assistant { margin-block-start: calc(-1 * var(--space-1)); }

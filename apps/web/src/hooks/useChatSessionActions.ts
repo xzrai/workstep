@@ -18,6 +18,7 @@ interface Options {
   permissionMode: string
   planMode: boolean
   goalMode: boolean
+  reviewRequested?: boolean
   effectiveEngine: string
   onSessionIdChange: (id: string) => void
   onTitleChange: (title: string) => void
@@ -28,7 +29,7 @@ interface Options {
 /** Owns a chat turn's send, live-insert, stop and error recovery lifecycle. */
 export function useChatSessionActions({
   sessionId, projectId, running, permissionMode, planMode,
-  goalMode, effectiveEngine, onSessionIdChange, onTitleChange, prepareContent, onReplyAccepted,
+  goalMode, reviewRequested, effectiveEngine, onSessionIdChange, onTitleChange, prepareContent, onReplyAccepted,
 }: Options) {
   const { t } = useI18n()
   const [sendError, setSendError] = useState('')
@@ -60,6 +61,7 @@ export function useChatSessionActions({
     try {
       const accepted = await chatSessionApi.chat(sessionId, projectId, content, randomUuid(), {
         face_person_ids: facePersonIds.length?facePersonIds:undefined,
+        response_review: reviewRequested || undefined,
         ...(facePersonIds.length&&recentFaces?{face_context_recent:true}:{}),
         permission_mode: permissionMode || undefined,
         plan_mode: goalCommand ? false : planMode || undefined,
@@ -109,7 +111,7 @@ export function useChatSessionActions({
       setSendError(reason instanceof Error ? reason.message : t('chatSession.sendFailed'))
       return false
     }
-  }, [sessionId, projectId, permissionMode, planMode, goalMode,
+  }, [sessionId, projectId, permissionMode, planMode, goalMode, reviewRequested,
     effectiveEngine, onSessionIdChange, onTitleChange, prepareContent, onReplyAccepted, t])
 
   const sendPendingContent = useCallback(async (

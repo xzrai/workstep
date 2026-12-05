@@ -15,7 +15,7 @@ const EMPTY_PENDING_INSERTS: never[] = []
 interface AssistantPendingInsertOptions {
   projectId: string
   sessionId?: string | null
-  messages: Pick<AssistantChatMessage, 'id' | 'role' | 'status' | 'engine'>[]
+  messages: Pick<AssistantChatMessage, 'id' | 'role' | 'status' | 'engine' | 'response_review'>[]
   input: string
   onInputChange: (value: string) => void
   onSendContent: (content: string, ids: string[]) => Promise<boolean>
@@ -34,8 +34,8 @@ export function useAssistantPendingInserts({
   const latestAssistant = [...messages].reverse().find((message) => (
     message.engine !== 'action' && message.role === 'assistant'
   ))
-  const activeMessageId = runningMessage?.id
-    || (latestAssistant?.status === 'stopped' ? latestAssistant.id : '')
+  const activeMessageId = (runningMessage?.response_review?.reply_id || runningMessage?.id)
+   || (latestAssistant?.status === 'stopped' ? latestAssistant.response_review?.reply_id || latestAssistant.id : '')
   const pendingKey = pendingInsertQueueKey(projectId, activeMessageId)
   const items = usePendingMessageInsertStore((state) => (
     activeMessageId ? state.queues[pendingKey] || EMPTY_PENDING_INSERTS : EMPTY_PENDING_INSERTS

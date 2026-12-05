@@ -1887,6 +1887,7 @@ export const ar: Messages = {
     restartImpactNoSteps: "لا شيء",
     shareButtonTitle: "مشاركة هذه المهمة",
   },
+  chatResponseReview: {"engineRequired": "اختر محركًا", "roundsInvalid": "أدخل عددًا صحيحًا من 0 إلى {max}", "title": "مراجعة تلقائية", "short": "مراجعة", "enable": "تفعيل المراجعة التلقائية", "requirements": "متطلبات المراجعة", "rounds": "محاولات المراجعة", "unlimited": "بلا حد", "more": "زيادة محاولات المراجعة", "fewer": "تقليل محاولات المراجعة", "resultPassed": "نتيجة المراجعة: مقبول", "resultRejected": "نتيجة المراجعة: مرفوض", "failed": "فشلت المراجعة", "stopped": "توقفت المراجعة", "running": "تجري المراجعة", "revising": "يجري التنقيح", "revisionFailed": "فشل التنقيح"},
   chatSession: {
     ...zhCN.chatSession,
     welcome: 'ما الذي تريد إنجازه في {project}؟',
@@ -3588,6 +3589,9 @@ export const ar: Messages = {
     "connecting": "جارٍ الاتصال المباشر…",
     "retry": "إعادة المحاولة",
     "reconnect": "إعادة الاتصال",
+    "reconnecting": "جارٍ إعادة الاتصال بسطح المكتب…",
+    "reconnectWaiting": "في انتظار إعادة المحاولة…",
+    "reconnectFailed": "تعذرت إعادة الاتصال",
     "disconnect": "قطع الاتصال",
     "timings": "مدة الاتصال",
     "steps": {

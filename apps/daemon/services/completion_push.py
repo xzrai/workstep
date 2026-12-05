@@ -134,6 +134,8 @@ class CompletionPushService:
                     continue
             elif event.get("status") not in {"succeeded", "failed", "error"}:
                 continue
+            if event.get("review_outcome") == "stopped":
+                continue
             project_id = event.get("project_id")
             message_id = event.get("messageId")
             session_id = event.get("session_id")
@@ -149,7 +151,8 @@ class CompletionPushService:
                         continue
                 except (ValueError, LookupError):
                     pass
-            success = event["status"] in {"succeeded", "passed"}
+            success = (event["status"] in {"succeeded", "passed"}
+                       and event.get("review_outcome") not in {"rejected", "error"})
             key = (f"{project_id}:{task_id}:step:{event['step_key']}:{event.get('sequence', event['status'])}"
                    if step_result else f"{project_id}:{session_id or task_id}:{message_id}")
             if key in self._sent_ids:

@@ -196,6 +196,7 @@ async def chat_completion(
     timeout: float = 60,
     transport: httpx.AsyncBaseTransport | None = None,
     thinking: str | None = None,
+    reasoning_effort: str | None = None,
     protocol: str | None = None,
     usage_collector: dict | None = None,
 ) -> str:
@@ -232,6 +233,8 @@ async def chat_completion(
     }
     if thinking:
         payload["thinking"] = {"type": thinking}
+    if reasoning_effort:
+        payload["reasoning_effort"] = reasoning_effort
     url = provider_endpoint_url(provider, selected, "chat/completions")
     async with httpx.AsyncClient(
         headers=auth_headers(provider, selected),
@@ -318,6 +321,7 @@ async def text_completion(
     timeout: float = 60,
     transport: httpx.AsyncBaseTransport | None = None,
     thinking: str | None = None,
+    reasoning_effort: str | None = None,
     protocol: str | None = None,
     usage_collector: dict | None = None,
 ) -> str:
@@ -339,6 +343,7 @@ async def text_completion(
             timeout=timeout,
             transport=transport,
             thinking=thinking,
+            **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
             protocol=selected,
             usage_collector=usage_collector,
         )
@@ -361,6 +366,9 @@ async def text_completion(
         }
         if system_parts:
             payload["system"] = "\n\n".join(system_parts)
+        if reasoning_effort:
+            payload["thinking"] = {"type": "adaptive"}
+            payload["output_config"] = {"effort": {"minimal": "low", "xhigh": "max"}.get(reasoning_effort, reasoning_effort)}
         endpoint = "messages"
     elif selected == "openai_responses":
         payload = {
@@ -369,6 +377,8 @@ async def text_completion(
             "max_output_tokens": max_tokens,
             "stream": False,
         }
+        if reasoning_effort:
+            payload["reasoning"] = {"effort": reasoning_effort}
         endpoint = "responses"
     else:
         raise ValueError("This vendor protocol does not support single-turn text calls")

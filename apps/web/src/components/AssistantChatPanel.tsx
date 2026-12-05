@@ -45,6 +45,7 @@ import ChatInput, {
   type ChatInputWorkflowSkill,
 } from './ChatInput'
 import ChatMessageBubble from './ChatMessageBubble'
+import { ChatResponseReviewRow, type ChatResponseReviewControl } from './ChatResponseReview'
 import AssistantThinkingMessage from './AssistantThinkingMessage'
 import StreamingStatusText from './StreamingStatusText'
 import ConversationNewMessagesButton from './ConversationNewMessagesButton'
@@ -116,6 +117,7 @@ export interface AssistantChatPanelProps {
   onRefreshQuota?: () => void
   quotaRefreshing?: boolean
   plan?: ChatInputPlan
+  responseReview?: ChatResponseReviewControl
   goal?: ChatInputPlan
   availableCommands?: EngineInputItem[]
   attachmentPrefix: string
@@ -232,6 +234,10 @@ const MessageItem = memo(function MessageItem({
   const userSender = displayUserSender(
     message.author_name, userName, copy.me, t('aiFlow.historicalUser'),
   )
+  if (message.response_review?.kind === 'review') {
+    return <ChatResponseReviewRow message={message} projectId={projectId} sessionId={sessionId} onViewPrompt={onViewPrompt}/>
+  }
+  const revision = message.response_review?.kind === 'revision'
   return (
     <ChatMessageBubble
       rootProps={{'data-message-id':message.id,tabIndex:-1}}
@@ -261,12 +267,12 @@ const MessageItem = memo(function MessageItem({
       projectId={projectId}
       error={
         message.role === 'assistant'
-          ? message.error || resolveMessageError(message.events)
+          ? (revision && message.status === 'error' ? t('chatResponseReview.revisionFailed') : message.error || resolveMessageError(message.events))
           : undefined
       }
       showLoading={message.role === 'assistant' && message.status === 'running'}
       loading={message.role === 'assistant'
-        ? <StreamingStatusText label={t('bubble.thinking')} />
+        ? <StreamingStatusText label={revision ? t('chatResponseReview.revising') : t('bubble.thinking')} />
         : undefined}
       header={message.role === 'user' ? (
         <>
@@ -338,7 +344,7 @@ const MessageItem = memo(function MessageItem({
 /** Shared visual shell for session-scoped assistant chats. */
 export default function AssistantChatPanel({
   connectorsEnabled = false, projectId, visibilityPermission = 'session.chat', sessionId, title, onTitleDoubleClick, hideHeader = false, hideHeaderStatus = false, welcome = false, messages, running, composerRunning = running, stopping, input, sendError, copy,
-  locale, config, permission, resetStep, enhance, context, quota, quotaActive, onRefreshQuota, quotaRefreshing, plan, goal, availableCommands, attachmentPrefix, onInputChange, onSend, onSendContent, onStop, onAttachmentError, onClose,
+  locale, config, permission, resetStep, enhance, context, quota, quotaActive, onRefreshQuota, quotaRefreshing, plan, responseReview, goal, availableCommands, attachmentPrefix, onInputChange, onSend, onSendContent, onStop, onAttachmentError, onClose,
   onA2uiAction, headerDrag, headerTitle, headerContext, headerActions, composerActions, composerStatus, composerTargets, composerOverlay, roleBinding, workflowSkill, afterMessages, actionRuns, onStopAction, scrollKey, quickPrompts, quickPromptsLabel,
   onQuickPromptSelect, onQuickPromptItemSelect, a2uiMessages, showUserTag = false, historyReady = true,
   onLoadMessageEvents, onLoadOlderHistory, renderMessageActions, renderMessageContent, onForkMessage, supportsLiveInsert = false, allowSendWhileRunning = false, composerDisabled = false,
@@ -356,7 +362,7 @@ export default function AssistantChatPanel({
   const engineMessages = messages.filter((message) => message.engine !== 'action')
   const { panel: pendingPanel, error: pendingError, queueEnabled, queueCurrentInput } = useAssistantPendingInserts({
     projectId, sessionId: memberDrafts ? undefined : sessionId,
-    messages: memberDrafts ? [] : messages, input, onInputChange, onSendContent, supportsLiveInsert,
+    messages: memberDrafts ? [] : messages, input, onInputChange, onSendContent, supportsLiveInsert: supportsLiveInsert && !responseReview?.enabled,
   })
 
   const effectiveAllowSendWhileRunning = Boolean(allowSendWhileRunning || queueEnabled)
@@ -815,6 +821,7 @@ export default function AssistantChatPanel({
             onRefreshQuota={onRefreshQuota}
             quotaRefreshing={quotaRefreshing}
             plan={plan}
+            responseReview={responseReview}
             workflowSkill={workflowSkill}
             goal={goal}
             left={compactLayout && quickPrompts && quickPrompts.length > 0 ? (

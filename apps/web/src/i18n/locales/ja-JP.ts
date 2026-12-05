@@ -4935,6 +4935,7 @@ export const jaJP: Messages = {
       "generateHint": "共有リンクを生成すると、他のデバイスがこのプロジェクトをインポートできます。"
     }
   },
+  chatResponseReview: {"engineRequired": "エンジンを選択してください", "roundsInvalid": "0～{max} の整数を入力してください", "title": "自動レビュー", "short": "レビュー", "enable": "自動レビューを有効化", "requirements": "レビュー要件", "rounds": "レビュー回数", "unlimited": "無制限", "more": "レビュー回数を増やす", "fewer": "レビュー回数を減らす", "resultPassed": "レビュー結果：合格", "resultRejected": "レビュー結果：不合格", "failed": "レビューに失敗", "stopped": "レビューを停止しました", "running": "レビュー中", "revising": "修正中", "revisionFailed": "修正に失敗"},
   chatSession: {
     welcome: '{project} で何を実現したいですか？',
     ordinaryTabShort: '普通',
@@ -5457,6 +5458,9 @@ export const jaJP: Messages = {
     "connecting": "直接接続中…",
     "retry": "再試行",
     "reconnect": "再接続",
+    "reconnecting": "デスクトップに再接続しています…",
+    "reconnectWaiting": "再試行を待機中…",
+    "reconnectFailed": "再接続に失敗しました",
     "disconnect": "切断",
     "timings": "接続時間",
     "steps": {

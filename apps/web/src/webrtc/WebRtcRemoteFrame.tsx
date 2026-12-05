@@ -10,12 +10,14 @@ import Field from '../components/Field'
 import Icon from '../components/Icon'
 import Input from '../components/Input'
 import StatusBadge from '../components/StatusBadge'
+import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useOverlay } from '../hooks/useOverlay'
 import { useVisualViewport } from '../hooks/useVisualViewport'
 import { connectP2pDirect } from './directConnector'
 import { hasNativeUdpDirect, isDirectConnectionMode, loadDirectMode, saveDirectMode, type DirectConnectionMode } from './directMode'
 import { fetchWebRtcDeviceConfig, type WebRtcConnectionHandle, type WebRtcStageTiming } from './peerClient'
 import { WebRtcConnectionTimings } from './WebRtcConnectionTimings'
+import { WebRtcReconnectDialog } from './WebRtcReconnectDialog'
 import { installGlobalWebRtcTransport, shouldProxyWebRtcHttp, type WebRtcTransportClient } from './transportAdapter'
 import { directConnectionLabelKey, formatLatencyDisplay, useWebRtcConnectionStore } from './webrtcConnectionStore'
 import { isWebRtcRemoteBrowser, webrtcDeviceIdFromPath, webrtcWorkspacePath } from './webrtcLocation'
@@ -43,6 +45,9 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   useEffect(()=>{translate.current=t},[t])
   const active = isWebRtcRemoteBrowser()
   const deviceId = active ? webrtcDeviceIdFromPath() : ''
+  const compact = useCompactLayout(active)
+  const compactRef = useRef(compact)
+  useEffect(() => { compactRef.current = compact }, [compact])
 
   const [deviceName, setDeviceName] = useState(deviceId)
   const [deviceOnline, setDeviceOnline] = useState<boolean | null>(null)
@@ -51,7 +56,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const directModeRef = useRef<DirectConnectionMode>(directMode)
   useEffect(() => { directModeRef.current = directMode }, [directMode])
   const [showKey, setShowKey] = useState(false)
-  const [phase, setPhase] = useState<'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error'>('idle')
+  const [phase, setPhase] = useState<'idle' | 'connecting' | 'connected' | 'reconnecting' | 'reconnectFailed' | 'error'>('idle')
   const [errorText, setErrorText] = useState('')
   const [copyStatus, setCopyStatus] = useState('')
   const [originalError, setOriginalError] = useState('')
@@ -60,8 +65,11 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const [handle, setHandle] = useState<WebRtcConnectionHandle | null>(null)
   const [softReloadNonce, setSoftReloadNonce] = useState(0)
   const latencyMs = useWebRtcConnectionStore((state) => state.latencyMs)
-  const showWorkspace = handle !== null && (phase === 'connected' || phase === 'reconnecting')
+  const showReconnectDialog = compact && (phase === 'reconnecting' || phase === 'reconnectFailed')
+  const showWorkspace = showReconnectDialog || (handle !== null && (phase === 'connected' || phase === 'reconnecting'))
   const pairing = active && !showWorkspace
+  const pairingBusy = phase === 'connecting' || phase === 'reconnecting'
+  const failed = phase === 'error' || phase === 'reconnectFailed'
   const pairingDialogRef = useRef<HTMLDivElement>(null)
 
   const handleRef = useRef<WebRtcConnectionHandle | null>(null)
@@ -73,6 +81,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const hasConnectedRef = useRef(false)
   const autoRetryCountRef = useRef(0)
   const reconnectTimerRef = useRef<number | null>(null)
+  const reconnectStoppedRef = useRef(false)
   const isConnectingRef = useRef(false)
   const periodicProbeInFlightRef = useRef(false)
   const netProbeInFlightRef = useRef(false)
@@ -94,20 +103,22 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     handleRef.current = null
   }, [])
 
-  const teardownTransport = useCallback(() => {
+  const teardownTransport = useCallback((keepWorkspace = false) => {
     clearReconnectTimer()
     releaseConnection()
-    restoreTransportRef.current?.()
-    restoreTransportRef.current = null
+    reconnectStoppedRef.current = keepWorkspace
+    // A mounted workbench must keep routing background requests through the direct transport.
+    if (!keepWorkspace) {
+      restoreTransportRef.current?.()
+      restoreTransportRef.current = null
+      for (const blobUrl of blobCacheRef.current.values()) URL.revokeObjectURL(blobUrl)
+      blobCacheRef.current.clear()
+    }
     missedPingsRef.current = 0
     periodicProbeInFlightRef.current = false
     netProbeInFlightRef.current = false
     resumeProbeInFlightRef.current = false
     resumeGateRef.current = null
-    for (const blobUrl of blobCacheRef.current.values()) {
-      URL.revokeObjectURL(blobUrl)
-    }
-    blobCacheRef.current.clear()
     setHandle(null)
     useWebRtcConnectionStore.setState({
       connected: false,
@@ -121,8 +132,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   }, [clearReconnectTimer, releaseConnection])
 
   const cancelPairing = () => {
-    const wasConnecting = phase === 'connecting'
     manualDisconnectedRef.current = true
+    hasConnectedRef.current = false
     connectAttemptRef.current += 1
     connectAbortRef.current?.abort()
     isConnectingRef.current = false
@@ -132,7 +143,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     setOriginalError('')
     setPhase('idle')
     setProgress(null)
-    if (!wasConnecting) window.WorkStepP2p?.postMessage('settings')
+    if (!pairingBusy) window.WorkStepP2p?.postMessage('settings')
   }
   useOverlay(pairing, cancelPairing, pairingDialogRef, false, true, pairingDialogRef)
   useVisualViewport(pairing)
@@ -146,6 +157,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     if (!deviceId || !validWebRtcPairKey(trimmed)) return
 
     manualDisconnectedRef.current = false
+    reconnectStoppedRef.current = false
     clearReconnectTimer()
     if (!isAutoReconnect) {
       autoRetryCountRef.current = 0
@@ -171,11 +183,19 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     setCopyStatus('')
     setOriginalError('')
     setDiagnostics(null)
+    setProgress(null)
     let timings: WebRtcStageTiming[] = []
     let stageStartedAt = performance.now()
     const finishStage = (now: number) => {
       const last = timings.at(-1)
       if (last) timings = [...timings.slice(0, -1), { ...last, durationMs: now - stageStartedAt }]
+    }
+    const failConnection = (message: string, requiresPairing = false) => {
+      const keepWorkspace = !requiresPairing && compactRef.current && hasConnectedRef.current && Boolean(loadSessionPairKey(deviceId))
+      hasConnectedRef.current = keepWorkspace
+      teardownTransport(keepWorkspace)
+      setPhase(keepWorkspace ? 'reconnectFailed' : 'error')
+      setErrorText(message)
     }
 
     const scheduleReconnect = () => {
@@ -183,14 +203,12 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       const saved = loadSessionPairKey(deviceId)
       const retryIdx = autoRetryCountRef.current
       if (!saved || retryIdx >= AUTO_RECONNECT_DELAYS_MS.length) {
-        hasConnectedRef.current = false
-        teardownTransport()
-        setPhase('error')
-        setErrorText(translate.current('webrtcP2p.disconnected'))
+        failConnection(translate.current('webrtcP2p.disconnected'))
         return
       }
       autoRetryCountRef.current = retryIdx + 1
       setPhase('reconnecting')
+      setProgress(null)
       useWebRtcConnectionStore.setState((prev) => ({
         connected: false,
         reconnecting: true,
@@ -244,7 +262,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         : null
       const waitForReconnectTransport = (signal?: AbortSignal): Promise<WebRtcTransportClient | null> => {
         if (handleRef.current?.transport.isOpen) return Promise.resolve(handleRef.current.transport)
-        if (!mountedRef.current || manualDisconnectedRef.current) return Promise.resolve(null)
+        if (!mountedRef.current || manualDisconnectedRef.current || reconnectStoppedRef.current) return Promise.resolve(null)
         const saved = loadSessionPairKey(deviceId)
         if (!saved) return Promise.resolve(null)
         if (!isConnectingRef.current && reconnectTimerRef.current === null) {
@@ -310,10 +328,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         if (reason === 'user_closed') return
         console.warn('[P2P] direct connection closed:', reason, { mode: nextHandle.transportMode || 'webrtc' })
         if (reason === 'relay_not_allowed') {
-          hasConnectedRef.current = false
-          teardownTransport()
-          setPhase('error')
-          setErrorText(translate.current('webrtcP2p.relayRejected'))
+          failConnection(translate.current('webrtcP2p.relayRejected'))
           return
         }
         releaseConnection()
@@ -331,18 +346,17 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
           : original
       const msg = err instanceof WebRtcConnectionError ? connectionFailureMessage(err.diagnostics, mapped, translatedDiagnosticLabels(key => translate.current(key as TKey))) : mapped
       if (err instanceof WebRtcConnectionError) setDiagnostics(err.diagnostics)
-      if (isAutoReconnect && !/relay/i.test(msg) && loadSessionPairKey(deviceId)
+      const requiresPairing = /^invalid (?:device )?pairing key$/i.test(original)
+      if (isAutoReconnect && !requiresPairing && !/relay/i.test(msg) && loadSessionPairKey(deviceId)
         && autoRetryCountRef.current < AUTO_RECONNECT_DELAYS_MS.length) {
         releaseConnection()
         scheduleReconnect()
         return
       }
-      hasConnectedRef.current = false
-      teardownTransport()
       finishStage(performance.now())
       if (timings.length) setProgress({ timings, startedAt: stageStartedAt })
-      setPhase('error')
-      setErrorText(/relay/i.test(msg) ? translate.current('webrtcP2p.relayRejected') : msg)
+      if (requiresPairing && loadSessionPairKey(deviceId) === trimmed) saveSessionPairKey(deviceId, '')
+      failConnection(/relay/i.test(msg) ? translate.current('webrtcP2p.relayRejected') : msg, requiresPairing)
     }
   }, [clearReconnectTimer, deviceId, releaseConnection, teardownTransport])
 
@@ -374,11 +388,13 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     }
   }, [active, deviceId, startConnect, teardownTransport])
 
-  const runPingProbe = useCallback(async (timeoutMs: number, networkChange: boolean, fastReconnect = false) => {
+  const runPingProbe = useCallback(async (timeoutMs: number, trigger: 'periodic' | 'network' | 'resume' | 'soft-reload') => {
     const current = handleRef.current
     if (!current || !current.transport.isOpen || isConnectingRef.current || manualDisconnectedRef.current) {
       return
     }
+    const networkChange = trigger === 'network'
+    const fastReconnect = trigger === 'resume' || trigger === 'soft-reload'
     if (!networkChange && !fastReconnect && (netProbeInFlightRef.current || resumeProbeInFlightRef.current)) return
     const lockRef = networkChange
       ? netProbeInFlightRef
@@ -389,7 +405,9 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     lockRef.current = true
     try {
       const measuredMs = await current.transport.ping(timeoutMs).catch((error: unknown) => {
-        if (!networkChange || handleRef.current !== current || !current.transport.isOpen) throw error
+        if ((!networkChange && trigger !== 'resume') || handleRef.current !== current || !current.transport.isOpen) {
+          throw error
+        }
         return current.transport.ping(timeoutMs)
       })
       if (!mountedRef.current || handleRef.current !== current) return
@@ -422,10 +440,10 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   // Measure live RTT immediately upon connect and every 10s while the tab stays visible.
   useEffect(() => {
     if (!active || phase !== 'connected' || !handle) return
-    void runPingProbe(WEBRTC_HEARTBEAT_TIMEOUT_MS, false)
+    void runPingProbe(WEBRTC_HEARTBEAT_TIMEOUT_MS, 'periodic')
     const timerId = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      void runPingProbe(WEBRTC_HEARTBEAT_TIMEOUT_MS, false)
+      void runPingProbe(WEBRTC_HEARTBEAT_TIMEOUT_MS, 'periodic')
     }, WEBRTC_HEARTBEAT_INTERVAL_MS)
     return () => window.clearInterval(timerId)
   }, [active, handle, phase, runPingProbe])
@@ -454,11 +472,11 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         return
       }
       if (isNetworkEvent) {
-        void runPingProbe(WEBRTC_NET_CHANGE_PROBE_TIMEOUT_MS, true)
+        void runPingProbe(WEBRTC_NET_CHANGE_PROBE_TIMEOUT_MS, 'network')
         return
       }
       if (!resumeGateRef.current) {
-        const gate = runPingProbe(WEBRTC_RESUME_PROBE_TIMEOUT_MS, false, true).finally(() => {
+        const gate = runPingProbe(WEBRTC_RESUME_PROBE_TIMEOUT_MS, 'resume').finally(() => {
           if (resumeGateRef.current === gate) resumeGateRef.current = null
         })
         resumeGateRef.current = gate
@@ -486,7 +504,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
           void startConnect(saved, { isAutoReconnect: true })
         }
       } else if (!resumeGateRef.current) {
-        const gate = runPingProbe(WEBRTC_RESUME_PROBE_TIMEOUT_MS, false, true).finally(() => {
+        const gate = runPingProbe(WEBRTC_RESUME_PROBE_TIMEOUT_MS, 'soft-reload').finally(() => {
           if (resumeGateRef.current === gate) resumeGateRef.current = null
         })
         resumeGateRef.current = gate
@@ -656,6 +674,17 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
           </div>
         </div>
         <div className="webrtc-remote-content" key={softReloadNonce}>{children}</div>
+        {showReconnectDialog && (
+          <WebRtcReconnectDialog
+            stage={progress?.timings.at(-1)}
+            startedAt={progress?.startedAt}
+            failure={phase === 'reconnectFailed' ? errorText : undefined}
+            onRetry={() => {
+              autoRetryCountRef.current = 0
+              void startConnect(loadSessionPairKey(deviceId) || pairKey, { isAutoReconnect: true })
+            }}
+          />
+        )}
       </div>
     )
   }
@@ -672,7 +701,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
             className="webrtc-pair-form"
             onSubmit={(event) => {
               event.preventDefault()
-              if (validWebRtcPairKey(pairKey.trim()) && phase !== 'connecting') {
+              if (validWebRtcPairKey(pairKey.trim()) && !pairingBusy) {
                 void startConnect(pairKey, {})
               }
             }}
@@ -684,7 +713,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
                   id="webrtc-remote-pair-key"
                   type={showKey ? 'text' : 'password'}
                   value={pairKey}
-                  disabled={phase === 'connecting'}
+                  disabled={pairingBusy}
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -724,7 +753,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
                   setErrorText('')
     setCopyStatus('')
     setOriginalError('')
-                  if (phase === 'connecting' && validWebRtcPairKey(pairKey.trim())) {
+                  if (pairingBusy && validWebRtcPairKey(pairKey.trim())) {
                     void startConnect(pairKey, {})
                   }
                 }}
@@ -738,8 +767,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
                 <option value="lan">{t('webrtcP2p.modes.lan')}</option>
               </select>
             </Field>
-            {progress && <WebRtcConnectionTimings timings={progress.timings} startedAt={progress.startedAt} failed={phase === 'error'} />}
-            {diagnostics && <WebRtcDiagnostics snapshot={diagnostics} failed={phase === 'error'} />}
+            {progress && <WebRtcConnectionTimings timings={progress.timings} startedAt={progress.startedAt} failed={failed} />}
+            {diagnostics && <WebRtcDiagnostics snapshot={diagnostics} failed={failed} />}
             {errorText && (
               <div className="webrtc-error-details">
                 <p className="webrtc-pair-error" role="alert">{errorText}</p>
@@ -751,17 +780,17 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
               </div>
             )}
             <div className="webrtc-pair-footer">
-              {(window.WorkStepP2p || phase === 'connecting') && (
+              {(window.WorkStepP2p || pairingBusy) && (
                 <Button type="button" variant="ghost" onClick={cancelPairing}>{t('common.cancel')}</Button>
               )}
               <Button
                 type="submit"
                 variant="primary"
-                loading={phase === 'connecting'}
-                disabled={!validWebRtcPairKey(pairKey.trim()) || phase === 'connecting'}
+                loading={pairingBusy}
+                disabled={!validWebRtcPairKey(pairKey.trim()) || pairingBusy}
               >
-                {phase === 'connecting' ? <span role="status">{t('webrtcP2p.connecting')}</span>
-                  : phase === 'error' ? t('webrtcP2p.retry') : t('webrtcP2p.connect')}
+                {pairingBusy ? <span role="status">{t('webrtcP2p.connecting')}</span>
+                  : failed ? t('webrtcP2p.retry') : t('webrtcP2p.connect')}
               </Button>
             </div>
           </form>
