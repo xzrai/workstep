@@ -95,7 +95,8 @@ test('WebRtcRemoteFrame preserves the workbench and shows total reconnect time a
   const pendingRetry = Promise.withResolvers<void>()
   let now = 1000
   context.mock.method(performance, 'now', () => now)
-  const elapsed = () => document.querySelector('.webrtc-reconnect-elapsed')?.textContent
+  const elapsed = () => document.querySelector('.webrtc-reconnect-total .webrtc-reconnect-elapsed')?.textContent
+  const stageElapsed = () => document.querySelector('.webrtc-reconnect-stage .webrtc-reconnect-stage-elapsed')?.textContent
   const tickElapsed = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
 
   class FakeChannel {
@@ -294,6 +295,7 @@ test('WebRtcRemoteFrame preserves the workbench and shows total reconnect time a
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog[open]')), true)
     assert.match(document.querySelector('.webrtc-reconnect-dialog')?.textContent ?? '', /等待重试/)
     assert.equal(elapsed(), '0毫秒')
+    assert.equal(stageElapsed(), undefined)
     const cancel = new Event('cancel', { cancelable: true, bubbles: true })
     await act(async () => { document.querySelector('.webrtc-reconnect-dialog')?.dispatchEvent(cancel) })
     assert.equal(cancel.defaultPrevented, true)
@@ -309,6 +311,7 @@ test('WebRtcRemoteFrame preserves the workbench and shows total reconnect time a
     assert.equal(document.querySelectorAll('.webrtc-reconnect-stage').length, 1)
     await tickElapsed()
     assert.equal(elapsed(), '1.5秒')
+    assert.equal(stageElapsed(), '0毫秒')
     await act(async () => { window.happyDOM.setWindowSize({ width: 1024, height: 844 }) })
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
@@ -319,9 +322,13 @@ test('WebRtcRemoteFrame preserves the workbench and shows total reconnect time a
     await tickElapsed()
     assert.notEqual(document.querySelector('.webrtc-reconnect-stage-label')?.textContent, '请求设备配对')
     assert.equal(document.querySelectorAll('.webrtc-reconnect-elapsed').length, 1)
-    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-stage .webrtc-reconnect-elapsed')), false)
     assert.match(document.querySelector('.webrtc-reconnect-total')?.textContent ?? '', /^总耗时/)
     assert.equal(elapsed(), '2.5秒')
+    assert.equal(stageElapsed(), '0毫秒')
+    now = 4000
+    await tickElapsed()
+    assert.equal(elapsed(), '3.0秒')
+    assert.equal(stageElapsed(), '500毫秒')
     await act(async () => { pendingAnswer.resolve() })
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
     assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)
@@ -335,9 +342,11 @@ test('WebRtcRemoteFrame preserves the workbench and shows total reconnect time a
     assert.equal(document.querySelector('.webrtc-reconnect-stage-label')?.textContent, '请求设备配对')
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
     assert.equal(elapsed(), '2.0秒')
+    assert.equal(stageElapsed(), '2.0秒')
     now = 15000
     await tickElapsed()
     assert.equal(elapsed(), '2.0秒')
+    assert.equal(stageElapsed(), '2.0秒')
     await assert.rejects(fetch('/api/tasks'), /DataChannel is disconnected/)
     assert.equal(pairCount, 3)
 

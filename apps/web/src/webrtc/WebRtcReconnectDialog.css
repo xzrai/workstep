@@ -50,6 +50,14 @@ html:has(.webrtc-reconnect-dialog[open]) { overflow: hidden; }
 .webrtc-reconnect-total {
   color: var(--text-tertiary);
   font-size: var(--text-caption);
+}
+.webrtc-reconnect-stage-elapsed {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-muted);
+}
+.webrtc-reconnect-total,
+.webrtc-reconnect-stage-elapsed {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

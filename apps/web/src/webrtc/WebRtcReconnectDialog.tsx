@@ -8,8 +8,9 @@ import type { WebRtcStageTiming } from './connectionDiagnostics'
 import { WebRtcElapsed } from './WebRtcConnectionTimings'
 import './WebRtcReconnectDialog.css'
 
-export function WebRtcReconnectDialog({ stage, timing, failure, onRetry }: {
+export function WebRtcReconnectDialog({ stage, stageStartedAt, timing, failure, onRetry }: {
   stage?: WebRtcStageTiming
+  stageStartedAt?: number
   timing: { startedAt: number; endedAt?: number } | null
   failure?: string
   onRetry: () => void
@@ -48,6 +49,10 @@ export function WebRtcReconnectDialog({ stage, timing, failure, onRetry }: {
           <span id="webrtc-reconnect-stage-label" className="webrtc-reconnect-stage-label" role="status">
             {t(stage ? `webrtcP2p.steps.${stage.stage}` : 'webrtcP2p.reconnectWaiting')}
           </span>
+          {stage && (
+            <WebRtcElapsed key={stageStartedAt} className="webrtc-reconnect-stage-elapsed"
+              startedAt={failed ? undefined : stageStartedAt} durationMs={stage.durationMs} />
+          )}
         </div>
       )}
       {failed && <Button className="webrtc-reconnect-retry" variant="primary" onClick={onRetry}>{t('webrtcP2p.retry')}</Button>}

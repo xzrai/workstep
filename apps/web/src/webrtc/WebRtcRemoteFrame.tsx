@@ -692,6 +692,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         {showReconnectDialog && (
           <WebRtcReconnectDialog
             stage={progress?.timings.at(-1)}
+            stageStartedAt={progress?.startedAt}
             timing={reconnectTiming}
             failure={phase === 'reconnectFailed' ? errorText : undefined}
             onRetry={() => {
