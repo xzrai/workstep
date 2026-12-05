@@ -646,6 +646,21 @@ async def bulk_delete_sessions(
     return result
 
 
+@router.post("/{session_id}/messages/{message_id}/restart-review", status_code=202)
+async def restart_response_review(session_id: str, message_id: str, project_id: str = Query(...)):
+    from services.remote_access import has_project_edit_scope
+
+    if not has_project_edit_scope(project_id):
+        raise HTTPException(status_code=403, detail="Project scope denied")
+    module = _module()
+    try:
+        turn_id = await _run_db(project_id, lambda: module.prepare_response_review_retry(project_id, session_id, message_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=_error_status(exc), detail=str(exc)) from exc
+    module.start_queued_turn(turn_id)
+    return {"turn_id": turn_id}
+
+
 @router.post("/{session_id}/stop")
 async def stop_session(session_id: str, project_id: str | None = Query(None)):
     """Stop the running turn of one chat session."""

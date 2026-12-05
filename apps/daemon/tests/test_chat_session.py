@@ -5264,6 +5264,75 @@ def test_old_commentary_projection_survives_missing_journal(chat_module):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("stop_retry", [False, True])
+async def test_restart_failed_response_review_without_replaying_original_message(chat_module, monkeypatch, stop_retry):
+    import main
+
+    module, _, manager, project, _ = chat_module
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    engine = FakeEngine()
+    monkeypatch.setattr("agent_assistants.chat_session.create_engine", lambda _: engine)
+    calls = []
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def invoke(engine_id, model, cwd, prompt, session_id, on_event=None, **kwargs):
+        if not kwargs.get("system_prompt", "").startswith("You are the WorkStep response reviewer."):
+            calls.append("main")
+            return "Draft", [], "native"
+        calls.append("review")
+        assert session_id is None
+        material = json.loads(prompt.split("\n\n", 1)[1].split("\n</review_material>", 1)[0])
+        assert (material["request"], material["candidate"]) == ("Do work", "Draft")
+        if calls.count("review") == 1:
+            raise RuntimeError("workspace routing discovery failed")
+        entered.set()
+        await release.wait()
+        await on_event(InternalEvent("agent_thought_chunk", {"content": {"text": "Checking the candidate"}}))
+        return 'Verified\n\n<json>\n{"passed":true}\n</json>', [], "review-session"
+
+    monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
+    session = module.create_session(project.id, engine="codex_sdk", model="main-model")
+    path = f"/api/chat-sessions/{session['id']}"
+    params = {"project_id": project.id}
+    review = {"enabled": True, "requirements": "Check details", "engine": "codex_sdk", "provider_id": "",
+              "model": "", "thinking_effort": "", "rounds": 2, "revision": 0}
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+        assert (await client.patch(path + "/execution-config", json={**params, "response_review": review})).is_success
+        sent = await client.post(path + "/chat", json={**params, "content": "Do work", "response_review": True},
+                                 headers={"Idempotency-Key": "review-restart"})
+        assert sent.is_success, sent.text
+        await _wait_turn(module, sent.json()["turn_id"])
+        failed = (await client.get(path, params=params)).json()["messages"][-1]
+        assert failed["response_review"]["outcome"] == "error"
+        module._sessions.clear()
+        restart = path + f"/messages/{failed['id']}/restart-review"
+        accepted = await client.post(restart, params=params)
+        assert accepted.status_code == 202, accepted.text
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=2)
+            assert (await client.post(restart, params=params)).status_code == 409
+            if stop_retry:
+                assert (await client.post(path + "/stop", params=params)).json() == {"stopped": True}
+                assert await _wait_turn(module, accepted.json()["turn_id"]) == "stopped"
+        finally:
+            release.set()
+        if not stop_retry:
+            assert await _wait_turn(module, accepted.json()["turn_id"]) == "completed"
+        history = (await client.get(path, params=params)).json()
+        assert [item["content"] for item in history["messages"]] == ["Do work", "Draft", "" if stop_retry else "Verified"]
+        assert history["messages"][-1]["id"] == failed["id"]
+        assert history["messages"][-1]["response_review"]["round"] == failed["response_review"]["round"] == 1
+        assert history["messages"][-1]["response_review"]["outcome"] == ("stopped" if stop_retry else "passed")
+        if not stop_retry:
+            detail = await client.get(path + f"/messages/{failed['id']}/events", params=params)
+            assert detail.is_success
+            assert any(event.get("type") == "REASONING_MESSAGE_CHUNK" for event in detail.json()["events"])
+        assert calls == ["main", "review", "review"]
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("stop_stage", ["review", "revision"])
 async def test_response_review_accepts_live_insert_and_stops_if_engine_returns_after_cancel(
     chat_module, monkeypatch, stop_stage,
@@ -5601,6 +5670,8 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
     main_inputs = []
     release = asyncio.Event()
     entered = asyncio.Event()
+    revision_streamed = asyncio.Event()
+    finish_revision = asyncio.Event()
 
     async def invoke(engine, model, cwd, prompt, session_id, on_event=None, **kwargs):
         system = kwargs.get("system_prompt") or ""
@@ -5612,6 +5683,11 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
             assert model == "main-model"
             assert kwargs["interactive"] is False
             await on_event(InternalEvent("prompt_input", {"prompt": prompt}))
+            await on_event(InternalEvent("agent_message_chunk", {"content": {"text": "Checking the files"}, "phase": "commentary"}))
+            await on_event(InternalEvent("agent_message_chunk", {"content": {"text": "Revi"}, "phase": "final_answer"}))
+            revision_streamed.set()
+            await finish_revision.wait()
+            await on_event(InternalEvent("agent_message_chunk", {"content": {"text": "sed"}, "phase": "final_answer"}))
             return "Revised", [], session_id
         if not system.startswith("You are the WorkStep response reviewer."):
             main_inputs.append((session_id, prompt))
@@ -5702,12 +5778,26 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
             }})
             assert changed.status_code == 200, changed.text
             release.set()
+            await asyncio.wait_for(revision_streamed.wait(), timeout=2)
+            revision_updates = []
+            buffered_events = []
+            while not queue.empty():
+                event = queue.get_nowait()
+                if (event.get("name") == "workstep.chat_response_review"
+                        and event["value"]["response_review"]["kind"] == "revision"
+                        and event["value"]["content"]):
+                    revision_updates.append((event["value"]["status"], event["value"]["content"]))
+                else:
+                    buffered_events.append(event)
+            assert revision_updates == [("running", "Revi")]
+            finish_revision.set()
             assert await _wait_turn(module, accepted["turn_id"]) == "completed"
             history = (await client.get(path, params={"project_id": project.id})).json()
             assert [m["content"] for m in history["messages"]] == [
                 "A complete answer", "Draft", "Include an owner", "Revised", "Complete",
             ]
             assert [m["response_review"]["kind"] for m in history["messages"][1:]] == ["candidate", "review", "revision", "review"]
+            assert [m["response_review"].get("round") for m in history["messages"][1:]] == [None, 1, 1, 2]
             from agent_assistants.prompt_input import format_prompt_input
             assert history["messages"][3]["prompt"] == format_prompt_input({"prompt": "Include an owner"})
             assert [(m["engine"], m["model"]) for m in history["messages"][1:]] == [
@@ -5729,7 +5819,7 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
                 (review_model or None, "high", "A complete answer", "Check owners", "Draft"),
                 (review_model or None, "high", "A complete answer", "Check owners", "Revised"),
             ]
-            events = []
+            events = buffered_events
             while not queue.empty():
                 events.append(queue.get_nowait())
             reviews = [event["value"] for event in events
@@ -5751,4 +5841,5 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
     finally:
         write_release.set()
         release.set()
+        finish_revision.set()
         bus.unsubscribe(queue)

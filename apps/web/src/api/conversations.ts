@@ -258,6 +258,7 @@ export interface ChatResponseReviewMessage {
   outcome?: 'running' | 'passed' | 'rejected' | 'succeeded' | 'stopped' | 'error'
   turn_id: string
   reply_id?: string
+  round?: number
   error?: string
 }
 
@@ -605,6 +606,11 @@ export const chatSessionApi = {
   stop: (sessionId: string, projectId: string) =>
     request<{ stopped: boolean }>(
       `/chat-sessions/${encodeURIComponent(sessionId)}/stop?project_id=${encodeURIComponent(projectId)}`,
+      { method: 'POST' },
+    ),
+  restartReview: (sessionId: string, messageId: string, projectId: string) =>
+    request<{ turn_id: string }>(
+      `/chat-sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/restart-review?project_id=${encodeURIComponent(projectId)}`,
       { method: 'POST' },
     ),
   reorder: (projectId: string, orderedIds: string[]) =>

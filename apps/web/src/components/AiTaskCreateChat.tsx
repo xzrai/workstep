@@ -15,7 +15,7 @@ import {
   useCoordinatorEngines,
 } from '../stores/engineAvailabilityStore'
 import { a2uiActionMessageParams } from '../utils/a2ui'
-import { applyTaskQuickPrompt } from '../utils/taskQuickPrompts.js'
+import { applyAssistantQuickPrompt } from '../utils/taskQuickPrompts.js'
 import { flushWsSubscriptionNow } from '../hooks/useWebSocket'
 import { usePromptEnhance } from '../hooks/usePromptEnhance'
 import AssistantChatPanel from './AssistantChatPanel'
@@ -278,7 +278,7 @@ export default function AiTaskCreateChat({
         { label: t('taskList.aiQuickRisks'), prompt: t('taskList.aiQuickRisksPrompt') },
       ]}
       onQuickPromptSelect={(prompt) => {
-        setInput((current) => applyTaskQuickPrompt(current, prompt))
+        setInput((current) => applyAssistantQuickPrompt(current, prompt))
         setSendError('')
       }}
       copy={{

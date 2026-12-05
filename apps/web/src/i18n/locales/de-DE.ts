@@ -1887,7 +1887,7 @@ export const deDE: Messages = {
     restartImpactNoSteps: "Keine",
     shareButtonTitle: "Diese Aufgabe teilen",
   },
-  chatResponseReview: {"engineRequired": "Wähle eine Engine aus", "roundsInvalid": "Gib eine ganze Zahl zwischen 0 und {max} ein", "title": "Automatische Prüfung", "short": "Prüfung", "enable": "Automatische Prüfung aktivieren", "requirements": "Prüfkriterien", "rounds": "Prüfversuche", "unlimited": "Unbegrenzt", "more": "Prüfversuche erhöhen", "fewer": "Prüfversuche verringern", "resultPassed": "Prüfergebnis: Bestanden", "resultRejected": "Prüfergebnis: Abgelehnt", "failed": "Prüfung fehlgeschlagen", "stopped": "Prüfung gestoppt", "running": "Prüfung läuft", "revising": "Überarbeitung läuft", "revisionFailed": "Überarbeitung fehlgeschlagen"},
+  chatResponseReview: {"roundLabel": "Prüfrunde {round}", "engineRequired": "Wähle eine Engine aus", "roundsInvalid": "Gib eine ganze Zahl zwischen 0 und {max} ein", "title": "Automatische Prüfung", "short": "Prüfung", "enable": "Automatische Prüfung aktivieren", "requirements": "Prüfkriterien", "rounds": "Prüfversuche", "unlimited": "Unbegrenzt", "more": "Prüfversuche erhöhen", "fewer": "Prüfversuche verringern", "resultPassed": "Bestanden", "resultRejected": "Abgelehnt", "failed": "Prüfung fehlgeschlagen", "stopped": "Prüfung gestoppt", "running": "Prüfung läuft", "revising": "Überarbeitung läuft", "revisionFailed": "Überarbeitung fehlgeschlagen"},
   chatSession: {
     ...zhCN.chatSession,
     welcome: 'Was möchtest du in {project} erreichen?',

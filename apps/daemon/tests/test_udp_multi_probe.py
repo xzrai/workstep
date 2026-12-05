@@ -1037,3 +1037,15 @@ async def test_wave2_full_ttl_fallback_opens_pinhole_when_low_ttl_is_ignored(mon
         await asyncio.gather(phone_task, return_exceptions=True)
         monkeypatch.setattr(probe.transport, 'sendto', real_sendto)
         await probe.close()
+
+
+def test_upnp_description_disallows_doctype():
+    from services.webrtc_p2p.udp_port_map import _extract_upnp_control
+
+    address = "http://192.168.1.1/description.xml"
+    xml = ("<root><service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:2"
+           "</serviceType><controlURL>/upnp/control</controlURL></service></root>")
+    assert _extract_upnp_control(xml, address) == (
+        "urn:schemas-upnp-org:service:WANIPConnection:2", "http://192.168.1.1/upnp/control"
+    )
+    assert _extract_upnp_control("<!DOCTYPE root>" + xml, address) is None

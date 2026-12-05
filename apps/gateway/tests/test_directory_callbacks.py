@@ -213,3 +213,14 @@ def test_verified_callback_is_retried_after_gateway_restart(monkeypatch, tmp_pat
         _wait_until(lambda: working.calls == 1)
     with sqlite3.connect(tmp_path / "workstep_platform.db") as connection:
         assert connection.execute("SELECT status FROM directory_event_receipts WHERE event_id LIKE 'callback:%'").fetchone() == ("done",)
+
+
+def test_callback_xml_disallows_doctype_in_utf16():
+    from gateway.services.directory_callbacks import _xml
+    from gateway.services.errors import GatewayError
+
+    import pytest
+
+    assert _xml("<xml><Event>change</Event></xml>".encode("utf-16")).findtext("Event") == "change"
+    with pytest.raises(GatewayError, match="Invalid callback XML"):
+        _xml("<!DOCTYPE xml><xml/>".encode("utf-16"))

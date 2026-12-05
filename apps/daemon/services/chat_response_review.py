@@ -24,23 +24,28 @@ Write the review in the user's language as Markdown. If it fails, state what to 
 End with one JSON block containing only the boolean "passed". Put each tag on its own line. Write nothing after it.
 Do not wrap the verdict in a Markdown code fence.
 
-Add the release version.
+<review_output_example>
+The candidate omits the requested acceptance criteria.
 
 <json>
 {"passed": false}
-</json>"""
+</json>
+</review_output_example>
+"""
 
 
 def parse_verdict(response: str) -> tuple[bool, str]:
-    start = trailing_json_start(response, allow_fenced=True)
+    start = trailing_json_start(response, allow_fenced=True, allow_bare_verdict=True)
     if start is None:
         raise ValueError("Missing review verdict")
     envelope = response[start:].strip()
-    pattern = r"```json[ \t]*\r?\n(.*?)\r?\n {0,3}```" if envelope.startswith("```json") else r"<json>[ \t]*\r?\n(.*?)\r?\n</json>"
-    match = re.fullmatch(pattern, envelope, re.S)
-    if not match:
-        raise ValueError("Invalid review report")
-    report = json.loads(match.group(1))
+    if not envelope.startswith("{"):
+        pattern = r"```json[ \t]*\r?\n(.*?)\r?\n {0,3}```" if envelope.startswith("```json") else r"<json>[ \t]*\r?\n(.*?)\r?\n</json>"
+        match = re.fullmatch(pattern, envelope, re.S)
+        if not match:
+            raise ValueError("Invalid review report")
+        envelope = match.group(1)
+    report = json.loads(envelope)
     if not isinstance(report, dict) or report.keys() != {"passed"} or type(report["passed"]) is not bool:
         raise ValueError("Invalid review verdict")
     reason = response[:start].strip()

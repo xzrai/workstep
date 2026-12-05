@@ -4882,7 +4882,7 @@ export const enUS: Messages = {
       "generateHint": "Generate a share link so other devices can import this project."
     }
   },
-  chatResponseReview: {"engineRequired": "Select an engine", "roundsInvalid": "Enter a whole number from 0 to {max}", "title": "Automatic review", "short": "Review", "enable": "Enable automatic review", "requirements": "Review requirements", "rounds": "Review attempts", "unlimited": "Unlimited", "more": "Increase review attempts", "fewer": "Decrease review attempts", "resultPassed": "Review result: Passed", "resultRejected": "Review result: Rejected", "failed": "Review failed", "stopped": "Review stopped", "running": "Reviewing", "revising": "Revising", "revisionFailed": "Revision failed"},
+  chatResponseReview: {"roundLabel": "Review round {round}", "engineRequired": "Select an engine", "roundsInvalid": "Enter a whole number from 0 to {max}", "title": "Automatic review", "short": "Review", "enable": "Enable automatic review", "requirements": "Review requirements", "rounds": "Review attempts", "unlimited": "Unlimited", "more": "Increase review attempts", "fewer": "Decrease review attempts", "resultPassed": "Passed", "resultRejected": "Rejected", "failed": "Review failed", "stopped": "Review stopped", "running": "Reviewing", "revising": "Revising", "revisionFailed": "Revision failed"},
   chatSession: {
     welcome: 'What would you like to accomplish in {project}?',
     ordinaryTabShort: '普通',

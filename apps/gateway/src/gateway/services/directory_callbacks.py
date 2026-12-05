@@ -8,7 +8,9 @@ import secrets
 
 import time
 
-from xml.etree import ElementTree
+from xml.etree.ElementTree import ParseError
+
+from workstep_gateway_protocol.xml_input import parse_protocol_xml
 
 
 from gateway.services.callback_crypto import CallbackCrypto, InvalidCallback
@@ -68,11 +70,9 @@ def _decrypt(call: GatewayCall, crypto: CallbackCrypto, encrypted: str) -> bytes
 
 
 def _xml(data: bytes):
-    if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
-        raise GatewayError('bad_input', 'Invalid callback XML')
     try:
-        return ElementTree.fromstring(data)
-    except ElementTree.ParseError as exc:
+        return parse_protocol_xml(data)
+    except ParseError as exc:
         raise GatewayError('bad_input', 'Invalid callback XML') from exc
 
 

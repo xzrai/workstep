@@ -2,6 +2,7 @@
 import importlib.util
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -48,24 +49,50 @@ class ReviewedDocumentationTests(unittest.TestCase):
         header = '-' * 5 + 'BEGIN PRIVATE KEY' + '-' * 5
         self.assertEqual(scanner.unreviewed_kinds('credential.pem', header), ['private key'])
 
-    def test_history_uses_the_same_exact_content_review(self):
-        original = (ROOT / ROLE).read_bytes()
-        for content, expected in [(original, []), (original + b'\n', [f'abc123:{ROLE}'])]:
-            with self.subTest(changed=content != original):
-                def run(*args, **kwargs):
-                    if args[1] == 'ls-files':
-                        output = b''
-                    elif args[1] == 'rev-list':
-                        output = b'abc123\n'
-                    elif args[1] == 'grep':
-                        output = f'abc123:{ROLE}\n'.encode()
-                    elif args[1] == 'show':
-                        output = content
-                    else:
-                        self.fail(f'Unexpected Git operation: {args[1]}')
-                    return subprocess.CompletedProcess(args, 0, stdout=output)
-                with patch.object(scanner, '_run', run):
-                    self.assertEqual(scanner.scan(), expected)
+    def test_history_matches_git_grep_with_exact_content_review(self):
+        """核对跨分支历史、文件类型和同一内容在不同路径下的复核结果。"""
+        temporary = ROOT / 'tmp'
+        temporary.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=temporary) as directory:
+            root = Path(directory)
+
+            def git(*args):
+                """在隔离仓库创建合成历史并读取原扫描结果。"""
+                return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.PIPE)
+
+            git('init', '-b', 'main')
+            git('config', 'user.email', 'scanner@example.org')
+            git('config', 'user.name', 'Scanner test')
+            role = root / ROLE
+            role.parent.mkdir(parents=True)
+            original = (ROOT / ROLE).read_bytes()
+            role.write_bytes(original)
+            (root / 'fake.bin').write_bytes(b'prefix\0' + ('gh' + 'p_' + 'x' * 36).encode())
+            git('add', '.')
+            git('commit', '-m', 'Reviewed documentation')
+            git('switch', '-c', 'side')
+            role.write_bytes(original + b'\n')
+            (root / 'copied role.json').write_bytes(original)
+            (root / '.gitattributes').write_text('fake.bin diff\n')
+            git('add', '.')
+            git('commit', '-m', 'Add historical findings')
+            git('switch', 'main')
+
+            commits = git('rev-list', '--all').decode().splitlines()
+            expected = []
+            for commit in commits:
+                result = subprocess.run(['git', 'grep', '-I', '-l', '-E', scanner.COMBINED, commit, '--'],
+                                        cwd=root, capture_output=True)
+                self.assertIn(result.returncode, (0, 1))
+                for line in result.stdout.decode().splitlines():
+                    path = line.split(':', 1)[1]
+                    if path == ROLE and git('show', f'{commit}:{path}') == original:
+                        continue
+                    expected.append(f'{commit[:12]}:{path}')
+            self.assertTrue(any(item.endswith(':copied role.json') for item in expected))
+            with patch.object(scanner, 'ROOT', root), patch.object(scanner, '_run', wraps=scanner._run) as run:
+                self.assertEqual(scanner.scan_history(), sorted(expected))
+            self.assertTrue(any(call.args[1] == 'cat-file' for call in run.call_args_list))
 
 
 if __name__ == '__main__':

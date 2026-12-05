@@ -110,7 +110,11 @@ class SkillCenter:
 
             # BaseLoader keeps YAML 1.1 words such as ``on``/``off`` as skill
             # names instead of coercing them to booleans.
-            values = yaml.load("\n".join(lines[1:end]), Loader=yaml.BaseLoader) or {}
+            loader = yaml.BaseLoader("\n".join(lines[1:end]))
+            try:
+                values = loader.get_single_data() or {}
+            finally:
+                loader.dispose()
         except Exception as exc:
             return path.parent.name, "", {}, f"frontmatter 解析失败：{exc}"
         if not isinstance(values, dict):

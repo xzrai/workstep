@@ -1,6 +1,7 @@
 {
   "entry": [
     "src/main.cjs!",
+    "scripts/build-managed.cjs!",
     "src/preload.cjs!",
     "src/digital-person-preload.cjs!",
     "src/digital-person-renderer.js!",
@@ -12,5 +13,6 @@
     "src/runtime-diagnostics-native.js!",
     "src/sandbox-startup-preload.cjs!"
   ],
-  "project": ["src/**/*.{js,mjs,cjs,ts}!"]
+  "project": ["src/**/*.{js,mjs,cjs,ts}!"],
+  "ignoreBinaries": ["electron"]
 }

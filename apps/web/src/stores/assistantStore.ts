@@ -646,10 +646,16 @@ export function createAssistantStore(
             engine: value.engine, model: value.model, created_at: value.created_at, ended_at: value.ended_at,
             ...(typeof value.prompt === 'string' ? { prompt: value.prompt } : {}),
             response_review: review,
+            event_summary: value.event_summary,
+            event_detail: value.event_detail,
           }
           const index = findIndex(mid)
           if (index < 0) messages.push(row)
-          else messages[index] = { ...messages[index], ...row }
+          else {
+            const previous = messages[index]
+            const restarted = row.status === 'running' && previous.status === 'error'
+            messages[index] = { ...previous, ...row, events: restarted ? [] : previous.events }
+          }
           const candidate = findIndex(review.reply_id)
           if (candidate >= 0 && messages[candidate].status === 'running') {
             messages[candidate] = { ...messages[candidate], status: 'succeeded', ended_at: row.created_at }

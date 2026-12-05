@@ -4,6 +4,7 @@ import { useI18n, localizeErrorDisplay } from '../i18n'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { chatExecutionConfigKey, useChatExecutionConfigStore } from '../stores/chatExecutionConfigStore'
 import type { AssistantChatMessage } from '../stores/assistantStore'
+import type { MessageEventsLoader } from '../utils/messageFileChanges'
 import Button from './Button'
 import ChatMessageBubble from './ChatMessageBubble'
 import ConfirmDialog from './ConfirmDialog'
@@ -169,25 +170,55 @@ export function ChatResponseReviewDialog({ projectId, sessionId, saved, engines,
   </ConfirmDialog>
 }
 
-export function ChatResponseReviewRow({ message, sessionId, projectId, onViewPrompt }: {
+export function ChatResponseReviewRow({ message, sessionId, projectId, onViewPrompt, canRestart, onLoadMessageEvents }: {
   message: AssistantChatMessage; sessionId?: string | null; projectId: string
   onViewPrompt: (prompt: string) => void
+  canRestart?: boolean
+  onLoadMessageEvents?: MessageEventsLoader
 }) {
   const { t } = useI18n()
+  const [restarting, setRestarting] = useState(false)
+  const [restartError, setRestartError] = useState('')
   const outcome = message.status === 'stopped' ? 'stopped' : message.response_review?.outcome
+  const round = message.response_review?.round
   const running = message.status === 'running'
   const failed = outcome === 'error'
-  const label = outcome === 'passed' ? t('chatResponseReview.resultPassed')
+  const verdict = outcome === 'passed' ? t('chatResponseReview.resultPassed')
     : outcome === 'rejected' ? t('chatResponseReview.resultRejected')
-      : outcome === 'stopped' ? t('chatResponseReview.stopped') : t('chatResponseReview.failed')
-  const content = running || failed ? message.content : '**' + label + '**' + (message.content ? '\n\n' + message.content : '')
+      : outcome === 'stopped' ? t('chatResponseReview.stopped') : ''
+  const title = round ? t('chatResponseReview.roundLabel', { round }) : t('chatResponseReview.short')
+  const content = message.content
   const progress = <span className="chat-response-review-progress"><Spinner size={14}/>{t('chatResponseReview.running')}</span>
+  async function restart() {
+    if (!sessionId || restarting) return
+    setRestarting(true)
+    setRestartError('')
+    try {
+      await chatSessionApi.restartReview(sessionId, message.id, projectId)
+    } catch (reason) {
+      setRestartError(localizeErrorDisplay(reason instanceof Error ? reason.message : String(reason)))
+    } finally {
+      setRestarting(false)
+    }
+  }
   return <ChatMessageBubble rootProps={{'data-message-id':message.id,tabIndex:-1}} role="review"
     sender={t('chatResponseReview.short')} initials={<Icon name="bot" size={18}/>} color="var(--ai-assistant)"
     badge={<span aria-label={t('chatResponseReview.short')}>R</span>} content={content} projectId={projectId}
-    error={failed ? message.response_review?.error || label : undefined}
-    header={<MessageMetaBar createdAt={message.created_at} endedAt={message.ended_at} running={running}
-      sessionId={sessionId} messageId={message.id} prompt={message.prompt} onViewPrompt={onViewPrompt}/>}
+    error={failed ? message.response_review?.error || t('chatResponseReview.failed') : undefined}
+    errorActions={failed && canRestart && sessionId && <div className="chat-response-review-restart">
+      <Button size="sm" loading={restarting} disabled={restarting} onClick={() => void restart()}>
+        {t('footer.restart')}
+      </Button>
+      {restartError && <div className="field-error" role="alert">{restartError}</div>}
+    </div>}
+    events={message.events} eventDetail={message.event_detail}
+    header={<>
+      <MessageMetaBar createdAt={message.created_at} endedAt={message.ended_at} running={running} projectId={projectId}
+        events={message.events} eventSummary={message.event_summary} eventDetail={message.event_detail}
+        onLoadEventDetails={onLoadMessageEvents ? preview => onLoadMessageEvents(message.id, undefined, preview) : undefined}
+        sessionId={sessionId} messageId={message.id} prompt={message.prompt} onViewPrompt={onViewPrompt}/>
+      <div className="chat-response-review-round-label">{verdict ? `${title} · ${verdict}` : title}</div>
+    </>}
     streaming={running} showLoading={running}
     loading={progress}
     footer={<>

@@ -68,7 +68,7 @@ Gateway 控制重连由 daemon `services/gateway_client/control.py` 持有心跳
 - Gateway 工作台入口外壳由 `DirectWorkstepWorkspace.css` 实现；`App.tsx` 的 `gateway-workspace-portal` 仅对工作台首页应用紧凑页头。门户每 10 秒刷新设备/项目，离线设备恢复后自动重新申请票据；实际 WorkStep 用 `GatewayRemoteFrame.tsx` 定期检查设备会话，安卓返回前台、网页重新可见或网络恢复时立即重试，工作台 WebSocket 沿原路径重连。设备切换是当前页导航，会重新加载目标工作台，后台 Tab 不驻留隐藏工作台或连接。回归见 Web `tests/gatewayWorkspaceFrame.test.tsx`。
 ### Gateway 兼容已发布安卓包通知
 - 根 `/ws` 与 `/api/completion-notifications/recent` 路由属于 `gateway/api/notifications.py::compat_router`，在远程通道兜底路由前装配。`services/notifications_api.py` 复用已认证汇总连接生命周期、当前权限查询和原生订阅，单条完成事件保留源 sequence 与 recorded_at；设备子域原 `/ws` 转发路径保留。
-- `gateway-web/src/androidNotifications.ts` 共用旧 `watch/project/unwatch/notify` 桥接协议和设备范围 ID；`apps/web/src/utils/completionNotifications.ts::postAndroidNotification` 及 `useWebSocket.ts` 为当前工作台调用，`NotificationCenterView.tsx` 为跨设备前台通知调用。`LegacyCompletionDestinationPage.tsx` 自主管理旧 APK 根任务/会话链接的核权、签票、错误和重试，`App.tsx` 只装配路由。
+- `packages/gateway-ui/src/androidNotifications.ts` 共用旧 `watch/project/unwatch/notify` 桥接协议和设备范围 ID；`apps/web/src/utils/completionNotifications.ts::postAndroidNotification` 及 `useWebSocket.ts` 为当前工作台调用，`NotificationCenterView.tsx` 为跨设备前台通知调用。`LegacyCompletionDestinationPage.tsx` 自主管理旧 APK 根任务/会话链接的核权、签票、错误和重试，`App.tsx` 只装配路由。
 - Gateway `/api/completion-notifications/access` 通过当前授权及通知记录定位来源，不接受裸客户端参数直接获得设备内容。旧 APK 的活跃任务后台监听策略保持不变，不修改 Android 或 daemon 后端代码。
 设备所属部门可选范围：`services/directory_departments.py::assignable_department` 统一排除企业侧失效部门、关联组已删除／停用和组彻底删除排除标记；`identity_api.py::admin_list_departments` 的分页列表和总数与 `device_groups_api.py::set_department` 的写入校验共用该谓词。历史目录记录继续保留，恢复关联组后可重新选择，彻底删除的部门不会因同步重现。真实 API 回归：`test_department_choices.py`（删除、恢复、彻底删除、同步后不重现及拒绝直接提交失效 ID）。
 用户组批量选择：`AdminUserGroupTree.tsx` 在提供 `onCheck` 的管理场景中提供全选（含搜索外用户组）、半选状态和勾选搜索结果（包括匹配组的隐藏下级）；`AdminGroupLifecyclePanel.tsx` 复用选择列表完成批量删除、恢复和彻底删除，提交前统一确认并校验身份，现有每批 100 个的限制保持。回归：`admin-people-bulk.test.tsx` 覆盖回收站全选多组一次提交及搜索选择不影响无关组。
@@ -246,3 +246,5 @@ iOS 与安卓直连行为差异回归：`NativeDirectTests.swift::testIPv6Mappin
 未绑定的第三方账号遇到注册关闭时，回调用 `unbound_registration_closed` 区分通用拒绝，网页登录和桌面授权页共用 `scanFailure.ts` 展示提示。GitHub、Google 登录由网关服务 `social_identity.py` 实现授权码与 PKCE 交换，`external_identity_api.py` 绑定浏览器及固定回调 `/api/auth/external/{github|google}/callback`，`external_identity.py` 按稳定用户标识绑定账号并执行注册策略。平台设置的 `OrganizationSyncSettings.tsx` 管理应用凭据，门户与桌面授权共享 `EnterpriseLoginChoices.tsx`，现有账号通过用户中心的 `AccountSocialLogins.tsx` 绑定。回归见 `test_social_identity.py` 与 `organization-settings.test.tsx`。
 
 用户列表通过 `services/admin_social_accounts.py` 按页读取 GitHub、Google 绑定。`AdminUserTable.tsx` 显示数量、平台和账号显示名，并通过 `POST /api/admin/users/{user_id}/social-accounts/{binding_id}/unlink` 确认解绑。目标范围、再次认证、最后登录方式保护、会话撤销与审计由网关执行。测试见 `test_social_identity.py`。
+
+UPnP 设备描述和企业目录回调的 XML 解析共用 `packages/gateway-protocol/src/workstep_gateway_protocol/xml_input.py`。该模块在解析器识别文档类型声明时拒绝输入，保留现有编码识别；回归见 daemon `test_udp_multi_probe.py` 和 Gateway `test_directory_callbacks.py`。

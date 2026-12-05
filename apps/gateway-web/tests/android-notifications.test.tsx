@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
-import { notifyAndroidGatewayCompletion, postAndroidCompletion } from '../src/androidNotifications'
+import { notifyAndroidGatewayCompletion, postAndroidCompletion } from '@workstep/gateway-ui/androidNotifications'
 
 test('old APK bridge keeps its message shape while scoping watches, project resets and targets to the device',()=>{
  const dom=new JSDOM('',{url:'https://gateway.test/workspace/one/tasks?project=Demo'})

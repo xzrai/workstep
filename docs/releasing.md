@@ -89,6 +89,10 @@ uv run --project scripts/release-audit --frozen python scripts/release_preflight
 
 ### 人工复核与发布顺序
 
+桌面 Knip 的生产检查排除本地 `yarn start` 使用的 `electron` 开发命令，桌面源码、运行依赖和打包检查继续纳入预检。
+
+历史密钥检查对每个 Git 文件对象只做一次初筛，再按历史提交及路径核对命中，沿用原有密钥特征、二进制处理和具名文档复核。许可证扫描排除已退役的本地 Nuitka 虚拟环境 `apps/desktop/.nuitka-venv`，继续扫描当前锁文件和运行环境。
+
 1. 按钮运行自动预检。按报告修复阻塞项，确认废弃的代码、字体和路由后再清理。
 2. 自动检查通过后，脚本核对待提交树的源码摘要，推送版本提交及 `vX.Y.Z` 标签。CI 对该 Tag 再次运行检查，并将脱敏证据上传为 `release-preflight` artifact。
 3. 维护者在该次 GitHub 工作流的 `release` Environment 审批中复核资源、授权、脱敏截图和构建证据。脚本等待审批及平台验收后公开版本。需要先人工安装候选包时可用 `--draft-only`。

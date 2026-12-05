@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from services.chat_response_review import context_messages, parse_verdict, review_reply
+from services.llm_json import trailing_json_start
 
 
 def test_review_and_revision_do_not_change_main_conversation_history():
@@ -28,6 +29,10 @@ def test_review_and_revision_do_not_change_main_conversation_history():
     'Good.\n```json\n{"passed":"true"}\n```',
     'Good.\n```json\n{"passed":true}\n```\nExtra text.',
     'Good.\n```\n```json\n{"passed":true}\n```',
+    'Good.\n{"passed":"true"}',
+    'Good.\n{"passed":true,"extra":null}',
+    'Good.\n{"passed":true}\nMore text.',
+    'Good.\n```text\n{"passed":true}\n```',
 ])
 def test_invalid_verdict(response):
     with pytest.raises(ValueError):
@@ -38,6 +43,19 @@ def test_invalid_verdict(response):
 def test_verdict_returns_markdown_before_the_trailing_json(opening, closing):
     body = "Fix the heading.\n\nUse **Summary**."
     assert parse_verdict(body + f'\n\n{opening}\n{{"passed":false}}\n{closing}') == (False, body)
+
+
+def test_verdict_accepts_the_standalone_bare_json_returned_by_codex():
+    body = "发布版本：**v1.0.32**\n\n未满足请求：候选尚未打 Tag 或发布。"
+    assert parse_verdict(body + '\n\n{"passed": false}') == (False, body)
+
+
+def test_stream_hides_bare_verdict_as_its_chunks_arrive():
+    body = "Please fix the heading.\n\n"
+    verdict = '{"passed": false}'
+    for size in range(1, len(verdict) + 1):
+        assert trailing_json_start(body + verdict[:size], partial=True, allow_bare_verdict=True) == len(body)
+    assert trailing_json_start(body + '{"example": true}', partial=True, allow_bare_verdict=True) is None
 
 
 @pytest.mark.asyncio

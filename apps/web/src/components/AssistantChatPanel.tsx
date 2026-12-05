@@ -47,7 +47,6 @@ import ChatInput, {
 import ChatMessageBubble from './ChatMessageBubble'
 import { ChatResponseReviewRow, type ChatResponseReviewControl } from './ChatResponseReview'
 import AssistantThinkingMessage from './AssistantThinkingMessage'
-import StreamingStatusText from './StreamingStatusText'
 import ConversationNewMessagesButton from './ConversationNewMessagesButton'
 import MessageMetaBar from './MessageMetaBar'
 import PromptViewerDialog from './PromptViewerDialog'
@@ -210,6 +209,7 @@ interface MessageItemProps {
   onSendToInput: (content: string) => void
   onAsyncQuestionSubmit: (content: string) => Promise<boolean>
   canResumeQuestion: boolean
+  canRestartReview: boolean
   onA2uiAction?: (action: A2uiClientAction) => void
 }
 
@@ -225,7 +225,7 @@ interface MessageItemProps {
 const MessageItem = memo(function MessageItem({
   message, copy, deviceId, userName, locale, showUserTag, projectId, sessionId, visibilityPermission, readOnly,
   a2uiEntry, respondInteraction, onViewPrompt, onLoadMessageEvents,
-  renderMessageActions, renderMessageContent, onForkMessage, onSendToInput, onAsyncQuestionSubmit, canResumeQuestion, onA2uiAction,
+  renderMessageActions, renderMessageContent, onForkMessage, onSendToInput, onAsyncQuestionSubmit, canResumeQuestion, canRestartReview, onA2uiAction,
 }: MessageItemProps) {
   const { t } = useI18n()
   const { can } = useGatewayProjectPermissions(projectId)
@@ -235,7 +235,8 @@ const MessageItem = memo(function MessageItem({
     message.author_name, userName, copy.me, t('aiFlow.historicalUser'),
   )
   if (message.response_review?.kind === 'review') {
-    return <ChatResponseReviewRow message={message} projectId={projectId} sessionId={sessionId} onViewPrompt={onViewPrompt}/>
+    return <ChatResponseReviewRow message={message} projectId={projectId} sessionId={sessionId} onViewPrompt={onViewPrompt}
+      canRestart={canEdit && canRestartReview} onLoadMessageEvents={onLoadMessageEvents}/>
   }
   const revision = message.response_review?.kind === 'revision'
   return (
@@ -272,9 +273,6 @@ const MessageItem = memo(function MessageItem({
           : undefined
       }
       showLoading={message.role === 'assistant' && message.status === 'running'}
-      loading={message.role === 'assistant'
-        ? <StreamingStatusText label={revision ? t('chatResponseReview.revising') : t('bubble.thinking')} />
-        : undefined}
       header={message.role === 'user' ? (
         <>
           {showUserTag && copy.tag && (
@@ -716,6 +714,7 @@ export default function AssistantChatPanel({
               onSendToInput={handleSendToInput}
               onAsyncQuestionSubmit={handleAsyncQuestionSubmit}
               canResumeQuestion={!running && message.status === 'stopped' && message.id === engineMessages.at(-1)?.id}
+              canRestartReview={!running && Boolean(responseReview?.enabled) && message.id === engineMessages.at(-1)?.id}
               onA2uiAction={canEdit ? handleA2uiAction : undefined}
             />
           ))}

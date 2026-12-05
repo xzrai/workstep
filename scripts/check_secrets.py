@@ -44,13 +44,75 @@ def unreviewed_kinds(path: str, content: str) -> list[str]:
     return kinds
 
 
-def _run(*args: str, check: bool = True) -> subprocess.CompletedProcess[bytes]:
+def _run(*args: str, check: bool = True, input: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         args,
         cwd=ROOT,
         check=check,
         capture_output=True,
+        input=input,
     )
+
+
+def scan_history() -> list[str]:
+    """Scan each reachable blob once, then confirm candidates at their historical paths."""
+    commits = _run("git", "rev-list", "--all").stdout.splitlines()
+    if not commits:
+        return []
+    objects = _run("git", "rev-list", "--objects", "--no-object-names", "--stdin",
+                   input=b"\n".join(commits) + b"\n").stdout
+    inventory = _run("git", "cat-file", "--batch-check=%(objectname) %(objecttype)", input=objects)
+    blobs = []
+    for entry in inventory.stdout.splitlines():
+        object_id, object_type = entry.split()
+        if object_type == b"missing":
+            raise RuntimeError("Git history contains a missing object")
+        if object_type == b"blob":
+            blobs.append(object_id.decode("ascii"))
+
+    grep_options = ("-l", "-z", "-E", COMBINED)
+    matching_blobs = set()
+    for index in range(0, len(blobs), 256):
+        result = _run("git", "grep", *grep_options, *blobs[index:index + 256], "--", check=False)
+        if result.returncode not in (0, 1):
+            raise RuntimeError(result.stderr.decode(errors="replace"))
+        matching_blobs.update(result.stdout.split(b"\0"))
+    matching_blobs.discard(b"")
+    if not matching_blobs:
+        return []
+
+    findings = set()
+    reviewed_blobs: dict[tuple[bytes, str], bool] = {}
+    for commit_bytes in commits:
+        commit = commit_bytes.decode("ascii")
+        entries = _run("git", "ls-tree", "-rz", commit).stdout
+        paths = []
+        for entry in entries.split(b"\0"):
+            if not entry:
+                continue
+            header, raw_path = entry.split(b"\t", 1)
+            mode, _, blob = header.split()
+            if not mode.startswith(b"100") or blob not in matching_blobs:
+                continue
+            path = raw_path.decode("utf-8", errors="surrogateescape")
+            if path in REVIEWED_DOCUMENTATION:
+                key = (blob, path)
+                if key not in reviewed_blobs:
+                    content = _run("git", "cat-file", "blob", blob.decode("ascii")).stdout.decode("utf-8")
+                    reviewed_blobs[key] = not unreviewed_kinds(path, content)
+                if reviewed_blobs[key]:
+                    continue
+            paths.append(path)
+        if not paths:
+            continue
+        # The commit/path lookup preserves Git's binary and attribute handling.
+        result = _run("git", "--literal-pathspecs", "grep", "-I", *grep_options, commit, "--", *paths, check=False)
+        if result.returncode not in (0, 1):
+            raise RuntimeError(result.stderr.decode(errors="replace"))
+        for raw in result.stdout.decode(errors="replace").split("\0"):
+            if raw:
+                findings.add(f"{commit[:12]}:{raw.split(':', 1)[1]}")
+    return sorted(findings)
 
 
 def scan() -> list[str]:
@@ -73,19 +135,7 @@ def scan() -> list[str]:
         if unreviewed_kinds(relative, content):
             findings.add(f"worktree:{relative}")
 
-    commits = _run("git", "rev-list", "--all").stdout.decode().splitlines()
-    for target in commits:
-        args = ["git", "grep", "-I", "-l", "-E", COMBINED, target, "--"]
-        result = _run(*args, check=False)
-        if result.returncode not in (0, 1):
-            raise RuntimeError(result.stderr.decode(errors="replace"))
-        for raw in result.stdout.decode(errors="replace").splitlines():
-            path = raw.split(":", 1)[-1]
-            if path in REVIEWED_DOCUMENTATION:
-                content = _run('git', 'show', f'{target}:{path}').stdout.decode('utf-8')
-                if not unreviewed_kinds(path, content):
-                    continue
-            findings.add(f"{target[:12]}:{path}")
+    findings.update(scan_history())
     return sorted(findings)
 
 

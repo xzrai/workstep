@@ -101,7 +101,7 @@ def external_checks(root: Path, output: Path) -> tuple[list[dict], list[dict]]:
                '--timeout', '20m']
     for directory in ('.git', 'tmp', '.workstep', '.agents', '.claude', '.od', 'build-artifacts', 'examples', 'plans',
                       'apps/mobile', 'apps/android/.gradle', 'apps/android/app/build',
-                      'apps/ios/build', 'apps/desktop/resources-placeholder'):
+                      'apps/ios/build', 'apps/desktop/resources-placeholder', 'apps/desktop/.nuitka-venv'):
         command.extend(['--skip-dirs', f'/workspace/{directory}'])
     command.append('/workspace')
     commands.append(('licenses-and-vulnerabilities', command, root))

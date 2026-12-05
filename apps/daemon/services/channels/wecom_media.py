@@ -16,7 +16,10 @@ async def upload_media(client, attachment) -> str:
         return result.get('body') or {}
     chunk_size = 512 * 1024
     count = (len(attachment.data) + chunk_size - 1) // chunk_size
-    md5 = await asyncio.to_thread(lambda: hashlib.md5(attachment.data).hexdigest())
+    # WeCom uses this value as the upload checksum.
+    md5 = await asyncio.to_thread(
+        lambda: hashlib.md5(attachment.data, usedforsecurity=False).hexdigest()
+    )
     result = await command('aibot_upload_media_init', {
         'type': attachment.kind, 'filename': attachment.name, 'total_size': len(attachment.data),
         'total_chunks': count, 'md5': md5,

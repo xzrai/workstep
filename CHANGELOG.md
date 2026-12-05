@@ -8,7 +8,7 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 
 ### Conversations and workspace
 
-- Add optional review for regular chat replies. Choose a review model, see its decisions and failures, and keep the completed reply when you stop the review. Review follows the latest request and includes earlier messages from the same turn.
+- Add optional review for regular chat replies. Choose a review model, see its decisions and failures, and retry a failed review from the conversation. Review follows the latest request and includes earlier messages from the same turn.
 - Preserve roundtable history for removed members, place disabled members after active members, and improve streaming, reconnect, scrolling, and input-method handling.
 - Discover project-authored skills during a rescan and manage their enabled state per project while preserving the source files.
 - Insert workflow variables at the cursor when editing step prompts in the workflow canvas or a task. Keep automatic start and successful-step reuse together in step settings.
@@ -27,6 +27,7 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 <!-- release-commits:start -->
 ### Commits
 
+- chore: prepare WorkStep 1.0.32 release candidate ([94f8848d](https://github.com/xzregg/workstep/commit/94f8848de33de374a59ab8e4b772a2eae9ca5a3f)).
 - fix: refine workflow prompt editing, review context, and release checks ([fdeee809](https://github.com/xzregg/workstep/commit/fdeee809848b9491c8e6be770476a4513ae2b8f8)).
 - fix: discover project skills and stabilize chat input ([88d00341](https://github.com/xzregg/workstep/commit/88d003411ee170fdf411aa72ec17271840f63c85)).
 - fix: improve chat review, direct playback, and release diagnostics ([d0c3e3fc](https://github.com/xzregg/workstep/commit/d0c3e3fcc3552cc1badc8dfe1b0c8582cc71ab12)).

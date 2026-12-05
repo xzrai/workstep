@@ -72,7 +72,10 @@ def connection():
 
 
 def _read(db, event_id, *, deleted=False):
-    row = db.execute('SELECT value_json FROM digital_calendar WHERE id=?'+('' if deleted else ' AND deleted=0'),(event_id,)).fetchone()
+    if deleted:
+        row = db.execute('SELECT value_json FROM digital_calendar WHERE id=?', (event_id,)).fetchone()
+    else:
+        row = db.execute('SELECT value_json FROM digital_calendar WHERE id=? AND deleted=0', (event_id,)).fetchone()
     if row is None:
         raise KeyError('Calendar event not found')
     return json.loads(row[0])

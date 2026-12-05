@@ -154,4 +154,4 @@ function createRuntimeDiagnosticsWindow({ BrowserWindow, ipcMain, clipboard, dia
   }
 }
 
-module.exports = { createRuntimeDiagnosticsWindow, localPage }
+module.exports = { createRuntimeDiagnosticsWindow }

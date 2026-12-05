@@ -1887,7 +1887,7 @@ export const frFR: Messages = {
     restartImpactNoSteps: "Aucun",
     shareButtonTitle: "Partager cette tâche",
   },
-  chatResponseReview: {"engineRequired": "Sélectionnez un moteur", "roundsInvalid": "Saisissez un nombre entier entre 0 et {max}", "title": "Vérification automatique", "short": "Vérifier", "enable": "Activer la vérification automatique", "requirements": "Critères de vérification", "rounds": "Nombre de tentatives", "unlimited": "Illimité", "more": "Augmenter le nombre de tentatives", "fewer": "Réduire le nombre de tentatives", "resultPassed": "Résultat : validé", "resultRejected": "Résultat : refusé", "failed": "Échec de la vérification", "stopped": "Vérification arrêtée", "running": "Vérification en cours", "revising": "Révision en cours", "revisionFailed": "Échec de la révision"},
+  chatResponseReview: {"roundLabel": "Relecture {round}", "engineRequired": "Sélectionnez un moteur", "roundsInvalid": "Saisissez un nombre entier entre 0 et {max}", "title": "Vérification automatique", "short": "Vérifier", "enable": "Activer la vérification automatique", "requirements": "Critères de vérification", "rounds": "Nombre de tentatives", "unlimited": "Illimité", "more": "Augmenter le nombre de tentatives", "fewer": "Réduire le nombre de tentatives", "resultPassed": "Validé", "resultRejected": "Refusé", "failed": "Échec de la vérification", "stopped": "Vérification arrêtée", "running": "Vérification en cours", "revising": "Révision en cours", "revisionFailed": "Échec de la révision"},
   chatSession: {
     ...zhCN.chatSession,
     welcome: 'Que souhaitez-vous réaliser dans {project} ?',

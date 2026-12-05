@@ -33,7 +33,9 @@ def response_payload(text: str, *, partial: bool = False) -> str:
     return body[:end]
 
 
-def trailing_json_start(text: str, *, partial: bool = False, allow_fenced: bool = False) -> int | None:
+def trailing_json_start(
+    text: str, *, partial: bool = False, allow_fenced: bool = False, allow_bare_verdict: bool = False,
+) -> int | None:
     """Locate a standalone control tag outside Markdown code fences."""
     fence = None
     json_fence_at = None
@@ -57,6 +59,14 @@ def trailing_json_start(text: str, *, partial: bool = False, allow_fenced: bool 
                 json_fence_at = None
         elif allow_fenced and partial and fence is None and re.fullmatch(r" {0,3}`{1,2}", line):
             return offset
+        elif allow_bare_verdict and fence is None and re.match(r"^ {0,3}\{", line):
+            if re.fullmatch(r'\{[ \t]*"passed"[ \t]*:[ \t]*(?:true|false)[ \t]*\}', stripped):
+                if not text[offset + len(line):].strip():
+                    return offset
+            elif partial and not line.endswith("\n"):
+                compact = stripped.replace(" ", "").replace("\t", "")
+                if any(verdict.startswith(compact) for verdict in ('{"passed":true}', '{"passed":false}')):
+                    return offset
         # Four spaces or a leading tab form Markdown code, not a control tag.
         elif fence is None and re.match(r"^ {0,3}<", line) and (stripped.startswith("<json>") or (
             partial and stripped and "<json>".startswith(stripped) and not line.endswith("\n")

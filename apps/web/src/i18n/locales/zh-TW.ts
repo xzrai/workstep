@@ -5007,7 +5007,7 @@ export const zhTW: Messages = {
       "generateHint": "產生分享連結後，其他裝置可匯入此專案。"
     }
   },
-  chatResponseReview: {"engineRequired": "請選擇引擎", "roundsInvalid": "請輸入 0～{max} 的整數", "title": "自動複核", "short": "複核", "enable": "啟用自動複核", "requirements": "複核要求", "rounds": "複核輪數", "unlimited": "不限", "more": "增加複核輪數", "fewer": "減少複核輪數", "resultPassed": "複核結果：通過", "resultRejected": "複核結果：未通過", "failed": "複核失敗", "stopped": "複核已停止", "running": "複核中", "revising": "正在修改", "revisionFailed": "修改失敗"},
+  chatResponseReview: {"roundLabel": "覆核第 {round} 輪", "engineRequired": "請選擇引擎", "roundsInvalid": "請輸入 0～{max} 的整數", "title": "自動複核", "short": "複核", "enable": "啟用自動複核", "requirements": "複核要求", "rounds": "複核輪數", "unlimited": "不限", "more": "增加複核輪數", "fewer": "減少複核輪數", "resultPassed": "通過", "resultRejected": "未通過", "failed": "複核失敗", "stopped": "複核已停止", "running": "複核中", "revising": "正在修改", "revisionFailed": "修改失敗"},
   chatSession: {
     welcome: '你想在 {project} 中完成什麼？',
     ordinaryTabShort: '普通',

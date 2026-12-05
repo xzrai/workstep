@@ -7,10 +7,12 @@ import secrets
 import socket
 import struct
 import sys
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from ipaddress import IPv4Address
 from urllib.parse import urljoin, urlsplit
+from xml.etree.ElementTree import ParseError
+
+from workstep_gateway_protocol.xml_input import parse_protocol_xml
 
 DEFAULT_PMP_PORT = 5351
 SSDP_ADDR = ("239.255.255.250", 1900)
@@ -263,8 +265,8 @@ def _safe_lan_url(url: str) -> str | None:
 
 def _extract_upnp_control(xml_text: str, base_url: str) -> tuple[str, str] | None:
     try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError:
+        root = parse_protocol_xml(xml_text)
+    except ParseError:
         return None
     found: dict[str, str] = {}
     for elem in root.iter():

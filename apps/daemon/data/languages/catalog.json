@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "940bc10b4fe00b84f35c11c673864b6e6cec0e6ea2a2c487490fbc97251431da",
+  "revision": "280b7736b20244c37b5cf868d67a2b48d3b7043564c676af6eeed50bf2d2600a",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -5090,6 +5090,7 @@
     "projectSettings.share.invites": "有效邀请",
     "projectSettings.share.devices": "已授权设备",
     "projectSettings.share.generateHint": "生成分享链接后，其他设备可导入此项目。",
+    "chatResponseReview.roundLabel": "复核第 {round} 轮",
     "chatResponseReview.engineRequired": "请选择引擎",
     "chatResponseReview.roundsInvalid": "请输入 0～{max} 的整数",
     "chatResponseReview.title": "自动复核",
@@ -5100,8 +5101,8 @@
     "chatResponseReview.unlimited": "不限",
     "chatResponseReview.more": "增加复核轮数",
     "chatResponseReview.fewer": "减少复核轮数",
-    "chatResponseReview.resultPassed": "复核结果：通过",
-    "chatResponseReview.resultRejected": "复核结果：未通过",
+    "chatResponseReview.resultPassed": "通过",
+    "chatResponseReview.resultRejected": "未通过",
     "chatResponseReview.failed": "复核失败",
     "chatResponseReview.stopped": "复核已停止",
     "chatResponseReview.running": "复核中",
