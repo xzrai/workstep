@@ -93,7 +93,7 @@
 
 在 `tmp/roundtable-avatar-gallery/` 制作可直接打开的纯 HTML 动态样板：20 款全览、单款状态切换、32px 实际尺寸与放大预览、浅深主题、12 人同时工作。先确认轮廓差异、表情与动作幅度，再接业务。
 
-形状机器人版样板入口：[index.html](../tmp/roundtable-avatar-gallery/index.html)；职业图标版保留为 [role-icons-v3.html](../tmp/roundtable-avatar-gallery/role-icons-v3.html)，职业人物版保留为 [role-characters-v2.html](../tmp/roundtable-avatar-gallery/role-characters-v2.html)，原几何版保留为 [geometric-v1.html](../tmp/roundtable-avatar-gallery/geometric-v1.html)，所有样式、20 款形状 SVG 与动效脚本均内置，直接打开即可使用，不启动服务、不请求网络。底部切换全部头像、消息效果与成员效果；顶部选择 11 类状态或自动演示，支持暂停与深浅主题。已检查 320、390、1023、1024、1440px 布局和交互，确认历史完成头像静止、活动头像连续变化、12 人按职责选型与角色分类筛选，以及减少动态效果时停止动画。截图、动效预览和检查记录保存在同目录，均为模拟场景。
+形状机器人版样板入口为 `index.html`，职业图标版、职业人物版和原几何版分别为 `role-icons-v3.html`、`role-characters-v2.html` 和 `geometric-v1.html`，均位于上面的本地临时目录。样板内置所有样式、20 款形状 SVG 和动效脚本，直接打开即可使用。底部切换全部头像、消息效果与成员效果；顶部选择 11 类状态或自动演示，支持暂停与深浅主题。已检查 320、390、1023、1024、1440px 布局和交互，确认历史完成头像静止、活动头像连续变化、12 人按职责选型与角色分类筛选，以及减少动态效果时停止动画。截图、动效预览和检查记录保存在同目录，均为模拟场景。
 
 ### 第二阶段：头像与身份接入
 
