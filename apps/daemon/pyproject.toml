@@ -1,6 +1,6 @@
 [project]
 name = "workstep-daemon"
-version = "1.0.32"
+version = "1.0.33"
 description = "WorkStep local-first workflow orchestration daemon"
 requires-python = ">=3.11.5"
 dependencies = [

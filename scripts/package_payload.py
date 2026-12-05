@@ -31,7 +31,7 @@ EXCLUDED_FILES = (
 def excluded(relative: Path, root: Path) -> bool:
     # This runtime module handles credentials; it is not a credential file.
     # inventory() still checks its contents for secrets and rejects symlinks.
-    if (relative.as_posix() == 'services/git/credentials.py'
+    if (relative.as_posix() in {'services/git/credentials.py', 'apps/daemon/services/git/credentials.py'}
             or root.name == 'services' and relative.as_posix() == 'git/credentials.py'):
         return False
     return any(part.casefold() in EXCLUDED_DIRS for part in relative.parts) or any(

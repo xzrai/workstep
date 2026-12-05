@@ -40,6 +40,8 @@ class ApplicationBundlesTests(unittest.TestCase):
 
     def test_filtered_packages_preserve_sources_and_cover_every_app(self):
         """过滤发生在新复制目录，发布清单覆盖九个应用。"""
+        self.write('apps/daemon/services/git/credentials.py', 'def load_credentials(): pass\n')
+        self.write('apps/daemon/services/git/credentials.json', '{}')
         output = self.root / 'tmp/packages'
         manifest = bundles.package_bundles(self.root, output, 'v1.0.29', 'a' * 40)
         self.assertEqual(len(manifest['applications']), 9)
@@ -47,6 +49,8 @@ class ApplicationBundlesTests(unittest.TestCase):
         with tarfile.open(output / 'WorkStep-server-source.tar.gz') as archive:
             names = archive.getnames()
         self.assertIn('apps/daemon/runtime.py', names)
+        self.assertIn('apps/daemon/services/git/credentials.py', names)
+        self.assertNotIn('apps/daemon/services/git/credentials.json', names)
         self.assertFalse(any('.env' in name or '/tests/' in name for name in names))
         self.assertTrue((self.root / 'apps/daemon/.env').is_file())
         with zipfile.ZipFile(output / 'WorkStep-web.zip') as archive:
