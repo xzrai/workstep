@@ -20,7 +20,7 @@ class AndroidReleaseTests(unittest.TestCase):
         self.assertIn('WorkStep-android-unsigned.apk', job)
         self.assertIn('name: desktop-android', job)
         draft = workflow.split('\n  publish-draft:\n', 1)[1]
-        self.assertIn('needs: [macos, windows, linux, android]', draft)
+        self.assertIn('needs: [macos, windows, linux, android, ios, application-bundles]', draft)
         self.assertIn('pattern: desktop-*', draft)
         self.assertIn('sha256sum WorkStep-*', draft)
 

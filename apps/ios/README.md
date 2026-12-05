@@ -69,9 +69,9 @@ xcodebuild -project WorkStep.xcodeproj -scheme WorkStep \
   -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO test
 ```
 
-归档及 IPA 导出通过 Xcode 的 Product → Archive → Distribute App，按自己的开发者账号选择分发方式；当前仓库不含证书，也不自动上传或发布。
+归档及 IPA 导出通过 Xcode 的 Product → Archive → Distribute App，按自己的开发者账号选择分发方式；仓库不含证书，不自动上传 App Store。统一 Tag 发布会在 CI 构建设备版 `WorkStep-ios-unsigned.app.zip`；需要自行签名及描述文件后才能分发，不是可直接安装的 IPA。
 
-工程已提交，无需额外安装工程生成器。新增 Swift 文件或更改工程构建设置时，在本目录执行 `python3 scripts/generate-project.py` 并提交生成结果；配置权威入口为该脚本。iOS 当前版本为 `0.1.1`、构建号为 `2`，不修改桌面端和 daemon 的统一版本。
+工程已提交，无需额外安装工程生成器。新增 Swift 文件或更改工程构建设置时，在本目录执行 `python3 scripts/generate-project.py` 并提交生成结果；配置权威入口为该脚本。发布时由根 `scripts/release.py` 将 iOS 营销版本统一为 Tag 版本，并在版本变化时递增构建号，同步工程与生成器；重复准备不重复增加。流程见 [发布规范](../../docs/releasing.md#一键发布)。
 
 ## 服务与权限
 

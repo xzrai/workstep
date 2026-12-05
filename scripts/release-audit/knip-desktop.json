@@ -1,0 +1,4 @@
+{
+  "entry": ["src/main.js!", "src/preload.js!", "src/runtime-diagnostics*.js!"],
+  "project": ["src/**/*.{js,mjs,cjs,ts}!"]
+}

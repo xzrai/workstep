@@ -6,15 +6,97 @@ draft release.
 
 构建环境统一使用 Node 24 LTS：各应用 Volta 与 GitHub Actions 固定为 24.18.0，Docker 使用 Node 24 系列镜像；Yarn 保持 1.22.22。Electron 内嵌 Node 由 Electron 版本决定。
 
+## 一键发布
+
+入口为 `scripts/release.py`，不调用 LLM。一次性安装 Git、GitHub CLI、Node 24、Python 3.12、Yarn、uv、Docker，并通过 `gh auth login` 登录具有仓库发布权限的账号。脚本自动读取 origin，不需要填写仓库、令牌或个人目录。
+
+```bash
+# 自动递增补丁版本，一键发布（例如 1.0.28 → 1.0.29）。
+python scripts/release.py --include-worktree
+
+# 只查看计划，不改文件、不登录 GitHub、不提交或推送。
+python scripts/release.py --dry-run
+
+# 准备版本和变更日志，供人工复核；未提交、未推送，也不需要 GitHub 登录。
+python scripts/release.py 1.0.29 --include-worktree --prepare-only
+
+# 完成下文的具名人工复核后，一键发布。
+python scripts/release.py 1.0.29 --include-worktree
+
+# 网络中断或 CI 重跑成功后，继续同一个 Tag，不重新增加构建号。
+python scripts/release.py 1.0.29 --resume
+```
+
+从 `dev` 执行。`--include-worktree` 明确包含本批所有未忽略的工作区修改；未指定时，有未提交改动就停止。`apps/mobile` 已退役，不恢复、不参与版本同步或发布。main 和远端分支必须可快进到 dev，否则先解决分支分歧；脚本不会强推或自动解决冲突。
+
+流程为：统一版本与原生构建号 → 准备英文 CHANGELOG → 完整前置检查 → 核对暂存树与已检查源码一致 → 提交 → 快进 main → 原子推送 main、dev → 确认远端 main 提交 → 从 main 创建并推送不可变 Tag → 仅检出该 Tag 打包 → 核对清单和 SHA-256 → Linux 安装升级验收及 Tag 官网部署 → 公开 Release → 默认只保留最新四个公开 Release。main 推送失败时不创建 Tag，CI 另行校验 Tag 提交属于远端 main 历史。清理删除旧 Release 及其附件，保留 Git Tag 和草稿；`--keep` 可在 1–4 之间调整保留数量。`--draft-only` 在草稿包就绪后停止。
+
+版本号可省略，默认在当前统一版本的补丁位加一；显式传入版本时按指定值处理。已有同一 HEAD 的已准备候选版本会复用，避免连续点击导致版本或原生构建号反复增加。上次已提交但尚未完成发布时停止并提示 `--resume`，不另起新版本。项目“发布新版本”快捷按钮以项目根目录为工作目录、保留点击确认，调用 `scripts/release-action.sh` → `python scripts/release.py --include-worktree`，不依赖 LLM。
+
+所有应用从同一 Tag 构建：Windows/macOS/Linux 桌面包、Android 未签名 APK、iOS 未签名设备 `.app.zip`、Web 两种模式、Gateway Web、官网及包含 daemon/Gateway/独立信令服务的过滤源码包。Docker 镜像仍通过现有多架构任务发布到 GHCR。`WorkStep-release-manifest.json` 记录版本、源码提交和九个应用的附件映射；共享库保留自身版本。iOS 包需要自行签名及描述文件，**不是可直接安装的 IPA**，脚本不上传 App Store。
+
+检查是发布的必经步骤，没有跳过参数。先 `--prepare-only` 再按下文填写复核记录，可避免版本变更使复核摘要失效；重复准备同一版本不会重复增加原生构建号。CI 的 `release` / `github-pages` Environment 如配置了人工批准，仍须在 GitHub 批准，脚本会等待。CI 失败时保留原 Tag，在 GitHub 对同一提交重跑任务，成功后 `--resume`；源码修复应使用新版本，不移动已推送 Tag。
+
+认证交由 Git credential helper、GitHub CLI 和 CI 自带 `GITHUB_TOKEN`，脚本不保存或生成令牌、签名密钥，不读取个人 `.env`、SSH 密钥或 Xcode 签名配置。路径根据脚本和 Git 运行时确定，未硬编码个人绝对目录；日志隐藏当前仓库／用户目录、凭据 URL 和已识别令牌。状态与脱敏报告只放在已忽略的根 `tmp/releases/`；预检报告不上传为公开 Release 附件，CI 审计附件上传前再次脱敏。安装包在干净 CI 检出中构建，并沿用发布内容过滤及密钥检查。
+
+## 统一发布前检查
+
+发布门禁唯一入口为 `scripts/release_preflight.py`，不调用 LLM、不自动删除疑似无用代码、不自动生成批准记录。本地与 GitHub `Desktop release → validate` 执行同一入口；检查失败时，镜像、Android、桌面打包及草稿发布均不会开始。
+
+首次使用或需要刷新依赖时，一条命令准备锁定工具、应用依赖、验证门禁并运行完整检查：
+
+```bash
+python scripts/release_preflight.py --prepare --mode full
+```
+
+使用 Node 24、Python 3.12、Yarn、uv 和可运行的 Docker；CI 先用 Corepack 启用 Yarn。首次语法解析会下载固定工具版本对应的语言解析器；Trivy 需要更新漏洞数据库及查询依赖元数据，网络失败会阻断，不算“未发现漏洞”。`--prepare` 显式执行 frozen 安装，不修改锁文件或业务代码；日常复查已有环境时可直接运行下面的 uv 命令。
+
+```bash
+# 日常离线静态预检；首次解析器缓存准备仍需要网络。
+uv run --project scripts/release-audit --frozen python scripts/release_preflight.py --mode static
+
+# 正式发布门禁：静态检查、死代码、源码安全、许可证、漏洞、密钥历史及人工复核。
+uv run --project scripts/release-audit --frozen python scripts/release_preflight.py --mode full
+```
+
+输出保存在根目录 `tmp/release-preflight/`：`report.json` 是机器报告，`summary.md` 是分类摘要，其余文件保留各工具证据。完整模式发现任何问题返回非零；静态模式即使没有问题，也不会将 `release_ready` 标为真。工具未安装、执行失败、报告为空、扫描途中源码变化均视为失败，不能上传旧报告代替新结果。
+
+许可证工具的分类可能不认识已有许可标识。逐项核对后，可按报告的 `review_id` 在策略 `reviewed_dependency_licenses` 登记 `target_sha256`、`license_id`、公开许可的 HTTPS `source`、本地 `evidence_file`、`reviewer` 与 `reason`。记录仅适用于报告中的具体组件和同一锁文件内容；锁文件改变即失效，接受的记录仍完整写入报告。它不能压掉漏洞、空扫描报告或扫描工具失败，也不能用一条全局许可证白名单批准所有依赖。商业合同等私密材料不应写入公开仓库，证据应采用可公开的许可说明和合规处置记录。
+
+| 检查 | 自动化范围与处理方式 |
+| --- | --- |
+| 前端无效代码 | 固定版本 Knip 按四个前端的生产入口分析无引用文件、导出和依赖。动态插件、Worker 或反射入口可能需要修正入口配置；不运行自动删除。 |
+| 字体 | 枚举自有目录中的字体文件、内容摘要和源码引用。每个字体必须在 `scripts/release-audit/policy.json` 的 `reviewed_fonts` 中登记 `sha256`、`license_file`、HTTPS `source` 与 `commercial_use_reviewed: true`。未引用字体、缺少证据或远程字体引用阻断；远程字体应先固定到可复核的本地文件。许可证识别不能替代商用授权判断。 |
+| 测试与调试路由 | AST 枚举 Python API 与 main 模块的静态装饰器路由。测试、调试及动态注册必须复核。业务“测试连接”和“流程调试”不能凭名字删除；确认保留时，以报告 `id` 为键登记 `reviewed_routes` 的模块 `sha256` 与 `reason`，模块改变后失效。运行时路由挂载、鉴权、是否已废弃仍需人工核对实际接口。 |
+| 中文函数注释 | Python、JS/TS/TSX、Java、Swift、Shell、PowerShell 自有运行代码及维护脚本中的函数、方法与匿名回调使用语法树检查。只认可声明旁或函数体开头的中文说明，业务字符串不算注释。测试样例、类型声明和明确的第三方 vendored 源码不纳入；注释是否准确、有维护价值仍需人工复核。解析错误不跳过。 |
+| 开源许可证 | 固定摘要的 Trivy 镜像扫描锁文件、安装后的依赖元数据和许可证全文。未知、受限、禁止及互惠类许可证，或依赖缺失许可证元数据，均阻断并要求核对。构建前应准备所有锁定环境；只扫描源码不能覆盖后来下载的可选 SDK、模型、字体和最终安装包。 |
+| 漏洞 | Trivy 阻断 HIGH、CRITICAL 与 UNKNOWN 漏洞；完整 JSON 仍保留其他等级。Bandit 对 Python 后端运行中等及以上严重性、置信度的源码安全检查。现有完整历史密钥扫描继续执行。它们不证明权限逻辑、业务漏洞或原生内存安全已经全部验证。 |
+
+### 人工复核与发布顺序
+
+1. 先运行预检，修复报告中的问题；按需删除确认废弃的代码、字体和路由，补写有意义的中文注释，并同步测试。已有缺口不会生成宽泛基线或自动豁免。
+2. 将 `.github/release-review.example.json` 复制为 `.github/release-review.json`。维护者填写姓名、真实日期、六项 `approved` 与各自证据。使用下列命令取得当前内容摘要，写入 `source_sha256`：
+
+   ```bash
+   uv run --project scripts/release-audit --frozen python scripts/release_preflight.py --source-hash
+   ```
+
+   该摘要覆盖源码、锁文件、策略及其他 Git 文件，只排除复核记录本身；任何内容修改都要重新检查、更新复核。JSON 是具名复核记录，不是数字签名，应通过受保护分支的维护者审查确认；脚本不会替人签字。
+3. 完整门禁通过后，将源码、版本号、变更日志和复核记录一起提交、合并 main，再创建并推送与统一应用版本一致的 `vX.Y.Z` 标签。不要在完成复核后再改版本或变更日志，否则摘要会失效。
+4. 推送标签自动执行现有 GitHub 流程：门禁 → 镜像／各平台打包与安装验收 → 校验和与 SBOM → GitHub 草稿。失败报告以 `release-preflight` artifact 保留。手工调度旧标签同样需要该标签包含检查脚本和有效复核记录，不通过移动旧标签补齐。
+5. 维护者在提交复核记录前完成本文要求的资源与脱敏截图复核；脚本等待现有平台验收通过才公开。需要先人工安装候选包时用 `--draft-only`，完成验收后 `--resume`；脚本不会生成个人验收声明。
+
+工具行为参考：[Knip 入口与生产模式](https://knip.dev/features/production-mode)、[Trivy 许可证扫描](https://trivy.dev/docs/latest/guide/scanner/license/)、[Bandit 检查级别](https://bandit.readthedocs.io/en/latest/man/bandit.html)。
+
 ## 统一应用版本号
 
-桌面端是 daemon 的包装，两者使用同一应用版本。版本修改入口为 `apps/desktop/package.json` 的 `version`，不得分别维护 daemon 版本。发布前在 `apps/desktop` 执行（示例版本）：
+九个应用使用同一发布版本，来源为 `apps/desktop/package.json` 的 `version`；使用上文一键脚本同步。Android `versionName` 与 iOS `MARKETING_VERSION` 等于该版本；各自 `versionCode` / `CURRENT_PROJECT_VERSION` 在版本改变时递增一次，iOS 工程生成器同步更新。不得独立维护旧版本兜底。只同步桌面与 daemon 的开发命令仍可在 `apps/desktop` 执行（示例版本）：
 
 ```bash
 npm version 1.0.11 --no-git-tag-version
 ```
 
-`postversion` 自动运行 `scripts/sync-app-version.cjs`，同步 `apps/daemon/pyproject.toml` 和 `apps/daemon/uv.lock`。如果手动编辑 manifest，在仓库根执行 `node scripts/sync-app-version.cjs`。将这些变更一起提交；发布标签必须与应用版本一致，例如 `1.0.11` 对应 `v1.0.11`。
+`postversion` 自动运行 `scripts/sync-app-version.cjs`，同步 `apps/daemon/pyproject.toml` 和 `apps/daemon/uv.lock`。手动编辑 manifest 后可运行该命令；`--all-apps` 额外同步 Web、官网、Gateway 及信令服务元数据，原生构建号由 `release.py` 维护。将这些变更一起提交；CI 核对全部应用的版本必须与 Tag 一致。
 
 发布前在 `apps/daemon` 执行 `uv run --no-sync pytest tests/test_runtime_version.py tests/test_gateway_control_client.py -q`，核对源码启动、打包运行时和网关心跳版本。桌面后端打包会生成 `app/daemon/app-version.json`；`WORKSTEP_BUILD_VERSION`、启动器的 `WORKSTEP_VERSION` 必须与目标发布标签对应，不能以网关最新版本代替实际运行版本。运行时来源详见 [开发文档](development.md#应用版本号)。
 
@@ -110,9 +192,9 @@ identity and refuses a signed substitute. The APK is covered by `SHA256SUMS.txt`
 It is deliberately **unsigned and cannot be installed until the downloader signs
 it**. Subsequent upgrades require the same signing key; it cannot replace an
 existing installation signed with another key. Do not publish a debug APK as a
-formal release or generate disposable signing identities. Android currently keeps
-its existing independent app version and increasing version code; the GitHub
-Release tag identifies the source snapshot, not the APK's versionName.
+formal release or generate disposable signing identities. The release command
+synchronizes versionName with the common application version and increments
+versionCode once per version; rerunning preparation is idempotent.
 APK compilation and JVM tests do not replace real-device installation, WebView,
 camera, microphone, notifications or P2P connectivity acceptance.
 
