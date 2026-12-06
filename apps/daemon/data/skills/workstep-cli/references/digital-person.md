@@ -107,7 +107,9 @@ uv run --no-sync --directory "$WORKSTEP_DAEMON_DIR" python -m cli digital-hub st
 Native equivalents are `workstep_get_digital_hub_standing_memory` and
 `workstep_update_digital_hub_standing_memory`. For replacement, supply
 `standing_agreements` and `confirm: "yes"`. An empty string clears the document.
-Changes take effect the next time the hub builds its system prompt.
+Changes take effect the next time the hub builds its system prompt. A Codex SDK
+conversation carries its visible dialogue into a fresh engine thread when the
+standing memory changes.
 
 For a reminder or a request to act later, follow [Schedules](schedules.md) to
 create a session schedule. Ask for any missing execution time. Only standing

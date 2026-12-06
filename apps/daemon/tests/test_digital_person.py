@@ -440,23 +440,27 @@ async def test_main_session_refreshes_standing_memory_on_resume(chat_module, mon
         actual_input = adapter._prompt_input_event(prepared)
         calls.append((session_id, prepared.get('system_prompt') or prepared['prompt'], each_turn))
         await callback(actual_input)
-        if session_id is None:
+        if len(calls) == 1:
             initial_sent.set()
             await asyncio.wait_for(finish_initial.wait(), 3)
         for event in reported_events:
             await callback(event)
-        return '完成', [event.to_dict() for event in reported_events], 'same-native-thread'
+        return '完成', [event.to_dict() for event in reported_events], session_id or f'native-{len(calls)}'
 
     monkeypatch.setattr(module, '_invoke_with_idle_watchdog', invoke)
     app = FastAPI()
     app.include_router(router)
     path = '/api/digital-person/standing-memory'
 
-    async def turn(key, *events, refresh=False):
+    active_thread = None
+
+    async def turn(key, *events, refresh=False, rebuild=False):
+        nonlocal active_thread
         reported_events[:] = events
         assert await send(module, project, sid, key) == 'completed'
         native_thread, prompt, each_turn = calls[-1]
-        assert native_thread == (None if key == 'initial' else 'same-native-thread')
+        assert native_thread == (None if rebuild else active_thread)
+        active_thread = native_thread or f'native-{len(calls)}'
         assert each_turn is refresh
         if not refresh:
             assert '<standing_agreements>' not in prompt
@@ -475,12 +479,12 @@ async def test_main_session_refreshes_standing_memory_on_resume(chat_module, mon
             finish_initial.set()
             initial_prompt = await initial
         assert 'INITIAL MEMORY' in initial_prompt and 'APPENDED MEMORY' not in initial_prompt
-        appended = await turn('append', refresh=True)
+        appended = await turn('append', refresh=True, rebuild=engine == 'codex_sdk')
         assert 'INITIAL MEMORY' in appended and 'APPENDED MEMORY' in appended
 
         assert (await client.put(path, json={'standing_agreements': 'NEW MEMORY'})).status_code == 200
         assert notices.get_nowait()['value'] == {}
-        updated = await turn('replace', refresh=True)
+        updated = await turn('replace', refresh=True, rebuild=engine == 'codex_sdk')
         assert 'NEW MEMORY' in updated
         assert 'INITIAL MEMORY' not in updated and 'APPENDED MEMORY' not in updated
 
@@ -496,7 +500,7 @@ async def test_main_session_refreshes_standing_memory_on_resume(chat_module, mon
         ))
         module.start_queued_turn(compact.turn_id)
         assert await _wait_turn(module, compact.turn_id) == 'completed'
-        assert calls[-1][:2] == ('same-native-thread', '/compact')
+        assert calls[-1][:2] == (active_thread, '/compact')
         assert 'NEW MEMORY' in await turn('after-compaction', usage(20, 100), refresh=True)
         if engine == 'codex_sdk':
             await turn('hit-again', usage(60, 100))
@@ -505,7 +509,7 @@ async def test_main_session_refreshes_standing_memory_on_resume(chat_module, mon
 
         assert (await client.put(path, json={'standing_agreements': ''})).status_code == 200
         assert notices.get_nowait()['value'] == {}
-        cleared = await turn('clear', refresh=True)
+        cleared = await turn('clear', refresh=True, rebuild=engine == 'codex_sdk')
         assert 'NEW MEMORY' not in cleared
         assert '<standing_agreements>' not in cleared
 

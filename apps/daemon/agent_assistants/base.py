@@ -1507,6 +1507,9 @@ class AssistantRuntime:
                 ) if self._config.session_cwd_resolver else await asyncio.to_thread(self._cwd, session.project_id)
                 prompt = await asyncio.to_thread(self._build_prompt, session)
                 system_prompt = await asyncio.to_thread(self._engine_system_prompt, session)
+                rebuilding = self._requires_native_context_rebuild(session, prompt)
+                if rebuilding:
+                    prompt = await asyncio.to_thread(self._build_rebuild_prompt, session)
                 display_prompt = await asyncio.to_thread(self._display_prompt, session, prompt, system_prompt)
                 active_prompt = [display_prompt]
                 prompt_input_snapshots: list[str] = []
@@ -1875,11 +1878,11 @@ class AssistantRuntime:
                     return publish_live_event
 
                 journaled_events: list[dict] = []
-                resume_id = session.resolved_session_id
+                resume_id = None if rebuilding else session.resolved_session_id
                 known_provider = session.session_provider
                 invoke_kwargs = {
-                    "message_history": session.engine_state,
-                    **self._turn_system_prompt_kwargs(session, system_prompt),
+                    "message_history": None if rebuilding else session.engine_state,
+                    **self._turn_system_prompt_kwargs(session, system_prompt, rebuilding=rebuilding),
                 }
                 if images:
                     invoke_kwargs["images"] = images
@@ -2496,6 +2499,9 @@ class AssistantRuntime:
             raw, events, resolved = result
             return raw, [event for event in events if event.get("type") != "prompt_input"], resolved
         return result
+
+    def _requires_native_context_rebuild(self, session: AssistantSession, prompt: str) -> bool:
+        return False
 
     def _build_rebuild_prompt(self, session: AssistantSession) -> str:
         """Build a stateless prompt after an engine session was lost."""

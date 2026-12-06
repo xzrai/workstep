@@ -383,11 +383,11 @@ def prompt_for_project(project) -> str:
     return "\n".join(prompt_parts_for_project(project).values())
 
 
-def prompt_parts_for_project(project) -> dict[str, str]:
+def prompt_parts_for_project(project, *, profile: DigitalPersonProfile | None = None) -> dict[str, str]:
     from services.customization_workspace import is_default_workspace
     if project is None or not is_default_workspace(project):
         return {}
-    profile = get_profile()
+    profile = profile if profile is not None else get_profile()
     if not profile.enabled:
         return {}
     role, duties = profile.role, profile.duties

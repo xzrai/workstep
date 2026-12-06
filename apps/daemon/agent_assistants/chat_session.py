@@ -1567,6 +1567,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 if is_main:
                     turn_state['session_retention_key'] = main_session_retention_key(session.project_id, session.session_id)
         session.extra.pop('digital_person_context', None)
+        session.extra.pop('digital_person_standing_memory', None)
+        session.extra.pop('digital_person_previous_standing_memory', None)
         session.extra.pop('digital_person_session_kind', None)
         session.extra.pop('filter_legacy_affect', None)
         session.extra.pop('digital_person_memories', None)
@@ -1606,13 +1608,16 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             session.extra['memory_context_prompt'] = context
         from .context_commands import context_content
         from services.customization_workspace import is_default_workspace
+        compacting = context_content(latest_input.get('content', '')).strip() == '/compact'
         if (latest_input.get('role') == 'user'
                 and project is not None
+                and (not compacting or session.engine == 'codex_sdk' and kind in {'main', 'channel'})
                 and (self._config.name == 'channel_chat' or is_digital
-                     or await asyncio.to_thread(is_default_workspace, project))
-                and context_content(latest_input.get('content', '')).strip() != '/compact'):
+                     or await asyncio.to_thread(is_default_workspace, project))):
             context = await self._project_manager.run_db(session.project_id, lambda _: self._load_digital_person_context(session))
             if context is not None:
+                session.extra['digital_person_previous_standing_memory'] = context.get('standing_memory')
+            if context is not None and not compacting:
                 management = getattr(self, 'digital_person_delegations', None)
                 if management is not None and digital_person_enabled:
                     from services.digital_person_delegations import render_delegation_list
@@ -1725,6 +1730,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         acknowledged = set()
         notices = []
         previous = None
+        standing_memory = None
         refresh = {}
         for row in rows:
             context = _load_json(row.context_json, {}) or {}
@@ -1739,6 +1745,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 if session.resolved_session_id and receipt['thread'] == [session.engine, session.resolved_session_id]:
                     if receipt.get('parts') is not None:
                         previous = receipt['parts']
+                    if 'standing_memory' in receipt:
+                        standing_memory = receipt['standing_memory']
                     refresh = receipt.get('refresh', {})
         from datetime import datetime
         local_ids = {notice['id'] for notice in notices}
@@ -1753,7 +1761,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         notices.sort(key=lambda notice: (notice['created_at'], notice['id']))
         pending = [notice for notice in notices if notice['id'] not in acknowledged]
         return {'previous': previous, 'notices': notices, 'pending': pending, 'refresh': refresh,
-                'delegation_state': delegation_state, 'is_main_session': is_main_session}
+                'delegation_state': delegation_state, 'is_main_session': is_main_session,
+                'standing_memory': standing_memory}
 
     def _digital_person_prompt(self, session) -> str:
         parts = self._digital_person_prompt_parts(session)
@@ -1762,7 +1771,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         return '\n'.join(parts.values())
 
     def _digital_person_prompt_parts(self, session) -> dict:
-        from services.digital_person import prompt_parts_for_project
+        from services.digital_person import get_profile, prompt_parts_for_project
         from services.customization_workspace import is_default_workspace
         if self._project_manager is None:
             return {}
@@ -1773,7 +1782,12 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         if not kind:
             return {}
         project = self._project_manager.get_project_by_id(session.project_id)
-        parts = prompt_parts_for_project(project)
+        profile = None
+        if getattr(session, 'engine', None) == 'codex_sdk' and kind in {'main', 'channel'}:
+            profile = get_profile()
+            memory = profile.standing_agreements if profile.enabled else ''
+            session.extra['digital_person_standing_memory'] = hashlib.sha256(memory.encode()).hexdigest()
+        parts = prompt_parts_for_project(project, profile=profile)
         if not parts and project is not None and is_default_workspace(project) and config_store.get('digital_person'):
             parts['identity'] = prompt_section('digital_hub_disabled', 'Digital hub mode is disabled. The previous digital hub identity and duties no longer apply.')
         return parts
@@ -1941,6 +1955,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             'notice_ids': [notice['id'] for notice in context['pending']] if context is not None else [],
             'refresh': {'latched': latched, 'pending': pending},
         }
+        if context is not None and (standing_memory := session.extra.get('digital_person_standing_memory')) is not None:
+            receipt['standing_memory'] = standing_memory
         message.setdefault('context', {})['digital_person_injection'] = receipt
 
     @staticmethod
@@ -2117,6 +2133,18 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         )
         tail = prompt_section("conversation_history", history) + "\nContinue."
         return f"{prompt}\n\n{tail}" if prompt else tail
+
+    def _requires_native_context_rebuild(self, session, prompt: str) -> bool:
+        current = session.extra.get('digital_person_standing_memory')
+        if not session.resolved_session_id or current is None:
+            return False
+        if current == session.extra.get('digital_person_previous_standing_memory'):
+            return False
+        # Codex SDK's history injection is append-only. Replay visible WorkStep
+        # dialogue in a new native thread without previous developer items.
+        if prompt.strip() == '/compact':
+            raise ValueError('Standing memory changed. Send a message to refresh the context before compacting.')
+        return True
 
     def _build_rebuild_prompt(self, session) -> str:
         """Rebuild a lost engine thread from the persisted conversation."""
