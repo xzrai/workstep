@@ -887,6 +887,9 @@ class ConfigStore:
             if not isinstance(item, dict):
                 continue
             normalized = dict(item)
+            if normalized.get("auth_kind"):
+                providers.append(normalized)
+                continue
             type_id = str(normalized.get("type") or "custom")
             protocols: list[str] = []
             raw_protocols = normalized.get("protocols")
@@ -971,20 +974,21 @@ class ConfigStore:
         return None
 
     def save_provider(self, provider: dict[str, Any]) -> dict[str, Any]:
-        providers = self.get_providers(include_unmanaged=True)
-        if any(item.get("id") == provider.get("id") and item.get("managed") for item in providers):
-            raise PermissionError("Managed providers cannot be changed locally")
-        provider_id = str(provider.get("id") or "")
-        replaced = False
-        for index, item in enumerate(providers):
-            if item.get("id") == provider_id:
-                providers[index] = provider
-                replaced = True
-                break
-        if not replaced:
-            providers.append(provider)
-        self.set("providers", providers)
-        return dict(provider)
+        with self._lock:
+            providers = self.get_providers(include_unmanaged=True)
+            if any(item.get("id") == provider.get("id") and item.get("managed") for item in providers):
+                raise PermissionError("Managed providers cannot be changed locally")
+            provider_id = str(provider.get("id") or "")
+            replaced = False
+            for index, item in enumerate(providers):
+                if item.get("id") == provider_id:
+                    providers[index] = provider
+                    replaced = True
+                    break
+            if not replaced:
+                providers.append(provider)
+            self.set("providers", providers)
+            return dict(provider)
 
     @staticmethod
     def _managed_connection(provider: dict) -> tuple:
@@ -1077,14 +1081,15 @@ class ConfigStore:
         })
 
     def delete_provider(self, provider_id: str) -> bool:
-        providers = self.get_providers(include_unmanaged=True)
-        if any(item.get("id") == provider_id and item.get("managed") for item in providers):
-            raise PermissionError("Managed providers cannot be changed locally")
-        remaining = [item for item in providers if item.get("id") != provider_id]
-        if len(remaining) == len(providers):
-            return False
-        self.set("providers", remaining)
-        return True
+        with self._lock:
+            providers = self.get_providers(include_unmanaged=True)
+            if any(item.get("id") == provider_id and item.get("managed") for item in providers):
+                raise PermissionError("Managed providers cannot be changed locally")
+            remaining = [item for item in providers if item.get("id") != provider_id]
+            if len(remaining) == len(providers):
+                return False
+            self.set("providers", remaining)
+            return True
 
     def apply_managed_providers(self, gateway_id: str, revision: int,
                                 desired: list[dict[str, Any]],

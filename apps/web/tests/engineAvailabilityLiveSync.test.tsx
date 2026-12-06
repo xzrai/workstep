@@ -256,7 +256,15 @@ test('switching engines refreshes permission options locally without catalog req
   resetEngineAvailabilityStoreForTests()
   const originalFetch = globalThis.fetch
   let requests = 0
-  globalThis.fetch = async () => { requests++; throw Error('permission picker must use loaded metadata') }
+  globalThis.fetch = async input => {
+    if (String(input).includes('/api/engine/quota')) {
+      return new Response(JSON.stringify({engines: [], collected_at: 1, expires_at: 301}), {
+        headers: {'Content-Type': 'application/json'},
+      })
+    }
+    requests++
+    throw Error('permission picker must use loaded metadata')
+  }
   publishEngineCatalog([nativeCodex(), engine('pydantic_ai', {permission_config_options:[{id:'permission_mode',name:'权限',type:'select',currentValue:'auto',options:
     ['full','auto','read-only'].map(value => ({value,name:value}))}]}), engine('claude', {permission_config_options:[{id:'permission_mode',name:'权限',type:'select',currentValue:'manual',options:
     ['manual','acceptEdits','plan'].map(value => ({value,name:value}))}]})])

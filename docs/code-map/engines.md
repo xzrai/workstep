@@ -236,3 +236,10 @@ Codex SDK 的 MCP 确认由 `engines/codex_sdk.py::_ask_user_input` 处理。默
 执行引擎设置卡片由 `EngineSettingsPanel.tsx` 组装，`EngineAvatar.tsx` 依据引擎 ID 选用本地品牌资源（`apps/web/src/assets/engine-icons/`），按引擎目录的 mode 显示 CLI 角标。设置卡片回归入口为 `apps/web/tests/engineSettingsPanel.test.tsx`。
 
 跨引擎工作流验收入口为 `apps/daemon/scripts/check_engine_live.py`。在 `apps/daemon` 执行 `uv run python scripts/check_engine_live.py --engine ENGINE_ID` 可查看能力对应的场景，加 `--live` 走隔离 daemon、选定引擎和真实模型。加 `--extended` 可测调度、分支、产物和故障恢复。场景实现与报告复用 `check_workflow_live.py`；计划回归见 `tests/test_engine_live_plan.py`。
+
+
+## 引擎认证供应商与额度
+
+- `engines/provider_accounts.py` 定义适配器认证声明和稳定的供应商目录。`api/provider.py` 从已安装引擎汇总创建类型并保存脱敏记录，`core/registry.py` 发布兼容的认证类型。`api/engine_login.py` 与 `services/engine_login.py` 按认证类型和供应商 ID 管理登录请求，Codex CLI 与 SDK 共用账号目录。模型查询和运行通过现有 `provider_id` 选择原生账号。
+- `services/provider_quota.py` 采集当前项和全部额度并复用 `UnifiedQuotaService`。缓存按授权范围与供应商 ID 隔离，同一具名 Codex 账号跨 CLI／SDK 去重。Web `ProviderSettings`、`ChatInputUsage` 与 `EngineQuotaPopover` 复用接口，工作区代理继续检查项目范围。
+- 验证入口为 `test_provider_accounts.py`、`test_codex_login.py`、`test_custom_engines.py` 的具名账号注册回归、Gateway `test_workspace_scope.py`，以及 Web `providerEditorDialog.test.tsx` 和 `chatInputUsage.test.tsx`。

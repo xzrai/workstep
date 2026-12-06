@@ -1,3 +1,4 @@
+import { providerProtocolsMatch } from '../api/engine'
 import './CoordinatorConfigBar.css'
 import { useEffect, useRef, useState } from 'react'
 import EngineSelect, { isEngineSelectable } from './EngineSelect'
@@ -207,9 +208,7 @@ export default function CoordinatorConfigBar({
   const selectedEngine = engines.find((item) => item.id === engineId)
   const supportsProvider = Boolean(selectedEngine?.supports_provider)
   const compatibleProviders = providers.filter((item) => (
-    item.enabled && (selectedEngine?.provider_protocols || []).some((protocol) =>
-      (item.protocols?.length ? item.protocols : [item.protocol]).includes(protocol),
-    )
+    item.enabled && providerProtocolsMatch(item, selectedEngine?.provider_protocols, selectedEngine?.provider_auth_kinds)
   ))
   const catalogScope = `${engineId}::${supportsProvider ? providerId : ''}::${projectId || ''}`
   const models = catalog.scope === catalogScope ? catalog.models : []

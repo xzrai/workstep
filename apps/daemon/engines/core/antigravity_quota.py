@@ -1,5 +1,6 @@
 """Read agy's native /usage text report without starting a model turn."""
 import asyncio
+import json
 import re
 from datetime import datetime
 
@@ -47,11 +48,42 @@ def parse_quota(report: str) -> dict | None:
             'groups': list(groups.values())}
 
 
-async def read_quota(binary: str, cwd: str, timeout: float) -> dict:
+def parse_account_quota(report: str) -> dict | None:
+    payload = json.loads(report)
+    if payload.get('status') != 'SUCCESS' or payload.get('command', {}).get('name') != 'usage':
+        return None
+    groups = []
+    periods = {'5h': ('five-hour', 300), 'weekly': ('weekly', 10080)}
+    for row in payload['command']['data']['groups']:
+        windows = []
+        for bucket in row.get('buckets', []):
+            fraction = bucket.get('remaining_fraction')
+            if not isinstance(fraction, (int, float)) or isinstance(fraction, bool) or not 0 <= fraction <= 1:
+                continue
+            kind, duration = periods.get(bucket.get('window'), (None, None))
+            window = {'remaining_percent': round(fraction * 100, 10), 'kind': kind,
+                      'window_duration_mins': duration}
+            if not kind and isinstance(bucket.get('name'), str):
+                window['label'] = bucket['name']
+            try:
+                date = datetime.fromisoformat(bucket['reset_time'])
+                if date.tzinfo is not None and date.timestamp() > 0:
+                    window['resets_at'] = int(date.timestamp())
+            except (KeyError, TypeError, ValueError, OverflowError):
+                pass
+            windows.append(window)
+        if windows:
+            groups.append({'name': str(row.get('name') or 'Antigravity'), 'windows': windows})
+    return {'primary': groups[0]['windows'][0], 'groups': groups} if groups else None
+
+
+async def read_quota(binary: str, cwd: str, timeout: float, *, env=None, account=False) -> dict:
     process = None
+    options = {'env': env} if env is not None else {}
+    args = ('usage', '--json') if account else ('-p', '/usage', '--print-timeout', f'{timeout}s')
     launching = asyncio.create_task(asyncio.create_subprocess_exec(
-        binary, '-p', '/usage', '--print-timeout', f'{timeout}s', cwd=cwd or None,
-        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        binary, *args, cwd=cwd or None,
+        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, **options,
     ))
     try:
         async with asyncio.timeout(timeout):
@@ -64,11 +96,17 @@ async def read_quota(binary: str, cwd: str, timeout: float) -> dict:
                 chunks.append(chunk)
             await process.wait()
             report = b''.join(chunks).decode('utf-8', errors='replace')
-            if report.strip().casefold() == 'authentication required':
+            failure = report.strip().casefold()
+            if failure == 'authentication required' or (
+                account and process.returncode and ('sign in' in failure or 'not logged in' in failure)
+            ):
                 raise QuotaAuthenticationRequired()
             if process.returncode != 0:
                 raise QuotaUnavailable('command_failed')
-            quota = await asyncio.to_thread(parse_quota, report)
+            try:
+                quota = await asyncio.to_thread(parse_account_quota if account else parse_quota, report)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise QuotaUnavailable('invalid_report') from None
             if quota is None:
                 raise QuotaUnavailable('invalid_report')
             return quota

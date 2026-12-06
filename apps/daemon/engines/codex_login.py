@@ -11,30 +11,47 @@ from engines.core.stream_lines import ChunkedLineReader
 login_revision = 0
 
 
-def login_completed():
+def login_completed(provider_id=""):
     global login_revision
     from services.config import config_store
+    from services.engine_quota import unified_quota_service
+
     for engine_id in ('codex', 'codex_sdk'):
-        config_store.clear_engine_models(engine_id)
-        config_store.set_engine_verified(engine_id, False)
-    login_revision += 1
+        if provider_id:
+            config_store.clear_engine_models(f'{engine_id}:{provider_id}')
+        else:
+            config_store.clear_engine_models(engine_id)
+            config_store.set_engine_verified(engine_id, False)
+    if provider_id:
+        unified_quota_service.invalidate_account(provider_id)
+    else:
+        login_revision += 1
+        unified_quota_service.invalidate()
 
 
 class CodexLogin(EngineLoginSession):
     LOGIN_METHOD = 'device_code'
 
-    def __init__(self, binary, *, timeout=600, on_success=login_completed):
+    def __init__(self, binary, *, timeout=600, on_success=login_completed, runtime=None):
         super().__init__()
         self.binary = binary
+        self.runtime = runtime
         self.timeout = timeout
-        self.on_success = on_success
+        self.on_success = (lambda: login_completed(runtime.provider_id)) if runtime and on_success is login_completed else on_success
         self.process = None
         self.task = None
 
+    def _process_config(self):
+        if self.runtime is None:
+            return (), {}
+        flags = tuple(arg for item in self.runtime.engine_config for arg in ('-c', item))
+        return flags, {'env': self.runtime.child_env()}
+
     def is_authenticated(self):
+        flags, options = self._process_config()
         result = subprocess.run(
-            [self.binary, 'login', 'status'], stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+            [self.binary, *flags, 'login', 'status'], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, **options,
         )
         if result.returncode not in (0, 1):
             raise RuntimeError('Native login status unavailable')
@@ -44,10 +61,10 @@ class CodexLogin(EngineLoginSession):
         self.task = asyncio.create_task(self._run())
 
     async def _launch(self):
-        # Inherit sandbox HOME/CODEX_HOME. The runtime owns token storage/refresh.
+        flags, options = self._process_config()
         self.process = await asyncio.create_subprocess_exec(
-            self.binary, 'app-server', stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            self.binary, *flags, 'app-server', stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, **options,
         )
 
     async def _send(self, message):

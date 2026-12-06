@@ -74,6 +74,10 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
   const { t } = useI18n()
   const [form, setForm] = useState(() => initialForm(target, types))
   const [baseline, setBaseline] = useState(() => initialForm(target, types))
+  const currentType = types.find((item) => item.id === form.type)
+  const savedAuthKind = target.mode !== 'create' ? target.provider.auth_kind : undefined
+  const authKind = currentType?.auth_credential ? form.type : savedAuthKind
+  const credential = currentType?.auth_credential || (target.mode !== 'create' ? target.provider.auth_credential : undefined)
   const [confirmClose, setConfirmClose] = useState(false)
   const [formError, setFormError] = useState('')
   const [formSaving, setFormSaving] = useState(false)
@@ -169,14 +173,14 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
       setFormError(t('providerSettings.needsName'))
       return
     }
-    if (!form.protocols.length) {
+    if (!authKind && !form.protocols.length) {
       setFormError(t('providerSettings.protocolsRequired'))
       return
     }
     const protocolBaseUrls = Object.fromEntries(form.protocols.map((protocol) => [
       protocol, (form.protocol_base_urls[protocol] || '').trim(),
     ]))
-    if (Object.values(protocolBaseUrls).some((value) => !value)) {
+    if (!authKind && Object.values(protocolBaseUrls).some((value) => !value)) {
       setFormError(t('providerSettings.needsBaseUrl'))
       return
     }
@@ -187,10 +191,12 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
         id: editingId || undefined,
         name,
         type: form.type,
-        protocols: form.protocols,
-        protocol: form.protocols[0],
-        base_url: protocolBaseUrls[form.protocols[0]],
-        protocol_base_urls: protocolBaseUrls,
+        ...(authKind ? { auth_kind: authKind, protocols: [], base_url: '' } : {
+          protocols: form.protocols,
+          protocol: form.protocols[0],
+          base_url: protocolBaseUrls[form.protocols[0]],
+          protocol_base_urls: protocolBaseUrls,
+        }),
         api_key: form.api_key,
         clear: form.clear_key ? { api_key: true } : undefined,
       })
@@ -208,8 +214,8 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
   }
 
   const saveDisabled = !form.name.trim()
-    || !form.protocols.length
-    || form.protocols.some((protocol) => !form.protocol_base_urls[protocol]?.trim())
+    || (!authKind && (!form.protocols.length
+      || form.protocols.some((protocol) => !form.protocol_base_urls[protocol]?.trim())))
     || formSaving
     || !copyReady
   const requestClose = () => {
@@ -232,12 +238,14 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
               onChange={(event) => { setForm((current) => ({ ...current, name: event.target.value })); setFormError('') }} />
           </Field>
           <Field label={t('providerSettings.type')} htmlFor="provider-type" required>
-            <Select id="provider-type" className="provider-editor-control" value={form.type}
+            <Select id="provider-type" className="provider-editor-control" value={form.type} disabled={target.mode === 'edit' && Boolean(savedAuthKind)}
               onChange={(event) => changeType(event.target.value)}>
-              {types.map((type) => <option key={type.id} value={type.id}>{type.label}</option>)}
+              {savedAuthKind && !types.some(type => type.id === savedAuthKind) && <option value={savedAuthKind}>{savedAuthKind}</option>}
+              {types.filter(type => target.mode !== 'edit' || savedAuthKind || !type.auth_credential)
+                .map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
             </Select>
           </Field>
-          <Field label={t('providerSettings.protocols')} required>
+          {!authKind && <Field label={t('providerSettings.protocols')} required>
             <div className="provider-protocol-options">
               {PROTOCOLS.map((option) => {
                 const enabled = form.protocols.includes(option.value)
@@ -265,8 +273,8 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
               })}
             </div>
             <div className="provider-editor-hint">{t('providerSettings.protocolsHint')}</div>
-          </Field>
-          <Field label={t('providerSettings.apiKey')} htmlFor="provider-api-key"
+          </Field>}
+          {credential !== 'login' && <Field label={t('providerSettings.apiKey')} htmlFor="provider-api-key"
             help={editingId && !form.clear_key && existingKey ? t('providerSettings.apiKeyKept') : undefined}>
             <div className="provider-editor-key-row">
               <Input id="provider-api-key" className="provider-editor-key-input" type={keyRevealed ? 'text' : 'password'}
@@ -281,7 +289,7 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
                 {t('providerSettings.clearKey')}
               </label>}
             </div>
-          </Field>
+          </Field>}
           <div className="field-hint provider-editor-feedback" aria-live="polite">
             {copyLoading && <span>{t('settings.readingEngines')}</span>}
             {copyError && <span className="provider-editor-error">{localizeErrorDisplay(copyError)}</span>}

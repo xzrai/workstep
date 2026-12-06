@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 Percent = Annotated[float, Field(strict=True, ge=0, le=100, allow_inf_nan=False)]
 NonNegative = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
-QuotaFailureReason = Literal['command_failed', 'invalid_report', 'timeout']
+QuotaFailureReason = Literal['command_failed', 'invalid_report', 'timeout', 'rate_limited']
 
 
 class QuotaAuthenticationRequired(Exception):
@@ -108,20 +108,27 @@ class EngineQuotaResult(BaseModel):
     reason: QuotaFailureReason | None = None
 
 
-async def query_quota(engine: 'BaseLLMEngine', cwd: str, *, timeout: float = 20) -> dict:
+async def query_quota(engine: 'BaseLLMEngine', cwd: str, *, timeout: float = 20, provider: dict | None = None) -> dict:
     """Bound collection, normalize public data, and keep cancellation observable.
 
     None from a supported adapter means temporarily unavailable, never unsupported.
     Adapters must use asynchronous I/O and clean up their own processes on cancel.
     """
+    from engines.provider_accounts import auth_method
+
+    method = auth_method(engine, provider) if provider is not None else None
+    supported = engine.supports_quota if provider is None else bool(method and method.quota)
     result = EngineQuotaResult(
-        engine_id=engine.ENGINE_ID, supported=engine.supports_quota,
-        status='unavailable' if engine.supports_quota else 'unsupported',
+        engine_id=engine.ENGINE_ID, supported=supported,
+        status='unavailable' if supported else 'unsupported',
     )
     if result.supported:
         try:
             async with asyncio.timeout(timeout):
-                snapshot = await engine.get_quota(cwd=cwd)
+                if provider is None:
+                    snapshot = await engine.get_quota(cwd=cwd)
+                else:
+                    snapshot = await engine.get_provider_quota(cwd, provider)
             if snapshot is not None:
                 quota = EngineQuota.model_validate(snapshot)
                 quota.engine_id = engine.ENGINE_ID
@@ -129,7 +136,7 @@ async def query_quota(engine: 'BaseLLMEngine', cwd: str, *, timeout: float = 20)
         except QuotaAuthenticationRequired:
             result.status = 'unauthenticated'
         except QuotaUnavailable as error:
-            if error.reason in ('command_failed', 'invalid_report', 'timeout'):
+            if error.reason in ('command_failed', 'invalid_report', 'timeout', 'rate_limited'):
                 result.reason = error.reason
         except Exception:
             # SDK errors can contain tokens, endpoints or account identifiers.

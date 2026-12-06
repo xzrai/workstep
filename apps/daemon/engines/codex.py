@@ -36,6 +36,7 @@ from engines.core.packages import RuntimePackage
 from engines.core.plans import codex_subagent_events
 from engines.core.schema import EngineConfigField, EngineConfigOption, EngineImage
 from engines.core.stream_lines import ChunkedLineReader
+from engines.codex_account import CODEX_LOGIN, codex_account_runtime, read_cli_account_quota
 from services import providers as provider_service
 from services.config import config_store
 from engines._config.codex import (
@@ -84,19 +85,35 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
     RUNTIME_PACKAGE = RuntimePackage('@openai/codex', 'npm')
 
     SUPPORTS_LOGIN = True
+    SUPPORTS_QUOTA = True
+    PROVIDER_AUTH = (CODEX_LOGIN,)
 
-    def create_login_session(self):
+    def create_login_session(self, provider=None):
         from engines.codex_login import CodexLogin
         binary = self.resolve_binary()
         if not binary:
             raise ValueError('Codex is not installed')
-        return CodexLogin(binary)
+        runtime = codex_account_runtime(provider) if provider else None
+        return CodexLogin(binary, runtime=runtime) if runtime else CodexLogin(binary)
+
+    async def get_quota(self, cwd=""):
+        binary = await asyncio.to_thread(self.resolve_binary)
+        return await read_cli_account_quota(binary, cwd) if binary else None
+
+    async def get_provider_quota(self, cwd, provider):
+        binary = await asyncio.to_thread(self.resolve_binary)
+        if not binary:
+            return None
+        runtime = await asyncio.to_thread(codex_account_runtime, provider)
+        return await read_cli_account_quota(binary, runtime.env["CODEX_HOME"], runtime)
 
     @classmethod
     def supported_provider_protocols(cls) -> set[str]:
         return {"openai_responses"}
 
     def build_provider_runtime(self, provider, model, protocol=None):
+        if provider.get("auth_kind") == CODEX_LOGIN.kind:
+            return codex_account_runtime(provider, model)
         selected_protocol = str(protocol or "openai_responses")
         base_url = provider_service.provider_runtime_base_url(
             provider, selected_protocol
@@ -181,9 +198,12 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
             display="Codex CLI",
         )
 
-    async def _model_catalog(self, binary: str, cwd: str, *, env: dict[str, str] | None = None) -> list[dict]:
+    async def _model_catalog(
+        self, binary: str, cwd: str, *, env: dict[str, str] | None = None, config=(),
+    ) -> list[dict]:
         process = await asyncio.create_subprocess_exec(
             binary,
+            *(arg for item in config for arg in ("-c", item)),
             "debug",
             "models",
             stdout=asyncio.subprocess.PIPE,
@@ -215,12 +235,16 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
 
         return [row for row in models if isinstance(row, dict) and row.get("slug")]
 
-    async def list_models(self, cwd: str) -> list[EngineModel]:
+    async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
         """Read the selectable model catalog from the installed Codex CLI."""
         binary = await asyncio.to_thread(self.resolve_binary)
         if not binary:
             return []
-        models = await self._model_catalog(binary, cwd)
+        if provider is None:
+            models = await self._model_catalog(binary, cwd)
+        else:
+            runtime = await asyncio.to_thread(codex_account_runtime, provider)
+            models = await self._model_catalog(binary, cwd, env=runtime.child_env(), config=runtime.engine_config)
         return [
             EngineModel(
                 id=str(model["slug"]),

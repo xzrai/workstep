@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import shutil
+from pathlib import Path
 from typing import AsyncIterator
 
 from acp import schema
@@ -23,12 +24,14 @@ from engines.core.events import (
 from engines.core.schema import EngineImage
 from engines.core.stream_lines import ChunkedLineReader
 from services import providers as provider_service
+from engines.provider_accounts import ProviderAuth, account_directory, list_openai_account_models
 
 logger = logging.getLogger(__name__)
 
 
 class HermesEngine(AcpEngineBase):
     ENGINE_ID = "hermes"
+    PROVIDER_AUTH = (ProviderAuth("hermes-openai-key", "Hermes · OpenAI API Key", "key"),)
     PERMISSION_POLICY = EnginePermissionPolicy()
     SKILL_POLICY = EngineSkillPolicy.HERMES_PROFILE
     supports_mcp = True
@@ -45,20 +48,15 @@ class HermesEngine(AcpEngineBase):
 
     @classmethod
     def supported_provider_protocols(cls) -> set[str]:
-        # Hermes 自带供应商配置（~/.hermes/config.yaml），不消费 WorkStep
-        # 供应商：协议集置空 → 全链路 supports_provider 为 False，引擎设置、
-        # 对话、任务里的供应商选择器自动隐藏（基类与前端均按空集处理，无需
-        # 改 core 或前端）。凭据走下面的 build_native_runtime 镜像。
+        # Generic protocol bindings historically leave Hermes on its native profile.
         return set()
 
     def resolve_provider_id(self, provider_id: str | None = None) -> str:
-        # 不接受任何 WorkStep 供应商绑定（显式覆盖、全局 managed 默认、
-        # 引擎映射一律忽略）：本引擎凭据只来自 Hermes 自身配置 + native
-        # 镜像。忽略而非报错，避免历史残留映射把运行直接炸掉。
-        selected = str(provider_id or "").strip()
-        if selected:
-            logger.debug("Hermes ignores WorkStep provider binding %s", selected)
-        return ""
+        selected = super().resolve_provider_id(provider_id)
+        if not selected:
+            return ""
+        provider = self.provider_config_store().get_provider(selected)
+        return selected if provider is None or self.supports_provider(provider) else ""
 
     def build_native_runtime(self, model):
         # 未在 WorkStep 绑定供应商时，Hermes 跑它自己的默认供应商（创建轮
@@ -141,6 +139,35 @@ class HermesEngine(AcpEngineBase):
             return {}
 
     def build_provider_runtime(self, provider, model, protocol=None):
+        if provider.get("auth_kind") == self.PROVIDER_AUTH[0].kind:
+            import tempfile
+
+            key = str(provider.get("api_key") or "")
+            if not key:
+                raise ValueError("Configure the Hermes provider API Key first")
+            directory = account_directory("hermes", provider["id"])
+            config_path = directory / "config.yaml"
+            if config_path.is_symlink():
+                raise ValueError("Invalid Hermes provider config path")
+            # JSON is valid YAML. Keep the credential in the child environment.
+            content = json.dumps({"model": {
+                "provider": "custom", "base_url": "https://api.openai.com/v1", "default": "gpt-5-mini",
+            }}) + "\n"
+            if not config_path.is_file() or config_path.read_text(encoding="utf-8") != content:
+                with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as staged:
+                    staged.write(content)
+                    config = Path(staged.name)
+                try:
+                    config.replace(config_path)
+                finally:
+                    config.unlink(missing_ok=True)
+            return ProviderRuntimeConfig(
+                provider_id=provider["id"], model=model,
+                env={"HERMES_HOME": str(directory), "HERMES_CONFIG": str(config_path),
+                     "OPENAI_API_KEY": key},
+                unset_env={"HERMES_PROFILE", "HERMES_ENV", "CUSTOM_API_KEY", "CUSTOM_BASE_URL",
+                           "OPENROUTER_BASE_URL", "OPENROUTER_API_KEY", "OPENAI_BASE_URL"},
+            )
         # 本引擎只消费 OpenAI Chat Completions 协议（protocol 由基类解析）。
         selected_protocol = str(protocol or "openai_chat_completions")
         return ProviderRuntimeConfig(
@@ -671,7 +698,9 @@ class HermesEngine(AcpEngineBase):
             return None
         return AcpEngineBase._agent_capability(response, name, nested)
 
-    async def list_models(self, cwd: str) -> list[EngineModel]:
+    async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
+        if provider:
+            return await list_openai_account_models(provider)
         # Hermes 自管 provider/模型，session/new 失败（如 provider 未配置
         # 或额度耗尽）时不抛错：配置页降级为仅默认模型，而不是整页报错。
         try:

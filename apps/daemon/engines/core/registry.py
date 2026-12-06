@@ -10,6 +10,8 @@ import pkgutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from engines.provider_accounts import available_auth_methods
 from dataclasses import asdict
 
 import engines as _engines_pkg
@@ -218,6 +220,7 @@ def get_available_engines() -> list[dict]:
             else:
                 mode = "cli"
             caps = instance.capabilities
+            provider_auth = available_auth_methods(resolved)
             result.append({
                 "id": backend,
                 "enabled": config_store.is_engine_enabled(backend),
@@ -228,7 +231,8 @@ def get_available_engines() -> list[dict]:
                 "version": versions.get(backend),
                 "mode": mode,
                 "config": _engine_config_payload(instance),
-                "supports_provider": bool(resolved.supported_provider_protocols()),
+                "supports_provider": bool(resolved.supported_provider_protocols() or provider_auth),
+                "provider_auth_kinds": [method.kind for method in provider_auth],
                 "provider_protocols": sorted(resolved.supported_provider_protocols()),
                 "runtime_manageable": resolved.RUNTIME_PACKAGE is not None,
                 "installable": resolved.install_command() is not None,

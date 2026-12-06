@@ -6,23 +6,57 @@ from engines.core.login import EngineLoginSession
 
 class EngineLoginManager:
     def __init__(self):
-        self.sessions: dict[str, EngineLoginSession] = {}
+        self.sessions: dict[str | tuple[str, str], EngineLoginSession] = {}
         self._lock = asyncio.Lock()
 
     def status(self, engine_id):
         session = self.sessions.get(engine_id)
         return session.snapshot() if session else None
 
-    async def start(self, engine_id, engine):
+    async def poll(self, engine_id):
+        session = self.sessions.get(engine_id)
+        if session and session.state.active:
+            refresh = getattr(session, 'refresh_status', None)
+            if refresh:
+                async with self._lock:
+                    if self.sessions.get(engine_id) is session and session.state.active:
+                        await refresh()
+                        if not session.state.active:
+                            await self._invalidate_provider(engine_id)
+        return self.status(engine_id)
+
+    @staticmethod
+    async def _invalidate_provider(key):
+        if isinstance(key, tuple):
+            from services.engine_quota import unified_quota_service
+            from engines.core.registry import list_all_engines
+            from services.config import config_store
+
+            def clear_models():
+                for engine_id in list_all_engines():
+                    config_store.clear_engine_models(f'{engine_id}:{key[1]}')
+
+            unified_quota_service.invalidate_account(key[1])
+            await asyncio.to_thread(clear_models)
+
+    async def remove_provider(self, provider_id):
+        async with self._lock:
+            for key in list(self.sessions):
+                if isinstance(key, tuple) and key[1] == provider_id:
+                    session = self.sessions.pop(key)
+                    await session.cancel()
+
+    async def start(self, engine_id, engine, provider=None):
         async with self._lock:
             old = self.sessions.get(engine_id)
             if old and old.state.active:
                 return old.snapshot()
             if old:
                 await old.cancel()
-            if not engine.SUPPORTS_LOGIN:
+            if not engine.SUPPORTS_LOGIN and provider is None:
                 raise ValueError('This engine does not support interactive login')
-            session = await asyncio.to_thread(engine.create_login_session)
+            args = (provider,) if provider is not None else ()
+            session = await asyncio.to_thread(engine.create_login_session, *args)
             self.sessions[engine_id] = session
             try:
                 await session.start()
@@ -41,6 +75,8 @@ class EngineLoginManager:
         async with self._lock:
             session = self._current(engine_id, session_id)
             await session.submit(code)
+            if session.snapshot()["phase"] == "succeeded":
+                await self._invalidate_provider(engine_id)
             return session.snapshot()
 
     async def cancel(self, engine_id, session_id):

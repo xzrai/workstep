@@ -30,6 +30,7 @@ from engines.core.events import InternalEvent
 from engines.core.interactions import elicitation_request
 from engines.core.schema import EngineConfigField, EngineConfigOption, EngineImage
 from engines._config.qoder import QODER_PERMISSION_MODES
+from engines.provider_accounts import ProviderAuth
 from services.config import config_store
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,7 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
         await client.set_permission_mode(mapped)
 
     ENGINE_ID = "qoder_sdk"
+    PROVIDER_AUTH = (ProviderAuth('qoder-pat', 'Qoder · PAT', 'key'),)
     SKILL_POLICY = EngineSkillPolicy.QODER_PLUGIN
     PERMISSION_POLICY = EnginePermissionPolicy(
         overrides={
@@ -92,6 +94,14 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
     SYSTEM_PROMPT_MODE = "system"
     RUNTIME_PACKAGE = RuntimePackage('qoder-agent-sdk', 'pypi')
     UPDATE_PACKAGE = "qoder-agent-sdk"
+
+    def resolve_provider_id(self, provider_id=None):
+        pinned = getattr(self, "_pinned_provider_id", None)
+        if pinned is not None:
+            return pinned
+        selected = str(provider_id or "").strip()
+        get_binding = getattr(config_store, "get_engine_provider", None)
+        return selected or (get_binding(self.ENGINE_ID) if callable(get_binding) else "")
 
     def __init__(self):
         super().__init__()
@@ -120,6 +130,12 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
 
     @classmethod
     def is_configured(cls) -> bool:
+        get_binding = getattr(config_store, "get_engine_provider", None)
+        binding = get_binding(cls.ENGINE_ID) if callable(get_binding) else ""
+        if binding:
+            provider = config_store.get_provider(binding)
+            return bool(provider and provider.get("enabled", True) and cls.supports_provider(provider)
+                        and provider.get("api_key"))
         config = config_store.get_qoder_sdk_config()
         if str(config.get("personal_access_token") or "").strip():
             return True
@@ -321,7 +337,7 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             include_partial_messages=include_partial,
         )
 
-    async def list_models(self, cwd: str) -> list[EngineModel]:
+    async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
         return [
             EngineModel(model_id, label)
             for model_id, label in QODER_MODEL_ALIASES
@@ -416,7 +432,11 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             config_overrides,
         )
         self.configure_interaction_policy(config)
-        token = str(config.get("personal_access_token") or "").strip()
+        provider = await asyncio.to_thread(self._resolve_provider_config, (config_overrides or {}).get('provider_id'))
+        token = str((provider.get("api_key") if provider else config.get("personal_access_token")) or "").strip()
+        if provider and not token:
+            yield InternalEvent("done", {"stop_reason": "error", "error": "Qoder PAT is required"})
+            return
         if token:
             auth = access_token(token)
         elif os.environ.get("QODER_PERSONAL_ACCESS_TOKEN"):

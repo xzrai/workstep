@@ -426,3 +426,41 @@ test('quota engine filter is an accessible tablist with roving focus, arrow keys
     await window.happyDOM.close()
   }
 })
+
+
+test('account quota follows provider ID even when the engine is unchanged', async () => {
+  const {window} = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = engineApi.quotas
+  const accounts = [
+    {engine_id: 'codex', provider_id: 'prov_work', name: '工作', supported: true,
+      quota: {engine_id: 'codex', primary: {used_percent: 25, remaining_percent: 75}}},
+    {engine_id: 'codex', provider_id: 'prov_personal', name: '个人', supported: true,
+      quota: {engine_id: 'codex', primary: {used_percent: 65, remaining_percent: 35}}},
+  ]
+  const requests: Array<string | undefined> = []
+  engineApi.quotas = async (_project, _refresh, target) => {
+    requests.push(target?.all ? 'all' : target?.providerId)
+    return {engines: target?.all ? accounts : accounts.filter(account => account.provider_id === target?.providerId),
+      cached: true, collected_at: 1, expires_at: 301}
+  }
+  try {
+    const render = async (selectedProvider: string) => act(async () => root.render(
+      <I18nProvider><ChatInputUsage compact managed selectedEngine="codex" selectedProvider={selectedProvider} /></I18nProvider>
+    ))
+    await render('prov_work')
+    assert.match(container.querySelector('.engine-quota-trigger')?.textContent || '', /75%/)
+    await render('prov_personal')
+    assert.match(container.querySelector('.engine-quota-trigger')?.textContent || '', /35%/)
+    await act(async () => container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-quota-all]')!.click())
+    assert.deepEqual(requests, ['prov_work', 'prov_personal', 'all'])
+    assert.deepEqual(Array.from(container.querySelectorAll('[role="progressbar"]'))
+      .map(item => item.getAttribute('aria-valuenow')), ['75', '35'])
+  } finally {
+    engineApi.quotas = original
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

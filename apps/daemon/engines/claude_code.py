@@ -26,6 +26,7 @@ from engines.core.base import (
 from engines.core.events import InternalEvent
 from engines.core.schema import EngineConfigField, EngineConfigOption, EngineImage
 from engines.core.stream_lines import iter_stream_lines
+from engines._claude_login import CLAUDE_LOGIN, claude_account_runtime
 from services import providers as provider_service
 from services.config import config_store
 from engines._config.claude import (
@@ -106,13 +107,14 @@ _PERMISSION_REJECT_FOR_SESSION_CONTENT = (
 class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
     ENGINE_ID = "claude"
     SUPPORTS_LOGIN = True
+    PROVIDER_AUTH = (CLAUDE_LOGIN,)
 
-    def create_login_session(self):
+    def create_login_session(self, provider=None):
         from engines._claude_login import ClaudeLogin
         binary = self.resolve_binary()
         if not binary:
             raise ValueError('Claude Code is not installed')
-        return ClaudeLogin(binary)
+        return ClaudeLogin(binary, runtime=self.build_provider_runtime(provider, None)) if provider else ClaudeLogin(binary)
 
     SKILL_POLICY = EngineSkillPolicy.CLAUDE_PLUGIN
     PERMISSION_POLICY = EnginePermissionPolicy(
@@ -144,6 +146,8 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
             return {}
 
     def build_provider_runtime(self, provider, model, protocol=None):
+        if provider.get("auth_kind") == CLAUDE_LOGIN.kind:
+            return claude_account_runtime(provider, model)
         # 本引擎只消费 Anthropic Messages 协议（protocol 由基类解析）。
         selected_protocol = str(protocol or "anthropic_messages")
         return ProviderRuntimeConfig(
@@ -312,7 +316,7 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
 
     # --- Execution ---
 
-    async def list_models(self, cwd: str) -> list[EngineModel]:
+    async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
         return [
             EngineModel("sonnet", "Sonnet"),
             EngineModel("opus", "Opus"),

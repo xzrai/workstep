@@ -23,6 +23,8 @@ from engines.core.events import InternalEvent
 from engines.core.custom_package import load_manifest, package_root, EXTENSION_EVENTS, declared_events
 from engines.core.schema import EngineImage
 from engines.core.permissions import EnginePermissionPolicy
+from engines.core.login import EngineLoginSession
+from engines.provider_accounts import ProviderAuth, auth_method, auth_methods
 from services.config import config_store
 
 ALLOWED_METHODS = frozenset({
@@ -132,7 +134,23 @@ def describe(engine, manifest):
         if type(engine).get_quota is BaseLLMEngine.get_quota or not inspect.iscoroutinefunction(engine.get_quota):
             raise ValueError('Quota support requires an async get_quota implementation')
         inspect.signature(engine.get_quota).bind(cwd='')
+    methods = list(auth_methods(engine))
+    keys = set()
+    for method in methods:
+        if (not isinstance(method, ProviderAuth) or not method.kind.startswith(manifest["id"] + "-")
+                or method.kind in keys or len(method.kind) > 64 or not method.label.strip()
+                or method.credential not in {"key", "login"}):
+            raise ValueError("Invalid provider authentication declaration; use a unique engine-prefixed kind")
+        keys.add(method.kind)
+        inspect.signature(engine.list_models).bind(cwd="", provider={})
+        if method.credential == "login":
+            inspect.signature(engine.create_login_session).bind({})
+        if method.quota:
+            if not inspect.iscoroutinefunction(getattr(engine, "get_provider_quota", None)):
+                raise ValueError("Provider quota requires async get_provider_quota")
+            inspect.signature(engine.get_provider_quota).bind(cwd="", provider={})
     return {
+        "provider_auth": [asdict(method) for method in methods],
         "id": manifest["id"], "name": manifest["name"], "description": manifest.get("description", ""),
         "mode": manifest["mode"], "custom": True, "installed": bool(engine.is_installed()),
         "configured": bool(engine.is_configured()), "version": engine.get_version(),
@@ -158,6 +176,8 @@ class Worker:
         self.init_lock = asyncio.Lock()
         self.turns = {}
         self.live_queue = None
+        self.provider_login = None
+        self.provider_login_started = False
 
     async def send(self, value):
         line = json.dumps(plain(value), ensure_ascii=False, allow_nan=False) + "\n"
@@ -166,6 +186,38 @@ class Worker:
                 PROTOCOL_OUTPUT.write(line)
                 PROTOCOL_OUTPUT.flush()
             await asyncio.to_thread(write)
+
+    async def _provider_operation(self, method, kwargs):
+        provider = kwargs["provider"]
+        auth = auth_method(self.engine, provider)
+        if auth is None:
+            raise ValueError("Unsupported provider authentication")
+        if method == "get_provider_quota":
+            if not auth.quota:
+                raise ValueError("Unsupported provider quota")
+            return await self.engine.get_provider_quota(cwd=kwargs["cwd"], provider=provider)
+        if auth.credential != "login":
+            raise ValueError("Unsupported provider login")
+        action = kwargs["action"]
+        if self.provider_login is None:
+            self.provider_login = await asyncio.to_thread(self.engine.create_login_session, provider)
+            if not isinstance(self.provider_login, EngineLoginSession):
+                raise ValueError("Provider login must return EngineLoginSession")
+        session = self.provider_login
+        if action == "start":
+            await session.start()
+            self.provider_login_started = True
+        elif action == "submit":
+            await session.submit(kwargs["code"])
+        elif action == "cancel":
+            await session.cancel()
+        elif action != "status":
+            raise ValueError("Unknown provider login action")
+        state = session.snapshot()
+        if not self.provider_login_started:
+            state["phase"] = "idle"
+        authenticated = await asyncio.to_thread(session.is_authenticated) if not self.provider_login_started or not session.state.active else None
+        return {**state, "authenticated": authenticated, "login_method": session.LOGIN_METHOD}
 
     async def request(self, request):
         key = request["id"]
@@ -191,6 +243,8 @@ class Worker:
                     raise ValueError("No active message queues")
                 await self.live_queue.put(request.get("kwargs", {}).get("item"))
                 result = True
+            elif method in {"provider_login", "get_provider_quota"}:
+                result = await self._provider_operation(method, request["kwargs"])
             elif method in ALLOWED_METHODS:
                 kwargs = dict(request.get("kwargs") or {})
                 args = request.get("args") or []

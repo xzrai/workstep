@@ -134,6 +134,7 @@ async def get_enhance_config():
                 "enabled": bool(item.get("enabled", True)),
             }
             for item in config_store.get_providers()
+            if not item.get("auth_kind")
         ]
         return {
             "provider_id": config["provider_id"],

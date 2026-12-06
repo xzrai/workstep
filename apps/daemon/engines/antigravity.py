@@ -14,6 +14,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import acp
+from engines.antigravity_account import (
+    ANTIGRAVITY_LOGIN, account_runtime, has_account, supports_isolated_account,
+)
 from engines.core.acp_base import AcpEngineBase
 from engines.core.acp_streaming_client import ACPStreamingClient as _StreamingClient
 from engines.core.base import (
@@ -176,6 +179,7 @@ def _tool_output_text(data: dict) -> str:
 
 class AntigravityEngine(AcpEngineBase):
     ENGINE_ID = "antigravity"
+    PROVIDER_AUTH = (ANTIGRAVITY_LOGIN,)
     SUPPORTS_QUOTA = True
     SUPPORTS_LOGIN = True
     SUPPORTS_MANUAL_COMPACTION = True
@@ -204,11 +208,21 @@ class AntigravityEngine(AcpEngineBase):
             event.data["cache_input_included"] = False
         return event
 
-    def create_login_session(self):
+    @classmethod
+    def available_provider_auth(cls):
+        return cls.PROVIDER_AUTH if supports_isolated_account(cls.resolve_binary()) else ()
+
+    def build_provider_runtime(self, provider, model, protocol=None):
+        if provider.get('auth_kind') == ANTIGRAVITY_LOGIN.kind:
+            return account_runtime(self.resolve_binary(), provider, model)
+        return super().build_provider_runtime(provider, model, protocol)
+
+    def create_login_session(self, provider=None):
         binary = self.resolve_binary()
         if not binary:
             raise ValueError('Antigravity is not installed')
-        return _AntigravityLogin(binary, self.LOGIN_TIMEOUT_SECONDS, self._login_completed)
+        runtime = account_runtime(binary, provider, require_login=False) if provider else None
+        return _AntigravityLogin(binary, self.LOGIN_TIMEOUT_SECONDS, self._login_completed, runtime)
 
     @staticmethod
     def _login_completed():
@@ -229,6 +243,14 @@ class AntigravityEngine(AcpEngineBase):
         if not binary:
             raise QuotaUnavailable('command_failed')
         return await read_quota(binary, cwd, self.QUOTA_TIMEOUT_SECONDS)
+
+    async def get_provider_quota(self, cwd, provider):
+        from engines.core.antigravity_quota import read_quota
+
+        binary = await asyncio.to_thread(self.resolve_binary)
+        runtime = await asyncio.to_thread(account_runtime, binary, provider)
+        return await read_quota(binary, runtime.env["HOME"], self.QUOTA_TIMEOUT_SECONDS,
+                                env=runtime.child_env(), account=True)
 
     @classmethod
     def get_binary_override(cls):
@@ -348,18 +370,21 @@ class AntigravityEngine(AcpEngineBase):
                 config_store.set("antigravity_engine", updated)
             await asyncio.to_thread(save_effort)
 
-    async def list_models(self, cwd: str) -> list[EngineModel]:
+    async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
         """Read account models and each model's supported thought_level options."""
         cmd = await asyncio.to_thread(self.get_command)
         if not cmd:
             return []
+        runtime = await asyncio.to_thread(account_runtime, cmd[0], provider) if provider else None
+        if runtime:
+            cmd = [*cmd, *runtime.engine_config]
         handler = _StreamingClient()
         async with acp.spawn_agent_process(
             handler,
             cmd[0],
             *cmd[1:],
             cwd=cwd,
-            env=os.environ,
+            env=runtime.child_env() if runtime else os.environ,
         ) as (client, process):
             self._process = process
             self._running = True
@@ -504,7 +529,7 @@ class AntigravityEngine(AcpEngineBase):
             return (
                 provider_runtime,
                 self.project_skill_env(cwd),
-                self.get_command(),
+                [*self.get_command(), *provider_runtime.engine_config],
                 self.get_permission_mode(),
             )
 
@@ -934,22 +959,28 @@ class _AntigravityLogin(EngineLoginSession):
     """
     MAX_OUTPUT_BYTES = 256 * 1024
 
-    def __init__(self, binary, timeout, on_success):
+    def __init__(self, binary, timeout, on_success, runtime=None):
         super().__init__()
         self.binary = binary
         self.timeout = timeout
         self.on_success = on_success
+        self.runtime = runtime
         self.process = None
         self.task = None
 
     async def start(self):
         self.task = asyncio.create_task(self._run())
 
+    def is_authenticated(self):
+        return has_account(self.runtime) if self.runtime else None
+
     async def _launch(self):
+        args = self.runtime.engine_config if self.runtime else ()
+        options = {'env': self.runtime.child_env()} if self.runtime else {}
         self.process = await asyncio.create_subprocess_exec(
-            self.binary, 'acp', '--login',
+            self.binary, 'acp', *args, '--login',
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
+            stderr=asyncio.subprocess.STDOUT, **options,
         )
 
     async def _run(self):
@@ -1000,6 +1031,8 @@ class _AntigravityLogin(EngineLoginSession):
                 if self.process:
                     await finish_cleanup(terminate_owned_process(self.process))
                 if phase == 'succeeded':
+                    if self.runtime and not await asyncio.to_thread(has_account, self.runtime):
+                        raise ValueError('Antigravity did not save isolated credentials')
                     await asyncio.to_thread(self.on_success)
             except Exception:
                 phase, error = 'failed', 'login_failed'

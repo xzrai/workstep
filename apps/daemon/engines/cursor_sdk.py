@@ -7,6 +7,7 @@ Cursor SDK 通过本地 bridge 运行 agent。鉴权使用 Cursor 账号 API key
 """
 
 import asyncio
+import time
 import importlib.metadata
 import importlib.util
 import logging
@@ -21,6 +22,7 @@ from engines.core.base import ProviderRuntimeConfig
 from engines.core.events import InternalEvent
 from engines.core.packages import RuntimePackage
 from engines.core.schema import EngineConfigField, EngineImage
+from engines.provider_accounts import ProviderAuth
 from services.config import config_store
 
 logger = logging.getLogger(__name__)
@@ -32,6 +34,7 @@ def _sdk_available() -> bool:
 
 class CursorSdkEngine(AcpEngineBase):
     ENGINE_ID = "cursor"
+    PROVIDER_AUTH = (ProviderAuth('cursor-key', 'Cursor · API Key', 'key'),)
     SUPPORTS_MANUAL_COMPACTION = False
     PERMISSION_POLICY = EnginePermissionPolicy(overrides={})
 
@@ -97,6 +100,11 @@ class CursorSdkEngine(AcpEngineBase):
     def _api_key(self) -> str:
         return str(config_store.get("cursor_sdk_api_key", "") or os.environ.get("CURSOR_API_KEY", ""))
 
+    def _account_key(self, provider_id=None, provider=None):
+        if provider is None:
+            provider = self._resolve_provider_config(provider_id)
+        return str(provider.get('api_key') or '') if provider is not None else self._api_key()
+
     def get_config_values(self) -> dict:
         return {"api_key": ""}
 
@@ -119,7 +127,10 @@ class CursorSdkEngine(AcpEngineBase):
             await asyncio.to_thread(config_store.delete, "cursor_sdk_api_key")
 
     def is_configured(self) -> bool:
-        return self.is_installed() and bool(self._api_key())
+        try:
+            return self.is_installed() and bool(self._account_key())
+        except ValueError:
+            return False
 
     # ------------------------------------------------------------------ 能力
 
@@ -198,7 +209,7 @@ class CursorSdkEngine(AcpEngineBase):
     ) -> AsyncIterator[InternalEvent]:
         self.require_native_credentials_allowed()
         prompt = await asyncio.to_thread(render_image_prompt, prompt, images)
-        api_key = await asyncio.to_thread(self._api_key)
+        api_key = await asyncio.to_thread(self._account_key, (config_overrides or {}).get('provider_id'))
         if not api_key:
             yield InternalEvent(
                 "done",
@@ -369,28 +380,32 @@ class CursorSdkEngine(AcpEngineBase):
             await get_session_pool(self.ENGINE_ID).discard(lease)
             self._transport_lease = None
 
-    async def test_connection(self) -> dict:
+    async def test_connection(self, cwd="", timeout_seconds=30, config_overrides=None, model=None):
+        from engines.core.base import EngineTestResult
+
+        started = time.monotonic()
         if not await asyncio.to_thread(self.is_installed):
-            return {"ok": False, "message": "cursor-sdk is not installed"}
-        api_key = await asyncio.to_thread(self._api_key)
-        if not api_key:
-            return {"ok": False, "message": "Cursor API Key not configured"}
+            return EngineTestResult(False, "cursor-sdk is not installed", 0)
         try:
+            api_key = await asyncio.to_thread(self._account_key, (config_overrides or {}).get("provider_id"))
+            if not api_key:
+                return EngineTestResult(False, "Cursor API Key not configured", 0)
             from cursor_sdk import AsyncClient
 
-            client = await AsyncClient.launch_bridge(workspace=os.getcwd())
-            try:
-                me = await client.me(api_key=api_key)
-                return {"ok": True, "message": f"Connected as {getattr(me, 'user_email', '') or getattr(me, 'user_first_name', '') or 'Cursor account'}"}
-            finally:
-                await client.aclose()
-        except Exception as exc:
-            return {"ok": False, "message": str(exc)[:300]}
+            async with asyncio.timeout(timeout_seconds):
+                client = await AsyncClient.launch_bridge(workspace=cwd or os.getcwd())
+                try:
+                    await client.me(api_key=api_key)
+                finally:
+                    await client.aclose()
+        except Exception:
+            return EngineTestResult(False, "Cursor account connection failed", round((time.monotonic() - started) * 1000))
+        return EngineTestResult(True, "Cursor account connected", round((time.monotonic() - started) * 1000))
 
-    async def list_models(self, cwd: str | None = None) -> list:
+    async def list_models(self, cwd: str | None = None, provider=None) -> list:
         if not await asyncio.to_thread(self.is_installed):
             return []
-        api_key = await asyncio.to_thread(self._api_key)
+        api_key = await asyncio.to_thread(self._account_key, provider=provider)
         if not api_key:
             return []
         try:

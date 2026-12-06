@@ -316,9 +316,12 @@ def project_http_route_allowed(method: str, path: str,
                 and all(key in ({'project_id','offset'} if _NOTIFICATION_HISTORY.fullmatch(path) else {'project_id'}) for key,_ in query_pairs))
     if path == "/api/engine/quota":
         return (len(query_pairs) == len(dict(query_pairs))
-                and all(key in ("project_id", "refresh") for key, _ in query_pairs)
+                and all(key in ("project_id", "refresh", "engine_id", "provider_id", "include_accounts")
+                        for key, _ in query_pairs)
                 and all(value in ("true", "True", "1", "false", "False", "0")
-                        for key, value in query_pairs if key == "refresh"))
+                        for key, value in query_pairs if key in ("refresh", "include_accounts"))
+                and all(re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", value)
+                        for key, value in query_pairs if key in ("engine_id", "provider_id")))
     if _ENGINE_QUOTA.fullmatch(path):
         return len(query_pairs) == 1
     if path in ("/api/engine/list", "/api/engine/tested-models", "/api/engine/execution/config",

@@ -112,6 +112,8 @@ class _UnifiedCacheEntry:
             status = result.get("status")
             if (status == "ok" and quota is not None) or status in {"unauthenticated", "unsupported"}:
                 self.engines[index] = {**item, "quota": quota if status == "ok" else None}
+                if "collected_at" in result:
+                    self.engines[index]["collected_at"] = result["collected_at"]
                 self.quota_or_barrier_seq[engine_id] = seq
 
 
@@ -171,7 +173,17 @@ class UnifiedQuotaService:
                 state.scope_invalidated_seq[scope_key] = state.seq
                 state.cache.pop(scope_key, None)
 
-    async def get(self, scope_key: tuple[str, ...], collect, *, refresh: bool = False) -> dict:
+    def invalidate_account(self, provider_id: str) -> None:
+        for state in list(self._loops.values()):
+            keys = set(state.cache)
+            keys.update(key for bucket in (state.normal_inflight, state.refresh_inflight) for key, _ in bucket)
+            state.seq += 1
+            for key in keys:
+                if key[-3:-2] == ('account',) and key[-1] == provider_id:
+                    state.scope_invalidated_seq[key] = state.seq
+                    state.cache.pop(key, None)
+
+    async def get(self, scope_key: tuple[str, ...], collect, *, refresh: bool = False, minimum_refresh_age: float = 0) -> dict:
         state = self._state()
         now_mono = self._clock()
         generation = state.generation(scope_key)
@@ -184,15 +196,19 @@ class UnifiedQuotaService:
             current = state.cache.get(scope_key)
             return _snapshot(current if current is not None and current.seq >= entry.seq else entry, cached=False)
 
-        if not refresh:
-            cached = state.cache.get(scope_key)
-            if cached is not None and now_mono < cached.expires_at_mono:
-                return _snapshot(cached, cached=True)
+        cached = state.cache.get(scope_key)
+        if minimum_refresh_age and cached and any(item.get("reason") == "rate_limited" for item in cached.engines):
+            minimum_refresh_age = max(minimum_refresh_age, 60)
+        if cached is not None and (
+            (not refresh and now_mono < cached.expires_at_mono)
+            or (refresh and now_mono < cached.expires_at_mono - self.ttl_seconds + minimum_refresh_age)
+        ):
+            return _snapshot(cached, cached=True)
         bucket = state.refresh_inflight if refresh else state.normal_inflight
         if existing := state.refresh_inflight.get(pending_key):
             return await await_current(state.refresh_inflight, existing)
-        if not refresh and (existing := bucket.get(pending_key)):
-            return await await_current(bucket, existing)
+        if (not refresh or minimum_refresh_age) and (existing := state.normal_inflight.get(pending_key)):
+            return await await_current(state.normal_inflight, existing)
 
         if len(state.normal_inflight) + len(state.refresh_inflight) >= _MAX_PENDING_KEYS:
             raise QuotaBusyError()
@@ -208,7 +224,7 @@ class UnifiedQuotaService:
             if current is not None and started_seq < current.seq:
                 current.reconcile_late_results(engines, started_seq)
                 return current
-            previous_quotas = {item["engine_id"]: item.get("quota") for item in current.engines} if current else {}
+            previous = {item["engine_id"]: item for item in current.engines} if current else {}
             quota_or_barrier_seq = {}
             resolved_engines = []
             for item in engines:
@@ -216,8 +232,11 @@ class UnifiedQuotaService:
                 quota_or_barrier_seq[engine_id] = started_seq
                 if item.get("status") == "unavailable" and item.get("quota") is None:
                     quota_or_barrier_seq[engine_id] = current.quota_or_barrier_seq.get(engine_id, current.seq) if current else 0
-                    if (quota := previous_quotas.get(engine_id)) is not None:
-                        item = {**item, "quota": quota}
+                    prior = previous.get(engine_id, {})
+                    if prior.get("quota") is not None:
+                        item = {**item, "quota": prior["quota"]}
+                        if "collected_at" in prior:
+                            item["collected_at"] = prior["collected_at"]
                 resolved_engines.append(item)
             collected_mono = self._clock()
             collected_wall = self._wall_clock()

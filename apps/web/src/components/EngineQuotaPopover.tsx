@@ -5,9 +5,10 @@ import { engineLabel } from '../engineMeta'
 import type { EngineQuotaWindow, QuotaResult } from '../api/client'
 
 export default function EngineQuotaPopover({ entries, selectedEngine = '', compact, refreshing = false, error = false,
-  alwaysVisible = false, collectedAt, onRefresh }: {
+  alwaysVisible = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
   entries: QuotaResult[]; selectedEngine?: string; compact: boolean; refreshing?: boolean; error?: boolean
   alwaysVisible?: boolean; collectedAt?: number; onRefresh?: () => void
+  selectedProvider?: string; onShowAll?: (all: boolean) => void
 }) {
   const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
@@ -15,13 +16,18 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
   const [position, setPosition] = useState<CSSProperties>()
   const ref = useRef<HTMLSpanElement>(null)
   const uid = useId()
-  const selected = selectedEngine ? entries.find(entry => entry.engine_id === selectedEngine) : undefined
-  const focused = selected || (entries.length === 1 ? entries[0] : undefined)
-  const visible = all || !focused ? entries : [focused]
+  const selected = entries.find(entry => selectedProvider
+    ? entry.provider_id === selectedProvider && (!selectedEngine || entry.engine_id === selectedEngine)
+    : !entry.provider_id && entry.engine_id === selectedEngine)
+  const focused = selected || ((!onShowAll || (!selectedEngine && !selectedProvider)) && entries.length === 1 ? entries[0] : undefined)
+  const visible = all || (!focused && !onShowAll) ? entries : focused ? [focused] : []
+  const changeTab = (value: boolean) => { setAll(value); onShowAll?.(value) }
   const triggerPrimary = selected?.quota?.primary
-  const tabbed = Boolean(focused) && entries.length > 1
-  const tabs = focused ? [
-    { key: 'focused', all: false, label: focused.name || engineLabel(focused.engine_id, t) },
+  const tabbed = Boolean(onShowAll) || (Boolean(focused) && entries.length > 1)
+  const tabs = tabbed ? [
+    { key: 'focused', all: false, label: focused?.name || (onShowAll
+      ? t(selectedProvider ? 'chatInput.quotaShort' : 'chatInput.quotaDefault')
+      : focused ? engineLabel(focused.engine_id, t) : t('chatInput.quotaShort')) },
     { key: 'all', all: true, label: t('chatInput.quotaAll') },
   ] : []
   const moveTab = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -29,11 +35,11 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     event.preventDefault()
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
       : (index + (event.key === 'ArrowLeft' ? tabs.length - 1 : 1)) % tabs.length
-    setAll(tabs[next].all)
+    changeTab(tabs[next].all)
     ref.current?.querySelector<HTMLButtonElement>(`[data-quota-tab="${tabs[next].key}"]`)?.focus()
   }
   const label = triggerPrimary ? t('chatInput.quotaCompact', {remaining: triggerPrimary.remaining_percent}) : t('chatInput.quotaShort')
-  useEffect(() => { setAll(false) }, [selectedEngine])
+  useEffect(() => { setAll(false); onShowAll?.(false) }, [selectedEngine, selectedProvider, onShowAll])
   useLayoutEffect(() => {
     if (!open) return
     const update = () => {
@@ -128,18 +134,24 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
         {tabs.map((tab, index) => <button key={tab.key} id={`${uid}-${tab.key}`} type="button" role="tab" title={tab.label}
           aria-selected={all === tab.all} aria-controls={`${uid}-panel`} tabIndex={all === tab.all ? 0 : -1}
           data-quota-tab={tab.key} {...(tab.all ? { 'data-quota-all': '' } : {})}
-          onClick={() => setAll(tab.all)} onKeyDown={event => moveTab(event, index)}>{tab.label}</button>)}
+          onClick={() => changeTab(tab.all)} onKeyDown={event => moveTab(event, index)}>{tab.label}</button>)}
       </span>}
       <span className="engine-quota-cards" id={`${uid}-panel`} {...(tabbed ? { role: 'tabpanel', 'aria-labelledby': `${uid}-${all ? 'all' : 'focused'}` } : {})}>
         {error && <span className="engine-quota-status" role="status">{t('chatInput.quotaUnavailable')}
           {visible.some(entry => entry.quota) && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
-        {!entries.length && (refreshing || !error) && <span className="engine-quota-status" role="status">{refreshing
+        {!visible.length && (refreshing || !error) && <span className="engine-quota-status" role="status">{refreshing
           ? <><span className="task-status-spinner" />{t('chatInput.quotaLoading')}</> : t('chatInput.quotaEmpty')}</span>}
         {visible.map(entry => {
-          const title = entry.name || engineLabel(entry.engine_id, t)
-          return <span className="engine-quota-card" data-quota-engine={entry.engine_id} key={entry.engine_id}>
+          const updated = entry.collected_at ? new Date(entry.collected_at * 1000) : null
+          const title = entry.name || (onShowAll
+            ? `${engineLabel(entry.engine_id, t)} · ${t('chatInput.quotaDefault')}`
+            : engineLabel(entry.engine_id, t))
+          return <span className="engine-quota-card" data-quota-engine={entry.engine_id} key={entry.provider_id || entry.engine_id}>
           <span className="engine-quota-card-heading"><strong>{title}</strong>
             {entry.quota?.plan_type && <span className="engine-quota-plan">{entry.quota.plan_type}</span>}</span>
+          {updated && all && <time className="engine-quota-updated" dateTime={updated.toISOString()}>
+            {t('chatInput.quotaLastRefresh', {time: updated.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
+          </time>}
           {(entry.status !== 'ok' || !entry.quota) && <span className="engine-quota-status">{failureText(entry)}
             {entry.quota && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
           {entry.quota && <>

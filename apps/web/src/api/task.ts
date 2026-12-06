@@ -278,6 +278,7 @@ export interface CoordinatorEngineSummary {
   supports_mcp?: boolean
   supports_provider: boolean
   provider_protocols: string[]
+  provider_auth_kinds?: string[]
   skill_policy?: string
   supports_controlled_skills?: boolean
 }

@@ -109,3 +109,21 @@ async def test_quota_cancellation_during_launch_does_not_leak_process(monkeypatc
     finish.set()
     await asyncio.gather(task, return_exceptions=True)
     assert processes[0].returncode is not None
+
+
+def test_account_usage_json_preserves_groups_and_ignores_disabled_windows():
+    import json
+
+    from engines.core.antigravity_quota import parse_account_quota
+    report = {'status': 'SUCCESS', 'command': {'name': 'usage', 'data': {'groups': [
+        {'name': 'Gemini', 'buckets': [
+            {'window': 'weekly', 'remaining_fraction': .85, 'reset_time': '1970-01-01T00:00:00Z'},
+            {'window': '5h'},
+        ]},
+        {'name': 'Claude & GPT', 'buckets': [{'window': '5h', 'remaining_fraction': 0}]},
+    ]}}}
+    quota = parse_account_quota(json.dumps(report))
+    assert quota['primary']['remaining_percent'] == 85
+    assert 'resets_at' not in quota['primary']
+    assert len(quota['groups'][0]['windows']) == 1
+    assert quota['groups'][1]['windows'][0]['remaining_percent'] == 0
