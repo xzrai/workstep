@@ -1437,7 +1437,8 @@ export const deDE: Messages = {
     statusContext: "Kontext",
     statusEnabled: "Aktiviert",
     statusDisabled: "Deaktiviert",
-    quotaResetUnknown: "Unbekannt",
+    quotaResetsIn: 'Reset in {duration}',
+    quotaResetsSoon: 'Reset in weniger als 1 Min.',
   },
   settings: {
     "remoteAccessTitle": "Fernzugriff",

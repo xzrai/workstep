@@ -12,6 +12,7 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
 }) {
   const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
+  const [now, setNow] = useState(Date.now)
   const [all, setAll] = useState(false)
   const [position, setPosition] = useState<CSSProperties>()
   const ref = useRef<HTMLSpanElement>(null)
@@ -21,6 +22,13 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     : !entry.provider_id && entry.engine_id === selectedEngine)
   const focused = selected || ((!onShowAll || (!selectedEngine && !selectedProvider)) && entries.length === 1 ? entries[0] : undefined)
   const visible = all || (!focused && !onShowAll) ? entries : focused ? [focused] : []
+  const showCountdown = (inline || open) && visible.some(entry => entry.quota)
+  useEffect(() => {
+    if (!showCountdown) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000)
+    return () => window.clearInterval(timer)
+  }, [showCountdown])
   const changeTab = (value: boolean) => { setAll(value); onShowAll?.(value) }
   const triggerPrimary = selected?.quota?.primary
   const tabbed = Boolean(onShowAll) || (Boolean(focused) && entries.length > 1)
@@ -84,8 +92,19 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
   }, [open])
   if (!alwaysVisible && !entries.length) return null
   const collectedDate = collectedAt === undefined ? null : new Date(collectedAt * 1000)
-  const resetText = (reset?: number | null) => reset
-    ? t('chatInput.quotaReset', {reset: new Date(reset * 1000).toLocaleString(locale)}) : t('chatInput.quotaResetUnknown')
+  const resetCountdown = (reset?: number | null) => {
+    if (!reset || !Number.isFinite(reset) || reset * 1000 <= now) return null
+    const minutes = Math.floor((reset * 1000 - now) / 60_000)
+    const units = [
+      [Math.floor(minutes / 1440), 'datetime.day'],
+      [Math.floor(minutes / 60) % 24, 'datetime.hour'],
+      [minutes % 60, 'datetime.minute'],
+    ] as const
+    const duration = units.filter(([value]) => value > 0).map(([value, unit]) => `${value}${t(unit)}`).join(' ')
+    return <span className="engine-quota-reset" title={t('chatInput.quotaReset', {reset: new Date(reset * 1000).toLocaleString(locale)})}>
+      {duration ? t('chatInput.quotaResetsIn', {duration}) : t('chatInput.quotaResetsSoon')}
+    </span>
+  }
   const windowLabel = (window: EngineQuotaWindow) => window.label
     || (window.kind === 'weekly' || window.window_duration_mins === 10080 ? t('chatInput.quotaWeekly')
       : window.kind === 'five-hour' || window.window_duration_mins === 300 ? t('chatInput.quotaFiveHour')
@@ -103,8 +122,10 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
   const windowRow = (window: EngineQuotaWindow, index: number) => <span className="engine-quota-window" key={index}>
     <span className="engine-quota-window-info">
       <span>{windowLabel(window)}</span>
-      <span className="engine-quota-reset" title={resetText(window.resets_at)}>{resetText(window.resets_at)}</span>
-      <strong>{window.remaining_percent}%</strong>
+      <span className="engine-quota-window-value">
+        {resetCountdown(window.resets_at)}
+        <strong>{window.remaining_percent}%</strong>
+      </span>
     </span>
     <span className="engine-quota-meter" role="progressbar" aria-label={windowLabel(window)}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.remaining_percent}>
@@ -149,10 +170,11 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
           </span>)}
           {entry.quota.credits && <span className="engine-quota-balance">{entry.quota.credits.unlimited ? t('chatInput.quotaCreditsUnlimited')
             : t('chatInput.quotaCredits', {balance: [entry.quota.credits.balance, entry.quota.credits.unit].filter(Boolean).join(' ')})}</span>}
-          {entry.quota.individual_limit && <span className="engine-quota-balance">{t('chatInput.quotaIndividual', {
+          {entry.quota.individual_limit && <span className="engine-quota-balance">{resetCountdown(entry.quota.individual_limit.resets_at)}
+            {t('chatInput.quotaIndividual', {
             used: entry.quota.individual_limit.used, limit: entry.quota.individual_limit.limit,
             remaining: entry.quota.individual_limit.remaining_percent,
-          })}<span className="engine-quota-reset">{resetText(entry.quota.individual_limit.resets_at)}</span></span>}
+          })}</span>}
         </>}
       </span>
     })}

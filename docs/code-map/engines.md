@@ -242,5 +242,5 @@ Codex SDK 的 MCP 确认由 `engines/codex_sdk.py::_ask_user_input` 处理。默
 
 - `engines/provider_accounts.py` 定义适配器认证声明和稳定的供应商目录。`api/provider.py` 从已安装引擎汇总创建类型并保存脱敏记录，`core/registry.py` 发布兼容的认证类型。`api/engine_login.py` 与 `services/engine_login.py` 按认证类型和供应商 ID 管理登录请求，Codex CLI 与 SDK 共用账号目录。模型查询和运行通过现有 `provider_id` 选择原生账号。
 - `services/provider_quota.py` 采集当前项和全部额度并复用 `UnifiedQuotaService`。缓存按授权范围与供应商 ID 隔离，同一具名 Codex 账号跨 CLI／SDK 去重。Web `ProviderSettings`、`ChatInputUsage` 与 `EngineQuotaPopover` 复用接口，工作区代理继续检查项目范围。
-- Web `ProviderSettings.tsx` 打开列表时读取统一额度接口的缓存，按供应商 ID 将当前额度、最近查询时间和刷新操作直接显示在卡片中。共享额度内容由 `EngineQuotaPopover.tsx` 渲染。供应商保存的模型数量由 `ProviderSavedModels.tsx` 显示。回归见 `providerSavedModels.test.tsx`。
+- Web `ProviderSettings.tsx` 打开列表时读取统一额度接口的缓存，按供应商 ID 将当前额度、最近查询时间和刷新操作直接显示在卡片中。共享额度内容由 `EngineQuotaPopover.tsx` 渲染，供应商卡片与聊天浮层都把重置倒计时显示在剩余额度百分比之前。浮层打开或行内卡片可见时更新倒计时，绝对重置时间保留在悬停提示中。供应商保存的模型数量由 `ProviderSavedModels.tsx` 显示。回归见 `providerSavedModels.test.tsx`。
 - 验证入口为 `test_provider_accounts.py`、`test_codex_login.py`、`test_custom_engines.py` 的具名账号注册回归、Gateway `test_workspace_scope.py`，以及 Web `providerEditorDialog.test.tsx` 和 `chatInputUsage.test.tsx`。

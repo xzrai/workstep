@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "495a708ffa82f5427bfcb4c0969a45a032583825cf67b8fae904ebcb3bcbbfb8",
+  "revision": "aad8ac1f7e256e706c4cf07360f642ad98fe39cc70aec61e0e4d11037b255776",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -3424,7 +3424,8 @@
     "chatInput.contextToolsTop": "工具用量 Top 5",
     "chatInput.quotaRemaining": "额度剩余 {remaining}%",
     "chatInput.quotaDetail": "额度已用 {used}%，重置时间：{reset}",
-    "chatInput.quotaResetUnknown": "未知",
+    "chatInput.quotaResetsIn": "{duration}后重置",
+    "chatInput.quotaResetsSoon": "不到 1 分钟后重置",
     "chatInput.quotaCompact": "额度 {remaining}%",
     "chatInput.quotaShort": "额度",
     "chatInput.quotaAll": "全部",

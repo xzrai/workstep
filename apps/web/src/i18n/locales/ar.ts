@@ -1437,7 +1437,8 @@ export const ar: Messages = {
     statusContext: "السياق",
     statusEnabled: "مفعّل",
     statusDisabled: "غير مفعّل",
-    quotaResetUnknown: "غير معروف",
+    quotaResetsIn: 'إعادة الضبط بعد {duration}',
+    quotaResetsSoon: 'إعادة الضبط خلال أقل من دقيقة',
   },
   settings: {
     "remoteAccessTitle": "الوصول عن بُعد",
