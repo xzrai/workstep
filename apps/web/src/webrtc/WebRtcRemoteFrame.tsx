@@ -158,12 +158,6 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     const isAutoReconnect = Boolean(options?.isAutoReconnect)
     if (!deviceId || !validWebRtcPairKey(trimmed)) return
 
-    const beginReconnect = () => {
-      const startedAt = performance.now()
-      setReconnectTiming(current => current && current.endedAt === undefined ? current : { startedAt })
-      setPhase('reconnecting')
-    }
-
     manualDisconnectedRef.current = false
     reconnectStoppedRef.current = false
     clearReconnectTimer()
@@ -180,8 +174,10 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     } else {
       teardownTransport()
     }
-    if (hasConnectedRef.current) beginReconnect()
-    else setPhase('connecting')
+    if (hasConnectedRef.current) {
+      setReconnectTiming({ startedAt: performance.now() })
+      setPhase('reconnecting')
+    } else setPhase('connecting')
     useWebRtcConnectionStore.setState((prev) => ({
       connected: false,
       reconnecting: hasConnectedRef.current,
@@ -220,7 +216,9 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         return
       }
       autoRetryCountRef.current = retryIdx + 1
-      beginReconnect()
+      const startedAt = performance.now()
+      setReconnectTiming(current => current && current.endedAt === undefined ? current : { startedAt })
+      setPhase('reconnecting')
       setProgress(null)
       useWebRtcConnectionStore.setState((prev) => ({
         connected: false,

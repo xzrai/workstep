@@ -191,7 +191,7 @@ Android `MainActivity.java::rememberPage` 按 P2P 设备保存会话或任务详
 
 原型预览顶层覆盖由 `data/prototype-editor.js::syncOverlay` 持有：原生模态 dialog 打开时将预览辅助层移入活动 dialog，使用手动非模态 popover 提升绘制层级，避免 inert、transform 与裁切阻断圈选；弹窗关闭后恢复页面覆盖层。圈选仅扫描活动弹窗的内部元素，排除背后的页面，普通点选与右键菜单共用此覆盖层。验证 `scripts/check-prototype-region.mjs`（原生模态弹窗、变换坐标、Esc 不关闭弹窗、关闭后回到页面），截图 `tmp/prototype-region/modal-selected.png`。
 
-文件对比弹窗标题路径由 `components/git/GitDiffDialog.tsx` 复用 `CopyablePath`，点击复制完整路径并显示成功／失败状态，切换文件清除旧反馈；不新增 API。行为测试：`apps/web/tests/gitDiffDialog.test.tsx`、`previewPathCopy.test.tsx`。
+文件预览、任务产物预览、项目目录浏览及 Git 文件对比弹窗的标题路径共用 `components/CopyablePath.tsx`。移动端溢出路径复用 `MarqueeText` 自动滚动，减少动态效果时换行显示。点击复制完整路径并显示成功／失败状态，切换文件清除旧反馈。项目接入与目录设置共用的 `DirectoryBrowser` 在移动端换行显示当前目录。行为测试：`apps/web/tests/previewPathCopy.test.tsx`、`gitDiffDialog.test.tsx`、`directoryBrowser.test.tsx`。
 
 原型文件目录的打开入口始终渲染；`PrototypeFiles` 缺少全局项目缓存时复用 `projectStore.fetchProjects` 去重加载，原始目录优先取 `source_root`，旧响应由打开时原始入口与初始相对路径推导，独立数据目录不猜测物理路径。`PrototypeEditor.applyWork` 在轮询／编辑／撤销响应中保留初始入口 `path`，避免切换后丢失推导依据。无法确定目录时禁用入口并给出简短状态，不回退打开项目根目录。回归 `prototypeFiles.test.tsx`（缺缓存、旧响应、明确失败）、`prototypeEditor.test.tsx`（经过编辑后旧响应仍可打开）。
 

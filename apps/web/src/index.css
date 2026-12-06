@@ -2637,8 +2637,7 @@ details[open] > summary > .process-trace-chevron {
   gap: 1px;
 }
 
-.file-preview-dialog-heading strong,
-.file-preview-dialog-heading span {
+.file-preview-dialog-heading > strong {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2652,11 +2651,6 @@ details[open] > summary > .process-trace-chevron {
   color: var(--fg);
   font-size: calc(13px * var(--font-scale));
   font-weight: 600;
-}
-
-.file-preview-dialog-heading span {
-  color: var(--meta);
-  font-size: calc(11px * var(--font-scale));
 }
 
 .file-preview-dialog-close {
@@ -2757,8 +2751,8 @@ details[open] > summary > .process-trace-chevron {
   gap: 1px;
 }
 
-.project-directory-dialog-heading strong,
-.project-directory-dialog-heading span {
+.project-directory-dialog-heading > strong,
+.project-directory-dialog-heading > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2769,7 +2763,7 @@ details[open] > summary > .process-trace-chevron {
   font-weight: 600;
 }
 
-.project-directory-dialog-heading span {
+.project-directory-dialog-heading > span {
   color: var(--meta);
   font-size: calc(11px * var(--font-scale));
 }

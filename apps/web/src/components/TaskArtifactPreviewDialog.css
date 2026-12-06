@@ -28,6 +28,23 @@
 
 @media (max-width: 1023px) {
   .task-artifact-preview-backdrop { padding: 8px; }
+  .task-artifact-preview-header.dialog-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: var(--space-1);
+  }
+  .task-artifact-preview-heading { display: contents; }
+  .task-artifact-preview-title {
+    grid-row: 1;
+    grid-column: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .task-artifact-preview-heading > .copyable-path { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
+  .task-artifact-preview-header > button { grid-row: 1; }
+  .task-artifact-preview-header > button:last-child { grid-column: 3; }
+
   .task-artifact-preview-dialog {
     width: 100%;
     max-width: 100%;
