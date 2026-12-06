@@ -496,7 +496,7 @@ class CodexSDKNotificationMapper:
                     context_window = getattr(usage, "model_context_window", None)
                     if context_window is None:
                         context_window = getattr(usage, "modelContextWindow", None)
-                usage_event = usage_update_event(raw, size=context_window)
+                usage_event = usage_update_event(raw, size=context_window, context_snapshot=is_context_snapshot)
                 reasoning = getattr(source, "reasoning_output_tokens", None)
                 if isinstance(reasoning, (int, float)):
                     usage_event.data["reasoning_output_tokens"] = int(reasoning)

@@ -105,7 +105,7 @@ class ACPEventMapper:
                     "amount": update.cost.amount,
                     "currency": update.cost.currency,
                 }
-            event = usage_update_event(usage, used=update.used, size=update.size)
+            event = usage_update_event(usage, used=update.used, size=update.size, context_snapshot=True)
             event.data["context_window"] = update.size
             return event
         if isinstance(update, schema.SessionInfoUpdate):

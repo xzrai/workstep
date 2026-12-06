@@ -93,6 +93,22 @@ The native equivalent is `workstep_remember_digital_person_rule` with
 Report success only when `saved: true`. If `added: false`, the same rule is
 already in standing memory. The rule appears in the profile's Memory document.
 
+`get` returns the complete Memory document in `standing_agreements`.
+`set` replaces the entire document. To clear it, pass `--content ''`.
+For a targeted edit, read the document first and preserve unrelated text.
+Use `remember` to append one rule.
+
+```bash
+uv run --no-sync --directory "$WORKSTEP_DAEMON_DIR" python -m cli digital-hub standing-memory get --json
+uv run --no-sync --directory "$WORKSTEP_DAEMON_DIR" python -m cli digital-hub standing-memory set --content "Show me a prototype before presenting a proposal." --json
+uv run --no-sync --directory "$WORKSTEP_DAEMON_DIR" python -m cli digital-hub standing-memory set --content '' --json
+```
+
+Native equivalents are `workstep_get_digital_hub_standing_memory` and
+`workstep_update_digital_hub_standing_memory`. For replacement, supply
+`standing_agreements` and `confirm: "yes"`. An empty string clears the document.
+Changes take effect the next time the hub builds its system prompt.
+
 For a reminder or a request to act later, follow [Schedules](schedules.md) to
 create a session schedule. Ask for any missing execution time. Only standing
 agreements go into the profile's Memory document.

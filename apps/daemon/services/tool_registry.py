@@ -36,6 +36,7 @@ class WorkstepTool:
     path_params: tuple[str, ...] = ()
     query_params: tuple[str, ...] = ()
     body_params: tuple[str, ...] = ()
+    blank_body_params: tuple[str, ...] = ()
 
     def example(self) -> str:
         """A JSON example of calling this tool."""
@@ -183,6 +184,21 @@ WORKSTEP_TOOLS: list[WorkstepTool] = [
         parameters={"rule": {"type": "string", "description": "One enduring rule, on one line."}},
         required=("rule",), body_params=("rule",),
         read_only=False, side_effect="Append the rule to the host's standing memory",
+    ),
+    WorkstepTool(
+        name="workstep_get_digital_hub_standing_memory",
+        description="Read the complete host standing memory used in the digital hub system prompt.",
+        method="GET", path="/api/digital-person/standing-memory",
+        read_only=True,
+    ),
+    WorkstepTool(
+        name="workstep_update_digital_hub_standing_memory",
+        description="Replace the complete host standing memory used in the digital hub system prompt.",
+        method="PUT", path="/api/digital-person/standing-memory",
+        parameters={"standing_agreements": {"type": "string", "description": "Complete replacement text; empty clears it."}},
+        required=("standing_agreements",), body_params=("standing_agreements",),
+        blank_body_params=("standing_agreements",),
+        read_only=False, side_effect="Replace the complete host standing memory",
     ),
     WorkstepTool(
         name="workstep_check_digital_person",
@@ -597,7 +613,7 @@ WORKSTEP_TOOLS: list[WorkstepTool] = [
         required=('project_id', 'task_id', 'experience'), read_only=False,
         side_effect='Save supplied experience to project Memory and archive. experience must be supplied; empty is allowed only for a saved no-experience draft. Requires authorization for both saving and archiving.',
         path_params=('task_id',), query_params=('project_id',),
-        body_params=('experience', 'locale', 'notify'),
+        body_params=('experience', 'locale', 'notify'), blank_body_params=('experience',),
     ),
     WorkstepTool(
         name="workstep_send_step_message",
@@ -1121,8 +1137,7 @@ class WorkstepClient:
         missing = [
             key for key in tool.required
             if (not args.get(key) or str(args[key]).strip() == "")
-            and not (tool.name == "workstep_confirm_archive_experience"
-                     and key == "experience" and isinstance(args.get(key), str))
+            and not (key in tool.blank_body_params and isinstance(args.get(key), str))
         ]
         if missing:
             return {
@@ -1231,11 +1246,9 @@ class WorkstepClient:
         body = {
             key: args.pop(key)
             for key in tool.body_params
-            if key in args and args[key] not in (None, "")
+            if key in args and (args[key] not in (None, "")
+                                or key in tool.blank_body_params and args[key] == "")
         }
-        # An empty experience confirms a saved no-experience draft.
-        if tool.name == "workstep_confirm_archive_experience" and arguments.get("experience") == "":
-            body["experience"] = ""
         if tool.name == "workstep_run_task":
             body.setdefault("prompt", "")
         if tool.name == "workstep_archive_chat_session":

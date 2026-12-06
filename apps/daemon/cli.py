@@ -297,6 +297,12 @@ def build_parser() -> argparse.ArgumentParser:
     remember = person_sub.add_parser('remember', help='append an explicitly requested standing agreement')
     remember.add_argument('--rule', required=True, help='one enduring rule on a single line')
     add_json(remember)
+    standing_memory = person_sub.add_parser('standing-memory', help='read or replace the complete standing memory')
+    standing_memory_sub = standing_memory.add_subparsers(dest='standing_memory_action', required=True)
+    add_json(standing_memory_sub.add_parser('get', help='read the complete standing memory'))
+    standing_memory_set = standing_memory_sub.add_parser('set', help='replace the complete standing memory')
+    standing_memory_set.add_argument('--content', required=True, help='complete replacement text; empty string clears it')
+    add_json(standing_memory_set)
     add_json(person_sub.add_parser('check', help='trigger one companion reflection in the background and return immediately'))
     add_json(person_sub.add_parser('stop', help='stop the active companion assessment cycle'))
     delegations = person_sub.add_parser('delegations', help='list recent delegations or read one by ID')
@@ -787,6 +793,11 @@ async def _dispatch(args: argparse.Namespace, client: WorkstepClient | None = No
             return await client.call('workstep_get_digital_hub_info', {})
         if args.subcommand == 'remember':
             return await client.call('workstep_remember_digital_person_rule', {'rule': args.rule, 'confirm': 'yes'})
+        if args.subcommand == 'standing-memory':
+            if args.standing_memory_action == 'get':
+                return await client.call('workstep_get_digital_hub_standing_memory', {})
+            return await client.call('workstep_update_digital_hub_standing_memory',
+                                     {'standing_agreements': args.content, 'confirm': 'yes'})
         if args.subcommand == 'check':
             return await client.call('workstep_check_digital_person', {'background': True, 'confirm': 'yes'})
         if args.subcommand == 'stop':

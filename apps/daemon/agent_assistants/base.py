@@ -1332,7 +1332,7 @@ class AssistantRuntime:
             kwargs["system_prompt_each_turn"] = True
         return kwargs
 
-    def _record_successful_turn_context(self, session: AssistantSession, message: dict) -> None:
+    def _record_successful_turn_context(self, session: AssistantSession, message: dict, *, events=()) -> None:
         pass
 
     async def _after_assistant_reply(self, session, turn_id: str, message: dict, *, events: list) -> str | None:
@@ -1910,6 +1910,7 @@ class AssistantRuntime:
                         self._build_rebuild_prompt,
                         session,
                     )
+                    system_prompt = await asyncio.to_thread(self._engine_system_prompt, session)
                     invoke_kwargs.pop("system_prompt", None)
                     invoke_kwargs.pop("system_prompt_each_turn", None)
                     invoke_kwargs.update(self._turn_system_prompt_kwargs(session, system_prompt, rebuilding=True))
@@ -2022,7 +2023,7 @@ class AssistantRuntime:
                     active_message[0],
                     {"type": "status", "data": {"status": "succeeded"}},
                 )
-                self._record_successful_turn_context(session, active_message[0])
+                self._record_successful_turn_context(session, active_message[0], events=_events or journaled_events)
                 # 终态对外可见之前先落库最终快照：否则客户端可能在
                 # message_completed / status=completed 之后、最终 save 之前
                 # 读历史，拿到缺 engine_session_id 或旧消息的快照。

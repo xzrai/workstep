@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from api.project_scope import require_catalog_project
+from api.workspace_access import require_host_workspace
 from services import digital_person as service
 from services.digital_person import DigitalPersonProfile
 from services.wake_audio import wake_audio
@@ -26,6 +27,11 @@ from api.digital_browser_panel import router as browser_panel_router
 router.include_router(browser_panel_router)
 
 
+async def _publish_profile_change():
+    from main import event_bus
+    await event_bus.publish({'type': 'CUSTOM', 'name': 'workstep.digital_person_changed', 'value': {}})
+
+
 @router.get("", response_model=DigitalPersonProfile)
 async def get_profile():
     return await asyncio.to_thread(service.get_profile)
@@ -35,8 +41,7 @@ async def get_profile():
 async def save_profile(profile: DigitalPersonProfile):
     try:
         saved = await asyncio.to_thread(service.save_profile, profile)
-        from main import event_bus
-        await event_bus.publish({'type':'CUSTOM', 'name':'workstep.digital_person_changed', 'value':{}})
+        await _publish_profile_change()
         return saved
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -52,7 +57,30 @@ async def remember(draft: service.StandingMemoryDraft):
         raise HTTPException(409, str(exc)) from exc
     except OSError as exc:
         raise HTTPException(503, "Unable to save standing memory. Please retry.") from exc
+    if added:
+        await _publish_profile_change()
     return {"saved": True, "added": added}
+
+
+class StandingMemoryUpdate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    standing_agreements: service.StandingMemoryText
+
+
+@router.get("/standing-memory", dependencies=[Depends(require_host_workspace)])
+async def get_standing_memory(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"standing_agreements": (await asyncio.to_thread(service.get_profile)).standing_agreements}
+
+
+@router.put("/standing-memory", dependencies=[Depends(require_host_workspace)])
+async def update_standing_memory(update: StandingMemoryUpdate):
+    try:
+        await asyncio.to_thread(service.replace_standing_memory, update.standing_agreements)
+    except OSError as exc:
+        raise HTTPException(503, "Unable to save standing memory. Please retry.") from exc
+    await _publish_profile_change()
+    return {"saved": True, "standing_agreements": update.standing_agreements}
 
 
 @router.get('/identity')
@@ -69,8 +97,7 @@ async def update_identity_setup(command: service.IdentitySetupCommand):
         raise HTTPException(409, str(exc)) from exc
     except OSError as exc:
         raise HTTPException(503, 'Unable to save identity setup. Please retry.') from exc
-    from main import event_bus
-    await event_bus.publish({'type':'CUSTOM', 'name':'workstep.digital_person_changed', 'value':{}})
+    await _publish_profile_change()
     return result
 
 

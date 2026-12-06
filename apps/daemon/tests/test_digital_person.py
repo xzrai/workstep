@@ -110,6 +110,39 @@ async def test_legacy_standing_agreements_migrate_without_losing_content(setup, 
             assert response.json()['standing_agreements'] == agreements
 
 
+async def test_standing_memory_can_be_read_and_replaced(setup, monkeypatch):
+    import main
+    from unittest.mock import AsyncMock
+
+    app, service = setup
+    published = AsyncMock()
+    monkeypatch.setattr(main, 'event_bus', SimpleNamespace(publish=published))
+    old = {'enabled': True, 'name': '小研', 'conversation_rules': '旧画像和约定'}
+    service.config_store.set('digital_person', old)
+    path = '/api/digital-person/standing-memory'
+    async with AsyncClient(transport=ASGITransport(app), base_url='http://test') as client:
+        response = await client.get(path)
+        assert response.json() == {'standing_agreements': old['conversation_rules']}
+        assert response.headers['Cache-Control'] == 'no-store'
+        for invalid in ({}, {'standing_agreements': None}, {'standing_agreements': 'x' * 8001}):
+            assert (await client.put(path, json=invalid)).status_code == 422
+        published.assert_not_awaited()
+
+        for content in ('  ## 修订后的画像\n\n- 新约定\n', ''):
+            response = await client.put(path, json={'standing_agreements': content})
+            assert response.status_code == 200
+            assert response.json() == {'saved': True, 'standing_agreements': content}
+            service.config_store.invalidate()
+            assert (await client.get(path)).json() == {'standing_agreements': content}
+            assert service.config_store.get('digital_person') == {
+                'enabled': True, 'name': '小研', 'standing_agreements': content,
+            }
+
+        assert published.await_count == 2
+        for call in published.await_args_list:
+            assert call.args == ({'type': 'CUSTOM', 'name': 'workstep.digital_person_changed', 'value': {}},)
+
+
 async def test_personal_check_interval_and_standing_agreements(setup, monkeypatch):
     from services import customization_workspace
     app, service = setup
@@ -151,9 +184,18 @@ async def test_standing_memory_append_preserves_profile_and_deduplicates(setup, 
         assert (await client.get('/api/digital-person')).json() == saved
 
 
-async def test_standing_memory_slow_save_and_failed_write(setup, monkeypatch):
+@pytest.mark.parametrize(('method', 'body'), [
+    ('POST', {'rule': '先看原型'}),
+    ('PUT', {'standing_agreements': '新约定'}),
+])
+async def test_standing_memory_slow_save_and_failed_write(setup, monkeypatch, method, body):
     app, service = setup
-    service.save_profile(service.DigitalPersonProfile(enabled=True))
+    import main
+    from unittest.mock import AsyncMock
+
+    published = AsyncMock()
+    monkeypatch.setattr(main, 'event_bus', SimpleNamespace(publish=published))
+    service.save_profile(service.DigitalPersonProfile(enabled=True, standing_agreements='旧约定'))
     entered, release = threading.Event(), threading.Event()
     def fail_write():
         entered.set()
@@ -161,14 +203,15 @@ async def test_standing_memory_slow_save_and_failed_write(setup, monkeypatch):
         raise OSError('disk full')
     monkeypatch.setattr(service.config_store, '_save', fail_write)
     async with AsyncClient(transport=ASGITransport(app), base_url='http://test') as client:
-        pending = asyncio.create_task(client.post('/api/digital-person/standing-memory', json={'rule': '先看原型'}))
+        pending = asyncio.create_task(client.request(method, '/api/digital-person/standing-memory', json=body))
         try:
             assert await asyncio.to_thread(entered.wait, 2)
             assert (await asyncio.wait_for(client.get('/health'), .5)).status_code == 200
         finally:
             release.set()
         assert (await pending).status_code == 503
-        assert (await client.get('/api/digital-person')).json()['standing_agreements'] == ''
+        assert (await client.get('/api/digital-person')).json()['standing_agreements'] == '旧约定'
+        published.assert_not_awaited()
 
 
 @pytest.mark.parametrize('endpoint', ['/api/digital-person', '/api/digital-person/voice-wake'])
@@ -203,6 +246,9 @@ async def test_project_identity_cannot_manage_host(setup, source):
             assert (await client.get("/api/digital-person")).status_code == 403
             assert (await client.put("/api/digital-person", json={})).status_code == 403
             assert (await client.post("/api/digital-person/standing-memory", json={'rule': '先看原型'})).status_code == 403
+            assert (await client.get('/api/digital-person/standing-memory')).status_code == 403
+            assert (await client.put('/api/digital-person/standing-memory',
+                                     json={'standing_agreements': ''})).status_code == 403
             assert (await client.get("/api/digital-person/voice-wake")).status_code == 403
             assert (await client.get("/api/digital-person/voice-wake/audio")).status_code == 403
             assert (await client.put("/api/digital-person/voice-wake", json={})).status_code == 403
@@ -354,6 +400,116 @@ async def test_identity_reaches_engine_changes_on_resume_and_does_not_pollute_se
     assert 'Digital hub mode is disabled' in calls[-1] and 'IDENTITY UPDATED' not in calls[-1]
 
 
+@pytest.mark.parametrize('engine', ['codex_sdk', 'codex'])
+async def test_main_session_refreshes_standing_memory_on_resume(chat_module, monkeypatch, engine):
+    import main
+    from api.digital_person import router
+    from engines.codex import CodexEngine
+    from engines.codex_sdk import CodexSDKEngine
+    from engines.core.events import compacted_event, usage_update_event
+    from services import customization_workspace, digital_person
+    from services.digital_person_runtime import read_state, write_state
+    from tests.test_chat_role_binding import send
+    from tests.test_chat_session import FakeEngine, _wait_turn
+
+    module, bus, manager, project, store = chat_module
+    monkeypatch.setattr(digital_person, 'config_store', store)
+    monkeypatch.setattr(main, 'event_bus', bus)
+    monkeypatch.setattr(customization_workspace, 'is_default_workspace', lambda p: p.id == project.id)
+    monkeypatch.setattr(FakeEngine, 'supports_resume', True)
+    digital_person.save_profile(digital_person.DigitalPersonProfile(enabled=True, standing_agreements='INITIAL MEMORY'))
+    sid = module.create_session(project.id, engine=engine)['id']
+
+    def register_main(_project):
+        state = read_state(project.id)
+        state['main_session_id'] = sid
+        write_state(project.id, state)
+
+    await manager.run_db(project.id, register_main)
+    notices = bus.subscribe(lambda event: event.get('name') == 'workstep.digital_person_changed')
+    calls = []
+    reported_events = []
+    initial_sent, finish_initial = asyncio.Event(), asyncio.Event()
+    adapter = CodexSDKEngine() if engine == 'codex_sdk' else CodexEngine()
+
+    async def invoke(session, turn, callback, engine, model, cwd, prompt, session_id, **kwargs):
+        each_turn = kwargs.get('system_prompt_each_turn', False)
+        prepared = await adapter._prepare_prompt_input(
+            {'prompt': prompt, 'session_id': session_id}, kwargs.get('system_prompt'), each_turn=each_turn,
+        )
+        actual_input = adapter._prompt_input_event(prepared)
+        calls.append((session_id, prepared.get('system_prompt') or prepared['prompt'], each_turn))
+        await callback(actual_input)
+        if session_id is None:
+            initial_sent.set()
+            await asyncio.wait_for(finish_initial.wait(), 3)
+        for event in reported_events:
+            await callback(event)
+        return '完成', [event.to_dict() for event in reported_events], 'same-native-thread'
+
+    monkeypatch.setattr(module, '_invoke_with_idle_watchdog', invoke)
+    app = FastAPI()
+    app.include_router(router)
+    path = '/api/digital-person/standing-memory'
+
+    async def turn(key, *events, refresh=False):
+        reported_events[:] = events
+        assert await send(module, project, sid, key) == 'completed'
+        native_thread, prompt, each_turn = calls[-1]
+        assert native_thread == (None if key == 'initial' else 'same-native-thread')
+        assert each_turn is refresh
+        if not refresh:
+            assert '<standing_agreements>' not in prompt
+        return prompt
+
+    def usage(used, size=None, *, exact=True):
+        return usage_update_event({}, used=used, size=size, context_snapshot=exact)
+
+    async with AsyncClient(transport=ASGITransport(app), base_url='http://test') as client:
+        initial = asyncio.create_task(turn('initial', refresh=True))
+        try:
+            await asyncio.wait_for(initial_sent.wait(), 2)
+            assert (await client.post(path, json={'rule': 'APPENDED MEMORY'})).json()['added']
+            assert notices.get_nowait()['value'] == {}
+        finally:
+            finish_initial.set()
+            initial_prompt = await initial
+        assert 'INITIAL MEMORY' in initial_prompt and 'APPENDED MEMORY' not in initial_prompt
+        appended = await turn('append', refresh=True)
+        assert 'INITIAL MEMORY' in appended and 'APPENDED MEMORY' in appended
+
+        assert (await client.put(path, json={'standing_agreements': 'NEW MEMORY'})).status_code == 200
+        assert notices.get_nowait()['value'] == {}
+        updated = await turn('replace', refresh=True)
+        assert 'NEW MEMORY' in updated
+        assert 'INITIAL MEMORY' not in updated and 'APPENDED MEMORY' not in updated
+
+        await turn('below', usage(59, 100))
+        await turn('untrusted', usage(900), usage(90, 100, exact=False), usage(101, 100))
+        if engine == 'codex_sdk':
+            await turn('hit', usage(60, 100))
+            assert 'NEW MEMORY' in await turn('refresh', usage(80, 100), refresh=True)
+            await turn('still-high', usage(70, 100))
+        reported_events[:] = [compacted_event()]
+        compact = await manager.run_db(project.id, lambda _: module.submit_message(
+            project.id, sid, '/compact', 'compact-1', schedule=False,
+        ))
+        module.start_queued_turn(compact.turn_id)
+        assert await _wait_turn(module, compact.turn_id) == 'completed'
+        assert calls[-1][:2] == ('same-native-thread', '/compact')
+        assert 'NEW MEMORY' in await turn('after-compaction', usage(20, 100), refresh=True)
+        if engine == 'codex_sdk':
+            await turn('hit-again', usage(60, 100))
+            assert 'NEW MEMORY' in await turn('refresh-again', refresh=True)
+            await turn('no-repeat')
+
+        assert (await client.put(path, json={'standing_agreements': ''})).status_code == 200
+        assert notices.get_nowait()['value'] == {}
+        cleared = await turn('clear', refresh=True)
+        assert 'NEW MEMORY' not in cleared
+        assert '<standing_agreements>' not in cleared
+
+
 async def test_host_config_is_independent_of_retired_install_capability(setup, monkeypatch):
     import main
     from services.gateway_client.policy import ManagedPolicyCache
@@ -365,6 +521,9 @@ async def test_host_config_is_independent_of_retired_install_capability(setup, m
             response = await client.get('/api/digital-person')
             assert response.status_code == 200
             assert (await client.put('/api/digital-person', json=response.json())).status_code == 200
+            path = '/api/digital-person/standing-memory'
+            assert (await client.put(path, json={'standing_agreements': '新约定'})).status_code == 200
+            assert (await client.get(path)).json() == {'standing_agreements': '新约定'}
 
 
 async def test_voice_wake_draft_persists_without_claiming_listener(setup):

@@ -676,6 +676,10 @@ yield InternalEvent("status", {"status": "done"})
 - Pydantic AI：从压缩后的当前消息历史估算 `used`，窗口由实际模型解析；这与 run 累计 usage 分开。
 - Codex CLI、Qoder SDK、DeepSeek Harness、OpenClaw：当前只有 Token 统计时不补 `size`，直到接入可验证的当前快照来源。
 
+数字中枢会话以 `usage_update.data.context_snapshot` 标记可靠样本。Codex SDK 使用 `last.total_tokens/model_context_window`，Claude Agent SDK 使用 `get_context_usage()` 返回的 `totalTokens/rawMaxTokens`，原生 ACP 与 Hermes 使用协议的 `used/size`。累计用量、Claude 单次请求的窗口降级值和 Pydantic AI 的历史估算仅用于现有统计。缺少实测占用或实际窗口的样本不参与 60% 判定。
+
+`ChatSessionModule` 按事件顺序读取已完成回合的样本，首次达到 60% 后，下一次模型回合重新发送从档案组装的完整系统提示词。同一原生线程内持续高位只触发一次，刷新随成功回合确认。收到 `compacted` 时重置阈值并排定一次刷新，供有压缩事件但缺少可靠比例的引擎使用。上下文重置或原生线程重建时重读档案、重新计量。没有用量和压缩信号的引擎沿用新线程初始化与档案内容变更时的提示送达路径。
+
 新引擎的契约测试必须同时覆盖：当前快照能输出 `used/size`；累计 usage 即使超过窗口也不含 `size`；压缩后保留 Token/费用累计，但百分比跟随新的当前快照。
 
 金额（`usage_update.data.cost`，`{amount, currency}`）来自各引擎提供方的账单字段：Claude Agent SDK / Claude Code CLI 的 `total_cost_usd`、Pydantic AI 的 `RunUsage.cost`（内置模型定价）、ACP/Hermes 的 cost 字段；Codex CLI / Codex SDK / OpenAI 风格 API 的 usage 不含金额，需要按模型定价表自行计算。`used` / `size`（上下文窗口用量）只能来自已确认的当前快照；只有适配器明确记录的窗口默认值可作降级，且绝不得与累计 usage 组合。

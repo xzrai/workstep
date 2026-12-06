@@ -355,12 +355,14 @@ def usage_update_event(
     *,
     used: int | None = None,
     size: int | None = None,
+    context_snapshot: bool = False,
 ) -> InternalEvent:
     """ACP ``usage_update`` — context-window usage + token breakdown + cost.
 
     ``used`` 统一表示该 usage 记录的总 token。只有调用方已确认
     该记录是“当前上下文快照”时才能传入 ``size``；会话或运行累计
-    usage 不得携带 ``size``。token 字段由 ``normalize_token_usage`` 归一化。
+    usage 不得携带 ``size``。只有引擎提供实际占用和窗口时才设置
+    ``context_snapshot``，估计值或默认窗口仅供展示。
     """
     data: dict[str, Any] = normalize_token_usage(usage)
 
@@ -386,6 +388,8 @@ def usage_update_event(
         data["total_tokens"] = int(resolved_used)
     if resolved_size is not None and resolved_size > 0:
         data["size"] = int(resolved_size)
+        if context_snapshot and 0 < data["used"] <= data["size"]:
+            data["context_snapshot"] = True
     for key in (
         "session_id",
         "provider_id",

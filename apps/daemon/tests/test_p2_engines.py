@@ -1917,6 +1917,7 @@ def test_acp_usage_update_includes_canonical_token_fields():
     assert event.data["context_window"] == 200000
     assert event.data["used"] == 320
     assert event.data["size"] == 200000
+    assert event.data["context_snapshot"] is True
 
 
 @pytest.mark.anyio
@@ -2433,6 +2434,7 @@ def test_claude_agent_sdk_assistant_usage_is_a_context_snapshot():
     assert [event.type for event in events] == ["usage_update"]
     assert events[0].data["used"] == 190
     assert events[0].data["size"] == 256_000
+    assert "context_snapshot" not in events[0].data
 
 
 @pytest.mark.anyio
@@ -2492,6 +2494,7 @@ async def test_claude_agent_sdk_spawn_prefers_live_context_usage(monkeypatch):
 
     assert usage_events[0]["used"] == 42_000
     assert usage_events[0]["size"] == 256_000
+    assert usage_events[0]["context_snapshot"] is True
     assert usage_events[1]["used"] == 1_000_000
     assert "size" not in usage_events[1]
 
@@ -4009,6 +4012,7 @@ def test_codex_sdk_maps_usage_with_cache():
     assert usage["total_tokens"] == 150
     assert usage["used"] == 150
     assert usage["size"] == 400
+    assert usage["context_snapshot"] is True
 
 
 def test_codex_sdk_cumulative_usage_without_last_is_not_a_context_snapshot():
@@ -4034,6 +4038,7 @@ def test_codex_sdk_cumulative_usage_without_last_is_not_a_context_snapshot():
     assert [event.type for event in events] == ["usage_update"]
     assert events[0].data["used"] == 1_000_000
     assert "size" not in events[0].data
+    assert "context_snapshot" not in events[0].data
 
 
 @pytest.mark.anyio

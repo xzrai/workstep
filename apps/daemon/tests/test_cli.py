@@ -986,6 +986,30 @@ def test_digital_person_remember_sends_only_the_requested_rule(capsys):
     assert json.loads(capsys.readouterr().out) == {'saved': True, 'added': True}
 
 
+def test_digital_person_standing_memory_get(capsys):
+    content = '  ## 画像\n' + '记' * 7989 + '\n  '
+
+    async def handler(request):
+        assert request.method == 'GET' and request.url.path == '/api/digital-person/standing-memory'
+        return httpx.Response(200, json={'standing_agreements': content})
+
+    assert main(['digital-hub', 'standing-memory', 'get', '--json'],
+                client=WorkstepClient(transport=httpx.MockTransport(handler))) == 0
+    assert json.loads(capsys.readouterr().out) == {'standing_agreements': content}
+
+
+@pytest.mark.parametrize('content', ['  ## 更新后的画像\n\n- 约定\n  ', '', '  '])
+def test_digital_person_standing_memory_set(capsys, content):
+    async def handler(request):
+        assert request.method == 'PUT' and request.url.path == '/api/digital-person/standing-memory'
+        assert json.loads(request.content) == {'standing_agreements': content}
+        return httpx.Response(200, json={'saved': True, 'standing_agreements': content})
+
+    assert main(['digital-hub', 'standing-memory', 'set', '--content', content, '--json'],
+                client=WorkstepClient(transport=httpx.MockTransport(handler))) == 0
+    assert json.loads(capsys.readouterr().out) == {'saved': True, 'standing_agreements': content}
+
+
 def test_digital_person_check_uses_existing_host_endpoint(capsys):
     result = {'status': 'accepted'}
     async def handler(request):

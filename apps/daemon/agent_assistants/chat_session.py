@@ -1725,6 +1725,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         acknowledged = set()
         notices = []
         previous = None
+        refresh = {}
         for row in rows:
             context = _load_json(row.context_json, {}) or {}
             if row.notice_content is not None:
@@ -1736,7 +1737,9 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             if receipt:
                 acknowledged.update(receipt['notice_ids'])
                 if session.resolved_session_id and receipt['thread'] == [session.engine, session.resolved_session_id]:
-                    previous = receipt['parts']
+                    if receipt.get('parts') is not None:
+                        previous = receipt['parts']
+                    refresh = receipt.get('refresh', {})
         from datetime import datetime
         local_ids = {notice['id'] for notice in notices}
         for notice in channel_notices:
@@ -1749,7 +1752,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             notices.append(notice)
         notices.sort(key=lambda notice: (notice['created_at'], notice['id']))
         pending = [notice for notice in notices if notice['id'] not in acknowledged]
-        return {'previous': previous, 'notices': notices, 'pending': pending,
+        return {'previous': previous, 'notices': notices, 'pending': pending, 'refresh': refresh,
                 'delegation_state': delegation_state, 'is_main_session': is_main_session}
 
     def _digital_person_prompt(self, session) -> str:
@@ -1886,6 +1889,9 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         context = session.extra.get('digital_person_context')
         if context is None:
             return super()._turn_system_prompt_kwargs(session, system_prompt, rebuilding=rebuilding)
+        if rebuilding:
+            context['refresh'] = {}
+        refresh = rebuilding or context.get('refresh', {}).get('pending', False)
         previous = context['previous']
         if previous is not None and 'identity' in previous and 'project_delegation' not in previous:
             parts = context['parts']
@@ -1895,8 +1901,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 if hashlib.sha256(combined.encode()).hexdigest() == previous['identity']:
                     previous = {**previous, **{key: context['fingerprints'][key]
                                                for key in ('identity', 'project_delegation')}}
-        changed = rebuilding or previous != context['fingerprints'] or bool(context['pending'])
-        if changed and session.engine == 'codex_sdk' and previous is not None and not rebuilding:
+        changed = refresh or previous != context['fingerprints'] or bool(context['pending'])
+        if changed and session.engine == 'codex_sdk' and previous is not None and not refresh:
             updates = [value for key, value in context['parts'].items() if previous.get(key) != context['fingerprints'][key]]
             if not previous.keys() - context['parts'].keys():
                 system_prompt = '\n\n'.join(part.rstrip('\n') for part in (*updates, context['notice_prompt']) if part) + '\n'
@@ -1905,13 +1911,37 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             kwargs['system_prompt_each_turn'] = True
         return kwargs
 
-    def _record_successful_turn_context(self, session, message):
+    def _record_successful_turn_context(self, session, message, *, events=()):
         context = session.extra.get('digital_person_context')
-        if context is not None:
-            message.setdefault('context', {})['digital_person_injection'] = {
-                'thread': [session.engine, session.resolved_session_id], 'parts': context['fingerprints'],
-                'notice_ids': [notice['id'] for notice in context['pending']],
-            }
+        kind = session.extra.get('digital_person_session_kind')
+        if context is None and kind not in {'main', 'channel'}:
+            return
+
+        # The next successful turn consumes the pending refresh. Compaction
+        # re-arms the threshold within the same native thread.
+        refresh = (context or {}).get('refresh', {})
+        latched = refresh.get('latched', False)
+        pending = False
+        if kind in {'main', 'channel'}:
+            for event in events:
+                if event.get('type') == 'compacted':
+                    latched, pending = False, True
+                elif not latched and event.get('type') == 'usage_update':
+                    data = event.get('data') or {}
+                    used, size = data.get('used'), data.get('size')
+                    if (data.get('context_snapshot') is True and type(used) is int and type(size) is int
+                            and 0 < used <= size and used * 5 >= size * 3):
+                        latched, pending = True, True
+
+        if context is None and not pending:
+            return
+        receipt = {
+            'thread': [session.engine, session.resolved_session_id],
+            'parts': context['fingerprints'] if context is not None else None,
+            'notice_ids': [notice['id'] for notice in context['pending']] if context is not None else [],
+            'refresh': {'latched': latched, 'pending': pending},
+        }
+        message.setdefault('context', {})['digital_person_injection'] = receipt
 
     @staticmethod
     def _messages_through_current_input(session):

@@ -603,7 +603,8 @@ class HermesEngine(AcpEngineBase):
             return InternalEvent(type="plan_removed", data={"id": str(params.get("id") or "")})
 
         if update_type == "usage_update":
-            return usage_update_event(params)
+            used, size = params.get("used"), params.get("size")
+            return usage_update_event(params, context_snapshot=type(used) is int and type(size) is int)
 
         if update_type == "session_info_update":
             data: dict = {}

@@ -586,6 +586,7 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
                                         context_usage,
                                         used=context_used,
                                         size=context_size,
+                                        context_snapshot=True,
                                     ))
                             except Exception:
                                 logger.debug(

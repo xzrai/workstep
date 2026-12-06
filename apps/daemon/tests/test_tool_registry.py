@@ -38,6 +38,8 @@ def test_registry_defines_expected_tool_set():
         "workstep_get_digital_hub_info",
         "workstep_stop_digital_person_check",
         "workstep_remember_digital_person_rule",
+        "workstep_get_digital_hub_standing_memory",
+        "workstep_update_digital_hub_standing_memory",
         "workstep_delegate_digital_person",
         "workstep_list_digital_person_delegations",
         "workstep_list_projects",
