@@ -1,3 +1,4 @@
+import { providerProtocolsMatch } from '../api/engine'
 import SettingsHelpButton from './SettingsHelpButton'
 import './AssistantEngineSettings.css'
 import { useEffect, useRef, useState } from 'react'
@@ -115,9 +116,7 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
   const thinkingOptions = engineEffortOptions(engines.find(item => item.id === (engine || resolvedDefaults?.engine)))
   const engineSupportsProvider = Boolean(selectedEngineInfo?.supports_provider)
   const compatibleProviders = providers.filter((item) => (
-    (selectedEngineInfo?.provider_protocols || []).some((protocol) =>
-      (item.protocols?.length ? item.protocols : [item.protocol]).includes(protocol),
-    )
+    providerProtocolsMatch(item, selectedEngineInfo?.provider_protocols, selectedEngineInfo?.provider_auth_kinds)
   ))
 
   const supportsImages = (modelId: string) => {

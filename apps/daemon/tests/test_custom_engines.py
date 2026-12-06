@@ -727,3 +727,79 @@ asyncio.run(main())
         capture_output=True, text=True, timeout=30, env=dict(os.environ))
     assert result.returncode == 0, result.stderr
     assert "RESTORED_AND_EXECUTED" in result.stdout
+
+
+@pytest.mark.asyncio
+async def test_custom_provider_capabilities_survive_registration_and_worker_restart(custom_environment):
+    from engines.core.custom_proxy import make_custom_engine
+    from engines.core.quota import query_quota
+    from services.custom_engines import custom_engine_manager as manager
+
+    path = custom_environment / 'engine.py'
+    imports = '''
+from engines.core.login import EngineLoginSession
+from engines.provider_accounts import ProviderAuth, account_directory
+
+class FixtureLogin(EngineLoginSession):
+    def __init__(self, provider):
+        super().__init__()
+        self.marker = account_directory("example_custom", provider["id"]) / "authenticated"
+
+    def is_authenticated(self):
+        return self.marker.is_file()
+
+    async def start(self):
+        self.state.phase = "waiting_code"
+        self.state.authorization_url = "https://example.invalid/login"
+
+    async def submit(self, code):
+        self.marker.touch()
+        self.state.phase = "succeeded"
+
+    async def cancel(self):
+        self.state.phase = "cancelled"
+'''
+    path.write_text(imports + path.read_text() + '''
+    PROVIDER_AUTH = (
+        ProviderAuth("example_custom-key", "Example key", "key", quota=True),
+        ProviderAuth("example_custom-login", "Example login", "login", quota=True),
+    )
+
+    def create_login_session(self, provider):
+        return FixtureLogin(provider)
+
+    async def list_models(self, cwd, provider=None):
+        return [{"id": "test-model", "label": "Test model"}]
+
+    async def get_provider_quota(self, cwd, provider):
+        return {"credits": {"balance": "12" if provider["id"] == "prov_first" else "34"}}
+''')
+    source = str(custom_environment)
+    assert (await manager.run_operation('install', source))['ok']
+    report = await manager.run_operation('validate', source)
+    assert report['ok'], report
+    await manager.register(source)
+    installed = manager.root() / 'example_custom'
+    metadata = json.loads((installed / 'installation.json').read_text())
+    cls = make_custom_engine(installed, metadata)
+    first = {'id': 'prov_first', 'auth_kind': 'example_custom-login'}
+    second = {'id': 'prov_second', 'auth_kind': 'example_custom-login'}
+    assert cls.supports_provider(first)
+    engine = cls()
+    login = engine.create_login_session(first)
+    await login.refresh_status()
+    assert login.snapshot()['phase'] == 'idle'
+    assert not login.snapshot()['authenticated']
+    await login.start()
+    assert login.snapshot()['phase'] == 'waiting_code'
+    await login.submit('fixture-code')
+    assert login.snapshot()['phase'] == 'succeeded'
+    reopened = cls().create_login_session(first)
+    await reopened.refresh_status()
+    assert reopened.snapshot()['authenticated'] is True
+    isolated = cls().create_login_session(second)
+    await isolated.refresh_status()
+    assert isolated.snapshot()['authenticated'] is False
+    assert (await query_quota(cls(), source, provider=first))['quota']['credits']['balance'] == '12'
+    assert (await query_quota(cls(), source, provider=second))['quota']['credits']['balance'] == '34'
+    assert (await cls().list_models(source, provider=first))[0].id == 'test-model'

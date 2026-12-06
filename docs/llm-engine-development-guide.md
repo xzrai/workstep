@@ -1155,11 +1155,15 @@ Claude/Qoder 的 append 是本次进程启动配置，不是向历史追加多�
 
 目录扫描期间如果某个适配器构造失败，仍保留该引擎的安装状态和静态 `SUPPORTS_QUOTA` 声明，继续扫描其他引擎，不缓存不完整目录。已安装、已启用且支持额度的引擎若仍无法初始化，统一接口返回该引擎的 `unavailable` 状态并应用回退，不透传内部异常。前端只有收到合法结果且没有符合条件的引擎时才显示空目录；缺少 `engines` 数组的响应按失败处理，保留当前范围已有快照。
 
-现有 Codex SDK 和 Antigravity 分别在其引擎内调用原生额度接口／命令，其他符合能力的内置或自定义引擎声明 `SUPPORTS_QUOTA=True` 后自动纳入统一查询范围。前端所有共用 `ChatInput` 的消息输入框（会话、任务创建、任务详情、AI 流程、原型助手、数字中枢等；公开分享路由除外）均通过 `ChatInputUsage` + `EngineQuotaPopover` 展示额度按钮与浮层：按选中引擎默认展示对应引擎额度并提供「全部引擎」切换与手动刷新；桌面与移动端浮层均可滚动且受视口边界约束。余额单独存在也可展示。
+现有 Codex SDK 和 Antigravity 分别在其引擎内调用原生额度接口／命令，其他符合能力的内置或自定义引擎声明 `SUPPORTS_QUOTA=True` 后自动纳入统一查询范围。前端所有共用 `ChatInput` 的消息输入框（会话、任务创建、任务详情、AI 流程、原型助手、数字中枢等；公开分享路由除外）均通过 `ChatInputUsage` + `EngineQuotaPopover` 展示额度按钮与浮层：按选中引擎和供应商展示对应额度并提供「全部」切换与手动刷新；桌面与移动端浮层均可滚动且受视口边界约束。余额单独存在也可展示。
 
 额度性能保护由 `services/engine_quota.py::QuotaRequests` 管理：授权后按项目／引擎合并并发查询，全宿主同时最多 2 项采集、最多 32 个不同查询键，排队与查询总预算 25 秒（超时后的自有资源清理仍须完成）。额度失败不阻塞聊天；前端沿用短时缓存，无固定轮询。注册扫描、SDK import／初始化及报告解析在线程运行；取消扫描时等其退出后再释放额度并发槽，避免反复刷新堆积线程。Codex 独立额度客户端等待原生启动线程后复用现有进程树／读取线程回收；Antigravity stdout 最多 256 KiB，stderr 丢弃，超限终止自有子进程。慢初始化、并发合并／上限、取消清理及超长报告回归见 `test_engine_quota_io.py`。
 
 自定义引擎 `describe` 导出 supports_quota，代理通过独立短生命周期 worker 调用 get_quota，包含脚本采集，无需在宿主导入用户代码。旧包缺少声明保持不支持；新增声明后重新 inspect/validate/register。接口与测试要求见自定义引擎契约。
+
+具名认证供应商通过引擎适配器的 `PROVIDER_AUTH` 声明注册。引擎自己实现登录、原生目录、模型和额度能力。新增 Key 或 PAT 复用供应商密钥存储，独立原生数据目录使用 `$WORKSTEP_CONFIG_DIR/provider-homes/<引擎家族>/<供应商ID>/`。`/api/engine/quota` 接受 `engine_id`、`provider_id` 与 `include_accounts`，分别用于输入框当前账号和「全部」。具名账号按授权范围与供应商 ID 共享 5 分钟缓存。手动刷新复用在途请求，并对同一账号应用 5 秒请求间隔。选「本机」显示默认额度。当前额度只用于显示，按额度自动切换供应商属于后续设计。
+
+已接入的具名认证包括 Codex CLI／SDK 的 ChatGPT、Claude Code CLI 登录、Cursor SDK API Key、Qoder SDK PAT 以及通过文件凭据隔离检查的 Antigravity。Claude Agent SDK 保留其 API 供应商能力，OpenCode、Pydantic AI、DeepSeek Harness 与 Tau 保留现有协议。Hermes 支持具名的 OpenAI API Key。OpenClaw 在原生 `agent exec` 支持 `--auth-env-only` 时提供同类供应商。授权方式与额度能力分别声明。
 
 ## 用户自定义引擎（接口 v1）
 

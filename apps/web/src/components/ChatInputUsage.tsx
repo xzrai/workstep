@@ -10,6 +10,7 @@ interface ChatInputUsageProps {
   managed?: boolean
   projectId?: string
   selectedEngine?: string
+  selectedProvider?: string
   conversationKey?: string
   active?: boolean
   entries?: QuotaResult[]
@@ -22,7 +23,7 @@ interface ChatInputUsageProps {
 
 export default function ChatInputUsage({
   context, quota, onRefreshQuota, quotaRefreshing = false, compact,
-  managed = false, projectId, selectedEngine = '', conversationKey, active = true, entries,
+  managed = false, projectId, selectedEngine = '', selectedProvider = '', conversationKey, active = true, entries,
 }: ChatInputUsageProps) {
   const { t, locale } = useI18n()
   const [contextTipOpen, setContextTipOpen] = useState(false)
@@ -30,7 +31,9 @@ export default function ChatInputUsage({
   const [contextTipStyle, setContextTipStyle] = useState<CSSProperties | undefined>(undefined)
   const { bound: projectScoped } = useGatewayProjectPermissions(projectId)
   const quotaFetchEnabled = active && managed && (!projectScoped || Boolean(projectId))
-  const unified = useEngineQuota(projectId, selectedEngine, conversationKey, quotaFetchEnabled)
+  const [showAll, setShowAll] = useState(false)
+  const unified = useEngineQuota(projectId, selectedEngine, conversationKey, quotaFetchEnabled,
+    { engineId: selectedEngine, providerId: selectedProvider, all: showAll })
 
   useEffect(() => {
     if (!contextTipOpen) return
@@ -50,6 +53,7 @@ export default function ChatInputUsage({
   return (
     <>
       <EngineQuotaPopover compact={compact} selectedEngine={selectedEngine}
+        selectedProvider={managed ? selectedProvider : undefined} onShowAll={managed ? setShowAll : undefined}
         entries={managed ? unified.entries : entries ?? (quota ? [{engine_id: quota.engine_id, supported: true, status: 'ok', quota}] : [])}
         alwaysVisible={managed} error={managed && unified.error} collectedAt={managed ? unified.collectedAt : quota?.collected_at}
         refreshing={managed ? quotaFetchEnabled && unified.refreshing : quotaRefreshing}

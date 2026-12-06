@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from api.project_scope import require_catalog_project
 from engines.core.registry import create_engine
+from engines.provider_accounts import auth_method
+from services.config import config_store
 from services.engine_login import login_manager
 
 router = APIRouter()
@@ -24,16 +26,38 @@ def response(state):
     return JSONResponse(state, headers={'Cache-Control': 'no-store'})
 
 
+def _login_target(engine_id, provider_id):
+    engine = create_engine(engine_id)
+    if not provider_id:
+        return engine, None
+    provider = config_store.get_provider(provider_id)
+    if provider is None or not provider.get("enabled", True):
+        raise HTTPException(404, 'Provider unavailable')
+    method = auth_method(engine, provider)
+    if method is None or method.credential != 'login':
+        raise HTTPException(400, 'Provider does not support interactive login with this engine')
+    return engine, provider
+
+
+def _session_key(engine_id, provider_id, provider=None):
+    return (provider["auth_kind"], provider_id) if provider is not None else engine_id
+
+
 @router.get('/{engine_id}/login')
-async def login_status(engine_id: str):
+async def login_status(engine_id: str, provider_id: str = ""):
     require_catalog_project('')
-    state = login_manager.status(engine_id)
+    engine, provider = await asyncio.to_thread(_login_target, engine_id, provider_id)
+    state = await login_manager.poll(_session_key(engine_id, provider_id, provider))
     if state and state['phase'] in ('starting', 'waiting_code', 'waiting_browser', 'submitting'):
         return response(state)
-    engine = await asyncio.to_thread(create_engine, engine_id)
-    if engine is not None and engine.SUPPORTS_LOGIN:
+    if engine is not None and (engine.SUPPORTS_LOGIN or provider is not None):
         try:
-            session = await asyncio.to_thread(engine.create_login_session)
+            args = (provider,) if provider is not None else ()
+            session = await asyncio.to_thread(engine.create_login_session, *args)
+            refresh = getattr(session, 'refresh_status', None)
+            if refresh:
+                await refresh()
+                return response(session.snapshot())
             authenticated = await asyncio.to_thread(session.is_authenticated)
         except Exception:
             raise HTTPException(503, 'Native login status unavailable') from None
@@ -44,32 +68,38 @@ async def login_status(engine_id: str):
 
 
 @router.post('/{engine_id}/login')
-async def start_login(engine_id: str):
+async def start_login(engine_id: str, provider_id: str = ""):
     require_catalog_project('')
-    engine = await asyncio.to_thread(create_engine, engine_id)
+    engine, provider = await asyncio.to_thread(_login_target, engine_id, provider_id)
     if engine is None:
         raise HTTPException(404, 'Engine is not installed')
-    if not engine.SUPPORTS_LOGIN:
+    if not engine.SUPPORTS_LOGIN and provider is None:
         raise HTTPException(400, 'This engine does not support interactive login')
     try:
-        return response(await login_manager.start(engine_id, engine))
+        return response(await login_manager.start(_session_key(engine_id, provider_id, provider), engine, provider))
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
 
 @router.post('/{engine_id}/login/code')
-async def submit_login_code(engine_id: str, request: LoginCodeRequest):
+async def submit_login_code(engine_id: str, request: LoginCodeRequest, provider_id: str = ""):
     require_catalog_project('')
     try:
-        return response(await login_manager.submit(engine_id, request.id, request.code))
+        provider = None
+        if provider_id:
+            _, provider = await asyncio.to_thread(_login_target, engine_id, provider_id)
+        return response(await login_manager.submit(_session_key(engine_id, provider_id, provider), request.id, request.code))
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
 
 @router.post('/{engine_id}/login/cancel')
-async def cancel_login(engine_id: str, request: LoginSessionRequest):
+async def cancel_login(engine_id: str, request: LoginSessionRequest, provider_id: str = ""):
     require_catalog_project('')
     try:
-        return response(await login_manager.cancel(engine_id, request.id))
+        provider = None
+        if provider_id:
+            _, provider = await asyncio.to_thread(_login_target, engine_id, provider_id)
+        return response(await login_manager.cancel(_session_key(engine_id, provider_id, provider), request.id))
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc

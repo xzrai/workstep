@@ -8,10 +8,12 @@ import type { CoordinatorEngineSummary, EngineQuota } from './task'
 
 export type QuotaResult = {
   name?: string
+  provider_id?: string
+  collected_at?: number
   engine_id: string
   supported: boolean
   status?: 'ok' | 'unsupported' | 'unauthenticated' | 'unavailable'
-  reason?: 'command_failed' | 'invalid_report' | 'timeout'
+  reason?: 'command_failed' | 'invalid_report' | 'timeout' | 'rate_limited'
   quota: EngineQuota | null
 }
 export interface UnifiedQuotaResult {
@@ -59,6 +61,7 @@ export interface EngineInfo {
   supports_live_step_message: boolean
   supports_provider: boolean
   provider_protocols: string[]
+  provider_auth_kinds?: string[]
   binary_path: string | null
   configured_path: string | null
 }
@@ -251,6 +254,8 @@ export interface EngineConfigSaveInput {
 // --- Provider (供应商) API ---
 
 export interface ProviderInfo {
+  auth_kind?: string
+  auth_credential?: ProviderTypeMeta['auth_credential']
   managed?: boolean
   test_success?: boolean | null
   id: string
@@ -270,6 +275,9 @@ export interface ProviderInfo {
 }
 
 export interface ProviderTypeMeta {
+  auth_credential?: 'login' | 'key'
+  engine_ids?: string[]
+  quota_engine_id?: string | null
   id: string
   label: string
   default_base_url: string
@@ -289,9 +297,11 @@ export interface ProviderListResult {
  * 兼容旧数据：无 `protocols` 时退回单值 `protocol`。
  */
 export function providerProtocolsMatch(
-  provider: { protocols?: string[]; protocol?: string },
+  provider: { protocols?: string[]; protocol?: string; auth_kind?: string },
   engineProtocols: string[] | undefined | null,
+  engineAuthKinds?: string[],
 ): boolean {
+  if (provider.auth_kind) return Boolean(engineAuthKinds?.includes(provider.auth_kind))
   const providerProtocols =
     provider.protocols && provider.protocols.length
       ? provider.protocols
@@ -304,6 +314,7 @@ export function providerProtocolsMatch(
 }
 
 export interface ProviderSaveInput {
+  auth_kind?: string
   id?: string
   name: string
   type: string
@@ -489,13 +500,16 @@ export function invalidateEngineModels(engineId?: string): void {
   }
 }
 
+const loginPath = (engineId: string, providerId?: string, action = '') =>
+  `/engine/${encodeURIComponent(engineId)}/login${action}${providerId ? `?provider_id=${encodeURIComponent(providerId)}` : ''}`
+
 export const engineApi = {
-  loginStatus: (engineId: string) => request<EngineLoginState | null>(`/engine/${encodeURIComponent(engineId)}/login`),
-  startLogin: (engineId: string) => request<EngineLoginState>(`/engine/${encodeURIComponent(engineId)}/login`, { method: 'POST' }),
-  submitLoginCode: (engineId: string, id: string, code: string) => request<EngineLoginState>(`/engine/${encodeURIComponent(engineId)}/login/code`, {
+  loginStatus: (engineId: string, providerId?: string) => request<EngineLoginState | null>(loginPath(engineId, providerId)),
+  startLogin: (engineId: string, providerId?: string) => request<EngineLoginState>(loginPath(engineId, providerId), { method: 'POST' }),
+  submitLoginCode: (engineId: string, id: string, code: string, providerId?: string) => request<EngineLoginState>(loginPath(engineId, providerId, '/code'), {
     method: 'POST', body: JSON.stringify({ id, code }),
   }),
-  cancelLogin: (engineId: string, id: string) => request<EngineLoginState>(`/engine/${encodeURIComponent(engineId)}/login/cancel`, {
+  cancelLogin: (engineId: string, id: string, providerId?: string) => request<EngineLoginState>(loginPath(engineId, providerId, '/cancel'), {
     method: 'POST', body: JSON.stringify({ id }),
   }),
   customImport: async (file: File) => {
@@ -572,12 +586,15 @@ export const engineApi = {
       method: 'POST',
     }),
   // The daemon owns the TTL. Every entry/re-entry reaches its authorization boundary.
-  quotas: (projectId = '', refresh = false): Promise<UnifiedQuotaResult> => {
+  quotas: (projectId = '', refresh = false, target?: { engineId?: string; providerId?: string; all?: boolean }): Promise<UnifiedQuotaResult> => {
     const scope = typeof window === 'undefined' ? '' : window.location.origin + gatewayWorkspacePath()
-    const key = JSON.stringify([scope, browserActorHeaders(), projectId, refresh])
+    const key = JSON.stringify([scope, browserActorHeaders(), projectId, refresh, target])
     const query = new URLSearchParams()
     if (projectId) query.set('project_id', projectId)
     if (refresh) query.set('refresh', '1')
+    if (target?.engineId) query.set('engine_id', target.engineId)
+    if (target?.providerId) query.set('provider_id', target.providerId)
+    if (target?.all) query.set('include_accounts', '1')
     return singleFlight(`engine/quotas::${key}`, () => request<UnifiedQuotaResult>(`/engine/quota${query.size ? `?${query}` : ''}`))
   },
   quota: (engineId: string, projectId = '', refresh = false): Promise<QuotaResult> => {

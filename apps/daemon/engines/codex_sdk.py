@@ -50,6 +50,7 @@ from engines.core.interactions import (
 from engines.core.input_items import workstep_input_commands
 from engines.core.packages import RuntimePackage
 from engines.core.schema import EngineConfigField, EngineConfigOption, EngineImage
+from engines.codex_account import CODEX_LOGIN, codex_account_runtime
 from services import providers as provider_service
 from services.config import config_store
 from services.engine_packages import managed_package_version
@@ -92,13 +93,15 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
 
     ENGINE_ID = "codex_sdk"
     SUPPORTS_LOGIN = True
+    PROVIDER_AUTH = (CODEX_LOGIN,)
 
-    def create_login_session(self):
+    def create_login_session(self, provider=None):
         from engines.codex_login import CodexLogin
         binary = self.resolve_binary()
         if not binary:
             raise ValueError('Codex runtime is not installed')
-        return CodexLogin(binary)
+        runtime = codex_account_runtime(provider) if provider else None
+        return CodexLogin(binary, runtime=runtime) if runtime else CodexLogin(binary)
 
     SUPPORTS_QUOTA = True
     SUPPORTS_SERVICE_TIER = True
@@ -160,6 +163,8 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
         return {"openai_responses"}
 
     def build_provider_runtime(self, provider, model, protocol=None):
+        if provider.get("auth_kind") == CODEX_LOGIN.kind:
+            return codex_account_runtime(provider, model)
         selected_protocol = str(protocol or "openai_responses")
         base_url = provider_service.provider_runtime_base_url(
             provider, selected_protocol
@@ -314,12 +319,16 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
             custom_config=str(values.get("custom_config") or ""),
         )
 
-    async def list_models(self, cwd: str) -> list[EngineModel]:
+    async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
         if not CodexSDKEngine._sdk_available():
             return []
         from openai_codex import AsyncCodex, CodexConfig
 
-        client = AsyncCodex(config=CodexConfig(cwd=cwd or None))
+        options = {}
+        if provider is not None:
+            runtime = await asyncio.to_thread(codex_account_runtime, provider)
+            options = {'env': runtime.child_env(), 'config_overrides': runtime.engine_config}
+        client = AsyncCodex(config=CodexConfig(cwd=cwd or None, **options))
         try:
             response = await client.models()
         finally:
@@ -391,15 +400,23 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
             data["rate_limits_by_limit_id"] = response.rate_limits_by_limit_id
         return data
 
+    async def get_provider_quota(self, cwd, provider):
+        runtime = await asyncio.to_thread(codex_account_runtime, provider)
+        return await self._collect_quota(runtime.env["CODEX_HOME"], runtime=runtime)
+
     async def get_quota(self, cwd: str = "") -> dict[str, Any] | None:
+        return await self._collect_quota(cwd)
+
+    async def _collect_quota(self, cwd, *, runtime=None):
         """Fetch account quota through a short-lived Codex SDK connection."""
         from engines.core.process_cleanup import finish_cleanup
         from engines.codex_sdk_clients import CodexClientPool, CodexWorker
 
         def construct():
             from openai_codex import AsyncCodex, CodexConfig
+            options = {'env': runtime.child_env(), 'config_overrides': runtime.engine_config} if runtime else {}
             return AsyncCodex(config=CodexConfig(
-                codex_bin=self.get_binary_override() or None, cwd=cwd or None,
+                codex_bin=self.get_binary_override() or None, cwd=cwd or None, **options,
             ))
 
         creating = asyncio.create_task(asyncio.to_thread(construct))

@@ -426,3 +426,78 @@ test('quota engine filter is an accessible tablist with roving focus, arrow keys
     await window.happyDOM.close()
   }
 })
+
+
+test('account quota follows provider ID even when the engine is unchanged', async () => {
+  const {window} = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = engineApi.quotas
+  const accounts = [
+    {engine_id: 'codex', provider_id: 'prov_work', name: '工作', supported: true,
+      quota: {engine_id: 'codex', primary: {used_percent: 25, remaining_percent: 75}}},
+    {engine_id: 'codex', provider_id: 'prov_personal', name: '个人', supported: true,
+      quota: {engine_id: 'codex', primary: {used_percent: 65, remaining_percent: 35}}},
+  ]
+  const requests: Array<string | undefined> = []
+  engineApi.quotas = async (_project, _refresh, target) => {
+    requests.push(target?.all ? 'all' : target?.providerId)
+    return {engines: target?.all ? accounts : accounts.filter(account => account.provider_id === target?.providerId),
+      cached: true, collected_at: 1, expires_at: 301}
+  }
+  try {
+    const render = async (selectedProvider: string) => act(async () => root.render(
+      <I18nProvider><ChatInputUsage compact managed selectedEngine="codex" selectedProvider={selectedProvider} /></I18nProvider>
+    ))
+    await render('prov_work')
+    assert.match(container.querySelector('.engine-quota-trigger')?.textContent || '', /75%/)
+    await render('prov_personal')
+    assert.match(container.querySelector('.engine-quota-trigger')?.textContent || '', /35%/)
+    await act(async () => container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-quota-all]')!.click())
+    assert.deepEqual(requests, ['prov_work', 'prov_personal', 'all'])
+    assert.deepEqual(Array.from(container.querySelectorAll('[role="progressbar"]'))
+      .map(item => item.getAttribute('aria-valuenow')), ['75', '35'])
+  } finally {
+    engineApi.quotas = original
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+
+test('inline and chat quota show only remaining reset units before the percentage', async (context) => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const previousLocale = useLocaleStore.getState().locale
+  const now = 1796000000
+  context.mock.method(Date, 'now', () => now * 1000)
+  const remaining = [26 * 3600 + 3 * 60, 4 * 3600 + 7 * 60, 17 * 60, 27, -1, null]
+  const entries = [{ engine_id: 'codex', supported: true, status: 'ok' as const, quota: {
+    engine_id: 'codex',
+    groups: [{ name: 'Codex', windows: remaining.map((seconds, i) => ({
+      label: `Window ${i}`, remaining_percent: 75, used_percent: 25,
+      resets_at: seconds === null ? null : now + seconds,
+    })) }],
+  } }]
+  try {
+    useLocaleStore.getState().setLocale('zh-CN')
+    for (const inline of [false, true]) {
+      await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries}
+        selectedEngine="codex" compact={false} inline={inline} /></I18nProvider>))
+      if (!inline) await act(async () => container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!.click())
+      const resets = [...container.querySelectorAll('.engine-quota-window-info')].map(row => {
+        const reset = row.querySelector('.engine-quota-reset')
+        if (reset) assert.equal(reset.nextElementSibling?.textContent, '75%')
+        return reset?.textContent || ''
+      })
+      assert.deepEqual(resets, ['1天 2小时 3分后重置', '4小时 7分后重置', '17分后重置', '不到 1 分钟后重置', '', ''])
+    }
+  } finally {
+    await act(async () => root.unmount())
+    useLocaleStore.getState().setLocale(previousLocale)
+    container.remove()
+    await window.happyDOM.close()
+  }
+})

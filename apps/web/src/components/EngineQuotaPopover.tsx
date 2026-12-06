@@ -5,23 +5,37 @@ import { engineLabel } from '../engineMeta'
 import type { EngineQuotaWindow, QuotaResult } from '../api/client'
 
 export default function EngineQuotaPopover({ entries, selectedEngine = '', compact, refreshing = false, error = false,
-  alwaysVisible = false, collectedAt, onRefresh }: {
+  alwaysVisible = false, inline = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
   entries: QuotaResult[]; selectedEngine?: string; compact: boolean; refreshing?: boolean; error?: boolean
-  alwaysVisible?: boolean; collectedAt?: number; onRefresh?: () => void
+  alwaysVisible?: boolean; inline?: boolean; collectedAt?: number; onRefresh?: () => void
+  selectedProvider?: string; onShowAll?: (all: boolean) => void
 }) {
   const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
+  const [now, setNow] = useState(Date.now)
   const [all, setAll] = useState(false)
   const [position, setPosition] = useState<CSSProperties>()
   const ref = useRef<HTMLSpanElement>(null)
   const uid = useId()
-  const selected = selectedEngine ? entries.find(entry => entry.engine_id === selectedEngine) : undefined
-  const focused = selected || (entries.length === 1 ? entries[0] : undefined)
-  const visible = all || !focused ? entries : [focused]
+  const selected = entries.find(entry => selectedProvider
+    ? entry.provider_id === selectedProvider && (!selectedEngine || entry.engine_id === selectedEngine)
+    : !entry.provider_id && entry.engine_id === selectedEngine)
+  const focused = selected || ((!onShowAll || (!selectedEngine && !selectedProvider)) && entries.length === 1 ? entries[0] : undefined)
+  const visible = all || (!focused && !onShowAll) ? entries : focused ? [focused] : []
+  const showCountdown = (inline || open) && visible.some(entry => entry.quota)
+  useEffect(() => {
+    if (!showCountdown) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000)
+    return () => window.clearInterval(timer)
+  }, [showCountdown])
+  const changeTab = (value: boolean) => { setAll(value); onShowAll?.(value) }
   const triggerPrimary = selected?.quota?.primary
-  const tabbed = Boolean(focused) && entries.length > 1
-  const tabs = focused ? [
-    { key: 'focused', all: false, label: focused.name || engineLabel(focused.engine_id, t) },
+  const tabbed = Boolean(onShowAll) || (Boolean(focused) && entries.length > 1)
+  const tabs = tabbed ? [
+    { key: 'focused', all: false, label: focused?.name || (onShowAll
+      ? t(selectedProvider ? 'chatInput.quotaShort' : 'chatInput.quotaDefault')
+      : focused ? engineLabel(focused.engine_id, t) : t('chatInput.quotaShort')) },
     { key: 'all', all: true, label: t('chatInput.quotaAll') },
   ] : []
   const moveTab = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -29,11 +43,11 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     event.preventDefault()
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
       : (index + (event.key === 'ArrowLeft' ? tabs.length - 1 : 1)) % tabs.length
-    setAll(tabs[next].all)
+    changeTab(tabs[next].all)
     ref.current?.querySelector<HTMLButtonElement>(`[data-quota-tab="${tabs[next].key}"]`)?.focus()
   }
   const label = triggerPrimary ? t('chatInput.quotaCompact', {remaining: triggerPrimary.remaining_percent}) : t('chatInput.quotaShort')
-  useEffect(() => { setAll(false) }, [selectedEngine])
+  useEffect(() => { setAll(false); onShowAll?.(false) }, [selectedEngine, selectedProvider, onShowAll])
   useLayoutEffect(() => {
     if (!open) return
     const update = () => {
@@ -78,8 +92,19 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
   }, [open])
   if (!alwaysVisible && !entries.length) return null
   const collectedDate = collectedAt === undefined ? null : new Date(collectedAt * 1000)
-  const resetText = (reset?: number | null) => reset
-    ? t('chatInput.quotaReset', {reset: new Date(reset * 1000).toLocaleString(locale)}) : t('chatInput.quotaResetUnknown')
+  const resetCountdown = (reset?: number | null) => {
+    if (!reset || !Number.isFinite(reset) || reset * 1000 <= now) return null
+    const minutes = Math.floor((reset * 1000 - now) / 60_000)
+    const units = [
+      [Math.floor(minutes / 1440), 'datetime.day'],
+      [Math.floor(minutes / 60) % 24, 'datetime.hour'],
+      [minutes % 60, 'datetime.minute'],
+    ] as const
+    const duration = units.filter(([value]) => value > 0).map(([value, unit]) => `${value}${t(unit)}`).join(' ')
+    return <span className="engine-quota-reset" title={t('chatInput.quotaReset', {reset: new Date(reset * 1000).toLocaleString(locale)})}>
+      {duration ? t('chatInput.quotaResetsIn', {duration}) : t('chatInput.quotaResetsSoon')}
+    </span>
+  }
   const windowLabel = (window: EngineQuotaWindow) => window.label
     || (window.kind === 'weekly' || window.window_duration_mins === 10080 ? t('chatInput.quotaWeekly')
       : window.kind === 'five-hour' || window.window_duration_mins === 300 ? t('chatInput.quotaFiveHour')
@@ -97,13 +122,66 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
   const windowRow = (window: EngineQuotaWindow, index: number) => <span className="engine-quota-window" key={index}>
     <span className="engine-quota-window-info">
       <span>{windowLabel(window)}</span>
-      <span className="engine-quota-reset" title={resetText(window.resets_at)}>{resetText(window.resets_at)}</span>
-      <strong>{window.remaining_percent}%</strong>
+      <span className="engine-quota-window-value">
+        {resetCountdown(window.resets_at)}
+        <strong>{window.remaining_percent}%</strong>
+      </span>
     </span>
     <span className="engine-quota-meter" role="progressbar" aria-label={windowLabel(window)}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.remaining_percent}>
       <i style={{width: `${Math.min(100, Math.max(0, window.remaining_percent))}%`}} />
     </span>
+  </span>
+  const heading = <span className="chat-input-quota-heading">
+    <strong>{t('chatInput.quotaTitle')}</strong>
+    {collectedDate && Number.isFinite(collectedDate.getTime()) && <time className="engine-quota-updated" dateTime={collectedDate.toISOString()}
+      title={t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleString(locale)})}>
+      {t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
+    </time>}
+    {onRefresh && <button type="button" className="chat-input-quota-refresh" data-quota-refresh="" disabled={refreshing}
+      aria-label={t('common.refresh')} title={t('common.refresh')} onClick={onRefresh}>
+      {refreshing ? <span className="task-status-spinner" aria-hidden="true" /> : <Icon name="refresh" size={14} />}
+    </button>}
+  </span>
+  const cards = <span className="engine-quota-cards" id={`${uid}-panel`} {...(tabbed ? { role: 'tabpanel', 'aria-labelledby': `${uid}-${all ? 'all' : 'focused'}` } : {})}>
+    {error && <span className="engine-quota-status" role="status">{t('chatInput.quotaUnavailable')}
+      {visible.some(entry => entry.quota) && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
+    {!visible.length && (refreshing || !error) && <span className="engine-quota-status" role="status">{refreshing
+      ? <><span className="task-status-spinner" />{t('chatInput.quotaLoading')}</> : t('chatInput.quotaEmpty')}</span>}
+    {visible.map(entry => {
+      const updated = entry.collected_at ? new Date(entry.collected_at * 1000) : null
+      const title = entry.name || (onShowAll
+        ? `${engineLabel(entry.engine_id, t)} · ${t('chatInput.quotaDefault')}`
+        : engineLabel(entry.engine_id, t))
+      return <span className={`engine-quota-card${inline ? ' engine-quota-card--inline' : ''}`} data-quota-engine={entry.engine_id} key={entry.provider_id || entry.engine_id}>
+        {(!inline || entry.quota?.plan_type) && <span className="engine-quota-card-heading">{!inline && <strong>{title}</strong>}
+          {entry.quota?.plan_type && <span className="engine-quota-plan">{entry.quota.plan_type}</span>}</span>}
+        {updated && all && <time className="engine-quota-updated" dateTime={updated.toISOString()}>
+          {t('chatInput.quotaLastRefresh', {time: updated.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
+        </time>}
+        {(entry.status !== 'ok' || !entry.quota) && <span className="engine-quota-status">{failureText(entry)}
+          {entry.quota && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
+        {entry.quota && <>
+          {entry.quota.limit_name && entry.quota.limit_name !== title && <span className="engine-quota-limit-name">{entry.quota.limit_name}</span>}
+          {(entry.quota.groups?.length ? entry.quota.groups : [{name: '', windows: [
+            entry.quota.primary, entry.quota.secondary,
+          ].filter((window): window is EngineQuotaWindow => Boolean(window))}]).map((group, index) => <span className="chat-input-quota-group" key={index}>
+            {group.name && <strong>{group.name}</strong>}{group.windows.map(windowRow)}
+          </span>)}
+          {entry.quota.credits && <span className="engine-quota-balance">{entry.quota.credits.unlimited ? t('chatInput.quotaCreditsUnlimited')
+            : t('chatInput.quotaCredits', {balance: [entry.quota.credits.balance, entry.quota.credits.unit].filter(Boolean).join(' ')})}</span>}
+          {entry.quota.individual_limit && <span className="engine-quota-balance">{resetCountdown(entry.quota.individual_limit.resets_at)}
+            {t('chatInput.quotaIndividual', {
+            used: entry.quota.individual_limit.used, limit: entry.quota.individual_limit.limit,
+            remaining: entry.quota.individual_limit.remaining_percent,
+          })}</span>}
+        </>}
+      </span>
+    })}
+  </span>
+  if (inline) return <span className="provider-settings-account-quota">
+    {heading}
+    {cards}
   </span>
   return <span ref={ref} className={`chat-input-context chat-input-quota${open ? ' is-tip-open' : ''}`}
     aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(value => !value) }}>
@@ -113,52 +191,14 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     </button>
     <span className="chat-input-quota-tip engine-quota-panel" style={position} role="dialog" aria-label={t('chatInput.quotaTitle')}
       hidden={!open} onClick={event => event.stopPropagation()}>
-      <span className="chat-input-quota-heading">
-        <strong>{t('chatInput.quotaTitle')}</strong>
-        {collectedDate && Number.isFinite(collectedDate.getTime()) && <time className="engine-quota-updated" dateTime={collectedDate.toISOString()}
-          title={t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleString(locale)})}>
-          {t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
-        </time>}
-        {onRefresh && <button type="button" className="chat-input-quota-refresh" data-quota-refresh="" disabled={refreshing}
-          aria-label={t('common.refresh')} title={t('common.refresh')} onClick={onRefresh}>
-          {refreshing ? <span className="task-status-spinner" aria-hidden="true" /> : <Icon name="refresh" size={14} />}
-        </button>}
-      </span>
+      {heading}
       {tabbed && <span className="engine-quota-tabs" role="tablist" aria-label={t('chatInput.quotaTitle')}>
         {tabs.map((tab, index) => <button key={tab.key} id={`${uid}-${tab.key}`} type="button" role="tab" title={tab.label}
           aria-selected={all === tab.all} aria-controls={`${uid}-panel`} tabIndex={all === tab.all ? 0 : -1}
           data-quota-tab={tab.key} {...(tab.all ? { 'data-quota-all': '' } : {})}
-          onClick={() => setAll(tab.all)} onKeyDown={event => moveTab(event, index)}>{tab.label}</button>)}
+          onClick={() => changeTab(tab.all)} onKeyDown={event => moveTab(event, index)}>{tab.label}</button>)}
       </span>}
-      <span className="engine-quota-cards" id={`${uid}-panel`} {...(tabbed ? { role: 'tabpanel', 'aria-labelledby': `${uid}-${all ? 'all' : 'focused'}` } : {})}>
-        {error && <span className="engine-quota-status" role="status">{t('chatInput.quotaUnavailable')}
-          {visible.some(entry => entry.quota) && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
-        {!entries.length && (refreshing || !error) && <span className="engine-quota-status" role="status">{refreshing
-          ? <><span className="task-status-spinner" />{t('chatInput.quotaLoading')}</> : t('chatInput.quotaEmpty')}</span>}
-        {visible.map(entry => {
-          const title = entry.name || engineLabel(entry.engine_id, t)
-          return <span className="engine-quota-card" data-quota-engine={entry.engine_id} key={entry.engine_id}>
-          <span className="engine-quota-card-heading"><strong>{title}</strong>
-            {entry.quota?.plan_type && <span className="engine-quota-plan">{entry.quota.plan_type}</span>}</span>
-          {(entry.status !== 'ok' || !entry.quota) && <span className="engine-quota-status">{failureText(entry)}
-            {entry.quota && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
-          {entry.quota && <>
-            {entry.quota.limit_name && entry.quota.limit_name !== title && <span className="engine-quota-limit-name">{entry.quota.limit_name}</span>}
-            {(entry.quota.groups?.length ? entry.quota.groups : [{name: '', windows: [
-              entry.quota.primary, entry.quota.secondary,
-            ].filter((window): window is EngineQuotaWindow => Boolean(window))}]).map((group, index) => <span className="chat-input-quota-group" key={index}>
-              {group.name && <strong>{group.name}</strong>}{group.windows.map(windowRow)}
-            </span>)}
-            {entry.quota.credits && <span className="engine-quota-balance">{entry.quota.credits.unlimited ? t('chatInput.quotaCreditsUnlimited')
-              : t('chatInput.quotaCredits', {balance: [entry.quota.credits.balance, entry.quota.credits.unit].filter(Boolean).join(' ')})}</span>}
-            {entry.quota.individual_limit && <span className="engine-quota-balance">{t('chatInput.quotaIndividual', {
-              used: entry.quota.individual_limit.used, limit: entry.quota.individual_limit.limit,
-              remaining: entry.quota.individual_limit.remaining_percent,
-            })}<span className="engine-quota-reset">{resetText(entry.quota.individual_limit.resets_at)}</span></span>}
-          </>}
-        </span>
-        })}
-      </span>
+      {cards}
     </span>
   </span>
 }

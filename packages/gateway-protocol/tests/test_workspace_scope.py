@@ -266,3 +266,13 @@ def test_roundtable_batch_requires_matching_project_edit_access():
         assert project_http_route_allowed("POST", path, [("project_id", "visible")], "visible",
                                           access_level=level) == (level == "edit")
         assert not project_http_route_allowed("POST", path, [("project_id", "other")], "visible", access_level=level)
+
+
+def test_engine_quota_provider_targets_are_project_bound():
+    path = '/api/engine/quota'
+    query = [('project_id', 'visible'), ('engine_id', 'codex_sdk'), ('provider_id', 'prov_work')]
+    assert project_http_route_allowed('GET', path, query, 'visible')
+    assert project_http_route_allowed('GET', path, [*query, ('include_accounts', '1')], 'visible')
+    assert not project_http_route_allowed('GET', path, query, 'private')
+    assert not project_http_route_allowed('GET', path, [*query, ('provider_id', 'prov_other')], 'visible')
+    assert not project_http_route_allowed('GET', path, [*query[:2], ('provider_id', '../other')], 'visible')

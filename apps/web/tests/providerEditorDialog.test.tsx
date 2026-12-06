@@ -169,3 +169,42 @@ test('protocol checkboxes keep independent selections in the draft until Save', 
     await window.happyDOM.close()
   }
 })
+
+
+test('a login supplier saves without a URL or API key', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originalSave = providerApi.save
+  const saved: Parameters<typeof providerApi.save>[0][] = []
+  providerApi.save = async (payload) => {
+    saved.push(payload)
+    return {saved: true, message: '', provider}
+  }
+  const types = [{
+    id: 'codex-login', label: 'Codex · ChatGPT', auth_credential: 'login',
+    default_protocols: [], default_base_url: '', default_protocol: '', auth: '', help: '',
+  }] satisfies ProviderTypeMeta[]
+  try {
+    await act(async () => root.render(<I18nProvider><ProviderEditorDialog
+      target={{mode: 'create'}} types={types} onClose={() => {}} onSaved={() => {}}
+    /></I18nProvider>))
+    const name = container.querySelector<HTMLInputElement>('#provider-name')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(name, 'Codex · 工作')
+      name.dispatchEvent(new window.Event('input', {bubbles: true}))
+    })
+    assert.equal(Boolean(container.querySelector('#provider-api-key')), false)
+    assert.equal(Boolean(container.querySelector('.provider-protocol-options')), false)
+    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent === '保存')!
+    assert.equal(button.disabled, false)
+    await act(async () => button.click())
+    assert.equal(saved[0]?.auth_kind, 'codex-login')
+    assert.equal(saved[0]?.base_url, '')
+    assert.deepEqual(saved[0]?.protocols, [])
+  } finally {
+    providerApi.save = originalSave
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

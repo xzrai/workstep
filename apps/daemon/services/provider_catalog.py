@@ -259,6 +259,8 @@ def normalize_provider_protocols(
 
 def select_provider_protocol(provider: dict, protocol: str | None = None) -> str:
     """Resolve one declared protocol, rejecting unsupported explicit choices."""
+    if provider.get("auth_kind"):
+        raise ValueError("Provider authentication is owned by its engine")
     provider_type = str(provider.get("type") or "custom")
     declared = normalize_provider_protocols(
         provider.get("protocols") or provider.get("protocol"), provider_type

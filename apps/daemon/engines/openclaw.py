@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import shutil
+from functools import lru_cache
 import uuid
 from typing import AsyncIterator
 
@@ -13,6 +14,7 @@ from engines.core.image_input import render_image_prompt
 from engines.core.acp_base import AcpEngineBase
 from engines.core.permissions import EnginePermissionPolicy
 from engines.core.schema import EngineImage
+from engines.provider_accounts import ProviderAuth, account_directory, list_openai_account_models
 from engines.core.events import (
     InternalEvent,
     normalize_token_usage,
@@ -26,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 class OpenClawEngine(AcpEngineBase):
     ENGINE_ID = "openclaw"
+    PROVIDER_AUTH = (ProviderAuth("openclaw-openai-key", "OpenClaw · OpenAI API Key", "key"),)
     PERMISSION_POLICY = EnginePermissionPolicy(overrides={})
     SKILL_POLICY = EngineSkillPolicy.OPENCLAW_CONFIG
     SUPPORTS_MANUAL_COMPACTION = False
@@ -67,6 +70,29 @@ class OpenClawEngine(AcpEngineBase):
         found = shutil.which("openclaw")
         return found
 
+    @staticmethod
+    @lru_cache(maxsize=16)
+    def _has_env_auth(binary, stamp):
+        import subprocess
+
+        try:
+            result = subprocess.run([binary, "agent", "exec", "--help"], capture_output=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return result.returncode == 0 and b"--auth-env-only" in result.stdout
+
+    @classmethod
+    def available_provider_auth(cls):
+        try:
+            binary = cls.resolve_binary()
+            stat = os.stat(binary) if binary else None
+        except OSError:
+            return ()
+        return cls.PROVIDER_AUTH if stat and cls._has_env_auth(binary, stat.st_mtime_ns) else ()
+
+    async def list_models(self, cwd: str, provider=None):
+        return await list_openai_account_models(provider) if provider else await super().list_models(cwd)
+
     # --- Execution ---
 
     @staticmethod
@@ -104,7 +130,18 @@ class OpenClawEngine(AcpEngineBase):
             yield InternalEvent(type="error", data={"message": "openclaw binary not found"})
             return
 
+        provider = await asyncio.to_thread(self._resolve_provider_config, (config_overrides or {}).get("provider_id"))
+        account = None
+        if provider:
+            key = str(provider.get("api_key") or "")
+            if not key or not model or ("/" in model and not model.startswith("openai/")):
+                yield InternalEvent(type="error", data={"message": "Select an OpenAI model and configure the provider key"})
+                return
+            model = model if model.startswith("openai/") else f"openai/{model}"
+            account = await asyncio.to_thread(account_directory, "openclaw", provider["id"])
         cmd = self.build_command(binary, prompt, cwd, model=model)
+        if account is not None:
+            cmd.append("--auth-env-only")
         from services.skill_runtime import write_openclaw_config
 
         openclaw_config = await asyncio.to_thread(
@@ -121,6 +158,10 @@ class OpenClawEngine(AcpEngineBase):
         process_env = execution_env(process_env)
         process_env.update(coordinator_source_env())
         process_env["OPENCLAW_CONFIG_PATH"] = str(openclaw_config)
+        if account is not None:
+            process_env.pop("OPENCLAW_PROFILE", None)
+            process_env.pop("OPENAI_BASE_URL", None)
+            process_env.update(OPENCLAW_STATE_DIR=str(account), OPENAI_API_KEY=key)
         self._process = await asyncio.create_subprocess_exec(
             *cmd,
             stdin=asyncio.subprocess.DEVNULL,
@@ -142,7 +183,7 @@ class OpenClawEngine(AcpEngineBase):
         except json.JSONDecodeError:
             yield InternalEvent(type="error", data={
                 "message": "OpenClaw did not return valid JSON",
-                "stderr": stderr.decode(errors="replace"),
+                **({"stderr": stderr.decode(errors="replace")} if account is None else {}),
             })
             return
 
@@ -160,7 +201,7 @@ class OpenClawEngine(AcpEngineBase):
         if exit_code != 0 and not has_error:
             yield InternalEvent(type="error", data={
                 "message": f"OpenClaw process exit code {exit_code}",
-                "stderr": stderr.decode(errors="replace"),
+                **({"stderr": stderr.decode(errors="replace")} if account is None else {}),
             })
         elif exit_code == 0 and not has_error:
             yield InternalEvent(type="status", data={"status": "done"})

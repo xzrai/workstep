@@ -30,10 +30,12 @@ const PREFIX = 'workstep-chat-engine-config'
 interface EngineProviderCompatibility {
   id: string
   provider_protocols?: string[]
+  provider_auth_kinds?: string[]
   supports_provider?: boolean
 }
 
 interface ProviderCompatibility {
+  auth_kind?: string
   id: string
   protocol?: string
   protocols?: string[]
@@ -128,10 +130,11 @@ export function clearIncompatibleProvider(
   if (!config.engine || !config.providerId) return config
   const engine = engines.find((item) => item.id === config.engine)
   const provider = providers.find((item) => item.id === config.providerId)
-  if (!engine || !provider || !provider.protocol) return config
+  if (!engine || !provider || (!provider.auth_kind && !provider.protocol)) return config
   const compatible = Boolean(
     engine.supports_provider
-    && (engine.provider_protocols || []).includes(provider.protocol),
+    && (provider.auth_kind ? engine.provider_auth_kinds?.includes(provider.auth_kind)
+      : engine.provider_protocols?.includes(provider.protocol || '')),
   )
   if (compatible) return config
   const next = { ...config, providerId: '' }

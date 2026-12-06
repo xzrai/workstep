@@ -1437,7 +1437,8 @@ export const frFR: Messages = {
     statusContext: "Contexte",
     statusEnabled: "Activé",
     statusDisabled: "Désactivé",
-    quotaResetUnknown: "Inconnu",
+    quotaResetsIn: 'Réinitialisation dans {duration}',
+    quotaResetsSoon: 'Réinitialisation dans moins de 1 min',
   },
   settings: {
     "remoteAccessTitle": "Accès à distance",

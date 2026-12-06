@@ -429,7 +429,10 @@ async def inspect_engine(
 
 
 @router.get("/quota")
-async def get_all_engine_quotas(project_id: str = "", refresh: bool = False):
+async def get_all_engine_quotas(
+    project_id: str = "", refresh: bool = False, engine_id: str = "",
+    provider_id: str = "", include_accounts: bool = False,
+):
     """Query account quotas for all enabled, installed engines that support quota."""
     from contextlib import suppress
     from engines.core.process_cleanup import finish_cleanup
@@ -440,6 +443,18 @@ async def get_all_engine_quotas(project_id: str = "", refresh: bool = False):
     normalized_project = project_id.strip()
     scope_key = engine_quota_service.quota_scope_key(normalized_project)
     service = engine_quota_service.unified_quota_service
+    if engine_id or provider_id or include_accounts:
+        from services.provider_quota import account_quota_view
+
+        try:
+            return await account_quota_view(
+                scope_key, normalized_project, engine_id, provider_id,
+                include_accounts=include_accounts, refresh=refresh,
+            )
+        except engine_quota_service.QuotaInvalidatedError:
+            raise HTTPException(status_code=409, detail="Engine quota query invalidated") from None
+        except (engine_quota_service.QuotaBusyError, TimeoutError):
+            raise HTTPException(status_code=503, detail="Engine quota temporarily unavailable") from None
 
     async def collect() -> list[dict]:
         def resolve_targets():
@@ -579,7 +594,19 @@ async def list_engine_models(
             if callable(resolve_provider)
             else None
         )
-        if provider_catalog:
+        if provider_catalog and not provider_catalog[1]:
+            effective_provider, _ = provider_catalog
+            provider = await asyncio.to_thread(config_store.get_provider, effective_provider)
+            entry = await asyncio.to_thread(config_store.get_engine_models, f"{engine_id}:{effective_provider}")
+            if refresh or not entry:
+                models = await asyncio.wait_for(engine.list_models(**models_kwargs, provider=provider), timeout=15)
+                fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                await asyncio.to_thread(config_store.set_engine_models, f"{engine_id}:{effective_provider}",
+                                        [model.to_dict() for model in models], fetched_at)
+            else:
+                models = [EngineModel(**item) for item in entry.get("models", [])]
+                fetched_at = entry.get("fetched_at")
+        elif provider_catalog:
             effective_provider, protocol = provider_catalog
             # Provider catalogs contain the user's saved selection. Refresh
             # only rereads it; model discovery belongs to provider settings.
@@ -634,9 +661,15 @@ async def list_engine_models(
         error = "Model list request timed out"
     except Exception as exc:
         models = []
-        error = "Failed to load the model list" if scoped else (str(exc) or "Failed to load the model list")
+        error = (
+            "Failed to load the model list"
+            if scoped or (provider_catalog and not provider_catalog[1])
+            else (str(exc) or "Failed to load the model list")
+        )
 
     def describe_models():
+        if provider_catalog and not provider_catalog[1]:
+            return [model.to_dict() for model in models]
         settings = ModelSettingsCatalog(config_store, config_store.get_model_pricing())
         if provider_catalog:
             effective_provider, protocol = provider_catalog

@@ -3,6 +3,10 @@ import { notifyProvidersChanged } from '../hooks/useProjectProviders'
 import ProviderImportDialog from '../components/ProviderImportDialog'
 import ProviderModelsDialog from '../components/ProviderModelsDialog'
 import ProviderSavedModels from '../components/ProviderSavedModels'
+import EngineLoginControl from '../components/EngineLoginControl'
+import EngineQuotaPopover from '../components/EngineQuotaPopover'
+import { useEngineQuota } from '../hooks/useEngineQuota'
+import { invalidateEngineModels } from '../api/engine'
 import ProviderEditorDialog, { type ProviderEditorTarget } from '../components/ProviderEditorDialog'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Button from '../components/Button'
@@ -92,6 +96,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
       const fetchedAt: Record<string, string | null> = {}
       await Promise.all(
         result.providers.map(async (item) => {
+          if (item.auth_kind) return
           const protocols = item.protocols?.length ? item.protocols : [item.protocol]
           const entries = await Promise.all(protocols.map(async (protocol) => {
             try {
@@ -128,6 +133,11 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
     void refresh()
   }, [refresh])
 
+  const quotaProviderIds = providers
+    .filter(provider => provider.enabled && types.some(type => type.id === provider.auth_kind && type.quota_engine_id))
+    .map(provider => provider.id)
+    .sort()
+  const accountQuotas = useEngineQuota('', '', quotaProviderIds.join(','), quotaProviderIds.length > 0, { all: true })
   const typeLabel = (id: string) => types.find((item) => item.id === id)?.label ?? id
   const openCreate = () => setEditorTarget({ mode: 'create' })
 
@@ -351,6 +361,10 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
             const testResult = testResults[provider.id]
             const modelCount = modelCounts[provider.id]
             const providerModelGroups = modelGroups[provider.id] || []
+            const accountType = types.find(type => type.id === provider.auth_kind)
+            const loginEngine = accountType?.engine_ids?.[0]
+            const quotaEngine = accountType?.quota_engine_id
+            const quota = accountQuotas.entries.find(entry => entry.provider_id === provider.id)
             return (
               <div
                 key={provider.id}
@@ -369,7 +383,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       </span>
                     </div>
                     <div className="provider-settings-card-detail">
-                      {(provider.protocols?.length ? provider.protocols : [provider.protocol]).map((protocol) => {
+                      {!provider.auth_kind && (provider.protocols?.length ? provider.protocols : [provider.protocol]).map((protocol) => {
                         const option = ALL_PROTOCOLS.find((item) => item.value === protocol)
                         return (
                           <div key={protocol}>
@@ -378,7 +392,8 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                           </div>
                         )
                       })}
-                      <div>{provider.has_key ? t('providerSettings.hasKey') : t('providerSettings.noKey')}</div>
+                      {(accountType?.auth_credential || provider.auth_credential) === 'login'
+                        ? null : <div>{provider.has_key ? t('providerSettings.hasKey') : t('providerSettings.noKey')}</div>}
                     </div>
                     {testResult && (
                       <div role="status" className={`provider-settings-test-status provider-settings-test-status--${testResult.success ? 'success' : 'failure'}`}>
@@ -390,13 +405,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                         × {t('providerSettings.modelsFailed')}: {modelErrors[provider.id]}
                       </div>
                     )}
-                    {modelFetchedAt[provider.id] ? (
-                      <div role="status" className="provider-settings-model-status provider-settings-model-status--success">
-                        ✓ {t('providerSettings.modelsFetched', { count: modelCounts[provider.id] ?? 0 })}
-                        {' · '}
-                        {t('providerSettings.modelsFetchedAt', { time: modelFetchedAt[provider.id] ?? '' })}
-                      </div>
-                    ) : (
+                    {!provider.auth_kind && !modelFetchedAt[provider.id] && (
                       <div role="status" className="provider-settings-model-status provider-settings-model-status--empty">
                         {t('providerSettings.modelsNotFetched')}
                       </div>
@@ -406,10 +415,25 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       groups={providerModelGroups}
                       protocolLabel={protocolLabel}
                     />
+                    {provider.enabled && (loginEngine && accountType?.auth_credential === 'login' || quotaEngine)
+                      && <div className="provider-settings-account-controls">
+                        {loginEngine && accountType?.auth_credential === 'login' && <EngineLoginControl
+                          engineId={loginEngine} providerId={provider.id} active
+                          onAuthenticated={async () => {
+                            accountType.engine_ids?.forEach(invalidateEngineModels)
+                            onChanged()
+                            await accountQuotas.refresh(false)
+                          }} />}
+                        {quotaEngine && <EngineQuotaPopover compact={false} alwaysVisible inline
+                          entries={quota ? [quota] : []} selectedEngine={quota?.engine_id}
+                          selectedProvider={provider.id} collectedAt={quota?.collected_at}
+                          refreshing={accountQuotas.refreshing} error={accountQuotas.error}
+                          onRefresh={() => { void accountQuotas.refresh(true, { engineId: quotaEngine, providerId: provider.id }) }} />}
+                      </div>}
                     {provider.managed && <p className="provider-settings-card-detail">{t('providerSettings.managedHint')}</p>}
                   </div>
                   <div className="provider-settings-card-actions">
-                    <Button
+                    {!provider.auth_kind && <Button
                       variant="ghost"
                       className="provider-settings-action provider-settings-action--wide"
                       disabled={testingId !== null}
@@ -417,8 +441,8 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       onClick={() => void testProvider(provider)}
                     >
                       {t('providerSettings.test')}
-                    </Button>
-                    {!provider.managed && <Button
+                    </Button>}
+                    {!provider.managed && !provider.auth_kind && <Button
                       variant="ghost"
                       className="provider-settings-action provider-settings-action--wide"
                       disabled={modelsLoadingId !== null}
@@ -472,10 +496,10 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       <Icon name="trash" size={15} strokeWidth={2} />
                     </Button>
                     </>}
-                    <ProviderBadge verified={provider.verified} enabled={provider.enabled}
+                    {!provider.auth_kind && <ProviderBadge verified={provider.verified} enabled={provider.enabled}
                       testSuccess={provider.managed
                         ? (provider.test_success === undefined ? testResult?.success : provider.test_success ?? undefined)
-                        : undefined} />
+                        : undefined} />}
                   </div>
                 </div>
               </div>

@@ -8,7 +8,23 @@ from engines.core.login import EngineLoginSession
 from engines.core.process_cleanup import finish_cleanup, terminate_owned_process
 from engines.core.stream_lines import iter_stream_chunks
 
+from engines.core.base import ProviderRuntimeConfig
+from engines.provider_accounts import ProviderAuth, account_directory
+
+CLAUDE_LOGIN = ProviderAuth('claude-login', 'Claude Code · Claude', 'login')
+
 _revision = 0
+
+
+def claude_account_runtime(provider, model):
+    directory = account_directory('claude', provider['id'])
+    return ProviderRuntimeConfig(
+        provider_id=provider['id'], model=model,
+        env={'CLAUDE_CONFIG_DIR': str(directory), **runtime_env()},
+        unset_env={'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
+                   'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK',
+                   'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_USE_VERTEX', 'ANTHROPIC_PROFILE'},
+    )
 
 
 def runtime_env():
@@ -25,16 +41,20 @@ def _completed():
 
 
 class ClaudeLogin(EngineLoginSession):
-    def __init__(self, binary, *, timeout=300):
+    def __init__(self, binary, *, timeout=300, runtime=None):
         super().__init__()
         self.binary = binary
+        self.runtime = runtime
         self.timeout = timeout
         self.process = self.task = None
+
+    def _process_env(self):
+        return {'env': self.runtime.child_env()} if self.runtime else {}
 
     def is_authenticated(self):
         result = subprocess.run(
             [self.binary, 'auth', 'status'], stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, **self._process_env(),
         )
         if result.returncode not in (0, 1):
             raise RuntimeError('Native login status unavailable')
@@ -44,10 +64,9 @@ class ClaudeLogin(EngineLoginSession):
         self.task = asyncio.create_task(self._run())
 
     async def _launch(self):
-        # Keep the runtime's HOME, config directory and credential store intact.
         self.process = await asyncio.create_subprocess_exec(
             self.binary, 'auth', 'login', stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, **self._process_env(),
         )
 
     async def _run(self):

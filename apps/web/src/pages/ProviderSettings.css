@@ -13,12 +13,12 @@
 .provider-settings-card-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 14px; }
 .provider-settings-avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; border: 1px solid color-mix(in oklab, var(--accent), transparent 72%); border-radius: 9px; background: color-mix(in oklab, var(--accent), transparent 86%); color: var(--accent); font-size: calc(12px * var(--font-scale)); font-weight: 700; }
 .provider-settings-card-content { flex: 1; min-width: 0; }
-.provider-settings-card-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.provider-settings-card-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 2px; }
 .provider-settings-card-name { font-size: calc(13px * var(--font-scale)); font-weight: 600; }
 .provider-settings-type-badge { padding: 1px 6px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: calc(11px * var(--font-scale)); text-transform: uppercase; }
 .provider-settings-card-detail { overflow-wrap: anywhere; color: var(--muted); font-size: calc(11px * var(--font-scale)); }
 .provider-settings-test-status { margin-top: 7px; font-size: calc(11px * var(--font-scale)); }
-.provider-settings-test-status--success, .provider-settings-model-status--success { color: var(--success); }
+.provider-settings-test-status--success { color: var(--success); }
 .provider-settings-test-status--failure, .provider-settings-model-status--error { color: var(--danger); }
 .provider-settings-model-status { margin-top: 4px; font-size: calc(11px * var(--font-scale)); }
 .provider-settings-model-status--empty { color: var(--meta); }
@@ -37,3 +37,29 @@
 .provider-settings-badge--verified { background: color-mix(in oklab, var(--success), transparent 88%); color: var(--success); }
 .provider-settings-badge--unverified { background: color-mix(in oklab, var(--warn), transparent 88%); color: var(--warn); }
 .provider-settings-badge--failed { background: color-mix(in oklab, var(--danger), transparent 88%); color: var(--danger); }
+
+.provider-settings-account-controls {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.provider-settings-account-controls .engine-login-control { max-width: 100%; }
+
+.provider-settings-account-quota {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 100%;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 26rem;
+  font-size: var(--text-caption);
+  line-height: 1.45;
+}
+.provider-settings-account-quota .chat-input-quota-heading > .chat-input-quota-refresh {
+  margin-inline-start: 0;
+}
+.provider-settings-account-quota .engine-quota-cards { overflow: visible; }
+.provider-settings-account-quota .engine-quota-card--inline { padding: 0; border: 0; }
+.provider-settings-account-quota .engine-quota-window-info > :first-child { overflow-wrap: anywhere; }

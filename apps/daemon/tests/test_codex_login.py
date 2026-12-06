@@ -240,3 +240,56 @@ for line in sys.stdin:
             assert manager.sessions[engine_id].process.returncode is not None
     finally:
         await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_named_codex_login_sessions_share_adapters_but_keep_accounts_separate(tmp_path, monkeypatch):
+    import httpx
+    from fastapi import FastAPI
+
+    import api.engine_login as api
+    from engines import provider_accounts
+    from engines.codex import CodexEngine
+    from engines.codex_sdk import CodexSDKEngine
+    from services.engine_login import EngineLoginManager
+
+    monkeypatch.setattr(provider_accounts, 'CONFIG_DIR', tmp_path)
+    monkeypatch.setenv('CODEX_HOME', str(tmp_path / 'global'))
+    for cls in (CodexEngine, CodexSDKEngine):
+        monkeypatch.setattr(cls, 'resolve_binary', staticmethod(lambda: '/fixture/codex'))
+    monkeypatch.setattr(api, 'create_engine', lambda name: {'codex': CodexEngine, 'codex_sdk': CodexSDKEngine}[name]())
+    monkeypatch.setattr(api.config_store, 'get_provider', lambda name: {'id': name, 'auth_kind': 'codex-login'})
+    manager = EngineLoginManager()
+    monkeypatch.setattr(api, 'login_manager', manager)
+    processes = {}
+
+    async def launch(*args, **kwargs):
+        path = kwargs['env']['CODEX_HOME']
+        assert args[-1] == 'app-server'
+        processes[path] = Process()
+        return processes[path]
+
+    async def terminate(proc):
+        proc.returncode = 0
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', launch)
+    monkeypatch.setattr('engines.codex_login.terminate_owned_process', terminate)
+    app = FastAPI()
+    app.include_router(api.router, prefix='/api/engine')
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            work = await client.post('/api/engine/codex/login?provider_id=prov_work')
+            duplicate = await client.post('/api/engine/codex_sdk/login?provider_id=prov_work')
+            personal = await client.post('/api/engine/codex/login?provider_id=prov_personal')
+            assert work.json()['id'] == duplicate.json()['id'] != personal.json()['id']
+            await eventually(lambda: len(processes) == 2)
+            assert set(processes) == {str(tmp_path / 'provider-homes' / 'codex' / provider)
+                                      for provider in ('prov_work', 'prov_personal')}
+            wrong = await client.post('/api/engine/codex/login/cancel?provider_id=prov_personal',
+                                      json={'id': work.json()['id']})
+            assert wrong.status_code == 409
+            assert (await client.post('/api/engine/codex_sdk/login/cancel?provider_id=prov_work',
+                                      json={'id': work.json()['id']})).json()['phase'] == 'cancelled'
+            assert manager.status(('codex-login', 'prov_personal'))['phase'] != 'cancelled'
+    finally:
+        await manager.shutdown()

@@ -7,6 +7,9 @@ import logging
 import os
 from pathlib import Path
 
+from engines.core.login import EngineLoginSession
+from engines.provider_accounts import ProviderAuth, auth_method
+
 from engines.core.acp_base import AcpEngineBase
 from engines.core.base import EngineCapabilities, EngineModel, EngineSkillPolicy
 from engines.core.custom_package import load_manifest, declared_events, EXTENSION_EVENTS
@@ -176,6 +179,10 @@ class CustomEngineProxy(AcpEngineBase):
     async def _stream(self, method, kwargs):
         if self._running:
             raise RuntimeError('A same engine instance is already running, please wait for the current reply to complete:')
+        if self.PROVIDER_AUTH:
+            overrides = dict(kwargs.get("config_overrides") or {})
+            overrides["provider_id"] = await asyncio.to_thread(self.resolve_provider_id, overrides.get("provider_id"))
+            kwargs["config_overrides"] = overrides
         client = await self._client()
         lease = None
         pool = None
@@ -283,9 +290,19 @@ class CustomEngineProxy(AcpEngineBase):
             self._worker = None
         self._running = False
 
+    def create_login_session(self, provider=None):
+        method = auth_method(self, provider) if provider else None
+        return CustomProviderLogin(type(self)(), provider) if method and method.credential == "login" else super().create_login_session()
+
+    async def get_provider_quota(self, cwd, provider):
+        return await self._quota_call("get_provider_quota", {"cwd": cwd, "provider": provider})
+
     async def get_quota(self, cwd=""):
         if not self.supports_quota:
             return None
+        return await self._quota_call("get_quota", {"cwd": cwd})
+
+    async def _quota_call(self, method, kwargs):
         # A quota request owns a short-lived worker and never borrows chat state.
         from engines.core.process_cleanup import finish_cleanup
         reader = type(self)()
@@ -293,7 +310,7 @@ class CustomEngineProxy(AcpEngineBase):
         launching = asyncio.create_task(client.start())
         try:
             await asyncio.shield(launching)
-            return await client.call("get_quota", kwargs={"cwd": cwd})
+            return await client.call(method, kwargs=kwargs)
         finally:
             async def cleanup():
                 with suppress(Exception):
@@ -302,9 +319,14 @@ class CustomEngineProxy(AcpEngineBase):
                 reader._worker = None
             await finish_cleanup(cleanup())
 
-    async def list_models(self, cwd):
-        values = await self._call("list_models", kwargs={"cwd": cwd})
-        await self.stop()
+    async def list_models(self, cwd, provider=None):
+        kwargs = {"cwd": cwd}
+        if provider is not None:
+            kwargs["provider"] = provider
+        try:
+            values = await self._call("list_models", kwargs=kwargs)
+        finally:
+            await self.stop()
         return [EngineModel(**value) for value in values]
 
     async def inspect_capabilities(self, project_root=None):
@@ -323,13 +345,62 @@ class CustomEngineProxy(AcpEngineBase):
         return {"session_id": session_id} if self.supports_resume else {}
 
 
+class CustomProviderLogin(EngineLoginSession):
+    def __init__(self, engine, provider):
+        super().__init__()
+        self.state.phase = "idle"
+        self.engine = engine
+        self.provider = provider
+        self.authenticated = None
+
+    async def _action(self, action, **kwargs):
+        from urllib.parse import urlsplit
+
+        try:
+            state = await self.engine._call("provider_login", kwargs={
+                "provider": self.provider, "action": action, **kwargs,
+            })
+            self.state.phase = state["phase"]
+            url = state.get("authorization_url")
+            self.state.authorization_url = url if url and urlsplit(url).scheme == "https" else None
+            self.state.verification_code = state.get("verification_code")
+            self.state.error = "login_failed" if state.get("error") else None
+            self.authenticated = state.get("authenticated")
+            self.LOGIN_METHOD = "device_code" if state.get("login_method") == "device_code" else None
+        except Exception:
+            self.state.phase = "failed"
+            self.state.error = "login_failed"
+            self.state.authorization_url = self.state.verification_code = None
+        finally:
+            if not self.state.active:
+                await self.engine.stop()
+
+    async def refresh_status(self):
+        await self._action("status")
+
+    def snapshot(self):
+        return {**super().snapshot(), "authenticated": self.authenticated, "login_method": self.LOGIN_METHOD}
+
+    async def start(self):
+        await self._action("start")
+
+    async def submit(self, code):
+        await self._action("submit", code=code)
+
+    async def cancel(self):
+        if self.state.active:
+            await self._action("cancel")
+        await self.engine.stop()
+
+
 def make_custom_engine(root: Path, metadata: dict):
     info = dict(metadata)
     namespace = {"ENGINE_ID": info["id"], "_root": root, "_metadata": info,
                  "PERMISSION_POLICY": EnginePermissionPolicy(**info.get("permission_policy", {})),
                  "workstep_events": frozenset(info.get("workstep_events", ())),
                  "acp_events": frozenset(info.get("acp_events", {"error"})),
-                 "SYSTEM_PROMPT_MODE": info.get("system_prompt_mode", "body")}
+                 "SYSTEM_PROMPT_MODE": info.get("system_prompt_mode", "body"),
+                 "PROVIDER_AUTH": tuple(ProviderAuth(**method) for method in info.get("provider_auth", []))}
     properties = {**info.get("properties", {}), **info.get("capabilities", {})}
     for name, value in properties.items():
         if name.startswith("supports_"):

@@ -17,6 +17,7 @@ ENGINE_ONBOARDING_GUIDANCE = (
     'Check existing engines first; declare only implemented native capabilities and permissions. '
     'If account quota is available, implement SUPPORTS_QUOTA and get_quota in the adapter; '
     'own any API or script collection there, following the quota contract. '
+    'For named accounts follow the provider authentication contract and test two different supplier IDs. '
     'Keep dependencies in this engine own directory, do not modify WorkStep Python environment, '
     'and save credentials through Settings. '
     'Pass engine validate before engine register; changes require validation again. '

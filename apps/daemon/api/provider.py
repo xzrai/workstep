@@ -11,9 +11,12 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from engines.core.registry import refresh_registry
+from engines.core.registry import list_all_engines, refresh_registry
+from engines.provider_accounts import available_auth_methods
 from services import providers as provider_service
 from services.config import config_store, default_provider_protocol
+from services.engine_login import login_manager
+from services.engine_quota import unified_quota_service
 from services.project import project_manager
 
 router = APIRouter(prefix="/api/provider")
@@ -34,6 +37,7 @@ class ProviderSaveRequest(BaseModel):
     id: str = Field(default="", max_length=64)
     name: str = Field(default="", max_length=100)
     type: str = Field(default="custom", max_length=32)
+    auth_kind: str = Field(default="", max_length=64)
     protocols: list[str] = Field(default_factory=list, max_length=8)
     protocol: str = Field(default="", max_length=64)
     base_url: str = Field(default="", max_length=2048)
@@ -66,6 +70,16 @@ def _public_provider(provider: dict) -> dict:
     """Mask secrets before sending provider records to the frontend."""
     entry = config_store.get_provider_models(provider.get("id", ""))
     saved_models = entry.get("models") if isinstance(entry, dict) else None
+    if provider.get("auth_kind"):
+        return {
+            "id": provider["id"], "name": provider["name"], "type": provider["type"],
+            "auth_kind": provider["auth_kind"], "auth_credential": provider.get("auth_credential"),
+            "protocols": [], "protocol": "",
+            "base_url": "", "protocol_base_urls": {}, "api_key": "",
+            "has_key": bool(provider.get("api_key")), "enabled": provider.get("enabled", True),
+            "managed": False, "verified": False, "created_at": provider.get("created_at", ""),
+            "model_count": 0, "models_fetched_at": None,
+        }
     default_protocol = default_provider_protocol(
         str(provider.get("type") or "custom")
     )
@@ -142,6 +156,52 @@ def _require_provider(provider_id: str) -> dict:
     return provider
 
 
+def _account_types():
+    catalog = {}
+    for engine_id, engine in list_all_engines().items():
+        methods = available_auth_methods(engine)
+        if not methods or not engine.is_installed():
+            continue
+        for method in methods:
+            item = catalog.setdefault(method.kind, {
+                "id": method.kind, "label": method.label, "auth_credential": method.credential,
+                "default_protocols": [], "default_protocol": "", "default_base_url": "",
+                "auth": method.credential, "help": "", "supports_balance": False,
+                "engine_ids": [], "quota_engine_id": None,
+            })
+            item["engine_ids"].append(engine_id)
+            if method.quota and not item["quota_engine_id"]:
+                item["quota_engine_id"] = engine_id
+    return catalog
+
+
+def _save_account(req, current, kind):
+    name = req.name.strip()
+    if not name:
+        raise ValueError("Provider name is required")
+    if current and current.get("auth_kind") != kind:
+        raise ValueError("Provider authentication type cannot be changed")
+    auth = _account_types().get(kind)
+    if not current and auth is None:
+        raise ValueError("No installed engine supports this authentication type")
+    key = req.api_key.strip() or (current or {}).get("api_key", "")
+    if req.clear.get("api_key") or (auth and auth["auth_credential"] == "login"):
+        key = ""
+    provider = {
+        "id": req.id or f"prov_{uuid.uuid4().hex[:12]}",
+        "name": name, "type": kind, "auth_kind": kind, "api_key": key,
+        "auth_credential": auth["auth_credential"] if auth else current.get("auth_credential"),
+        "enabled": req.enabled,
+        "created_at": (current or {}).get("created_at") or time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    config_store.save_provider(provider)
+    if current and current.get("api_key") != key:
+        for engine_id in list_all_engines():
+            config_store.clear_engine_models(f"{engine_id}:{provider['id']}")
+    refresh_registry()
+    return _public_provider(provider)
+
+
 @router.get("/list")
 async def list_providers(project_id: str = ""):
     """Return all providers (masked) plus built-in type presets."""
@@ -153,7 +213,7 @@ async def list_providers(project_id: str = ""):
                           "api_key": "", "has_key": False} for item in providers]
         return {
             "providers": providers,
-            "types": provider_service.list_provider_types(),
+            "types": provider_service.list_provider_types() + (list(_account_types().values()) if not scoped else []),
         }
 
     return await asyncio.to_thread(load)
@@ -172,6 +232,19 @@ def set_managed_provider_enabled(provider_id: str, req: ProviderEnabledRequest):
 async def save_provider(req: ProviderSaveRequest, request: Request):
     """Create or update a provider; API keys keep engine-style masking."""
     await _reject_managed_mutation(request, req.id)
+    current = await asyncio.to_thread(config_store.get_provider, req.id) if req.id else None
+    kind = req.auth_kind or (current or {}).get("auth_kind")
+    if kind:
+        try:
+            if req.id and current is None:
+                raise ValueError("Provider not found")
+            provider = await asyncio.to_thread(_save_account, req, current, kind)
+            if not provider["enabled"]:
+                await login_manager.remove_provider(provider["id"])
+            unified_quota_service.invalidate_account(provider["id"])
+            return {"saved": True, "message": "供应商已保存", "provider": provider}
+        except ValueError as exc:
+            return {"saved": False, "message": str(exc), "provider": None}
     name = str(req.name or "").strip()
     type_id = str(req.type or "").strip().lower()
     base_url = provider_service.normalize_provider_base_url(req.base_url)
@@ -433,6 +506,9 @@ async def delete_provider(provider_id: str, request: Request):
         refresh_registry()
 
     await asyncio.to_thread(delete)
+    if provider.get("auth_kind"):
+        await login_manager.remove_provider(provider_id)
+        unified_quota_service.invalidate_account(provider_id)
     return {"deleted": True}
 
 
@@ -441,6 +517,8 @@ async def test_provider(provider_id: str, req: ProviderTestRequest, request: Req
     """Probe connectivity by fetching the provider's model list."""
     require_catalog_project("")
     provider = await asyncio.to_thread(_require_provider, provider_id)
+    if provider.get("auth_kind"):
+        raise HTTPException(400, "Use the engine account to check this provider")
     try:
         selected_protocol = provider_service.select_provider_protocol(
             provider, req.protocol or None

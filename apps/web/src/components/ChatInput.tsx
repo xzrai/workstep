@@ -1397,6 +1397,7 @@ function ChatInput({
             managed={quota === undefined && !(projectId || imageAttach?.projectId || config?.projectId || '').startsWith('share:')}
             projectId={projectId || imageAttach?.projectId || config?.projectId}
             selectedEngine={effectiveEngine}
+            selectedProvider={config?.providerId || ''}
             conversationKey={sessionId || taskId || ''}
             active={quotaActive}
             context={context}

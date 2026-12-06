@@ -290,7 +290,7 @@ async def test_catalog_and_connection_use_explicit_key_without_changing_environm
     monkeypatch.delenv("CURSOR_API_KEY", raising=False)
 
     engine = CursorSdkEngine()
-    assert (await engine.test_connection())["ok"] is True
+    assert (await engine.test_connection()).success is True
     models = await engine.list_models("/tmp/project")
     assert [model.id for model in models] == ["composer-2.5"]
     assert calls == [("me", "configured-key"), ("models", "configured-key")]

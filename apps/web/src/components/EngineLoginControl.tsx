@@ -8,8 +8,9 @@ import './EngineLoginControl.css'
 
 const pending = (state: EngineLoginState | null) => !!state && ['starting', 'waiting_code', 'waiting_browser', 'submitting'].includes(state.phase)
 
-export default function EngineLoginControl({ engineId, active, onAuthenticated, children }: {
+export default function EngineLoginControl({ engineId, providerId, active, onAuthenticated, children }: {
   engineId: string
+  providerId?: string
   active: boolean
   onAuthenticated: () => void | Promise<void>
   children?: ReactNode
@@ -54,7 +55,7 @@ export default function EngineLoginControl({ engineId, active, onAuthenticated, 
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       try {
-        const next = await engineApi.loginStatus(engineId)
+        const next = await (providerId ? engineApi.loginStatus(engineId, providerId) : engineApi.loginStatus(engineId))
         if (disposed || generation.current !== version) return
         receive(next)
         setReady(true)
@@ -66,7 +67,7 @@ export default function EngineLoginControl({ engineId, active, onAuthenticated, 
     }
     void poll()
     return () => { disposed = true; clearTimeout(timer) }
-  }, [active, busy, engineId, revision])
+  }, [active, busy, engineId, providerId, revision])
 
   const run = async (action: 'start' | 'submit' | 'cancel') => {
     if (busy) return
@@ -76,9 +77,9 @@ export default function EngineLoginControl({ engineId, active, onAuthenticated, 
     const value = code.trim()
     setCode('')
     try {
-      const next = action === 'start' ? await engineApi.startLogin(engineId)
-        : action === 'cancel' ? await engineApi.cancelLogin(engineId, state!.id)
-          : await engineApi.submitLoginCode(engineId, state!.id, value)
+      const next = action === 'start' ? await (providerId ? engineApi.startLogin(engineId, providerId) : engineApi.startLogin(engineId))
+        : action === 'cancel' ? await engineApi.cancelLogin(engineId, state!.id, ...(providerId ? [providerId] : []))
+          : await engineApi.submitLoginCode(engineId, state!.id, value, ...(providerId ? [providerId] : []))
       if (!mounted.current) return
       if (action === 'start') observedLogin.current = next.id
       receive(next)

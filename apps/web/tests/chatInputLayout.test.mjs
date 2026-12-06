@@ -75,7 +75,7 @@ test('mobile task header keeps a plain compact id and moves bot and share to nav
 test('shared chat input composes unified engine quota across every composer', async () => {
   const usageSource = await readFile(new URL('../src/components/ChatInputUsage.tsx', import.meta.url), 'utf8')
   assert.match(source, /<ChatInputUsage[\s\S]*managed=\{quota === undefined/)
-  assert.match(usageSource, /useEngineQuota\(projectId, selectedEngine, conversationKey, quotaFetchEnabled\)/)
+  assert.match(usageSource, /useEngineQuota\(projectId, selectedEngine, conversationKey, quotaFetchEnabled,\s*\{ engineId: selectedEngine, providerId: selectedProvider, all: showAll \}\)/)
   assert.match(usageSource, /<EngineQuotaPopover/)
   assert.match(assistantPanel, /onRefreshQuota=\{onRefreshQuota\}/)
 })

@@ -51,7 +51,8 @@ def client_fingerprint(client_config: Any, thread_kwargs: dict) -> str:
     process_env = ({key: value for key, value in client_config.env.items() if key not in MESSAGE_CONTEXT_ENV}
                    if client_config.env is not None else None)
     payload = (client_config.codex_bin, client_config.cwd, client_config.config_overrides,
-               process_env, settings, stamps, codex_login.login_revision)
+               process_env, settings, stamps,
+               None if env.get('WORKSTEP_CODEX_ACCOUNT') else codex_login.login_revision)
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 

@@ -139,3 +139,23 @@ async def get_quota(self, cwd=""):
 `primary/secondary`、`groups: [{name, windows}]` 可返回多窗口；百分比允许小数，used_percent／remaining_percent 提供其一即可。仅余额可返回 `credits: {balance: "12.50", unit: "USD"}`；未知值不补 0。可返回 EngineQuota 模型或字典。缓存快照必须保留真实 collected_at（Unix 秒）。接口、鉴权、脚本命令及解析均放在引擎代码或包内资源中，不交给前端或宿主按 ID 特判。
 
 查询不可用返回 None；未登录抛 `engines.core.quota.QuotaAuthenticationRequired`，其他错误统一脱敏为 unavailable。不得发模型请求查询额度。使用异步网络／子进程，隔离同步 I/O；超时、取消必须回收自有进程树。查询使用独立 worker，不借用正在聊天的实例。采集脚本资源加入 manifest.files，凭据与采集快照不打包。
+
+
+## Authentication per provider
+
+Declare optional account methods on the adapter. Existing HTTP supplier protocols are still declared through `supported_provider_protocols()`.
+
+```python
+from engines.provider_accounts import ProviderAuth, account_directory
+
+PROVIDER_AUTH = (
+    ProviderAuth("example-key", "Example · API Key", "key", quota=True),
+    ProviderAuth("example-login", "Example · Account", "login"),
+)
+```
+
+Set `PROVIDER_AUTH` on the engine class. Each kind starts with the manifest engine ID followed by a hyphen. The label appears in the provider editor. `key` uses the provider's stored `api_key` as a key or PAT. `login` uses `create_login_session(provider)` and returns an `EngineLoginSession`. Use `account_directory(self.ENGINE_ID, provider["id"])` when the native runtime needs its own durable configuration directory. Scope process environment changes to the child. Use the supplied provider ID for directory identity and the login lifecycle.
+
+For execution, read `config_overrides["provider_id"]` or use `resolve_provider_runtime()`. For managed accounts, implement `async list_models(cwd, provider=None)` and use the supplied provider for discovery. If a named account is unavailable, report its failure so the caller can fix that account. Keep the engine's native execution behavior for an empty selection.
+
+Set `quota=True` for a method only if the native runtime exposes account limits. Implement `async get_provider_quota(cwd, provider)` with the selected provider credentials and the common quota response shape. Forward explicit authentication requirements as `QuotaAuthenticationRequired`. Keep `get_quota(cwd)` for the engine's default account. The worker registry validates these signatures during inspect and uses the registered declarations to route model lookup, login and quota.

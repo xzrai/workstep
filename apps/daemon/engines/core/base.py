@@ -532,6 +532,10 @@ class BaseLLMEngine(ABC):
     @classmethod
     def supports_provider(cls, provider: dict[str, Any]) -> bool:
         """供应商协议集合与本引擎支持的协议有交集即兼容。"""
+        if provider.get("auth_kind"):
+            from engines.provider_accounts import auth_method
+
+            return auth_method(cls, provider) is not None
         return bool(
             set(cls.provider_protocols(provider))
             & cls.supported_provider_protocols()
@@ -544,7 +548,7 @@ class BaseLLMEngine(ABC):
         供应商列表顺序优先（用户可表达偏好），其次按引擎声明顺序。
         """
         supported = cls.supported_provider_protocols()
-        if not supported:
+        if provider.get("auth_kind") or not supported:
             return ""
         protocols = cls.provider_protocols(provider)
         for value in protocols:
@@ -635,7 +639,7 @@ class BaseLLMEngine(ABC):
             selected = str(self.get_config_values().get("provider_id") or "").strip()
         if not selected and callable(get_engine_provider):
             selected = str(get_engine_provider(self.ENGINE_ID) or "").strip()
-        if managed_default and (
+        if self.supported_provider_protocols() and managed_default and (
             not selected or (not explicit and config_store.get_provider(selected) is None)
         ):
             return str(managed_default)
@@ -644,7 +648,10 @@ class BaseLLMEngine(ABC):
     @classmethod
     def provider_config_field(cls) -> EngineConfigField | None:
         protocols = cls.supported_provider_protocols()
-        if not protocols:
+        from engines.provider_accounts import available_auth_methods
+
+        available = {method.kind for method in available_auth_methods(cls)}
+        if not protocols and not available:
             return None
         config_store = cls.provider_config_store()
 
@@ -655,7 +662,7 @@ class BaseLLMEngine(ABC):
             )
             for provider in config_store.get_providers()
             if provider.get("enabled", True)
-            and bool(set(cls.provider_protocols(provider)) & protocols)
+            and (provider["auth_kind"] in available if provider.get("auth_kind") else cls.supports_provider(provider))
         )
         return EngineConfigField(
             key="provider_id",
@@ -664,7 +671,7 @@ class BaseLLMEngine(ABC):
             options=options,
             required=cls.provider_required(),
             placeholder="沿用引擎本机配置",
-            help="复用供应商的 API 地址、密钥和模型列表。",
+            help="使用供应商的连接配置或登录账号。",
         )
 
     @classmethod
@@ -687,9 +694,15 @@ class BaseLLMEngine(ABC):
             and not field.step_hidden
         ]
 
+    @classmethod
+    def _supports_provider_selection(cls) -> bool:
+        from engines.provider_accounts import auth_methods
+
+        return bool(cls.supported_provider_protocols() or auth_methods(cls))
+
     def get_full_config_values(self) -> dict[str, Any]:
         values = dict(self.get_config_values())
-        if self.supported_provider_protocols():
+        if self._supports_provider_selection():
             config_store = self.provider_config_store()
             get_managed_default = getattr(config_store, "get_managed_default_provider", None)
             managed_default = get_managed_default() if callable(get_managed_default) else ""
@@ -718,7 +731,7 @@ class BaseLLMEngine(ABC):
             previous_provider_id = str(
                 self.get_config_values().get("provider_id") or ""
             ).strip()
-            if self.supported_provider_protocols():
+            if self._supports_provider_selection():
                 config_store = self.provider_config_store()
                 if not own_provider_field:
                     previous_provider_id = config_store.get_engine_provider(
@@ -733,11 +746,13 @@ class BaseLLMEngine(ABC):
 
         def finish() -> None:
             config_store = self.provider_config_store()
-            if self.supported_provider_protocols() and not own_provider_field:
+            if self._supports_provider_selection() and not own_provider_field:
                 config_store.set_engine_provider(self.ENGINE_ID, provider_id)
             if provider_id and provider_id != previous_provider_id:
                 default_model = config_store.get_engine_default_model(self.ENGINE_ID)
-                cached = config_store.get_provider_models(provider_id)
+                provider = config_store.get_provider(provider_id) or {}
+                cached = (config_store.get_engine_models(f"{self.ENGINE_ID}:{provider_id}")
+                          if provider.get("auth_kind") else config_store.get_provider_models(provider_id))
                 model_ids = {
                     str(item.get("id") or "")
                     for item in cached.get("models", [])
