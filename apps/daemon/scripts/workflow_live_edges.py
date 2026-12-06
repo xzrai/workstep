@@ -69,15 +69,18 @@ async def engine_switch_back(suite):
 async def provider_switch_back(suite):
     primary = suite.state["endpoints"][0]
     target = {**primary, "provider": suite.state["switch_provider"], "model": suite.state["switch_model"]}
-    await switch_endpoint(suite, target)
+    if require(suite, "endpoint") != target:
+        await switch_endpoint(suite, target)
     return await switch_endpoint(suite, primary)
 
 
 async def reset_default(suite):
     from scripts.workflow_live_scenarios import reset_session
     require(suite, "context_bootstrap")
-    if suite.state["endpoint"] != suite.state["endpoints"][0]:
-        await switch_endpoint(suite, suite.state["endpoints"][0])
+    current = suite.state["endpoint"]
+    primary = suite.state["endpoints"][0]
+    if (current["engine"], current["provider"]) != (primary["engine"], primary["provider"]):
+        await switch_endpoint(suite, primary)
     return await reset_session(suite)
 
 

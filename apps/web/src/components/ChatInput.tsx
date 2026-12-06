@@ -141,7 +141,7 @@ export interface ChatInputImageAttach {
   onError?: (message: string) => void
 }
 
-/** Permission-mode selector (Codex-style shield pill, bottom right). */
+/** Session permission-mode selector. */
 export interface ChatInputPermission {
   value: string
   onChange: (mode: string) => void
@@ -254,7 +254,7 @@ export interface ChatInputProps {
   stopTitle?: string
   /** Engine/model picker (Codex-style, bottom right). */
   config?: ChatInputEngineConfig
-  /** Permission-mode selector (Codex-style shield pill). */
+  /** Session permission-mode selector. */
   permission?: ChatInputPermission
   /** Prompt enhancement pill (aicss AI Agent Input style). */
   enhance?: ChatInputEnhance
@@ -837,13 +837,14 @@ function ChatInput({
     handleKeyDown(event)
   }
 
-  const prioritizePermissions = isCompact && Boolean(resetStep)
+  const permissionInConfig = isCompact && Boolean(config && permission && showPermissions)
+  const prioritizePermissions = isCompact && !permissionInConfig && Boolean(resetStep)
   const permissionControl = permission && showPermissions && (
     <>
       <button
         ref={permissionButtonRef}
         type="button"
-        className="chat-input-pill"
+        className={permissionInConfig ? 'chat-input-config-row' : 'chat-input-pill'}
         data-kind="permission"
         data-open={permissionMenu.anchor != null}
         data-selected={Boolean(permission.value)}
@@ -852,11 +853,19 @@ function ChatInput({
         aria-expanded={permissionMenu.anchor != null}
         title={t('chatSession.permissionLabel')}
       >
-        <Icon name="shield" size={12} strokeWidth={1.8} color={permission.value ? 'var(--accent)' : 'var(--meta)'} />
-        <span>
-          {permissionLabel}
-        </span>
-        <Icon name="chevron-down" size={9} strokeWidth={2.5} className="chat-input-pill-chevron" />
+        {permissionInConfig ? (
+          <>
+            <span className="coordinator-config-label">{t('chatSession.permissionTitle')}</span>
+            <span className="coordinator-config-value">{permissionLabel}</span>
+            <Icon name="chevron-right" size={11} strokeWidth={2.5} className="coordinator-config-chevron" />
+          </>
+        ) : (
+          <>
+            <Icon name="shield" size={12} strokeWidth={1.8} color={permission.value ? 'var(--accent)' : 'var(--meta)'} />
+            <span>{permissionLabel}</span>
+            <Icon name="chevron-down" size={9} strokeWidth={2.5} className="chat-input-pill-chevron" />
+          </>
+        )}
       </button>
       {permissionMenu.anchor && (
         <FloatingMenu
@@ -1413,7 +1422,7 @@ function ChatInput({
                 className="chat-input-pill"
                 data-kind="config"
                 data-open={configOpen}
-                disabled={config.disabled}
+                disabled={config.disabled && !(permissionInConfig && !permission?.disabled)}
                 onClick={() => { setConfigFocus(null); setConfigOpen((open) => !open) }}
                 aria-expanded={configOpen}
                 title={t('chatInput.engineModelTitle')}
@@ -1439,6 +1448,7 @@ function ChatInput({
                       <button
                         type="button"
                         className="chat-input-menu-reset"
+                        disabled={config.disabled}
                         onClick={() => { config.onReset?.(); setConfigOpen(false) }}
                       >
                         <Icon name="refresh" size={14} strokeWidth={2} />
@@ -1448,6 +1458,7 @@ function ChatInput({
                     <CoordinatorConfigBar
                       projectId={config.projectId}
                       variant="menu"
+                      menuFooter={permissionInConfig ? permissionControl : undefined}
                       autoOpenField={configFocus}
                       engines={config.engines}
                       engine={config.engine}
@@ -1490,7 +1501,7 @@ function ChatInput({
               )}
             </div>
           )}
-          {!prioritizePermissions && permissionControl}
+          {!permissionInConfig && !prioritizePermissions && permissionControl}
             {enhance && value.trim() && (
               enhance.enhancing ? (
                 <span

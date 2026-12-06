@@ -1081,6 +1081,8 @@ export const zhCN = {
     unknownError: '未知错误',
   },
   browserPanel: {
+    tabReclaimed: "当前标签因资源占用过高已关闭。可输入网址重新打开。",
+    tabLimit: "浏览器标签已满。",
     popup: "弹窗打开",
     dock: "移回右侧栏",
     title: "浏览器",
@@ -1093,7 +1095,7 @@ export const zhCN = {
     text: "输入文字",
     insert: "发送文字",
     clear: "清除浏览数据",
-    clearMessage: "清除缓存、Cookie、站点数据和历史记录后，网站可能需要重新登录。",
+    clearMessage: "将清除此设备上所有会话共用的浏览器缓存、Cookie、站点数据和历史记录。各会话可能需要重新登录网站。",
     cleared: "浏览数据已清除",
     resourceLimit: "浏览器因占用过高已关闭。",
   },

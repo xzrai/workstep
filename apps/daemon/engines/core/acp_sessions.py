@@ -1,13 +1,42 @@
 """ACP session lifecycle, configuration, and extension commands."""
 
 import logging
-from typing import Any
+from typing import Any, Literal
 
 logger = logging.getLogger(__name__)
+
+ACPRestoreMethod = Literal["load", "resume"]
+ACPSessionOperation = Literal["new", "load", "resume"]
 
 
 class ACPSessionProtocol:
     """Own ACP native session and extension commands for engine adapters."""
+
+    ACP_RESTORE_METHODS: tuple[ACPRestoreMethod, ...] = ("load", "resume")
+
+    def acp_session_metadata(self, operation: ACPSessionOperation) -> dict[str, Any] | None:
+        """Vendor extensions for the ACP `_meta` field of new/load/resume."""
+        return None
+
+    def _can_restore_acp_session(self, response, method: ACPRestoreMethod) -> bool:
+        if method not in self.ACP_RESTORE_METHODS:
+            return False
+        if method == "load":
+            return bool(self._agent_capability(response, "load_session"))
+        return bool(self._agent_capability(response, "session_capabilities", "resume"))
+
+    async def _send_acp_session_request(
+        self, client, operation: ACPSessionOperation, cwd, add_dirs, mcp_servers, session_id=None,
+    ):
+        params = {
+            "cwd": cwd,
+            "additional_directories": add_dirs,
+            "mcp_servers": mcp_servers,
+        }
+        if operation != "new":
+            params["session_id"] = session_id
+        request = getattr(client, f"{operation}_session")
+        return await request(**params, **(self.acp_session_metadata(operation) or {}))
 
     # --- ACP-aligned session lifecycle (session/*) ---
 
@@ -35,10 +64,8 @@ class ACPSessionProtocol:
             self._validate_session_inputs(
                 self._initialize_response, add_dirs or [], mcp_servers or []
             )
-            session = await client.new_session(
-                cwd=cwd,
-                additional_directories=add_dirs or [],
-                mcp_servers=mcp_servers or [],
+            session = await self._send_acp_session_request(
+                client, "new", cwd, add_dirs or [], mcp_servers or [],
             )
             return session.session_id
 
@@ -56,18 +83,13 @@ class ACPSessionProtocol:
             return False
 
         async def action(client):
-            if not self._agent_capability(
-                self._initialize_response, "load_session"
-            ):
+            if not self._can_restore_acp_session(self._initialize_response, "load"):
                 return False
             self._validate_session_inputs(
                 self._initialize_response, add_dirs or [], mcp_servers or []
             )
-            response = await client.load_session(
-                cwd=cwd,
-                session_id=session_id,
-                additional_directories=add_dirs or [],
-                mcp_servers=mcp_servers or [],
+            response = await self._send_acp_session_request(
+                client, "load", cwd, add_dirs or [], mcp_servers or [], session_id,
             )
             return response is not None
 
@@ -102,18 +124,13 @@ class ACPSessionProtocol:
             return False
 
         async def action(client):
-            if not self._agent_capability(
-                self._initialize_response, "session_capabilities", "resume"
-            ):
+            if not self._can_restore_acp_session(self._initialize_response, "resume"):
                 return False
             self._validate_session_inputs(
                 self._initialize_response, add_dirs or [], mcp_servers or []
             )
-            response = await client.resume_session(
-                session_id=session_id,
-                cwd=cwd,
-                additional_directories=add_dirs or [],
-                mcp_servers=mcp_servers or [],
+            response = await self._send_acp_session_request(
+                client, "resume", cwd, add_dirs or [], mcp_servers or [], session_id,
             )
             return response is not None
 

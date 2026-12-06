@@ -7,21 +7,28 @@ export type BrowserPanelKey = 'Enter' | 'Tab' | 'Shift+Tab' | 'Backspace' | 'Del
 export type BrowserPanelAction =
   | {operation: 'frame' | 'take' | 'release' | 'clear'}
   | {operation: 'navigate'; url: string}
-  | {operation: 'click'; x: number; y: number}
-  | {operation: 'scroll'; x: number; y: number; dx: number; dy: number}
+  | {operation: 'click'; x: number; y: number; frame_version?: string}
+  | {operation: 'scroll'; x: number; y: number; dx: number; dy: number; frame_version?: string}
   | {operation: 'text'; text: string}
   | {operation: 'key'; key: BrowserPanelKey}
+export interface BrowserPanelScope {
+  project: string
+  session: string
+}
 export interface BrowserPanelFrame {
   url?: string
   image?: string
   available?: boolean
   controlling?: boolean
   resource_limit?: boolean
+  tab_reclaimed?: boolean
+  tab_limit?: boolean
+  frame_version?: string
 }
 export const digitalBrowserApi={
-  panel: (viewer: string, action: BrowserPanelAction, keepalive = false) =>
+  panel: (viewer: string, scope: BrowserPanelScope, action: BrowserPanelAction, keepalive = false) =>
     request<BrowserPanelFrame>('/digital-person/browser/panel', {
-      method: 'POST', keepalive, body: JSON.stringify({ viewer, ...action }),
+      method: 'POST', keepalive, body: JSON.stringify({ viewer, ...scope, ...action }),
     }),
   status:()=>request<DigitalBrowserStatus>('/digital-person/browser'),
   install:()=>request<DigitalBrowserStatus>('/digital-person/browser/install',{method:'POST'}),

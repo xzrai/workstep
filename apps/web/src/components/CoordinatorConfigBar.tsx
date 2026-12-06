@@ -1,6 +1,6 @@
 import { providerProtocolsMatch } from '../api/engine'
 import './CoordinatorConfigBar.css'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import EngineSelect, { isEngineSelectable } from './EngineSelect'
 import Select from './Select'
 import Icon from './Icon'
@@ -69,6 +69,7 @@ export interface CoordinatorConfigBarProps {
   engineTitle?: string
   /** bar = right-aligned horizontal row; menu = vertical stack inside a popover. */
   variant?: 'bar' | 'menu'
+  menuFooter?: ReactNode
   /** Open one nested selector when invoked from a slash command. */
   autoOpenField?: 'model' | 'reasoning' | null
   stepFields?: EngineConfigField[]
@@ -193,6 +194,7 @@ export default function CoordinatorConfigBar({
   showVision = false,
   engineTitle,
   variant = 'bar',
+  menuFooter,
   autoOpenField = null,
   stepFields,
   permissionFields,
@@ -502,6 +504,7 @@ export default function CoordinatorConfigBar({
       ) : hint ? (
         <span className="coordinator-config-status">{hint}</span>
       ) : null}
+      {isMenu && menuFooter}
     </div>
   )
 }

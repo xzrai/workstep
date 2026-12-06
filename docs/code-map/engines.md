@@ -238,6 +238,10 @@ Codex SDK 的 MCP 确认由 `engines/codex_sdk.py::_ask_user_input` 处理。默
 跨引擎工作流验收入口为 `apps/daemon/scripts/check_engine_live.py`。在 `apps/daemon` 执行 `uv run python scripts/check_engine_live.py --engine ENGINE_ID` 可查看能力对应的场景，加 `--live` 走隔离 daemon、选定引擎和真实模型。加 `--extended` 可测调度、分支、产物和故障恢复。场景实现与报告复用 `check_workflow_live.py`；计划回归见 `tests/test_engine_live_plan.py`。
 
 
+## 原生 ACP 接入
+
+`engines/core/acp_base.py::_open_acp_turn_session` 统一处理握手、输入校验及会话创建和恢复。基类、OpenCode 和 Antigravity 均调用此入口。`engines/core/acp_sessions.py` 定义恢复策略和请求的 `_meta` 转发，Hermes 与 OpenCode 声明各自可用的恢复方法。公共模型配置与模型目录使用同一个配置键，推理档位可覆盖默认键，Antigravity 沿用按会话档位映射。接入说明见 [ACP 原生 Agent](../llm-engine-development-guide.md#21-acp-原生-agentjson-rpc)。回归见 `tests/test_acp_session_reuse.py`、`tests/test_acp_protocol_compatibility.py` 及各引擎测试。
+
 ## 引擎认证供应商与额度
 
 - `engines/provider_accounts.py` 定义适配器认证声明和稳定的供应商目录。`api/provider.py` 从已安装引擎汇总创建类型并保存脱敏记录，`core/registry.py` 发布兼容的认证类型。`api/engine_login.py` 与 `services/engine_login.py` 按认证类型和供应商 ID 管理登录请求，Codex CLI 与 SDK 共用账号目录。模型查询和运行通过现有 `provider_id` 选择原生账号。

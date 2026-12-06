@@ -13,7 +13,7 @@ async def test_takeover_serializes_input_and_agent_calls(monkeypatch):
     panel = BrowserPanel()
     seen = []
 
-    async def send(operation, args):
+    async def send(operation, args, scope=None):
         seen.append(operation)
         return {}
 
@@ -30,17 +30,155 @@ async def test_takeover_serializes_input_and_agent_calls(monkeypatch):
     assert seen == ['snapshot', 'click', 'snapshot']
 
 
+async def test_session_tabs_run_in_parallel_and_takeover_is_local(monkeypatch):
+    panel = BrowserPanel()
+    first = ('project', 'first')
+    second = ('project', 'second')
+    first_started = asyncio.Event()
+    second_started = asyncio.Event()
+
+    async def send(operation, args, scope=None):
+        if scope == first:
+            first_started.set()
+            await asyncio.wait_for(second_started.wait(), 1)
+        elif scope == second:
+            second_started.set()
+            await asyncio.wait_for(first_started.wait(), 1)
+        return {'url': args['url']}
+
+    monkeypatch.setattr(panel, '_send', send)
+    results = await asyncio.gather(
+        panel.agent('navigate', {'url': 'https://a.example/'}, scope=first),
+        panel.agent('navigate', {'url': 'https://b.example/'}, scope=second),
+    )
+    assert [result['url'] for result in results] == ['https://a.example/', 'https://b.example/']
+    await panel.view('take', {}, 'viewer', scope=first)
+    with pytest.raises(ValueError, match='taken control'):
+        await panel.agent('snapshot', {}, scope=first)
+    assert await panel.agent('navigate', {'url': 'https://b.example/'}, scope=second) == {
+        'url': 'https://b.example/',
+    }
+
+
+async def test_empty_takeover_releases_slot_without_starting_chromium():
+    panel = BrowserPanel()
+    for number in range(browser.TAB_LIMIT * 2):
+        scope = ('project', str(number))
+        await panel.view('take', {}, 'viewer', scope=scope)
+        await panel.view('release', {}, 'viewer', scope=scope)
+    assert list(panel.tabs) == [None]
+    assert panel.process is None
+
+
+async def test_single_tab_timeout_leaves_other_tabs_and_driver_running(monkeypatch):
+    panel = BrowserPanel()
+    failing = ('project', 'slow')
+    healthy = ('project', 'healthy')
+    process = object()
+    panel.process = process
+    calls = []
+
+    async def start():
+        pass
+
+    async def exchange(scope, operation, args, resume_url=''):
+        calls.append((scope, operation))
+        if scope == failing and len(calls) == 1:
+            raise TimeoutError
+        return {}
+
+    monkeypatch.setattr(panel, '_start', start)
+    monkeypatch.setattr(panel, '_exchange', exchange)
+    with pytest.raises(TimeoutError):
+        await panel.agent('snapshot', {}, scope=failing)
+    assert panel.process is process
+    await panel.agent('snapshot', {}, scope=healthy)
+    await panel.agent('snapshot', {}, scope=failing)
+    assert calls == [(failing, 'snapshot'), (healthy, 'snapshot'),
+                     (failing, 'close'), (failing, 'snapshot')]
+
+
+async def test_queued_agent_request_checks_access_after_waiting_for_tab(monkeypatch):
+    panel = BrowserPanel()
+    tab = panel.tabs[None]
+
+    async def send(*args):
+        pytest.fail('A revoked browser request must not reach Chromium')
+
+    async def check_access():
+        assert tab.lock.locked()
+        raise PermissionError('Browser permission revoked')
+
+    monkeypatch.setattr(panel, '_send', send)
+    async with tab.lock:
+        pending = asyncio.create_task(panel.agent('snapshot', {}, check_access=check_access))
+        await asyncio.sleep(0)
+        assert not pending.done()
+    with pytest.raises(PermissionError, match='revoked'):
+        await pending
+
+
+async def test_resource_recovery_eviction_prefers_background_tab(monkeypatch):
+    panel = BrowserPanel()
+    now = asyncio.get_running_loop().time()
+    kept = ('project', 'visible')
+    removed = ('project', 'background')
+    panel._tab(kept).watching_until = now + 60
+    panel._tab(removed).opened = True
+    panel.tabs[removed].last_url = 'https://example.test/'
+    closed = []
+
+    async def exchange(scope, operation, args):
+        closed.append((scope, operation))
+        return {}
+
+    monkeypatch.setattr(panel, '_exchange', exchange)
+    assert await panel._relieve_pressure(now)
+    assert closed == [(removed, 'close')]
+    assert kept in panel.tabs and removed not in panel.tabs
+    assert panel.recent_urls[removed] == 'https://example.test/'
+
+
+async def test_active_pressure_prefers_measured_heavy_tab_even_if_navigated_earlier(monkeypatch):
+    panel = BrowserPanel()
+    working = ('project', 'working')
+    heavy = ('project', 'heavy')
+    now = asyncio.get_running_loop().time()
+    for scope, navigated_at in ((working, now - 1), (heavy, now - 2)):
+        tab = panel._tab(scope)
+        tab.opened = True
+        tab.last_url = 'https://example.test/' + scope[1]
+        tab.navigated_at = navigated_at
+        tab.watching_until = now + 60
+        tab.owner = scope[1]
+        tab.expires = now + 60
+
+    async def exchange(scope, operation, args):
+        if operation == 'estimate_usage':
+            return {'bytes': 320 * 1024**2 if scope == heavy else 8 * 1024**2}
+        assert (scope, operation) == (heavy, 'close')
+        return {}
+
+    monkeypatch.setattr(panel, '_exchange', exchange)
+    assert await panel._relieve_pressure(now)
+    assert panel.tabs[working].opened
+    frame = await panel.view('frame', {}, 'heavy', scope=heavy)
+    assert frame['resource_limit'] and not frame.get('image')
+    assert not panel.tabs[heavy].opened
+    assert panel.tabs[working].owner == 'working'
+
+
 async def test_idle_viewer_does_not_keep_control(monkeypatch):
     panel = BrowserPanel()
 
-    async def send(operation, args):
+    async def send(operation, args, scope=None):
         return {}
 
     monkeypatch.setattr(panel, '_send', send)
     await panel.view('take', {}, 'viewer')
-    panel.expires = asyncio.get_running_loop().time() - 1
+    panel.tabs[None].expires = asyncio.get_running_loop().time() - 1
     await panel.agent('snapshot', {})
-    assert panel.owner is None
+    assert panel.tabs[None].owner is None
 
 async def test_idle_reap_preserves_profile_and_explicit_clear_removes_it(tmp_path, monkeypatch):
     panel = BrowserPanel()
@@ -53,13 +191,13 @@ async def test_idle_reap_preserves_profile_and_explicit_clear_removes_it(tmp_pat
     panel.process = await asyncio.create_subprocess_exec(
         sys.executable, '-c', 'import sys; sys.stdin.read()', stdin=asyncio.subprocess.PIPE)
     process = panel.process
-    panel.last_url = 'https://example.org/'
+    panel.tabs[None].last_url = 'https://example.org/'
     panel.monitor = asyncio.create_task(panel._monitor())
     await asyncio.wait_for(panel.monitor, 3)
     assert process.returncode == 0
     assert (profile / 'Cookies').exists()
 
-    async def restore(operation, args):
+    async def restore(operation, args, scope=None):
         assert operation == 'frame'
         return {'url': 'https://example.org/'}
 
@@ -127,29 +265,49 @@ async def test_browser_memory_probe_does_not_block_health(monkeypatch):
         await panel.close()
 
 
-async def test_agent_route_rejects_browser_and_other_sessions(monkeypatch):
-    from fastapi import FastAPI
+async def test_agent_route_requires_session_selection_and_project_match(monkeypatch):
+    from fastapi import FastAPI, HTTPException
     from httpx import ASGITransport, AsyncClient
     from api import digital_browser_panel as api
     from api.digital_person import router
 
-    async def identity():
-        return 'project', 'main'
+    async def scope(project, session):
+        if project != 'project':
+            raise HTTPException(404, 'Chat session not found')
+        return project, session
 
-    monkeypatch.setattr(api, '_identity', identity)
+    async def agent(operation, args, *, scope, check_access):
+        await check_access()
+        return {'scope': scope}
+
+    async def view(operation, args, viewer, *, scope):
+        return {'scope': scope}
+
+    monkeypatch.setattr(api, '_session_scope', scope)
+    monkeypatch.setattr(api, '_selected_browser', lambda project, session: session in ('ordinary', 'main'))
+    monkeypatch.setattr(api.browser_panel, 'agent', agent)
+    monkeypatch.setattr(api.browser_panel, 'view', view)
     app = FastAPI()
     app.include_router(router)
-    route = '/api/digital-person/browser/panel/agent'
+    panel_route = '/api/digital-person/browser/panel'
+    route = panel_route + '/agent'
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
-        rejected = await client.post('/api/digital-person/browser/panel',
-                                     headers={'Origin': 'https://other.example'},
+        rejected = await client.post(panel_route, headers={'Origin': 'https://other.example'},
                                      json={'operation': 'frame', 'viewer': 'browser-panel-test'})
         assert rejected.status_code == 403
-        payload = {'project': 'project', 'session': 'other', 'operation': 'identify'}
+        payload = {'project': 'project', 'session': 'ordinary', 'operation': 'identify'}
         assert (await client.post(route, json=payload)).status_code == 403
         monkeypatch.setattr(api, 'local_cli_authenticated', lambda request: True)
-        assert (await client.post(route, json=payload)).json() == {'shared': False}
-        assert (await client.post(route, json={**payload, 'operation': 'snapshot'})).status_code == 403
+        assert (await client.post(route, json=payload)).json() == {'shared': True}
+        assert (await client.post(route, json={**payload, 'session': 'unselected'})).json() == {'shared': False}
+        assert (await client.post(route, json={**payload, 'project': 'wrong'})).status_code == 404
+        for session in ('main', 'ordinary'):
+            agent_payload = {**payload, 'session': session, 'operation': 'snapshot'}
+            response = await client.post(route, json=agent_payload)
+            assert response.json() == {'scope': ['project', session]}
+            viewer_payload = {**agent_payload, 'operation': 'frame', 'viewer': 'browser-panel-test'}
+            assert (await client.post(panel_route, json=viewer_payload)).json() == response.json()
+        assert (await client.post(route, json={**payload, 'session': 'unselected', 'operation': 'snapshot'})).status_code == 403
 
 
 @pytest.mark.parametrize('bundled', [False, True])
@@ -170,8 +328,17 @@ async def test_real_chromium_reuses_login_cookie_and_clears_it(tmp_path, monkeyp
     panel = BrowserPanel()
     monkeypatch.setattr(panel, '_profile', lambda: Path(tmp_path) / 'profile')
 
+    arrivals = set()
+    both_tabs = asyncio.Event()
+
     async def site(reader, writer):
         request = await reader.readuntil(b'\r\n\r\n')
+        path = request.split(b' ', 2)[1]
+        if path in (b'/first', b'/second'):
+            arrivals.add(path)
+            if len(arrivals) == 2:
+                both_tabs.set()
+            await asyncio.wait_for(both_tabs.wait(), 3)
         login = request.startswith(b'GET /login ')
         logged_in = b'signed_in=yes' in request.lower()
         content = b'<button>Signed in</button>' if login or logged_in else b'<button>Sign in</button>'
@@ -184,12 +351,31 @@ async def test_real_chromium_reuses_login_cookie_and_clears_it(tmp_path, monkeyp
     server = await asyncio.start_server(site, '127.0.0.1', 0)
     base = f'http://127.0.0.1:{server.sockets[0].getsockname()[1]}'
     try:
+        first = ('project', 'first')
+        second = ('project', 'second')
+        await asyncio.gather(
+            panel.agent('navigate', {'url': base + '/first'}, scope=first),
+            panel.agent('navigate', {'url': base + '/second'}, scope=second),
+        )
+        await panel.view('take', {}, 'first-viewer', scope=first)
+        frame_a, page_b = await asyncio.gather(
+            panel.view('frame', {}, 'first-viewer', scope=first),
+            panel.agent('snapshot', {}, scope=second),
+        )
+        assert frame_a['controlling'] and frame_a['url'] == base + '/first'
+        assert page_b['url'] == base + '/second'
+        await panel.view('navigate', {'url': base + '/changed'}, 'first-viewer', scope=first)
+        with pytest.raises(ValueError, match='page changed'):
+            await panel.view('click', {'x': .1, 'y': .1, 'frame_version': frame_a['frame_version']},
+                             'first-viewer', scope=first)
+        assert (await panel.agent('snapshot', {}, scope=second))['url'] == base + '/second'
+        await panel.view('release', {}, 'first-viewer', scope=first)
         await panel.agent('navigate', {'url': base + '/login'})
         frame = await panel.view('frame', {}, 'viewer')
         assert frame['url'] == base + '/login' and frame['image']
         await panel.agent('navigate', {'url': base})
         panel.active_at -= browser.IDLE_SECONDS
-        panel.watching_until = 0
+        panel.tabs[None].watching_until = 0
         monkeypatch.setattr(browser, 'CHECK_INTERVAL', .05)
         await asyncio.wait_for(panel.monitor, browser.CHECK_INTERVAL + 7)
         assert panel.process is None

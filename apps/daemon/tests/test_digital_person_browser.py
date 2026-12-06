@@ -58,6 +58,25 @@ async def test_ready_install_does_not_download_again(local,monkeypatch):
     assert browser.scan()['ready']
 
 
+async def test_bundled_browser_enables_connector_without_downloading_mcp(local, monkeypatch):
+    chrome = local / 'chrome'
+    chrome.touch()
+    bundled = local / 'playwright'
+    bundled.mkdir()
+    monkeypatch.setattr(browser, 'BUNDLED_PLAYWRIGHT', bundled)
+    monkeypatch.setattr(browser, 'browser_candidates', lambda: [chrome])
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail('bundled browser should be reused')
+
+    monkeypatch.setattr(browser, 'run_command', unexpected)
+    await browser.install()
+    status = browser.set_enabled(True)
+    assert status['ready'] and status['enabled']
+    state = browser.config_store.get(browser.KEY, {})
+    assert browser.connector_store.resolve(state['connector_id'])['args'] == []
+
+
 def test_enable_reuses_connector_and_keeps_other_session_choices(local,monkeypatch):
     installed(local,monkeypatch)
     other=browser.connector_store.save({'name':'other','kind':'cli','command':'gh'})
@@ -163,9 +182,8 @@ async def test_install_is_single_flight_and_health_stays_responsive(local,monkey
             await browser._install_task
 
 
-def test_unsupported_engine_is_visible_and_cannot_enable(local,monkeypatch):
+def test_unsupported_digital_person_engine_does_not_block_ordinary_sessions(local,monkeypatch):
     installed(local,monkeypatch)
     monkeypatch.setattr(browser,'engine_compatible',lambda:False)
     assert browser.scan()['engine_compatible'] is False
-    with pytest.raises(ValueError,match='does not support MCP'):
-        browser.set_enabled(True)
+    assert browser.set_enabled(True)['enabled'] is True

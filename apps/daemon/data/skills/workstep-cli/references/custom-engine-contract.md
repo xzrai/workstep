@@ -37,6 +37,8 @@
 
 `CustomEngineBase` 提供配置读取、脱敏和安装助手。声明的 schema/thinking_effort/system_prompt/live_message_queue 等参数必须实际进入原生执行，不支持的能力不声明；不修改中央引擎 ID 列表来接入能力。
 
+接入原生 ACP 时，优先复用 `AcpEngineBase.spawn`。恢复方式、会话扩展字段与模型配置键可分别通过 `ACP_RESTORE_METHODS`、`acp_session_metadata`、`ACP_MODEL_CONFIG_ID` 和 `ACP_EFFORT_CONFIG_ID` 适配。验证时核对实际 ACP 请求和续聊结果。
+
 ## 权限与输入策略
 
 在引擎自己的 schema 声明原生权限字段，宿主不强制统一五档：

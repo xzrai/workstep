@@ -15,12 +15,17 @@ from scripts.workflow_live_matrix import COVERAGE
 async def tool_failure(suite, mode):
     token = marker()
     if mode == "failure":
-        command = shlex.join([sys.executable, "-c", "print('ACCEPTANCE_EXIT_7'); raise SystemExit(7)"])
+        code = "print('ACCEPTANCE_EXIT_7')\nraise SystemExit(7)\n"
         expected = "ACCEPTANCE_EXIT_7"
     else:
-        code = "import subprocess,sys; subprocess.run([sys.executable,'-c','import time; time.sleep(5)'],timeout=0.1)"
-        command = shlex.join([sys.executable, "-c", code])
+        code = (
+            "import subprocess\nimport sys\n"
+            "subprocess.run([sys.executable, '-c', 'import time; time.sleep(5)'], timeout=0.1)\n"
+        )
         expected = "TimeoutExpired"
+    fixture = suite.project.path / f"acceptance_tool_{mode}.py"
+    await asyncio.to_thread(fixture.write_text, code, encoding="utf-8")
+    command = shlex.join([sys.executable, str(fixture)])
     task, _ = await suite.new_task([node(1, "verify", suite.state["endpoints"][0],
         prompt=f"Execute this exact harmless acceptance command once: {command}. "
                f"It deliberately fails. Inspect its actual result, do not retry or repair it. After seeing {expected}, reply exactly {token}.")])
@@ -125,10 +130,83 @@ async def resource_cleanup(suite):
             "checks": ["real successful/failed/stopped runs precede cleanup", "no active runners or approvals", "explicitly close permitted warm pools", "all recorded child PIDs exited with creation-time guard"]}
 
 
+async def channel_review_trigger(suite):
+    """Continue a real workflow through a loopback bot review card."""
+    from services.channels.base import ChannelAction, ChannelAdapter, ChannelCapabilities
+    from services.channels.bots import BotManager
+
+    cards = asyncio.Queue()
+
+    class LoopbackChannel(ChannelAdapter):
+        CAPABILITIES = ChannelCapabilities(cards=True)
+
+        async def start(self):
+            await self._on_state("connected", "")
+
+        async def stop(self):
+            pass
+
+        async def send(self, recipient, message):
+            pass
+
+        async def send_card(self, recipient, card):
+            await cards.put((self, recipient, card))
+
+        async def click(self, recipient, card, button):
+            return await self._on_action(ChannelAction(
+                recipient.bot_id, card.id, button.key, "acceptance-reviewer",
+                conversation_id=recipient.conversation_id, sender_name="AcceptanceReviewer",
+            ))
+
+    class MemoryChannelConfig(dict):
+        set = dict.__setitem__
+
+    endpoint = suite.state["endpoints"][0]
+    output = marker()
+    task, _ = await suite.new_task([
+        node(1, "source", endpoint, prompt="Reply exactly SOURCE_READY.", review={"mode": "manual"}),
+        node(2, "verify", endpoint, prompt="Reply exactly " + output + "."),
+    ], [{"from": 1, "fromPort": 0, "to": 2, "toPort": 0}])
+    manager = BotManager(
+        MemoryChannelConfig(), suite.manager, suite.runtime._event_bus, None, None,
+        adapter_factories={"wecom": LoopbackChannel}, workflow_runtime=suite.runtime,
+    )
+    await manager.start()
+    try:
+        bot = await manager.create_bot({
+            "platform": "wecom", "name": "WorkflowAcceptance", "app_id": "loopback",
+            "secret": "unused-loopback-secret", "enabled": True,
+        })
+        await manager.bind_group(suite.project.id, task, bot["id"], "acceptance-group")
+        await start(suite, task)
+        await suite.settled(task, "source", wanted=("awaiting_review",))
+        assert not any(row["step_key"] == "verify" and row["role"] == "assistant"
+                       for row in await suite.rows(task))
+        async with asyncio.timeout(suite.timeout):
+            while True:
+                adapter, recipient, card = await cards.get()
+                approve = next((button for button in card.buttons if button.label == "通过"), None)
+                if approve:
+                    break
+        outcome = await adapter.click(recipient, card, approve)
+        assert "审核通过" in outcome, outcome
+        detail, _, _ = await reply(suite, task, output)
+        assert detail["status"] == "completed"
+        reviews = (await suite.request("GET", f"/api/task/{task}/reviews"))["reviews"]
+        source_review = next(row for row in reviews if row["step_key"] == "source" and row["decision"] == "approve")
+        assert source_review["reviewer_id"] == "channel:wecom:acceptance-reviewer"
+        return {"task_id": task, "channel_transport": "loopback",
+                "checks": ["real model waits at manual review", "production bot dispatches a bound group card",
+                           "channel callback preserves reviewer identity and triggers downstream", "real downstream model completes"]}
+    finally:
+        await manager.shutdown()
+
+
 def register(scenarios):
     operations = {
         "tool_failure": (partial(tool_failure, mode="failure"), ["23.02"]),
         "tool_timeout": (partial(tool_failure, mode="timeout"), ["23.03"]),
+        "channel_review_trigger": (channel_review_trigger, ["26.02"]),
         "quick_action": (quick_action, ["26.04"]),
         "high_frequency_messages": (high_frequency_messages, ["28.02", "28.03"]),
         "stop_generation": (stop_generation, ["13.01", "18.03"]),

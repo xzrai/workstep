@@ -158,9 +158,20 @@ async def gateway_workflow(suite, *, direct=False):
                 main.app.state.webrtc_scope_token = p2p.scope_token
                 settings = await p2p.update_settings(enabled=True, signal_url=origin)
                 deadline = time.monotonic() + 20
+                approved = False
                 while not p2p.online and time.monotonic() < deadline:
-                    await asyncio.sleep(0.05)
-                assert p2p.online, "real WebRTC signaling registration failed"
+                    if not approved and "awaiting administrator approval" in p2p.last_error:
+                        devices = (await request(owner, "GET", "/api/admin/devices?status=pending")).json()
+                        pending = next(
+                            (row for row in devices["webrtc_pending"] if row["device_id"] == settings["device_id"]),
+                            None,
+                        )
+                        if pending is not None:
+                            await request(owner, "POST", f"/api/admin/webrtc-registrations/{pending['id']}/approve",
+                                          headers=csrf, expected=204)
+                            approved = True
+                    await asyncio.sleep(0.1)
+                assert p2p.online, f"real WebRTC signaling registration failed: {p2p.last_error or 'no registration response'}"
                 suffix = "P2P_" + secrets.token_hex(8)
                 content = "Reply exactly with the original value requested by the stage, a space, RemoteSecret from the earlier conversation, a space, and " + suffix
                 direct_screenshots = await suite.capture(task, "webrtc-live", url=origin + f"/p2p/{settings['device_id']}/tasks?" + urlencode({"project": suite.project.name, "task": task}),

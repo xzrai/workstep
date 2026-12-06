@@ -4,13 +4,30 @@ import test from 'node:test'
 import { act, createRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import ChatInput from '../src/components/ChatInput'
-import { I18nProvider, zhCNT } from '../src/i18n'
+import { I18nProvider, useLocaleStore, zhCNT } from '../src/i18n'
 import type { CoordinatorEngineSummary } from '../src/api/task'
+
+async function openPermissionTrigger(width: number) {
+  if (width <= 1023) {
+    assert.equal(Boolean(document.querySelector('[data-kind="permission"]')), false)
+    const config = document.querySelector<HTMLButtonElement>('[data-kind="config"]')!
+    assert.equal(config.disabled, false)
+    await act(async () => config.click())
+    const trigger = document.querySelector<HTMLButtonElement>('.mobile-sheet [data-kind="permission"]')!
+    assert.ok(trigger)
+    assert.equal(trigger.parentElement?.lastElementChild === trigger, true)
+    return trigger
+  }
+  const trigger = document.querySelector<HTMLButtonElement>('.chat-input-toolbar [data-kind="permission"]')!
+  assert.ok(trigger)
+  return trigger
+}
 
 for (const width of [320, 390, 1023, 1024, 1440]) test(`permission choices follow engine declarations at ${width}px`, async () => {
   const { window } = installDomEnvironment()
   Object.assign(globalThis, { history: window.history })
   window.happyDOM.setWindowSize({ width, height: 844 })
+  useLocaleStore.getState().setLocale('zh-CN')
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const selected: string[] = []
@@ -28,7 +45,7 @@ for (const width of [320, 390, 1023, 1024, 1440]) test(`permission choices follo
       permission={{ value: 'danger-full-access', onChange: mode => selected.push(mode) }}
     /></I18nProvider>))
     // A saved unsupported selection must retain its real label, not pretend to be default.
-    const trigger = container.querySelector<HTMLButtonElement>('[data-kind="permission"]')!
+    const trigger = await openPermissionTrigger(width)
     assert.ok(trigger.textContent?.includes(zhCNT('chatSession.permissionFullAccess')))
     await act(async () => trigger.click())
     const choices = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
@@ -70,6 +87,7 @@ for (const supported of [true, false]) test(`service tier follows capability: ${
 for (const width of [320, 390, 1023, 1024, 1440]) test(`native fields remain selectable at ${width}px`, async () => {
   const { window } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width, height: 844 })
+  useLocaleStore.getState().setLocale('zh-CN')
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const selected: string[] = []
@@ -85,7 +103,7 @@ for (const width of [320, 390, 1023, 1024, 1440]) test(`native fields remain sel
         onEngineChange: () => {}, onModelChange: () => {}, onFastModelChange: () => {} }}
       permission={{ value: '', onChange: value => selected.push(value) }}
     /></I18nProvider>))
-    const trigger = container.querySelector<HTMLButtonElement>('[data-kind="permission"]')!
+    const trigger = await openPermissionTrigger(width)
     assert.ok(trigger.textContent?.includes(zhCNT('enginePermission.inherit')))
     await act(async () => trigger.click())
     const choices = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
@@ -93,6 +111,33 @@ for (const width of [320, 390, 1023, 1024, 1440]) test(`native fields remain sel
     await act(async () => choices[2].click())
     const { permissionSelection } = await import('../src/utils/enginePermissions')
     assert.deepEqual(permissionSelection(engine.id, selected[0]), { guard: 'trust' })
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('mobile engine settings allow permission changes during a turn while engine changes stay disabled', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 390, height: 844 })
+  useLocaleStore.getState().setLocale('zh-CN')
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const selected: string[] = []
+  try {
+    await act(async () => root.render(<I18nProvider><ChatInput value="" onChange={() => {}} onSend={() => {}} running
+      config={{ engines: [], engine: '', defaultEngine: '', model: '', fastModel: '', disabled: true,
+        onReset: () => assert.fail('Cannot reset configuration during a turn'),
+        onEngineChange: () => assert.fail('Cannot change engine during a turn'), onModelChange: () => {}, onFastModelChange: () => {} }}
+      permission={{ value: '', onChange: mode => selected.push(mode) }} /></I18nProvider>))
+    const trigger = await openPermissionTrigger(390)
+    assert.equal(document.querySelector('.chat-input-config-row')?.getAttribute('aria-disabled'), 'true')
+    assert.equal(document.querySelector<HTMLButtonElement>('.chat-input-menu-reset')?.disabled, true)
+    await act(async () => trigger.click())
+    const choice = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
+      .find(item => item.textContent?.trim() === zhCNT('chatSession.permissionReadOnly'))!
+    await act(async () => choice.click())
+    assert.deepEqual(selected, ['read-only'])
+    assert.equal(document.querySelectorAll('.mobile-sheet').length, 1)
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()
@@ -120,7 +165,6 @@ test('engine selection remains available when engine declares no permission cont
 
 for (const engineId of ['claude', 'claude_agent_sdk', 'antigravity']) test(`${engineId} full access can be selected in composer and saved in engine settings`, async () => {
   const { window } = installDomEnvironment()
-  const { useLocaleStore } = await import('../src/i18n')
   useLocaleStore.getState().setLocale('zh-CN')
   const { engineApi } = await import('../src/api/client')
   const { default: EngineConfigForm } = await import('../src/components/EngineConfigForm')
@@ -185,7 +229,6 @@ for (const engineId of ['claude', 'claude_agent_sdk', 'antigravity']) test(`${en
 
 for (const engineId of ['claude', 'claude_agent_sdk']) test(`${engineId} step permission notes show original mode names and keep native selection`, async () => {
   const { window } = installDomEnvironment()
-  const { useLocaleStore } = await import('../src/i18n')
   useLocaleStore.getState().setLocale('zh-CN')
   window.happyDOM.setWindowSize({width: 390, height: 844})
   const { default: StepConfigFields } = await import('../src/components/StepConfigFields')

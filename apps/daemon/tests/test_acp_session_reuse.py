@@ -8,6 +8,7 @@ import pytest
 from engines.hermes import HermesEngine
 from engines.opencode import OpencodeEngine
 from engines.antigravity import AntigravityEngine
+from engines.core.acp_base import AcpEngineBase
 from engines.core.base import ProviderRuntimeConfig
 from engines.core.session_pool import close_session_pools, get_session_pool
 
@@ -92,6 +93,48 @@ def text(events):
 
 
 @pytest.mark.anyio
+async def test_minimal_adapter_creates_and_restores_over_stdio(tmp_path):
+    peer = Path(__file__).parent / 'fixtures/acp_session_stub.py'
+
+    class MinimalEngine(AcpEngineBase):
+        ENGINE_ID = 'acceptance_minimal_acp'
+        COMMAND = [sys.executable, str(peer), str(tmp_path)]
+        REQUIRES_PERMISSION_MODE = False
+        ACP_RESTORE_METHODS = ('resume',)
+
+        @staticmethod
+        def resolve_binary():
+            return sys.executable
+
+        @staticmethod
+        def is_installed():
+            return True
+
+        @staticmethod
+        def get_version():
+            return None
+
+    config = MinimalEngine, tmp_path
+    try:
+        first = await asyncio.wait_for(collect(config, 'hello'), 5)
+        assert text(first) == 'hello'
+        session = sid(first)
+        await close_session_pools()
+        restored = await asyncio.wait_for(collect(config, 'restored', session), 5)
+        assert text(restored) == 'restored'
+        assert sid(restored) == session
+    finally:
+        await close_session_pools()
+
+    lines = [json.loads(line) for line in (tmp_path / 'wire.jsonl').read_text().splitlines()]
+    assert [row['method'] for row in lines if 'method' in row] == [
+        'initialize', 'session/new', 'session/prompt',
+        'initialize', 'session/resume', 'session/prompt',
+    ]
+    assert lines[-1]['params']['sessionId'] == session
+
+
+@pytest.mark.anyio
 async def test_acp_real_transport_reuses_session_and_long_output(engine_config):
     cls, root = engine_config
     first = await asyncio.wait_for(collect(engine_config, 'hello'), 5)
@@ -115,13 +158,72 @@ async def test_acp_real_transport_expiry_crash_and_resume(engine_config):
     first = await collect(engine_config, 'hello')
     session = sid(first)
     original = pool._entries[(str(root), session)].client.value.process
-    await asyncio.sleep(0.1)
-    assert original.returncode is not None
+    await asyncio.wait_for(original.wait(), 3)
     pool.idle_seconds = 600
     assert text(await collect(engine_config, 'resumed', session)) == 'resumed'
     crashed = await asyncio.wait_for(collect(engine_config, 'crash', session), 5)
     assert any(e.type == 'error' for e in crashed)
     assert text(await collect(engine_config, 'recovered', session)) == 'recovered'
+
+
+@pytest.mark.anyio
+async def test_restore_policies_use_one_wire_method_and_forward_metadata(engine_config, monkeypatch):
+    cls, root = engine_config
+    expected_method = 'session/resume' if cls is OpencodeEngine else 'session/load'
+    metadata = {
+        'new': {'example': {'source': 'workstep'}},
+        'load': {'example': {'requireExisting': True}},
+        'resume': {'example': {'requireExisting': True}},
+    }
+    monkeypatch.setattr(
+        cls, 'acp_session_metadata',
+        lambda self, operation: metadata[operation],
+    )
+    session = sid(await collect(engine_config, 'hello'))
+    pool = get_session_pool(cls.ENGINE_ID)
+    await pool.discard(pool._entries[(str(root), session)])
+    assert text(await collect(engine_config, 'restored', session)) == 'restored'
+    lines = [json.loads(line) for line in (root / 'wire.jsonl').read_text().splitlines()]
+    created = next(line for line in lines if line.get('method') == 'session/new')
+    assert created['params']['_meta'] == metadata['new']
+    restores = [line for line in lines if line.get('method') in {'session/load', 'session/resume'}]
+    assert [line['method'] for line in restores] == [expected_method]
+    assert restores[0]['params']['sessionId'] == session
+    assert restores[0]['params']['_meta'] == metadata[expected_method.removeprefix('session/')]
+
+
+@pytest.mark.anyio
+async def test_failed_restore_keeps_original_session_and_does_not_start_a_turn(engine_config):
+    _, root = engine_config
+    (root / 'reject-restore').touch()
+    events = await collect(engine_config, 'continue', 'missing-session')
+    assert [event.type for event in events] == ['status', 'error']
+    assert events[-1].data['session_id'] == 'missing-session'
+    lines = [json.loads(line) for line in (root / 'wire.jsonl').read_text().splitlines()]
+    methods = [line['method'] for line in lines]
+    assert len([method for method in methods if method in {'session/load', 'session/resume'}]) == 1
+    assert 'session/new' not in methods
+    assert 'session/prompt' not in methods
+
+
+@pytest.mark.anyio
+async def test_acp_session_options_use_adapter_model_and_effort_keys(engine_config, monkeypatch):
+    cls, root = engine_config
+    if cls is AntigravityEngine:
+        pytest.skip('Antigravity owns its negotiated effort values')
+    monkeypatch.setattr(cls, 'ACP_MODEL_CONFIG_ID', 'modelId')
+    monkeypatch.setattr(cls, 'ACP_EFFORT_CONFIG_ID', 'effortLevel')
+    monkeypatch.setattr(
+        cls, 'resolve_provider_runtime',
+        lambda self, provider_id='', model=None: ProviderRuntimeConfig(model=model),
+    )
+    events = await collect(engine_config, 'hello', model='example', thinking_effort='high')
+    assert text(events) == 'hello'
+    lines = [json.loads(line) for line in (root / 'wire.jsonl').read_text().splitlines()]
+    options = [line['params'] for line in lines if line.get('method') == 'session/set_config_option']
+    assert [(option['configId'], option['value']) for option in options] == [
+        ('modelId', 'example'), ('effortLevel', 'high'),
+    ]
 
 
 @pytest.mark.anyio

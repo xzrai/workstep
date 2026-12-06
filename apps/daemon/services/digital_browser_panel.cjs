@@ -1,4 +1,5 @@
 // Dedicated child process. Only the daemon can send this process commands.
+const { randomUUID } = require('node:crypto')
 const { createRequire } = require('node:module')
 const { isAbsolute, extname } = require('node:path')
 const { createInterface } = require('node:readline')
@@ -16,49 +17,82 @@ async function main() {
   await mkdir(profile, { recursive: true, mode: 0o700 })
   const context = await chromium.launchPersistentContext(profile, {
     viewport, acceptDownloads: false,
-    args: ['--restore-last-session', '--renderer-process-limit=4', '--disk-cache-size=67108864'],
+    args: ['--renderer-process-limit=4', '--disk-cache-size=67108864'],
     executablePath, headless: true,
     chromiumSandbox: !(process.platform === 'linux' && process.getuid() === 0),
   })
   try {
-    const preparePage = page => {
+    const pages = new Map()
+    const tasks = new Set()
+    const pageVersions = new WeakMap()
+    const [initial, ...extraPages] = context.pages()
+    await Promise.all(extraPages.map(page => page.close()))
+    if (initial) {
+      if (initial.url() !== 'about:blank') await initial.goto('about:blank')
+      pages.set('null', preparePage(initial))
+    }
+
+    function preparePage(page) {
       page.setDefaultTimeout(5000)
+      pageVersions.set(page, randomUUID())
+      page.on('framenavigated', frame => {
+        if (frame === page.mainFrame()) pageVersions.set(page, randomUUID())
+      })
+      page.on('popup', popup => void popup.close().catch(() => {}))
       return page
     }
-    const newPage = async () => preparePage(await context.newPage())
-    const [existing, ...extraPages] = context.pages()
-    await Promise.all(extraPages.map(page => page.close()))
-    let page = existing ? preparePage(existing) : await newPage()
-    let creatingPage = false
-    context.on('page', popup => {
-      if (!creatingPage && popup !== page) void popup.close().catch(() => {})
-    })
-    const input = createInterface({ input: process.stdin })
-    for await (const line of input) {
+
+    async function handle(line) {
+      const [id, scope, operation, args, resumeUrl] = JSON.parse(line)
+      const key = JSON.stringify(scope)
+      let page = pages.get(key)
       try {
-        if (page.isClosed()) {
-          creatingPage = true
-          try {
-            page = await newPage()
-          } finally {
-            creatingPage = false
-          }
+        if (operation === 'close') {
+          if (page) await page.close()
+          pages.delete(key)
+          await write(id, {})
+          return
         }
-        const [operation, args, resumeUrl] = JSON.parse(line)
+        if (operation === 'estimate_usage') {
+          let bytes = 0
+          if (page && !page.isClosed()) {
+            const session = await context.newCDPSession(page)
+            try {
+              const heap = await session.send('Runtime.getHeapUsage')
+              bytes = heap.usedSize + (heap.backingStorageSize ?? 0) + (heap.embedderHeapUsedSize ?? 0)
+            } finally {
+              await session.detach().catch(() => {})
+            }
+          }
+          await write(id, { bytes })
+          return
+        }
+        if (args.frame_version && (!page || page.isClosed() || args.frame_version !== pageVersions.get(page))) {
+          await write(id, { opened: Boolean(page && !page.isClosed()),
+            error: 'The page changed. Use the refreshed preview and try again.' })
+          return
+        }
+        if (!page || page.isClosed()) {
+          page = preparePage(await context.newPage())
+          pages.set(key, page)
+        }
         if (resumeUrl && page.url() !== resumeUrl) {
-          await page.goto(resumeUrl, { waitUntil: 'domcontentloaded', timeout: 8000 }).catch(() => {})
+          await page.goto(resumeUrl, { waitUntil: 'domcontentloaded', timeout: 8000 })
         }
         const result = {}
         switch (operation) {
           case 'frame': {
             const options = { type: 'jpeg', quality: 65, timeout: 3000, scale: 'css' }
+            let version = pageVersions.get(page)
             const bytes = await page.screenshot(options).catch(async error => {
               // Navigation can detach the old page from the screenshot command.
               if (!error.message.includes('Not attached to an active page') || page.isClosed()) throw error
               await page.waitForLoadState('domcontentloaded', { timeout: 3000 })
+              version = pageVersions.get(page)
               return page.screenshot(options)
             })
-            Object.assign(result, viewport, { url: page.url(), image: bytes.toString('base64') })
+            if (version !== pageVersions.get(page)) throw new Error('Page changed during screenshot')
+            Object.assign(result, viewport, { url: page.url(), frame_version: version, image: bytes.toString('base64') })
             break
           }
           case 'navigate': {
@@ -96,18 +130,31 @@ async function main() {
           default:
             throw new Error('Unsupported browser action')
         }
-        await write(result)
+        result.url ??= page.url()
+        await write(id, result)
       } catch {
-        await write({ error: 'Browser action failed. Check the address or page and try again.' })
+        await write(id, { opened: Boolean(page && !page.isClosed()),
+          error: 'Browser action failed. Check the address or page and try again.' })
       }
     }
+
+    const input = createInterface({ input: process.stdin })
+    for await (const line of input) {
+      const task = handle(line)
+      tasks.add(task)
+      void task.then(() => tasks.delete(task), () => {
+        tasks.delete(task)
+        input.close()
+      })
+    }
+    await Promise.allSettled(tasks)
   } finally {
     await context.close()
   }
 }
 
-async function write(result) {
-  if (!process.stdout.write(JSON.stringify(result) + '\n')) await once(process.stdout, 'drain')
+async function write(id, result) {
+  if (!process.stdout.write(JSON.stringify([id, result]) + '\n')) await once(process.stdout, 'drain')
 }
 
 main().catch(() => process.exitCode = 1)

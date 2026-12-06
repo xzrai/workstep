@@ -59,6 +59,8 @@ for line in sys.stdin:
         result(message, {'sessionId': str(uuid.uuid4())})
     elif method == 'session/set_config_option' and (root / 'reject-mode').exists():
         send({'id':message['id'],'error':{'code':-32602,'message':'mode unavailable'}})
+    elif method in {'session/load', 'session/resume'} and (root / 'reject-restore').exists():
+        send({'id': message['id'], 'error': {'code': -32602, 'message': 'Session not found'}})
     elif method in {'session/load', 'session/resume', 'session/set_config_option'}:
         if method != 'session/set_config_option' and (root / 'replay-history').exists():
             for update in [

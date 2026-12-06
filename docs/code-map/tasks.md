@@ -139,6 +139,8 @@ PC `TaskTableView.tsx` 与移动端共用 `components/useTaskBulkActions.tsx`，
 
 显式重建阶段会话的供应商绑定：`services/workflow_runtime.py::restart_from_step` 和 `workflow_start.py::prepare_start_from_step_without_parent` 在项目数据库工作单元内经 `step_execution_config.py::resolve_step_provider_id` 解析当前有效配置；重建清除会话和待交接引用，同时记录当前供应商，避免已有成功历史被误判为未授权的供应商变更。普通续办的交接校验保持原边界。`workflow_restart.py::create_restart_run` 持久化绑定；回归 `tests/test_step_handoff.py::test_explicit_reset_rebinds_nondefault_provider_and_reinjects_context` 经真实 API 覆盖有／无父运行、非默认供应商、完整提示词重新注入及慢解析 canary。
 
+真实验收完整性由 `check_workflow_live.py::host_config_snapshot` 比较宿主配置字节，报告只记录前后文件元数据与比较结果。`workflow_live_report.py::merge_reports` 保留原始批次环境阻断并影响总结果。工具故障用例运行隔离项目的具名脚本，WebRTC 用例通过隔离 Gateway 的管理员 API 批准实际待审注册，审批测试只响应原生权限请求。`workflow_live_operations.py::channel_review_trigger` 通过回环传输把生产机器人审核卡的回调接至真实工作流，验证审核人和下游执行。回归见 `tests/test_workflow_live_contracts.py`。
+
 真实验收完整目录由 `scripts/workflow_live_matrix.py` 维护，见 [28 类／175 项用例](../workflow-live-cases.md)。`workflow_live_scenarios.py` 注册 `workflow_live_edges/routing/faults/gateway/permissions/context_edges/restart/concurrency/reviews/operations/remaining.py`，分别持有触发入口、分支产物、网络故障、隔离 Gateway／实际 WebRTC、工具授权、上下文变化、完整 daemon 崩溃、并发隔离、审核返工、工具资源和浏览器边界。`workflow_live_gateway_server.py`、`workflow_live_daemon_child.py` 是真实服务子进程入口。`workflow_live_report.py` 生成 HTML 逐项报告；`apps/web/scripts/capture-workflow-live.mjs` 用实际 Chromium 检查产品界面、双客户端、刷新与历史失败重试并保存截图。运行失败、能力前提缺失和用户排除分别记录，不计为通过。
 
 重建上下文边界由 `TaskStep.context_reset_sequence`（含旧库迁移）持久化，`step_execution_config.py::execution_reset_sequence/prepare_execution_handoff` 仅交接边界之后的消息，并使用新的交接日志作用域，防止后续引擎／供应商切换复活已清除历史；步骤配置、任务流程配置及重启入口共同维护。回归 `tests/test_step_handoff.py`、`tests/test_migrations.py`，真实链路 `reset_session → provider_switch_back`。

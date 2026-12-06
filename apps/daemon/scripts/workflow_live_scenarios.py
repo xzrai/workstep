@@ -33,13 +33,14 @@ def receipt_prompt(marker):
         "Use SessionSecret from current or previous conversation turns for history; if absent use UNSET. "
         "When a handoff reference is supplied, read that exact log to recover SessionSecret. "
         "Never search directories, other sessions, databases, or previous artifact files for missing context. "
-        "Do not write files. No explanations, Markdown, or extra keys."
+        "Do not write files. No explanations, Markdown, or extra keys. "
+        "Put the complete JSON object inside the following tags, each on its own line:\n<json>\n</json>"
     )
 
 
 REVIEW = {"mode": "auto", "maxRetries": 0, "prompt": (
-    "Inspect the execution result without modifying files. Pass only if it is a JSON object "
-    "containing non-empty strings for task, stage, memory, upstream, history. "
+    "Inspect the execution result without modifying files. Pass only if it contains a single JSON object "
+    "wrapped in <json> and </json> on separate lines, containing non-empty strings for task, stage, memory, upstream, history. "
     "No code changes or tests are required by this synthetic step."
 )}
 
@@ -109,7 +110,12 @@ async def switch_endpoint(suite, target):
         "engine": target["engine"], "model": target["model"],
         "config": {"provider_id": target["provider"]}, "context_mode": "smart",
     })
-    content = "SWITCH_" + secrets.token_hex(6) + ": Continue the original task. Read the handoff log to recover SessionSecret and return the context receipt."
+    content = (
+        "SWITCH_" + secrets.token_hex(6) + ": Continue the original task. Read the handoff log "
+        "to recover SessionSecret. Call the tools without any commentary or progress messages. "
+        "The first visible text must be <json> on its own line. Return only the complete receipt "
+        "in that envelope, with no text before or after it."
+    )
     await suite.resume(task_id, content)
     reply, rows = await suite.receipt(task_id, suite.state["tokens"])
     check_user_delivery(rows, suite.events, content, reply["id"])

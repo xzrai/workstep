@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import EngineSelect from '../src/components/EngineSelect'
 import ChatInput from '../src/components/ChatInput'
 import { permissionSelection } from '../src/utils/enginePermissions'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import type { EngineInfo } from '../api/client'
 import {
   publishEngineCatalog,
@@ -219,6 +219,7 @@ for (const width of [320, 390, 1023, 1024, 1440]) test(`actual shared-catalog co
   const { window, document } = installDomEnvironment()
   Object.assign(globalThis, { history: window.history })
   window.happyDOM.setWindowSize({ width, height: 844 })
+  useLocaleStore.getState().setLocale('zh-CN')
   resetEngineAvailabilityStoreForTests()
   publishEngineCatalog([nativeCodex()])
   const selected: string[] = []
@@ -232,6 +233,9 @@ for (const width of [320, 390, 1023, 1024, 1440]) test(`actual shared-catalog co
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   try {
     await act(async () => root.render(<I18nProvider><ActualComposer /></I18nProvider>))
+    if (width <= 1023) {
+      await act(async () => document.querySelector<HTMLButtonElement>('[data-kind="config"]')!.click())
+    }
     await act(async () => document.querySelector<HTMLButtonElement>('[data-kind="permission"]')!.click())
     const choices = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
     assert.equal(choices.length, 4)

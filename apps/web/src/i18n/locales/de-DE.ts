@@ -1237,6 +1237,8 @@ export const deDE: Messages = {
     unknownError: "Unbekannter Fehler",
   },
   browserPanel: {
+    tabReclaimed: "Dieser Tab wurde geschlossen, um Ressourcen freizugeben. Geben Sie eine Adresse ein, um ihn erneut zu öffnen.",
+    tabLimit: "Alle Browser-Tabs sind belegt.",
     popup: "In einem Fenster öffnen",
     dock: "Rechts andocken",
     title: "Browser",
@@ -1249,7 +1251,7 @@ export const deDE: Messages = {
     text: "Text eingeben",
     insert: "Text senden",
     clear: "Browserdaten löschen",
-    clearMessage: "Cache, Cookies, Websitedaten und Verlauf werden gelöscht. Unter Umständen ist eine erneute Anmeldung erforderlich.",
+    clearMessage: "Dies löscht Cache, Cookies, Websitedaten und Verlauf, die alle Unterhaltungen auf diesem Gerät gemeinsam nutzen. Eine erneute Anmeldung kann erforderlich sein.",
     cleared: "Browserdaten gelöscht",
     resourceLimit: "Der Browser wurde geschlossen, weil das Ressourcenlimit überschritten wurde.",
   },

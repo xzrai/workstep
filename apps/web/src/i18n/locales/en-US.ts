@@ -2553,6 +2553,8 @@ export const enUS: Messages = {
     "unknownError": "Unknown error"
   },
   browserPanel: {
+    tabReclaimed: "This tab was closed to free resources. Enter an address to reopen it.",
+    tabLimit: "All browser tabs are in use.",
     popup: "Open in pop-up",
     dock: "Dock to right sidebar",
     title: "Browser",
@@ -2565,7 +2567,7 @@ export const enUS: Messages = {
     text: "Enter text",
     insert: "Send text",
     clear: "Clear browsing data",
-    clearMessage: "This clears the cache, cookies, site data, and history. Sites may require you to sign in again.",
+    clearMessage: "This clears the browser cache, cookies, site data, and history shared by all conversations on this device. Sites may require you to sign in again.",
     cleared: "Browsing data cleared",
     resourceLimit: "The browser closed after exceeding its resource budget.",
   },

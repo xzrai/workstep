@@ -76,6 +76,17 @@ ACP_EVENTS: frozenset[str] = frozenset({
 })
 
 
+class ACPSessionRestoreError(RuntimeError):
+    def __init__(self, session_id: str, reason: Exception):
+        super().__init__(f"Unable to restore ACP session {session_id}: {reason}")
+        self.session_id = session_id
+
+    def as_event(self) -> InternalEvent:
+        return InternalEvent(type="error", data={
+            "message": str(self), "session_id": self.session_id,
+        })
+
+
 class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
     # WorkStep extension, not an ACP wire field. Native adapters preserve their
     # base instructions; other engines receive a first-session text fallback.
@@ -96,6 +107,8 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
     COMMAND: list[str] = []
     ENGINE_ID: str = ""
     REQUIRES_PERMISSION_MODE = False
+    ACP_MODEL_CONFIG_ID = "model"
+    ACP_EFFORT_CONFIG_ID = "reasoning_effort"
 
     def __init__(self):
         self._process = None
@@ -423,11 +436,7 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
                     client_capabilities=self._client_capabilities(),
                     client_info={"name": "WorkStep", "version": settings.version},
                 )
-                session = await client.new_session(
-                    cwd=cwd,
-                    additional_directories=[],
-                    mcp_servers=[],
-                )
+                session = await self._send_acp_session_request(client, "new", cwd, [], [])
                 session_id = session.session_id
                 deadline = time.monotonic() + self.ACP_COMMAND_DISCOVERY_TIMEOUT
                 while time.monotonic() < deadline:
@@ -614,16 +623,12 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
                     client_capabilities=self._client_capabilities(),
                     client_info={"name": "WorkStep", "version": settings.version},
                 )
-                session = await client.new_session(
-                    cwd=cwd,
-                    additional_directories=[],
-                    mcp_servers=[],
-                )
+                session = await self._send_acp_session_request(client, "new", cwd, [], [])
                 model_option = next(
                     (
                         option
                         for option in (session.config_options or [])
-                        if getattr(option, "id", None) == "model"
+                        if getattr(option, "id", None) == self.ACP_MODEL_CONFIG_ID
                     ),
                     None,
                 )
@@ -805,6 +810,63 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             except Exception:
                 logger.warning("Failed to set plan_mode %s", plan_mode)
 
+    async def _configure_acp_model(self, client, session_id: str, model: str | None):
+        if not model:
+            return None
+        try:
+            return await client.set_config_option(
+                config_id=self.ACP_MODEL_CONFIG_ID, session_id=session_id, value=model,
+            )
+        except Exception:
+            logger.warning("Failed to set model %s", model)
+            return None
+
+    async def _configure_acp_effort(self, client, session_id: str, thinking_effort: str | None):
+        effort = resolve_thinking_effort(thinking_effort)
+        if not effort:
+            return
+        try:
+            await client.set_config_option(
+                config_id=self.ACP_EFFORT_CONFIG_ID, session_id=session_id, value=effort,
+            )
+        except Exception:
+            logger.warning("ACP agent does not accept %s=%s", self.ACP_EFFORT_CONFIG_ID, effort)
+
+    async def _open_acp_turn_session(self, client, cwd, session_id, add_dirs, config_overrides):
+        """Negotiate inputs and open a turn on a new or existing native session."""
+        from services.connectors.runtime import acp_servers
+
+        response = await client.initialize(
+            protocol_version=acp.PROTOCOL_VERSION,
+            client_capabilities=self._client_capabilities(),
+            client_info={"name": "WorkStep", "version": settings.version},
+        )
+        self._initialize_response = response
+        logger.info("ACP initialized: %s", response)
+        version = getattr(response, "protocol_version", acp.PROTOCOL_VERSION)
+        if version != acp.PROTOCOL_VERSION:
+            raise RuntimeError(
+                f"Incompatible ACP protocol version: client={acp.PROTOCOL_VERSION}, agent={version}"
+            )
+
+        directories = add_dirs or []
+        servers = acp_servers(list((config_overrides or {}).get("mcp_servers") or []))
+        self._validate_session_inputs(response, directories, servers)
+        if not session_id:
+            opened = await self._send_acp_session_request(client, "new", cwd, directories, servers)
+            return opened.session_id, opened, response
+
+        try:
+            for method in self.ACP_RESTORE_METHODS:
+                if self._can_restore_acp_session(response, method):
+                    opened = await self._send_acp_session_request(
+                        client, method, cwd, directories, servers, session_id,
+                    )
+                    return session_id, opened, response
+            raise RuntimeError("ACP Agent does not declare support for a configured restore method")
+        except Exception as exc:
+            raise ACPSessionRestoreError(session_id, exc) from exc
+
     @exclusive_engine_run
     async def spawn(
         self,
@@ -886,105 +948,18 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
                 self._process = process
                 self._running = True
 
-                init_resp = await client.initialize(
-                    protocol_version=acp.PROTOCOL_VERSION,
-                    client_capabilities=self._client_capabilities(),
-                    client_info={"name": "WorkStep", "version": settings.version},
+                active_session_id, _, init_resp = await self._open_acp_turn_session(
+                    client, cwd, session_id, add_dirs, config_overrides,
                 )
-                self._initialize_response = init_resp
-                logger.info("ACP initialized: %s", init_resp)
-
-                if (
-                    init_resp is not None
-                    and getattr(init_resp, "protocol_version", acp.PROTOCOL_VERSION)
-                    != acp.PROTOCOL_VERSION
-                ):
-                    raise RuntimeError(
-                        f"Incompatible ACP protocol version: client={acp.PROTOCOL_VERSION}, agent={init_resp.protocol_version}"
-                    )
-
-                mcp_servers = list(
-                    (config_overrides or {}).get("mcp_servers") or []
-                )
-                from services.connectors.runtime import acp_servers
-                mcp_servers = acp_servers(mcp_servers)
-                self._validate_session_inputs(
-                    init_resp, add_dirs or [], mcp_servers
-                )
-
-                if session_id:
-                    try:
-                        if self._agent_capability(
-                            init_resp, "load_session"
-                        ):
-                            await client.load_session(
-                                cwd=cwd,
-                                session_id=session_id,
-                                mcp_servers=mcp_servers,
-                                additional_directories=add_dirs or [],
-                            )
-                        elif self._agent_capability(
-                            init_resp, "session_capabilities", "resume"
-                        ):
-                            await client.resume_session(
-                                cwd=cwd,
-                                session_id=session_id,
-                                mcp_servers=mcp_servers,
-                                additional_directories=add_dirs or [],
-                            )
-                        else:
-                            raise RuntimeError(
-                                "ACP Agent does not declare support for session/load or session/resume"
-                            )
-                        active_session_id = session_id
-                    except Exception as exc:
-                        logger.warning("Failed to load session %s: %s", session_id, exc)
-                        yield InternalEvent(type="error", data={
-                            "message": f"Unable to restore ACP session {session_id}: {exc}",
-                            "session_id": session_id,
-                        })
-                        return
-                else:
-                    session = await client.new_session(
-                        cwd=cwd,
-                        additional_directories=add_dirs or [],
-                        mcp_servers=mcp_servers,
-                    )
-                    active_session_id = session.session_id
 
                 yield InternalEvent(
                     type="session_started",
                     data={"session_id": active_session_id},
                 )
 
-                if model:
-                    try:
-                        await client.set_config_option(
-                            config_id="model",
-                            session_id=active_session_id,
-                            value=model,
-                        )
-                    except Exception:
-                        logger.warning("Failed to set model %s", model)
-
+                await self._configure_acp_model(client, active_session_id, model)
                 await self._configure_session_mode(client, active_session_id, plan_mode)
-
-                effort = resolve_thinking_effort(thinking_effort)
-                if effort:
-                    # 思考强度不是 ACP 协议固定字段：各 agent 通过 session
-                    # config options 声明（如 Codex 的 reasoning_effort）。
-                    # 按常见 configId 尽力设置，不支持时忽略。
-                    try:
-                        await client.set_config_option(
-                            config_id="reasoning_effort",
-                            session_id=active_session_id,
-                            value=effort,
-                        )
-                    except Exception:
-                        logger.warning(
-                            "ACP agent does not accept reasoning_effort=%s",
-                            effort,
-                        )
+                await self._configure_acp_effort(client, active_session_id, thinking_effort)
 
                 yield InternalEvent(type="status", data={"status": "running"})
                 if images and not self._agent_capability(
@@ -1073,6 +1048,9 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
 
                 yield InternalEvent(type="status", data={"status": "done"})
 
+        except ACPSessionRestoreError as exc:
+            logger.warning("%s", exc)
+            yield exc.as_event()
         except Exception as e:
             logger.exception("ACP session error")
             yield InternalEvent(type="error", data={"message": str(e)})

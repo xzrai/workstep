@@ -728,7 +728,8 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
       {responseReview.isOpen && sessionParam && <ChatResponseReviewDialog key={`response-review:${routeProjectId}/${sessionParam}`}
         projectId={routeProjectId} sessionId={sessionParam} saved={responseReview.saved}
         engines={sharedEngines} providers={providers}
-        defaultEngine={effectiveEngine} onClose={responseReview.close}/>}
+        defaultEngine={effectiveEngine} defaultProviderId={selectedProvider}
+        defaultFastModel={selectedFastModel} onClose={responseReview.close}/>}
 
       {can('session.manage') && renameOpen && <ChatSessionRenameDialog
         projectId={activeProject.id}

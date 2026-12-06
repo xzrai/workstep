@@ -206,14 +206,34 @@ WorkflowRuntime / CoordinatorModule / AssistantRuntime
 
 ### 2.1 ACP 原生 Agent（JSON-RPC）
 
-继承 `AcpEngineBase`，提供命令、引擎 ID 和权限模式即可——事件、会话、审批、elicitation 全部由基类提供：
+继承 `AcpEngineBase`，声明启动命令、引擎 ID 和权限模式，并实现二进制定位、安装检测和版本查询三个宿主接口。事件、会话、审批和 elicitation 由基类提供。以下适配器仅在服务端需要时声明恢复方法。
 
 ```python
+import shutil
+
+from engines.core.acp_base import AcpEngineBase
+
+
 class MyAcpEngine(AcpEngineBase):
     ENGINE_ID = "my_acp"
     COMMAND = ["my-agent", "--stdio"]          # ACP 网关启动命令
     REQUIRES_PERMISSION_MODE = False
+    ACP_RESTORE_METHODS = ("resume",)
+
+    @staticmethod
+    def resolve_binary() -> str | None:
+        return shutil.which("my-agent")
+
+    @staticmethod
+    def is_installed() -> bool:
+        return MyAcpEngine.resolve_binary() is not None
+
+    @staticmethod
+    def get_version() -> str | None:
+        return None                           # 没有可靠的版本查询时
 ```
+
+`test_minimal_adapter_creates_and_restores_over_stdio` 运行同样结构的适配器，检查子进程实际收到的 ACP 握手、创建、恢复和请求顺序。恢复前关闭缓存进程，重新建立连接并核对原会话 ID。
 
 基类已经处理：
 
@@ -227,6 +247,14 @@ class MyAcpEngine(AcpEngineBase):
 - 文本、思考、工具调用、计划、用量、MCP、elicitation 等全部 session update 的事件映射。
 - 权限审批（`request_permission` → `interaction_request`）与表单询问（`create_elicitation` → `elicitation_request`）。
 - 进程退出与异常转换。
+
+原生 ACP 适配器可以按需声明以下差异。内置和自定义引擎均使用同一入口。
+
+| 接入点 | 行为 |
+| --- | --- |
+| `ACP_RESTORE_METHODS` | 默认按 `("load", "resume")` 的顺序从服务端声明的能力里选择。兼容性验证发现某种方式不可用时，可限制为单一方式，例如 OpenCode 用 `("resume",)`，Hermes 用 `("load",)`。选定的恢复请求失败时，返回带原会话 ID 的错误，保留恢复点。 |
+| `acp_session_metadata(operation)` | 为 `new`、`load` 或 `resume` 返回供应商命名空间下的扩展字段。公共层将其发送到对应请求的 `_meta`，工作目录、附加目录和 MCP 仍走标准字段。 |
+| `ACP_MODEL_CONFIG_ID`、`ACP_EFFORT_CONFIG_ID` | 模型和推理档位的默认配置键分别为 `model` 和 `reasoning_effort`。如服务端只使用不同的键，可在适配器覆盖。公共模型目录读取使用同一个模型配置键。 |
 
 参考：`apps/daemon/engines/hermes.py`。仓库内 `claude_acp` / `codex_acp` / `qoder_acp` 三个 ACP 引擎已移除，不再注册。
 

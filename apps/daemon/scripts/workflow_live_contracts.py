@@ -1,13 +1,17 @@
 """Strict, engine-independent oracles for synthetic workflow acceptance data."""
 
 import json
+import re
 
 
 def check_receipt(text: str, expected: dict[str, str]) -> None:
-    actual = json.loads(text.strip())
+    envelope = re.fullmatch(r"<json>\r?\n(.+)\r?\n</json>", text.strip(), re.DOTALL)
+    assert envelope, "receipt must contain exactly one <json> envelope"
+    actual = json.loads(envelope[1])
     assert isinstance(actual, dict), "receipt must be a JSON object"
     for key, value in expected.items():
         assert actual.get(key) == value, f"{key} context missing or stale"
+    assert actual.keys() == expected.keys(), "receipt contains unexpected context keys"
 
 
 def check_user_delivery(rows: list[dict], events: list[dict], content: str, reply_id: str) -> None:
@@ -30,3 +34,13 @@ def check_session_transition(before: dict, after: dict, *, engine: str, provider
     assert after.get("session_provider") == provider, "execution provider binding is stale"
     assert after.get("review_session_engine") == engine, "review engine binding is stale"
     assert after.get("review_session_provider") == provider, "review provider binding is stale"
+
+
+def is_tool_incompatible_error(error: str) -> bool:
+    return bool(re.search(
+        r"no endpoints found that support tool use"
+        r"|(?:tools?|function calling).{0,80}(?:not supported|unsupported)"
+        r"|(?:does not support|not support|unsupported).{0,80}(?:tools?|function calling)",
+        error,
+        re.IGNORECASE,
+    ))

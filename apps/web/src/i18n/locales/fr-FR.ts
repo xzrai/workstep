@@ -1237,6 +1237,8 @@ export const frFR: Messages = {
     unknownError: "Erreur inconnue",
   },
   browserPanel: {
+    tabReclaimed: "Cet onglet a été fermé pour libérer des ressources. Saisissez une adresse pour le rouvrir.",
+    tabLimit: "Tous les onglets du navigateur sont utilisés.",
     popup: "Ouvrir dans une fenêtre",
     dock: "Ancrer à droite",
     title: "Navigateur",
@@ -1249,7 +1251,7 @@ export const frFR: Messages = {
     text: "Saisir du texte",
     insert: "Envoyer le texte",
     clear: "Effacer les données de navigation",
-    clearMessage: "Le cache, les cookies, les données des sites et l’historique seront effacés. Vous devrez peut-être vous reconnecter.",
+    clearMessage: "Cette action efface le cache, les cookies, les données des sites et l’historique partagés par toutes les conversations sur cet appareil. Vous devrez peut-être vous reconnecter.",
     cleared: "Données de navigation effacées",
     resourceLimit: "Le navigateur a été fermé après avoir dépassé la limite de ressources.",
   },

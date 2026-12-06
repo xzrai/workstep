@@ -57,7 +57,7 @@ export default function DigitalPersonOperations(){
    {data.error&&<p className="digital-person-error" role="alert">{localizeErrorDisplay(data.error)}</p>}
    {data.engine_compatible===false&&<p className="digital-person-error">{t('digitalPerson.browserEngineUnsupported')}</p>}
    {data.ready?<label className="digital-person-browser-enable"><span>{t('digitalPerson.browserEnable')}</span>
-    <button type="button" role="switch" className="settings-switch" aria-checked={data.enabled} aria-label={t('digitalPerson.browserEnable')} disabled={busy||installing||(data.engine_compatible===false&&!data.enabled)} onClick={()=>void action(()=>digitalBrowserApi.enable(!data.enabled))}><span className="settings-switch-thumb"/></button>
+    <button type="button" role="switch" className="settings-switch" aria-checked={data.enabled} aria-label={t('digitalPerson.browserEnable')} disabled={busy||installing} onClick={()=>void action(()=>digitalBrowserApi.enable(!data.enabled))}><span className="settings-switch-thumb"/></button>
    </label>:<div className="digital-person-browser-install">
     {(!data.node||!data.npm)?<><p>{t('digitalPerson.browserNodeNeeded')}</p><a className="btn btn-primary" href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">{t('digitalPerson.browserDownloadNode')}</a></>:
      <Button variant="primary" data-install-browser loading={busy||installing} disabled={busy||installing} onClick={()=>void action(digitalBrowserApi.install)}>{t('digitalPerson.browserInstall')}</Button>}

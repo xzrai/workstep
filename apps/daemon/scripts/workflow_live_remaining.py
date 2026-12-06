@@ -3,7 +3,6 @@ import asyncio
 import copy
 from functools import partial
 import json
-import re
 import secrets
 import shlex
 import sys
@@ -14,6 +13,7 @@ from scripts.workflow_live_edges import marker, simple, start, reply
 from scripts.workflow_live_scenarios import node, require, ScenarioBlocked
 from scripts.workflow_live_faults import fault_endpoint
 from scripts.workflow_live_matrix import COVERAGE
+from scripts.workflow_live_contracts import is_tool_incompatible_error
 
 
 async def missing_native_session(suite):
@@ -172,13 +172,36 @@ async def stateless_switch(suite):
             candidates.append((identity, installed))
             if installed:
                 require(suite, "context_bootstrap")
-                endpoint = {"engine": identity, "model": config_store.get_engine_default_model(identity), "provider": engine.resolve_provider_id("")}
+                endpoint = next((item for item in suite.state["endpoints"] if item["engine"] == identity), None)
+                if endpoint is None:
+                    endpoint = {"engine": identity, "model": config_store.get_engine_default_model(identity),
+                                "provider": engine.resolve_provider_id("")}
                 task = suite.state["context_task"]
+                reviewer = suite.state["endpoints"][0]
+                workflow_path = f"/api/task/{task}/workflow"
+                draft = await suite.request("GET", workflow_path)
+                verify = next(row for row in draft["workflow"]["nodes"] if row["type"] == "verify")
+                # Keep real automatic review on its own configured engine while
+                # isolating the execution handoff to the stateless adapter.
+                verify["review"].update(engine=reviewer["engine"], model=reviewer["model"],
+                                        config={"provider_id": reviewer["provider"]})
+                await suite.request("PUT", workflow_path, {
+                    "workflow": draft["workflow"], "revision": draft["revision"], "context_mode": "smart",
+                })
+                before = await suite.binding(task)
                 await suite.request("PATCH", f"/api/task/{task}/step/verify/config", {"engine": identity,
                     "model": endpoint["model"], "config": {"provider_id": endpoint["provider"]}, "context_mode": "smart"})
-                await suite.resume(task, "Read the handoff and return the context receipt.")
-                await suite.receipt(task, suite.state["tokens"])
-                return {"task_id": task, "target": endpoint, "checks": ["installed production stateless adapter", "actual model receives full context and handoff"]}
+                await suite.resume(task, "Read the handoff without commentary. Return only the complete "
+                                   "context receipt in the required <json> envelope, with no text before or after it.")
+                result, _ = await suite.receipt(task, suite.state["tokens"])
+                after = await suite.binding(task)
+                assert result["engine"] == identity
+                assert result["session_id"] and result["session_id"] != before["session_id"]
+                assert "<workstep_context_handoff>" in result["prompt"]
+                assert after["review_session_engine"] == reviewer["engine"] and after["review_session_id"]
+                return {"task_id": task, "target": endpoint, "reviewer": reviewer,
+                        "checks": ["installed production stateless adapter", "new execution without native resume",
+                                   "actual model receives full context and handoff", "separate real automatic review passes"]}
     raise ScenarioBlocked("No installed production stateless engine. Discovered: " + json.dumps(candidates))
 
 
@@ -262,7 +285,7 @@ async def model_capability_prerequisites(suite):
     await suite.resume(task,content)
     detail = await suite.settled(task,"verify",wanted=("failed",))
     error = next(s for s in detail["steps"] if s["step_key"]=="verify").get("error","").lower()
-    assert re.search(r"(?:tools?|function calling).{0,80}(?:not supported|unsupported)|(?:does not support|not support|unsupported).{0,80}(?:tools?|function calling)", error), (
+    assert is_tool_incompatible_error(error), (
         "Target failed without proving tool incompatibility: " + error[:500])
     rows = await suite.rows(task)
     assert len([r for r in rows if r["role"]=="user" and r["content"]==content])==1

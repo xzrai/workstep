@@ -21,19 +21,12 @@ def _initialize_response():
     )
 
 
-def test_resume_capability_hidden_until_hermes_fixes_it():
-    """Hermes 的 session/resume 实测报 Internal error，必须隐藏。
-
-    否则基类可能误入 resume 路径；续轮统一走 session/load
-    （实测恢复上下文且不重播历史）。
-    """
-    resp = _initialize_response()
-    assert not HermesEngine._agent_capability(
-        resp, "session_capabilities", "resume"
-    )
-    # 其它能力原样委托基类：load 保持可用。
-    assert AcpEngineBase._agent_capability(resp, "load_session")
-    assert HermesEngine._agent_capability(resp, "load_session")
+def test_restore_policy_keeps_advertised_capabilities_intact():
+    response = _initialize_response()
+    engine = HermesEngine()
+    assert engine._agent_capability(response, "session_capabilities", "resume")
+    assert not engine._can_restore_acp_session(response, "resume")
+    assert engine._can_restore_acp_session(response, "load")
 
 
 @pytest.mark.anyio

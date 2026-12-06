@@ -2668,6 +2668,8 @@ export const zhTW: Messages = {
     "unknownError": "未知錯誤"
   },
   browserPanel: {
+    tabReclaimed: "目前分頁因資源用量過高而關閉。可輸入網址重新開啟。",
+    tabLimit: "瀏覽器分頁已滿。",
     popup: "以彈出視窗開啟",
     dock: "移回右側欄",
     title: "瀏覽器",
@@ -2680,7 +2682,7 @@ export const zhTW: Messages = {
     text: "輸入文字",
     insert: "傳送文字",
     clear: "清除瀏覽資料",
-    clearMessage: "清除快取、Cookie、網站資料和瀏覽記錄後，網站可能需要重新登入。",
+    clearMessage: "將清除此裝置上所有對話共用的瀏覽器快取、Cookie、網站資料和瀏覽記錄。各對話可能需要重新登入網站。",
     cleared: "瀏覽資料已清除",
     resourceLimit: "瀏覽器因資源用量過高而關閉。",
   },

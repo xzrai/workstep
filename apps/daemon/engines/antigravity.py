@@ -17,7 +17,7 @@ import acp
 from engines.antigravity_account import (
     ANTIGRAVITY_LOGIN, account_runtime, has_account, supports_isolated_account,
 )
-from engines.core.acp_base import AcpEngineBase
+from engines.core.acp_base import AcpEngineBase, ACPSessionRestoreError
 from engines.core.acp_streaming_client import ACPStreamingClient as _StreamingClient
 from engines.core.base import (
     EngineConfigField,
@@ -565,90 +565,26 @@ class AntigravityEngine(AcpEngineBase):
                 self._process = process
                 self._running = True
 
-                init_resp = await client.initialize(
-                    protocol_version=acp.PROTOCOL_VERSION,
-                    client_capabilities=self._client_capabilities(),
-                    client_info={"name": "WorkStep", "version": settings.version},
+                active_session_id, opened, init_resp = await self._open_acp_turn_session(
+                    client, cwd, session_id, add_dirs, config_overrides,
                 )
-                self._initialize_response = init_resp
-
-                if (
-                    init_resp is not None
-                    and getattr(init_resp, "protocol_version", acp.PROTOCOL_VERSION) != acp.PROTOCOL_VERSION
-                ):
-                    raise RuntimeError(
-                        f"Incompatible ACP protocol version: client={acp.PROTOCOL_VERSION}, agent={init_resp.protocol_version}"
-                    )
-
-                mcp_servers = list((config_overrides or {}).get("mcp_servers") or [])
-                from services.connectors.runtime import acp_servers
-                mcp_servers = acp_servers(mcp_servers)
-                self._validate_session_inputs(init_resp, add_dirs or [], mcp_servers)
 
                 session_options_cache = getattr(self, "_session_config_options", None)
                 if session_options_cache is None:
                     session_options_cache = self._session_config_options = {}
-
-                session_config_options = None
-                if session_id:
-                    try:
-                        if self._agent_capability(init_resp, "load_session"):
-                            restored = await client.load_session(
-                                cwd=cwd,
-                                session_id=session_id,
-                                mcp_servers=mcp_servers,
-                                additional_directories=add_dirs or [],
-                            )
-                        elif self._agent_capability(init_resp, "session_capabilities", "resume"):
-                            restored = await client.resume_session(
-                                cwd=cwd,
-                                session_id=session_id,
-                                mcp_servers=mcp_servers,
-                                additional_directories=add_dirs or [],
-                            )
-                        else:
-                            raise RuntimeError(
-                                "ACP Agent does not declare support for session/load or session/resume"
-                            )
-                        active_session_id = session_id
-                        session_config_options = (
-                            getattr(restored, "config_options", None)
-                            or session_options_cache.get(active_session_id)
-                        )
-                    except Exception as exc:
-                        logger.warning("Failed to load session %s: %s", session_id, exc)
-                        yield InternalEvent(type="error", data={
-                            "message": f"Unable to restore ACP session {session_id}: {exc}",
-                            "session_id": session_id,
-                        })
-                        return
-                else:
-                    session = await client.new_session(
-                        cwd=cwd,
-                        additional_directories=add_dirs or [],
-                        mcp_servers=mcp_servers,
-                    )
-                    active_session_id = session.session_id
-                    session_config_options = getattr(session, "config_options", None)
-
+                session_config_options = getattr(opened, "config_options", None)
+                if session_id and not session_config_options:
+                    session_config_options = session_options_cache.get(active_session_id)
                 if session_config_options is not None:
                     session_options_cache[active_session_id] = session_config_options
 
                 yield InternalEvent(type="session_started", data={"session_id": active_session_id})
 
-                if model:
-                    try:
-                        model_resp = await client.set_config_option(
-                            config_id="model",
-                            session_id=active_session_id,
-                            value=model,
-                        )
-                        updated = getattr(model_resp, "config_options", None)
-                        if updated is not None:
-                            session_config_options = updated
-                            session_options_cache[active_session_id] = updated
-                    except Exception:
-                        logger.warning("Failed to set model %s", model)
+                model_response = await self._configure_acp_model(client, active_session_id, model)
+                updated_options = getattr(model_response, "config_options", None)
+                if updated_options is not None:
+                    session_config_options = updated_options
+                    session_options_cache[active_session_id] = updated_options
 
                 await self._configure_session_mode(client, active_session_id, plan_mode)
                 await self._configure_session_thinking_effort(
@@ -774,6 +710,9 @@ class AntigravityEngine(AcpEngineBase):
                             return
 
                 yield InternalEvent(type="status", data={"status": "done"})
+        except ACPSessionRestoreError as exc:
+            logger.warning("%s", exc)
+            yield exc.as_event()
         except Exception as exc:
             logger.exception("ACP session error")
             yield InternalEvent(type="error", data={"message": str(exc)})

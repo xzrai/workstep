@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '../../i18n'
-import { digitalBrowserApi, type BrowserPanelAction, type BrowserPanelKey, type BrowserPanelFrame } from '../../api/digitalPersonBrowser'
+import { digitalBrowserApi, type BrowserPanelAction, type BrowserPanelKey, type BrowserPanelFrame, type BrowserPanelScope } from '../../api/digitalPersonBrowser'
 import Button from '../Button'
 import ConfirmDialog from '../ConfirmDialog'
 import Icon from '../Icon'
@@ -10,13 +10,13 @@ import { useCompactLayout } from '../../hooks/useCompactLayout'
 import { useOverlay } from '../../hooks/useOverlay'
 import './DigitalBrowserPanel.css'
 
-interface Props {
+interface Props extends BrowserPanelScope {
   popup: boolean
   onTogglePopup: () => void
   onClose: () => void
 }
 
-export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: Props) {
+export default function DigitalBrowserPanel({ project, session, popup, onTogglePopup, onClose }: Props) {
   const { t } = useI18n()
   const compact = useCompactLayout()
   const sidebar = useRef<HTMLElement>(null)
@@ -33,11 +33,12 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
   const [note, setNote] = useState('')
   const inFlight = useRef(false)
   const requestGeneration = useRef(0)
-  const touchStart = useRef<{ x: number; y: number } | null>(null)
+  const touchStart = useRef<{ x: number; y: number; frame_version?: string } | null>(null)
   const surface = useRef<HTMLImageElement>(null)
   const keyboard = useRef<HTMLTextAreaElement>(null)
   const composing = useRef(false)
   const pendingInput = useRef(Promise.resolve())
+  const queuedScrolls = useRef(0)
   const mounted = useRef(false)
   const control = useRef(false)
   control.current = Boolean(frame.controlling)
@@ -53,7 +54,7 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
       if (!document.hidden && !inFlight.current) {
         const generation = requestGeneration.current
         try {
-          const next = await digitalBrowserApi.panel(viewer, { operation: 'frame' })
+          const next = await digitalBrowserApi.panel(viewer, { project, session }, { operation: 'frame' })
           if (active && generation === requestGeneration.current) {
             setFrame(next)
             setConnected(true)
@@ -69,9 +70,9 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
       active = false
       mounted.current = false
       clearTimeout(clock)
-      void digitalBrowserApi.panel(viewer, { operation: 'release' }, true).catch(() => {})
+      void digitalBrowserApi.panel(viewer, { project, session }, { operation: 'release' }, true).catch(() => {})
     }
-  }, [viewer])
+  }, [viewer, project, session])
 
   async function act(action: BrowserPanelAction) {
     if (inFlight.current) return false
@@ -81,7 +82,7 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
     setError('')
     setNote('')
     try {
-      await digitalBrowserApi.panel(viewer, action)
+      await digitalBrowserApi.panel(viewer, { project, session }, action)
       if (action.operation === 'clear') {
         setAddress('')
         setSettings(false)
@@ -89,7 +90,7 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
         setNote(t('browserPanel.cleared'))
       }
       try {
-        setFrame(await digitalBrowserApi.panel(viewer, { operation: 'frame' }))
+        setFrame(await digitalBrowserApi.panel(viewer, { project, session }, { operation: 'frame' }))
         setConnected(true)
       } catch {
         // The action succeeded. Polling will refresh the preview after navigation settles.
@@ -105,8 +106,16 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
   }
 
   function forward(action: BrowserPanelAction) {
+    if (action.operation === 'scroll') {
+      if (queuedScrolls.current >= 2) return
+      queuedScrolls.current++
+    }
     pendingInput.current = pendingInput.current.then(async () => {
-      if (mounted.current && control.current) await act(action)
+      try {
+        if (mounted.current && control.current) await act(action)
+      } finally {
+        if (action.operation === 'scroll') queuedScrolls.current--
+      }
     })
   }
 
@@ -136,9 +145,9 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
     const dx = start.x - clientX
     const dy = start.y - clientY
     if (event.pointerType === 'touch' && Math.hypot(dx, dy) > 8) {
-      void act({ operation: 'scroll', ...point(start.x, start.y), dx: Math.max(-1200, Math.min(1200, dx * 2)), dy: Math.max(-1200, Math.min(1200, dy * 2)) })
+      forward({ operation: 'scroll', frame_version: start.frame_version, ...point(start.x, start.y), dx: Math.max(-1200, Math.min(1200, dx * 2)), dy: Math.max(-1200, Math.min(1200, dy * 2)) })
     } else {
-      forward({ operation: 'click', ...point(clientX, clientY) })
+      forward({ operation: 'click', frame_version: start.frame_version, ...point(clientX, clientY) })
     }
   }
 
@@ -195,7 +204,7 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
         src={'data:image/jpeg;base64,' + frame.image}
         onPointerDown={event => {
           if (!frame.controlling || event.button !== 0) return
-          touchStart.current = { x: event.clientX, y: event.clientY }
+          touchStart.current = { x: event.clientX, y: event.clientY, frame_version: frame.frame_version }
           event.currentTarget.setPointerCapture?.(event.pointerId)
         }}
         onClick={event => {
@@ -206,10 +215,10 @@ export default function DigitalBrowserPanel({ popup, onTogglePopup, onClose }: P
         onPointerCancel={() => { touchStart.current = null }}
         onPointerUp={pointerUp}
         onWheel={event => {
-          if (frame.controlling) void act({ operation: 'scroll', ...point(event.clientX, event.clientY),
+          if (frame.controlling) forward({ operation: 'scroll', frame_version: frame.frame_version, ...point(event.clientX, event.clientY),
             dx: Math.max(-1200, Math.min(1200, event.deltaX)), dy: Math.max(-1200, Math.min(1200, event.deltaY)) })
         }}
-      /> : <p role="status">{t(!connected ? 'browserPanel.disconnected' : frame.resource_limit ? 'browserPanel.resourceLimit' : 'browserPanel.empty')}</p>}
+      /> : <p role="status">{t(!connected ? 'browserPanel.disconnected' : frame.tab_reclaimed ? 'browserPanel.tabReclaimed' : frame.resource_limit ? 'browserPanel.resourceLimit' : frame.tab_limit ? 'browserPanel.tabLimit' : 'browserPanel.empty')}</p>}
     </div>
     <ConfirmDialog open={confirmClear} title={t('browserPanel.clear')} message={t('browserPanel.clearMessage')}
       danger loading={busy} confirmText={t('browserPanel.clear')} onCancel={() => { if (!busy) setConfirmClear(false) }}

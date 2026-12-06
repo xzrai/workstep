@@ -61,8 +61,11 @@ class Acceptance:
                   "passed": bool(self.plan) and len(self.records) == len(self.plan) and all(row["status"] == "passed" for row in self.records),
                   "full_suite_passed": not not_run and len(self.records) == len(scenarios)
                       and all(row["status"] == "passed" for row in self.records)}
-        report["all_cases_passed"] = all(row["status"] == "passed" for row in report["cases"])
-        report["in_scope_cases_passed"] = all(row["status"] in {"passed", "excluded"} for row in report["cases"])
+        environment_ok = all(row["status"] == "passed" for row in self.records if row["name"] == "environment")
+        report["all_cases_passed"] = environment_ok and all(row["status"] == "passed" for row in report["cases"])
+        report["in_scope_cases_passed"] = environment_ok and all(
+            row["status"] in {"passed", "excluded"} for row in report["cases"]
+        )
         self.output.mkdir(parents=True, exist_ok=True)
         for name, data in (("report.json", report), ("http.json", self.requests), ("events.json", self.events)):
             (self.output / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -191,6 +194,21 @@ class Acceptance:
         return row, rows
 
 
+def host_config_snapshot(path):
+    try:
+        with path.open("rb") as config_file:
+            digest = hashlib.file_digest(config_file, "sha256").digest()
+            metadata = os.fstat(config_file.fileno())
+    except FileNotFoundError:
+        return None, {"exists": False}
+    return digest, {
+        "exists": True,
+        "size_bytes": metadata.st_size,
+        "modified_ns": metadata.st_mtime_ns,
+        "inode": metadata.st_ino,
+    }
+
+
 @asynccontextmanager
 async def isolated_host(suite, engine_ids, models, providers, protocols):
     # Resolve installed packages before moving config discovery. Provider keys
@@ -200,7 +218,7 @@ async def isolated_host(suite, engine_ids, models, providers, protocols):
     import services.config as config
     source = await asyncio.to_thread(lambda: copy.deepcopy(config.config_store._load()))
     source_file = config.CONFIG_FILE
-    source_digest = await asyncio.to_thread(lambda: hashlib.sha256(source_file.read_bytes()).hexdigest() if source_file.exists() else None)
+    source_digest, source_stat = await asyncio.to_thread(host_config_snapshot, source_file)
     for provider_id, protocol in protocols.items():
         provider = next((row for row in source.get("providers", []) if row["id"] == provider_id), None)
         if not provider or protocol not in provider.get("protocols", []):
@@ -317,8 +335,13 @@ async def isolated_host(suite, engine_ids, models, providers, protocols):
         main.app.state.local_cli_runtime = None
         await bus.close()
         await asyncio.to_thread(manager.close_all)
-        if source_digest is not None:
-            assert await asyncio.to_thread(lambda: hashlib.sha256(source_file.read_bytes()).hexdigest()) == source_digest, "Host configuration changed"
+        final_digest, final_stat = await asyncio.to_thread(host_config_snapshot, source_file)
+        suite.state["environment"]["host_config_integrity"] = {
+            "unchanged": source_digest == final_digest,
+            "before": source_stat,
+            "after": final_stat,
+        }
+        assert source_digest == final_digest, "Host configuration changed"
         await suite.write()
 
 
@@ -329,6 +352,9 @@ async def main(args):
     unknown = set(selected) - scenarios.keys()
     if unknown:
         raise ValueError("Unknown scenarios: " + ", ".join(sorted(unknown)))
+    if "resource_cleanup" in selected:
+        # The cleanup probe shuts down the shared runtime and must run once at the end.
+        selected = [name for name in selected if name != "resource_cleanup"] + ["resource_cleanup"]
     if set(args.exclude_case) - {row["id"] for row in case_inventory([])}:
         raise ValueError("Unknown excluded case ID")
     if not args.live:

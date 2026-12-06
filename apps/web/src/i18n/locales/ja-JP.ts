@@ -2633,6 +2633,8 @@ export const jaJP: Messages = {
     "unknownError": "不明なエラー"
   },
   browserPanel: {
+    tabReclaimed: "リソースを解放するため、このタブを閉じました。アドレスを入力して開き直してください。",
+    tabLimit: "ブラウザーのタブが上限に達しました。",
     popup: "ポップアップで開く",
     dock: "右サイドバーに戻す",
     title: "ブラウザー",
@@ -2645,7 +2647,7 @@ export const jaJP: Messages = {
     text: "テキストを入力",
     insert: "テキストを送信",
     clear: "閲覧データを消去",
-    clearMessage: "キャッシュ、Cookie、サイトデータ、履歴を消去します。サイトへの再ログインが必要になる場合があります。",
+    clearMessage: "このデバイス上のすべての会話で共有するブラウザーのキャッシュ、Cookie、サイトデータ、履歴を削除します。サイトへの再ログインが必要になる場合があります。",
     cleared: "閲覧データを消去しました",
     resourceLimit: "リソース使用量が上限を超えたためブラウザーを閉じました。",
   },

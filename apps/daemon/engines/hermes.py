@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 class HermesEngine(AcpEngineBase):
     ENGINE_ID = "hermes"
+    # The server advertises session/resume but rejects it at runtime.
+    ACP_RESTORE_METHODS = ("load",)
     PROVIDER_AUTH = (ProviderAuth("hermes-openai-key", "Hermes · OpenAI API Key", "key"),)
     PERMISSION_POLICY = EnginePermissionPolicy()
     SKILL_POLICY = EngineSkillPolicy.HERMES_PROFILE
@@ -688,15 +690,6 @@ class HermesEngine(AcpEngineBase):
 
     def build_resume_params(self, session_id: str) -> dict:
         return {"session_id": session_id}
-
-    @staticmethod
-    def _agent_capability(response, name=None, nested=None):
-        # Hermes 虽声明 sessionCapabilities.resume，但实测 session/resume
-        # 直接报 Internal error；续轮统一走 session/load（实测恢复上下文
-        # 且不重播历史），隐藏坏掉的 resume 能力避免基类误入。
-        if name == "session_capabilities" and nested == "resume":
-            return None
-        return AcpEngineBase._agent_capability(response, name, nested)
 
     async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
         if provider:

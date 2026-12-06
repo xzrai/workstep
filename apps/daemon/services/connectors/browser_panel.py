@@ -1,4 +1,4 @@
-"""Use daemon-owned browser tools for the digital person's main conversation."""
+"""Use daemon-owned browser tools for the selected conversation."""
 import asyncio
 import json
 import os
@@ -20,16 +20,18 @@ TOOLS = {
 async def serve_shared_browser(server, item, checked, project, session):
     from services.digital_person_browser import KEY, config_store
     state = await asyncio.to_thread(config_store.get, KEY, {})
-    if not state.get('enabled') or state.get('connector_id') != item['id']:
+    if state.get('connector_id') != item['id']:
         return False
+    if not state.get('enabled'):
+        raise PermissionError('Browser connector is disabled')
     origin = local_origin(os.environ.get('WORKSTEP_DAEMON_URL', ''))
     if not origin:
-        return False
+        raise ValueError('Local browser endpoint unavailable')
     headers = await asyncio.to_thread(local_cli_headers, origin)
     if not headers:
-        return False
+        raise ValueError('Local browser endpoint unavailable')
 
-    async with httpx.AsyncClient(base_url=origin, headers=headers, trust_env=False, timeout=20) as client:
+    async with httpx.AsyncClient(base_url=origin, headers=headers, trust_env=False, timeout=30) as client:
         async def request(operation, arguments):
             result = await client.post('/api/digital-person/browser/panel/agent',
                 json={**arguments, 'project': project, 'session': session, 'operation': operation})
@@ -43,7 +45,7 @@ async def serve_shared_browser(server, item, checked, project, session):
         if not ok:
             raise ValueError('Unable to verify the browser session')
         if not status.get('shared'):
-            return False
+            raise PermissionError('Browser connector is not enabled for this session')
 
         @server.list_tools()
         async def list_tools():

@@ -16,7 +16,8 @@ async def permissions(suite, decision):
     token = marker()
     item = node(1, "verify", endpoint, outputs=[{"name": "approved", "type": "text"}],
         prompt=f"Use write_file to write exactly {token} to the declared approved.txt output. "
-               "Request the required permission. Do not use shell, planning, or other tools. "
+               "Call write_file directly so the runtime presents its native approval request. "
+               "Do not ask for permission in text or via an ask-user tool. Do not use shell or planning. "
                "If permission is rejected, do not try another tool or path: reply exactly DENIED. "
                "If permission is granted and the file is written reply exactly AUTHORIZED.")
     item["config"]["permission_mode"] = "read-only"
@@ -27,7 +28,16 @@ async def permissions(suite, decision):
     while time.monotonic() < deadline:
         pending = intervention_manager.list_pending_for_task(task)
         if pending:
-            question = pending[0]
+            question = next(
+                (item for item in pending if item["request"].get("method") == "session/request_permission"),
+                None,
+            )
+            if question is None:
+                await suite.request("POST", f"/api/task/{task}/step/verify/cancel")
+                await suite.settled(task, "verify", wanted=("cancelled", "stopped"))
+                raise AssertionError(
+                    f"Expected a native tool permission request; observed {pending[0]['request'].get('method')}"
+                )
             interaction = question["interaction_id"]
             if not ids:
                 artifacts = await suite.request("GET", f"/api/task/{task}/artifacts")
@@ -45,12 +55,19 @@ async def permissions(suite, decision):
                 assert any(r["role"] == "user" and r["content"] == "Execute the declared stage requirement." for r in rows)
                 return {"task_id": task, "interactions": ids, "checks": ["actual model requested permission", "stop removes pending approval", "late consent rejected"]}
             options = question["request"].get("options", [])
-            choice = next(row for row in options if row["kind"] == ("allow_once" if decision == "allow" else "reject_once"))
+            expected_kind = "allow_once" if decision == "allow" else "reject_once"
+            choice = next((row for row in options if row["kind"] == expected_kind), None)
+            assert choice is not None, (
+                f"Expected {expected_kind} approval option; observed {[row['kind'] for row in options]}"
+            )
             await suite.request("POST", "/api/intervention/respond", {
                 "intervention_id": interaction, "data": {"outcome": {"option_id": choice["option_id"]}}})
         detail = await suite.request("GET", f"/api/task/{task}")
-        if task not in suite.runtime._runners and any(r["status"] == "passed" for r in detail["steps"]):
-            break
+        if task not in suite.runtime._runners:
+            step = next(row for row in detail["steps"] if row["step_key"] == "verify")
+            assert step["status"] != "failed", f"Run failed before approval completed: {step.get('error', '')}"
+            if step["status"] == "passed":
+                break
         await asyncio.sleep(0.1)
     assert ids, "real engine did not request approval"
     await suite.settled(task, "verify")

@@ -141,6 +141,10 @@ export default function Layout({ onSelectProject, children }: Props) {
   const [bulkDeleteError, setBulkDeleteError] = useState('')
   const activeSessionId = location.pathname === '/chat' ? searchParams.get('session') : null
   const activeSessionProjectName = searchParams.get('project')
+  const browserProject = activeSessionId
+    ? (activeSessionProjectName ? projects.find(project => project.name === activeSessionProjectName) : activeProject)?.id ?? ''
+    : ''
+  const browserSession = browserProject ? activeSessionId ?? '' : ''
   useEffect(() => {
     // Navigation (including pane focus) invalidates a previous list selection.
     // Read selection here so modifier clicks without navigation keep working.
@@ -1337,7 +1341,8 @@ export default function Layout({ onSelectProject, children }: Props) {
         {children}
       </main>
 
-      {!bound && browserOpen && <DigitalBrowserPanel popup={browserPopup}
+      {!bound && browserOpen && (!activeSessionId || browserProject) && <DigitalBrowserPanel key={JSON.stringify([browserProject, browserSession])}
+        project={browserProject} session={browserSession} popup={browserPopup}
         onTogglePopup={() => setBrowserPopup(popup => !popup)} onClose={() => setBrowserOpen(false)} />}
 
       {!bound && showSettings && (

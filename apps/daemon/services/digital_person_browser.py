@@ -108,10 +108,10 @@ def engine_compatible():
 
 def scan():
     found = detect()
-    ready = bool(found['node'] and found['cli'] and found['browser'])
+    ready = bool(found['node'] and (found['builtin'] or found['cli']) and found['browser'])
     state = config_store.get(KEY, {})
     connector = connector_store.resolve(state.get('connector_id', '')) if state.get('connector_id') else None
-    return {'ready': ready, 'driver': bool(found['cli']), 'browser': bool(found['browser']),
+    return {'ready': ready, 'driver': bool(found['builtin'] or found['cli']), 'browser': bool(found['browser']),
             'node': bool(found['node']), 'npm': bool(found['npm']), 'builtin': found['builtin'],
             'version': found['package'].get('version', ''), 'engine_compatible': engine_compatible(),
             'status': 'ready' if ready else 'missing',
@@ -135,7 +135,7 @@ async def run_command(command, env):
 
 async def install():
     found = await asyncio.to_thread(detect)
-    if found['cli'] and found['browser']:
+    if (found['builtin'] or found['cli']) and found['browser']:
         return
     if not found['node'] or not found['npm']:
         raise ValueError('Please install Node.js 20 or a newer version, then rescan')
@@ -179,16 +179,14 @@ def _set_enabled(enabled):
     state = config_store.get(KEY, {})
     previous = connector_store.resolve(state.get('connector_id', '')) if state.get('connector_id') else None
     if enabled:
-        if not engine_compatible():
-            raise ValueError('The current digital human engine does not support MCP connectors. Please switch to a different engine.')
         found = detect()
-        if not found['cli'] or not found['browser']:
+        if not found['node'] or not (found['builtin'] or found['cli']) or not found['browser']:
             raise ValueError('Please install the browser operation component first')
-        args = [str(found['cli']), '--headless', '--isolated', '--executable-path', str(found['browser'])]
-        if found['builtin'] and sys.platform == 'linux' and os.geteuid() == 0:
+        args = [str(found['cli']), '--headless', '--isolated', '--executable-path', str(found['browser'])] if found['cli'] else []
+        if args and found['builtin'] and sys.platform == 'linux' and os.geteuid() == 0:
             args.append('--no-sandbox')
         connector = connector_store.save({**({'id':previous['id'],'revision':previous['revision']} if previous else {}),
-            'name':'Playwright 浏览器操作', 'description':'数字人的浏览器操作', 'kind':'mcp', 'transport':'stdio',
+            'name':'Playwright 浏览器操作', 'description':'操作当前会话的浏览器标签页', 'kind':'mcp', 'transport':'stdio',
             'command':found['node'], 'args':args, 'enabled':True, 'project_ids':[]})
         config_store.set(KEY, {'enabled':True,'connector_id':connector['id']})
     else:

@@ -49,14 +49,18 @@ interface DialogProps {
   engines: CoordinatorEngineSummary[]
   providers: ProviderInfo[]
   defaultEngine: string
+  defaultProviderId: string
+  defaultFastModel: string
   onClose: () => void
 }
 
-export function ChatResponseReviewDialog({ projectId, sessionId, saved, engines, providers, defaultEngine, onClose }: DialogProps) {
+export function ChatResponseReviewDialog({
+  projectId, sessionId, saved, engines, providers, defaultEngine, defaultProviderId, defaultFastModel, onClose,
+}: DialogProps) {
   const { t } = useI18n()
   const compact = useCompactLayout()
   const [applied, setApplied] = useState(() => ({
-    enabled: false, requirements: '', provider_id: '', model: '', thinking_effort: '', revision: 0,
+    enabled: false, requirements: '', provider_id: defaultProviderId, model: defaultFastModel, thinking_effort: '', revision: 0,
     ...saved, engine: saved?.engine || defaultEngine, rounds: String(saved?.rounds ?? 0),
   }))
   const [draft, setDraft] = useState(applied)

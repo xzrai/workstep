@@ -19,7 +19,8 @@ TITLES = {
     "browser_recovery": "刷新、双客户端与历史重试", "model_window_switch": "不同上下文窗口切换",
     "cold_daemon_restart": "完整后台服务重启", "crash_recovery_tool": "工具执行中强杀恢复",
     "crash_recovery_generation": "模型生成中强杀恢复", "resource_cleanup": "任务结束与资源释放",
-    "stateless_switch": "无状态引擎切换前提", "model_capability_prerequisites": "工具与图片能力不兼容前提",
+    "stateless_switch": "无状态引擎切换前提", "model_capability_prerequisites": "工具能力不兼容与恢复",
+    "channel_review_trigger": "渠道审核触发（回环）",
     "stopped_step_completion": "停止后完成阶段与主任务收尾",
 }
 STATUS = {"passed": "通过", "failed": "失败", "blocked": "阻塞", "running": "运行中", "not_run": "未运行", "excluded": "本轮排除"}
@@ -36,6 +37,8 @@ def render_report(report):
         verdict = "执行已结束，仍有阻塞用例"
     if report.get("passed") and report.get("cases") and not report.get("in_scope_cases_passed"):
         verdict = "已执行操作通过，完整用例尚未全部验收"
+    if report.get("environment", {}).get("blockers"):
+        verdict = "验收存在环境阻断"
     full = "完整操作矩阵已通过" if report.get("full_suite_passed") else "完整操作矩阵未全部通过"
     cards = []
     for row in rows:
@@ -90,6 +93,7 @@ summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;backgroun
 <div><strong>{case_counts['blocked']}</strong>用例阻塞</div><div><strong>{case_counts['not_run']}</strong>用例未运行</div><div><strong>{case_counts['excluded']}</strong>本轮排除</div></div>
 <p class="meta">操作组：{counts['passed']} 通过 / {counts['failed']} 失败 / {counts['blocked']} 阻塞。用例总数：{len(cases)}。</p>
 <p>真实引擎 · HTTP / WebSocket · 隔离项目与数据库</p>
+<p>覆盖边界：企业微信实网卡片投递与回调不在本矩阵。渠道审核使用进程内回环。模型能力用例覆盖工具调用拒绝与恢复，图片能力另验。</p>
 <p><a href="report.json">原始报告</a>{trace_links}</p>
 <details><summary>运行环境</summary><pre>{pretty(report.get('environment', {}))}</pre></details></section>
 ''' + source_section + ('<section><h2>实际产品运行截图</h2><div class="gallery">' + ''.join(gallery) + '</div></section>' if gallery else '') + (f'<section class="matrix"><h2>逐项测试用例</h2><div class="table-wrap"><table><thead><tr><th>编号</th><th>场景</th><th>用例</th><th>结果</th><th>说明</th></tr></thead><tbody>{matrix}</tbody></table></div></section>' if cases else '') + ''.join(cards) + '''
@@ -116,7 +120,7 @@ def merge_reports(paths, output):
     if output.exists() and any(output.iterdir()):
         raise ValueError("Output directory must be new or empty")
     latest, attempts, sources, excluded = {}, [], [], None
-    environments = []
+    environments, blockers = [], []
     for path in paths:
         path = Path(path).resolve()
         data = json.loads(path.read_text())
@@ -140,17 +144,19 @@ def merge_reports(paths, output):
             attempts.append(row)
             if row["name"] in scenarios:
                 latest[row["name"]] = row
+            elif row["name"] == "environment" and row["status"] != "passed":
+                blockers.append(row)
     rows = list(latest.values())
     missing = [name for name in scenarios if name not in latest]
-    passed = bool(rows) and all(row["status"] == "passed" for row in rows)
+    passed = bool(rows) and not blockers and all(row["status"] == "passed" for row in rows)
     excluded = excluded or set()
     cases = case_inventory(rows, excluded)
     report = {"schema":1,"mode":"real_models_batches","scenarios":rows,"attempts":attempts,
-        "source_reports":sources,"environment":{"batches":environments},"planned":list(scenarios),
+        "source_reports":sources,"environment":{"batches":environments,"blockers":blockers},"planned":list(scenarios),
         "cases":cases,"excluded_cases":sorted(excluded),"not_run":missing,"passed":passed,
         "full_suite_passed":passed and not missing,
-        "all_cases_passed":all(c["status"]=="passed" for c in cases),
-        "in_scope_cases_passed":all(c["status"] in {"passed","excluded"} for c in cases)}
+        "all_cases_passed":not blockers and all(c["status"]=="passed" for c in cases),
+        "in_scope_cases_passed":not blockers and all(c["status"] in {"passed","excluded"} for c in cases)}
     output.mkdir(parents=True,exist_ok=True)
     (output / "report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
     (output / "report.html").write_text(render_report(report))

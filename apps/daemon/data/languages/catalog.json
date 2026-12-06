@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "006e78f4a309166db04924837e83e74a93534c8c09a7fe3fad24f7d0b59c6613",
+  "revision": "5018c756cf964785fff7ed9047f2861e0867ef04c8fe0a71a0256be286a861a3",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -2827,6 +2827,8 @@
     "common.required": "必填",
     "common.all": "全部",
     "common.unknownError": "未知错误",
+    "browserPanel.tabReclaimed": "当前标签因资源占用过高已关闭。可输入网址重新打开。",
+    "browserPanel.tabLimit": "浏览器标签已满。",
     "browserPanel.popup": "弹窗打开",
     "browserPanel.dock": "移回右侧栏",
     "browserPanel.title": "浏览器",
@@ -2839,7 +2841,7 @@
     "browserPanel.text": "输入文字",
     "browserPanel.insert": "发送文字",
     "browserPanel.clear": "清除浏览数据",
-    "browserPanel.clearMessage": "清除缓存、Cookie、站点数据和历史记录后，网站可能需要重新登录。",
+    "browserPanel.clearMessage": "将清除此设备上所有会话共用的浏览器缓存、Cookie、站点数据和历史记录。各会话可能需要重新登录网站。",
     "browserPanel.cleared": "浏览数据已清除",
     "browserPanel.resourceLimit": "浏览器因占用过高已关闭。",
     "nav.tasks": "任务",

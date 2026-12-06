@@ -106,7 +106,7 @@ async def fresh_runtime_review(suite):
 
 def register(scenarios):
     operations = {
-        "provider_record_changes": (provider_record_changes, ["05.03", "05.05"]),
+        "provider_record_changes": (provider_record_changes, ["05.03", "05.04", "05.05"]),
         "model_change": (model_change, ["07.01", "07.05"]),
         "invalid_model": (invalid_model, ["07.04"]),
         "remove_memory": (remove_memory, ["09.05"]),

@@ -33,15 +33,13 @@ import sys
 from typing import AsyncIterator, ClassVar
 
 import acp
-from settings import settings
-from engines.core.acp_base import AcpEngineBase
+from engines.core.acp_base import AcpEngineBase, ACPSessionRestoreError
 from engines.core.acp_streaming_client import ACPStreamingClient as _StreamingClient
 from engines.core.base import (
     EngineConfigField,
     EngineConfigOption,
     EngineModel,
     ProviderRuntimeConfig,
-    resolve_thinking_effort,
 )
 from engines.core.events import InternalEvent, compacted_event
 from engines.core.packages import RuntimePackage
@@ -162,6 +160,8 @@ def _ensure_permission_config(mode: str = "ask") -> str:
 
 class OpencodeEngine(AcpEngineBase):
     ENGINE_ID = "opencode"
+    # session/load replays old output into the new turn.
+    ACP_RESTORE_METHODS = ("resume",)
     PERMISSION_POLICY = EnginePermissionPolicy(
         overrides={
             'read-only': {'permission_mode': 'deny'},
@@ -342,15 +342,6 @@ class OpencodeEngine(AcpEngineBase):
     def build_resume_params(self, session_id: str) -> dict:
         return {"session_id": session_id}
 
-    @staticmethod
-    def _agent_capability(response, name=None, nested=None):
-        # opencode 的 session/load 会把整段历史当实时 update 重播，
-        # 旧正文混入新回复；隐藏该能力让基类改走 session/resume
-        #（实测恢复上下文且不重播）。
-        if name == "load_session":
-            return False
-        return AcpEngineBase._agent_capability(response, name, nested)
-
     # ---------------------------------------------------------------- 执行
 
     def _map_notification(self, update) -> InternalEvent | None:
@@ -524,114 +515,18 @@ class OpencodeEngine(AcpEngineBase):
                 self._process = process
                 self._running = True
 
-                init_resp = await client.initialize(
-                    protocol_version=acp.PROTOCOL_VERSION,
-                    client_capabilities=self._client_capabilities(),
-                    client_info={"name": "WorkStep", "version": settings.version},
+                active_session_id, _, init_resp = await self._open_acp_turn_session(
+                    client, cwd, session_id, add_dirs, config_overrides,
                 )
-                self._initialize_response = init_resp
-                logger.info("ACP initialized: %s", init_resp)
-
-                if (
-                    init_resp is not None
-                    and getattr(init_resp, "protocol_version", acp.PROTOCOL_VERSION)
-                    != acp.PROTOCOL_VERSION
-                ):
-                    raise RuntimeError(
-                        f"Incompatible ACP protocol version: client={acp.PROTOCOL_VERSION}, agent={init_resp.protocol_version}"
-                    )
-
-                mcp_servers = list(
-                    (config_overrides or {}).get("mcp_servers") or []
-                )
-                from services.connectors.runtime import acp_servers
-                mcp_servers = acp_servers(mcp_servers)
-                self._validate_session_inputs(
-                    init_resp, add_dirs or [], mcp_servers
-                )
-
-                if session_id:
-                    try:
-                        if self._agent_capability(
-                            init_resp, "load_session"
-                        ):
-                            await client.load_session(
-                                cwd=cwd,
-                                session_id=session_id,
-                                mcp_servers=mcp_servers,
-                                additional_directories=add_dirs or [],
-                            )
-                        elif self._agent_capability(
-                            init_resp, "session_capabilities", "resume"
-                        ):
-                            await client.resume_session(
-                                cwd=cwd,
-                                session_id=session_id,
-                                mcp_servers=mcp_servers,
-                                additional_directories=add_dirs or [],
-                            )
-                        else:
-                            raise RuntimeError(
-                                "ACP Agent does not declare support for session/load or session/resume"
-                            )
-                        active_session_id = session_id
-                    except Exception as exc:
-                        logger.warning("Failed to load session %s: %s", session_id, exc)
-                        yield InternalEvent(type="error", data={
-                            "message": f"Unable to restore ACP session {session_id}: {exc}",
-                            "session_id": session_id,
-                        })
-                        return
-                else:
-                    session = await client.new_session(
-                        cwd=cwd,
-                        additional_directories=add_dirs or [],
-                        mcp_servers=mcp_servers,
-                    )
-                    active_session_id = session.session_id
 
                 yield InternalEvent(
                     type="session_started",
                     data={"session_id": active_session_id},
                 )
 
-                if model:
-                    try:
-                        await client.set_config_option(
-                            config_id="model",
-                            session_id=active_session_id,
-                            value=model,
-                        )
-                    except Exception:
-                        logger.warning("Failed to set model %s", model)
-
-                if plan_mode is not None and self.supports_plan_mode:
-                    # 原生计划模式：经 session config `mode` 切换
-                    #（opencode 的 build/plan）；不支持的 agent 忽略。
-                    try:
-                        await client.set_config_option(
-                            config_id="mode",
-                            session_id=active_session_id,
-                            value="plan" if plan_mode else "build",
-                        )
-                    except Exception:
-                        logger.warning("Failed to set plan_mode %s", plan_mode)
-
-                effort = resolve_thinking_effort(thinking_effort)
-                if effort:
-                    # 思考强度不是 ACP 协议固定字段：按常见 configId
-                    # 尽力设置，不支持时忽略。
-                    try:
-                        await client.set_config_option(
-                            config_id="reasoning_effort",
-                            session_id=active_session_id,
-                            value=effort,
-                        )
-                    except Exception:
-                        logger.warning(
-                            "ACP agent does not accept reasoning_effort=%s",
-                            effort,
-                        )
+                await self._configure_acp_model(client, active_session_id, model)
+                await self._configure_session_mode(client, active_session_id, plan_mode)
+                await self._configure_acp_effort(client, active_session_id, thinking_effort)
 
                 yield InternalEvent(type="status", data={"status": "running"})
                 if images and not self._agent_capability(
@@ -771,6 +666,9 @@ class OpencodeEngine(AcpEngineBase):
 
                 yield InternalEvent(type="status", data={"status": "done"})
 
+        except ACPSessionRestoreError as exc:
+            logger.warning("%s", exc)
+            yield exc.as_event()
         except Exception as e:
             logger.exception("ACP session error")
             yield InternalEvent(type="error", data={"message": str(e)})

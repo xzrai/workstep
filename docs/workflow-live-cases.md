@@ -52,7 +52,7 @@
 | 05.01 | 默认到指定 | provider_switch |
 | 05.02 | 指定到默认 | provider_switch_back |
 | 05.03 | 指定A到B | provider_record_changes |
-| 05.04 | 同名模型跨供应商 | provider_switch |
+| 05.04 | 同名模型跨供应商 | provider_record_changes |
 | 05.05 | 旧供应商删除 | provider_record_changes |
 | 05.06 | 执行审核新会话和完整上下文 | provider_switch |
 
@@ -73,7 +73,7 @@
 |---|---|---|
 | 07.01 | 同供应商换模型 | model_change |
 | 07.02 | 不同上下文窗口 | model_window_switch |
-| 07.03 | 工具图片能力不兼容 | model_capability_prerequisites |
+| 07.03 | 模型能力不兼容 | model_capability_prerequisites（真实工具调用拒绝与恢复；未覆盖图片输入） |
 | 07.04 | 模型不存在 | invalid_model |
 | 07.05 | 会话保留或重建策略 | model_change |
 
@@ -289,7 +289,7 @@
 | 编号 | 用例 | 可执行操作 |
 |---|---|---|
 | 26.01 | 定时触发 | scheduled_trigger |
-| 26.02 | 渠道机器人 | 本轮排除：渠道机器人 |
+| 26.02 | 渠道机器人 | channel_review_trigger（回环传输） |
 | 26.03 | API和CLI | cli_trigger |
 | 26.04 | 快捷按钮 | quick_action |
 | 26.05 | 重复投递 | scheduled_trigger |
