@@ -50,6 +50,7 @@ import { loadSidebarSectionState, saveSidebarSectionState } from '../utils/sideb
 import LayoutOnboardingActions from './LayoutOnboardingActions'
 import DigitalPersonDesktopBridge from './digital-person/DigitalPersonDesktopBridge'
 import NativeCalendarControl from './native-calendar/NativeCalendarControl'
+import DigitalBrowserPanel from './digital-person/DigitalBrowserPanel'
 import WorkspaceNavigationActions, { WORKSPACE_TOOL_RAIL_WIDTH } from './WorkspaceNavigationActions'
 import DigitalPersonSidebarEntry from './digital-person/DigitalPersonSidebarEntry'
 import { useCompactLayout } from '../hooks/useCompactLayout'
@@ -110,6 +111,8 @@ export default function Layout({ onSelectProject, children }: Props) {
   const [settingsProjectId, setSettingsProjectId] = useState<string | null>(null)
   const [quickStartOpen, setQuickStartOpen] = useState(false)
   const [tourOpen, setTourOpen] = useState(false)
+  const [browserOpen, setBrowserOpen] = useState(false)
+  const [browserPopup, setBrowserPopup] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('providers')
   const [settingsFocus, setSettingsFocus] = useState<SettingsFocusTarget | undefined>()
@@ -1144,7 +1147,7 @@ export default function Layout({ onSelectProject, children }: Props) {
 
           </>}
         />
-        <WorkspaceNavigationActions sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebarCollapsed} activeSettingsSection={showSettings ? settingsSection : undefined}
+        <WorkspaceNavigationActions onOpenBrowser={() => setBrowserOpen(open => !open)} browserOpen={browserOpen} sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebarCollapsed} activeSettingsSection={showSettings ? settingsSection : undefined}
           onOpenSettings={section => { setSettingsSection(section); setSettingsFocus(undefined); setShowSettings(true) }} />
       </ResponsiveNavigation>
 
@@ -1333,6 +1336,9 @@ export default function Layout({ onSelectProject, children }: Props) {
       <main className="app-main layout-main" data-ui="main">
         {children}
       </main>
+
+      {!bound && browserOpen && <DigitalBrowserPanel popup={browserPopup}
+        onTogglePopup={() => setBrowserPopup(popup => !popup)} onClose={() => setBrowserOpen(false)} />}
 
       {!bound && showSettings && (
         <SettingsPage

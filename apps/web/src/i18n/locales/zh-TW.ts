@@ -2667,6 +2667,23 @@ export const zhTW: Messages = {
     "all": "全部",
     "unknownError": "未知錯誤"
   },
+  browserPanel: {
+    popup: "以彈出視窗開啟",
+    dock: "移回右側欄",
+    title: "瀏覽器",
+    take: "接管",
+    release: "交還",
+    address: "網址",
+    open: "開啟",
+    empty: "尚無頁面",
+    disconnected: "瀏覽器連線不可用",
+    text: "輸入文字",
+    insert: "傳送文字",
+    clear: "清除瀏覽資料",
+    clearMessage: "清除快取、Cookie、網站資料和瀏覽記錄後，網站可能需要重新登入。",
+    cleared: "瀏覽資料已清除",
+    resourceLimit: "瀏覽器因資源用量過高而關閉。",
+  },
   nav: {
     tasks: '任務',
     canvas: '流程畫布',

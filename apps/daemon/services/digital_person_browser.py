@@ -14,6 +14,7 @@ from services.connectors.store import connector_store
 
 MCP_VERSION = '0.0.85'
 KEY = 'digital_person_browser'
+BUNDLED_PLAYWRIGHT = Path('/opt/workstep-browser/node_modules/playwright')
 _install_task = None
 _install_error = ''
 _settings_lock = threading.RLock()
@@ -95,7 +96,7 @@ def detect():
     bundled = Path(package['browser']) if package.get('browser') else None
     browser = bundled if bundled and bundled.is_file() else next((p for p in browser_candidates() if p.is_file()), None)
     return {'node': node, 'npm': npm, 'cli': cli, 'package': package, 'browser': browser,
-            'builtin': Path('/opt/workstep-browser/node_modules/playwright').is_dir()}
+            'builtin': BUNDLED_PLAYWRIGHT.is_dir()}
 
 
 def engine_compatible():

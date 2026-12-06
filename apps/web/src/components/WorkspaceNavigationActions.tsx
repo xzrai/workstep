@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useProjectStore } from '../stores/projectStore'
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
@@ -8,6 +9,7 @@ import Icon, { type IconName } from './Icon'
 import ScheduleCenter from './ScheduleCenter'
 import DesktopUpdateRailAction from './DesktopUpdateRailAction'
 import DigitalPersonSidebarEntry from './digital-person/DigitalPersonSidebarEntry'
+import { NavigationDismissContext } from './NavigationDismissContext'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 
 export const WORKSPACE_TOOL_RAIL_WIDTH = 48
@@ -17,16 +19,19 @@ interface Props {
   activeSettingsSection?: SettingsSection
   sidebarCollapsed?: boolean
   onToggleSidebar?: () => void
+  onOpenBrowser?: () => void
+  browserOpen?: boolean
 }
 
 /** One set of actions: desktop tool rail and compact mobile footer. */
-export default function WorkspaceNavigationActions({ onOpenSettings, activeSettingsSection, sidebarCollapsed = false, onToggleSidebar }: Props) {
+export default function WorkspaceNavigationActions({ onOpenSettings, activeSettingsSection, sidebarCollapsed = false, onToggleSidebar, onOpenBrowser, browserOpen }: Props) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const projectId = useProjectStore(state => state.activeProject?.id)
   const projects = useProjectStore(state => state.projects)
   const compact = useCompactLayout()
+  const dismissNavigation = useContext(NavigationDismissContext)
   const { bound, can } = useGatewayProjectPermissions(projectId)
   const action = (label: string, icon: IconName, onClick: () => void, active = false, extra = '') => (
     <Button variant="ghost" className={`layout-sidebar-nav-button ${extra}`} aria-label={label}
@@ -51,6 +56,7 @@ export default function WorkspaceNavigationActions({ onOpenSettings, activeSetti
     {action(t('skins.appearance'), 'sparkles', () => bound ? navigate('/appearance') : onOpenSettings('appearance'),
       bound ? pathname === '/appearance' : activeSettingsSection === 'appearance',
       bound ? 'layout-sidebar-settings-button layout-sidebar-appearance' : 'layout-sidebar-external-only layout-sidebar-appearance')}
+    {!bound && onOpenBrowser && action(t('browserPanel.title'), 'compass', () => { dismissNavigation(); onOpenBrowser() }, browserOpen, 'layout-sidebar-browser')}
     {!bound && action(t('nav.settings'), 'settings', () => onOpenSettings('providers'),
       !!activeSettingsSection && !['appearance', 'roles', 'connectors', 'digital-person'].includes(activeSettingsSection), 'layout-sidebar-settings-button')}
   </nav>

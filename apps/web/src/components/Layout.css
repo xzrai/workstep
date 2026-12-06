@@ -348,3 +348,8 @@
   .layout-sidebar-body[data-recent-closed] .layout-sidebar-section-label:has(.layout-sidebar-search) > .layout-sidebar-section-toggle { height: auto; align-self: stretch; }
   .layout-sidebar-body[data-recent-closed] .layout-sidebar-section-label > .layout-sidebar-search { flex: 0 0 100%; order: 1; }
 }
+
+.app-shell:has(> .digital-browser-panel) { position: relative; }
+@media (max-width: 1023px) {
+  .layout-sidebar-actions > .layout-sidebar-browser.btn { order: 3; min-height: var(--mobile-control-menu, 44px); }
+}
