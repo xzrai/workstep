@@ -27,6 +27,7 @@ from engines.core.base import EngineSkillPolicy
 from engines.core.interaction_policy import automatic_response
 from engines.core.permissions import EnginePermissionPolicy, decode_permission_selection
 from engines.core.acp_base import AcpEngineBase
+from agent_assistants.session_state import PROVIDER_HANDOFF_REQUIRED
 from engines.core.base import (
     EngineInstallResult,
     EngineModel,
@@ -79,6 +80,16 @@ def _public_transport_error(error: BaseException) -> str:
     if _TRANSPORT_CLOSED_RE.search(str(error)):
         return "Codex 会话已结束，后台服务可能已重启。"
     return str(error)
+
+
+async def _thread_model_provider(thread) -> str:
+    try:
+        provider = (await thread.read()).thread.model_provider
+    except Exception as exc:
+        raise ValueError(PROVIDER_HANDOFF_REQUIRED) from exc
+    if not provider or not provider.strip():
+        raise ValueError(PROVIDER_HANDOFF_REQUIRED)
+    return provider
 
 
 class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
@@ -467,6 +478,7 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
         goal_action: str | None = None,
         config_overrides: dict | None = None,
         system_prompt: str | None = None,
+        rebuild_from_session_id: str | None = None,
     ) -> AsyncIterator[InternalEvent]:
         async with aclosing(self._spawn_with_sandbox(
             prompt=prompt,
@@ -481,6 +493,7 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
             goal_action=goal_action,
             config_overrides=config_overrides,
             system_prompt=system_prompt,
+            rebuild_from_session_id=rebuild_from_session_id,
         )) as stream:
             async for event in stream:
                 yield event
@@ -550,6 +563,7 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
         goal_action: str | None = None,
         config_overrides: dict | None = None,
         system_prompt: str | None = None,
+        rebuild_from_session_id: str | None = None,
     ) -> AsyncIterator[InternalEvent]:
         """Internal spawn with an explicit codex sandbox policy."""
         if not CodexSDKEngine._sdk_available():
@@ -814,6 +828,11 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                 try:
                     if prompt.strip() == "/compact" and not session_id:
                         raise ValueError("No compressible Codex session")
+                    source_provider = None
+                    if rebuild_from_session_id:
+                        from openai_codex import AsyncThread
+
+                        source_provider = await _thread_model_provider(AsyncThread(client, rebuild_from_session_id))
                     if lease.thread is not None:
                         thread = lease.thread
                     elif session_id:
@@ -826,6 +845,8 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                             **thread_kwargs,
                         )
                     pool.bind(lease, str(thread.id), thread)
+                    if source_provider is not None and source_provider != await _thread_model_provider(thread):
+                        raise ValueError(PROVIDER_HANDOFF_REQUIRED)
                     if session_id and system_prompt:
                         # thread/resume accepts developerInstructions but does not
                         # reliably update model-visible history on existing turns.

@@ -75,21 +75,31 @@ async def responses_peer():
 async def test_codex_requests_replace_standing_memory_and_refresh_same_thread(chat_module, responses_peer, tmp_path, monkeypatch):
     import main
     from api.digital_person import router
+    from agent_assistants.session_state import PROVIDER_HANDOFF_REQUIRED
     from engines.codex_sdk import CodexSDKEngine
     from engines.codex_sdk_clients import CodexClientPool
+    from engines.core.base import ProviderRuntimeConfig
     from services import customization_workspace, digital_person
     from services.digital_person_runtime import read_state, write_state
 
     binary = shutil.which("codex")
     if not binary:
         pytest.skip("Codex app-server binary required")
-    pytest.importorskip("openai_codex")
+    sdk = pytest.importorskip("openai_codex")
+    from openai_codex.generated.v2_all import ThreadGoalGetResponse, ThreadGoalStatus
+
     module, bus, manager, project, store = chat_module
     codex_home = tmp_path / "isolated-codex"
     codex_home.mkdir()
-    (codex_home / "config.toml").write_text(
-        'model_context_window=100000\nmodel_auto_compact_token_limit=95000\nweb_search="disabled"\n',
-    )
+    def select_provider(name):
+        (codex_home / "config.toml").write_text(
+            f'model_provider="{name}"\nmodel_context_window=100000\n'
+            'model_auto_compact_token_limit=95000\nweb_search="disabled"\n'
+            f'[model_providers.primary]\nname="Primary"\nbase_url="{responses_peer.url}"\nwire_api="responses"\n'
+            f'[model_providers.alternate]\nname="Alternate"\nbase_url="{responses_peer.url}/alternate"\nwire_api="responses"\n',
+        )
+
+    select_provider("primary")
     monkeypatch.setenv("CODEX_HOME", str(codex_home))
     monkeypatch.setattr(digital_person, "config_store", store)
     monkeypatch.setattr(main, "event_bus", bus)
@@ -104,8 +114,7 @@ async def test_codex_requests_replace_standing_memory_and_refresh_same_thread(ch
     monkeypatch.setattr("engines.codex_sdk.config_store.get_codex_sdk_config", lambda: {
         "sandbox": "read-only", "approval_mode": "", "model_reasoning_effort": "",
     })
-    provider = {"id": "test", "base_url": responses_peer.url, "api_key": "loopback-only", "protocol": "openai_responses"}
-    monkeypatch.setattr(CodexSDKEngine, "resolve_provider_runtime", lambda self, **_: self.build_provider_runtime(provider, "gpt-5.4"))
+    monkeypatch.setattr(CodexSDKEngine, "resolve_provider_runtime", lambda *args, **kwargs: ProviderRuntimeConfig(model="gpt-5.4"))
     digital_person.save_profile(digital_person.DigitalPersonProfile(enabled=True, standing_agreements="seed-memory-7339"))
     sid = module.create_session(project.id, engine="codex_sdk")["id"]
 
@@ -131,12 +140,14 @@ async def test_codex_requests_replace_standing_memory_and_refresh_same_thread(ch
         assert snapshots and snapshots[-1]["used"] == used
         return detail["engine_session_id"], json.dumps(payload), snapshots[-1]["size"]
 
-    async def compact(key):
+    async def submit(prompt, key, **options):
         accepted = await manager.run_db(project.id, lambda _: module.submit_message(
-            project.id, sid, "/compact", key, schedule=False,
+            project.id, sid, prompt, key, schedule=False, **options,
         ))
         module.start_queued_turn(accepted.turn_id)
-        return await _wait_turn(module, accepted.turn_id, timeout=15)
+        status = await _wait_turn(module, accepted.turn_id, timeout=15)
+        return status, module.get_session(project.id, sid)
+
 
     try:
         async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
@@ -147,10 +158,49 @@ async def test_codex_requests_replace_standing_memory_and_refresh_same_thread(ch
             assert appended != first and "seed-memory-7339" in prompt and "appended-memory-471" in prompt
             assert "early-dialogue-277" in prompt
 
+            lease = pool._entries[(str(project.path), appended)]
+            goal = await lease.client._client.thread_goal_set(
+                appended, objective="Existing native goal", status=ThreadGoalStatus.paused,
+            )
+            assert goal.goal.objective == "Existing native goal"
+            assert (await submit("/goal status", "current-goal"))[0] == "completed"
+
             assert (await client.put(path, json={"standing_agreements": "replacement-memory-951"})).status_code == 200
             request_count = len(responses_peer.requests)
-            assert await compact("stale-compact") == "error"
+            for command in ("/compact", "/goal status", "/goal pause", "/goal resume", "/goal clear", "/goal new target"):
+                status, detail = await submit(command, f"stale-{command}")
+                assert status == "error"
+                assert "refresh the context" in detail["messages"][-1]["content"]
+                assert detail["engine_session_id"] == appended
+                assert len(responses_peer.requests) == request_count
+            status, detail = await submit("start a new target", "stale-goal-mode", goal_mode=True)
+            assert status == "error" and "refresh the context" in detail["messages"][-1]["content"]
             assert len(responses_peer.requests) == request_count
+            goal = await lease.client._client.request(
+                "thread/goal/get", {"threadId": appended}, response_model=ThreadGoalGetResponse,
+            )
+            assert goal.goal.objective == "Existing native goal"
+            assert goal.goal.status == ThreadGoalStatus.paused
+
+            select_provider("alternate")
+            status, detail = await submit("continue with previous context", "wrong-provider")
+            assert status == "error"
+            assert PROVIDER_HANDOFF_REQUIRED in detail["messages"][-1]["content"]
+            assert not detail["provider_id"] and detail["engine_session_id"] == appended
+            assert len(responses_peer.requests) == request_count
+
+            select_provider("primary")
+            with monkeypatch.context() as patch:
+                async def unreadable_thread(*args, **kwargs):
+                    raise OSError("native provider binding unavailable")
+
+                patch.setattr(sdk.AsyncThread, "read", unreadable_thread)
+                status, detail = await submit("continue with unknown binding", "provider-unverified")
+                assert status == "error"
+                assert PROVIDER_HANDOFF_REQUIRED in detail["messages"][-1]["content"]
+                assert detail["engine_session_id"] == appended
+                assert len(responses_peer.requests) == request_count
+
             replaced, prompt, _ = await turn("replace")
             assert replaced != appended and "replacement-memory-951" in prompt
             assert "seed-memory-7339" not in prompt and "appended-memory-471" not in prompt
@@ -174,9 +224,10 @@ async def test_codex_requests_replace_standing_memory_and_refresh_same_thread(ch
             assert still_high == active and prompt.count("threshold-memory-218") == 2
 
             request_count = len(responses_peer.requests)
-            assert await compact("compact-1") == "completed"
+            status, detail = await submit("/compact", "compact-1")
+            assert status == "completed"
             assert len(responses_peer.requests) > request_count
-            latest_message = module.get_session(project.id, sid)["messages"][-1]
+            latest_message = detail["messages"][-1]
             assert any(event["type"] == "compacted" for event in latest_message["events"])
             after_compaction, prompt, _ = await turn("after-compaction", threshold - 1)
             assert after_compaction == active and "threshold-memory-218" in prompt

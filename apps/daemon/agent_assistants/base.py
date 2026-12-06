@@ -40,7 +40,7 @@ from agent_assistants.thought_aggregation import ThoughtChunkAggregator
 from engines.core.registry import create_engine
 from engines.core.schema import EngineImage
 from models.fields import utc_now
-from services.chat_permissions import is_valid_permission_mode
+from services.chat_permissions import is_valid_permission_mode, parse_goal_command
 from services.engine_efforts import is_supported_effort
 from services.config import (
     config_store,
@@ -210,6 +210,7 @@ async def invoke_engine(
     capture_prompt_input: bool = False,
     internal_event: str | None = None,
     session_retention_key: str | None = None,
+    rebuild_from_session_id: str | None = None,
     interactive: bool = True,
 ) -> tuple[str, list[dict], str | None]:
     """Compatibility entry point; the turn transport lives in engine_invocation."""
@@ -240,6 +241,7 @@ async def invoke_engine(
         **({"capture_prompt_input": True} if capture_prompt_input else {}),
         **({"internal_event": internal_event} if internal_event else {}),
         **({"session_retention_key": session_retention_key} if session_retention_key else {}),
+        **({"rebuild_from_session_id": rebuild_from_session_id} if rebuild_from_session_id else {}),
     )
 
 
@@ -1507,8 +1509,11 @@ class AssistantRuntime:
                 ) if self._config.session_cwd_resolver else await asyncio.to_thread(self._cwd, session.project_id)
                 prompt = await asyncio.to_thread(self._build_prompt, session)
                 system_prompt = await asyncio.to_thread(self._engine_system_prompt, session)
-                rebuilding = self._requires_native_context_rebuild(session, prompt)
+                rebuilding = self._requires_native_context_rebuild(session)
                 if rebuilding:
+                    if (prompt.strip() == "/compact" or turn_state.get("goal_mode")
+                            or (not turn_state.get("internal_event") and parse_goal_command(prompt))):
+                        raise ValueError("Standing memory changed. Send a regular message to refresh the context before using engine commands.")
                     prompt = await asyncio.to_thread(self._build_rebuild_prompt, session)
                 display_prompt = await asyncio.to_thread(self._display_prompt, session, prompt, system_prompt)
                 active_prompt = [display_prompt]
@@ -1884,6 +1889,8 @@ class AssistantRuntime:
                     "message_history": None if rebuilding else session.engine_state,
                     **self._turn_system_prompt_kwargs(session, system_prompt, rebuilding=rebuilding),
                 }
+                if rebuilding:
+                    invoke_kwargs["rebuild_from_session_id"] = session.resolved_session_id
                 if images:
                     invoke_kwargs["images"] = images
                 session.session_provider = selected_provider
@@ -2422,6 +2429,7 @@ class AssistantRuntime:
         images: list[EngineImage] | None = None,
         system_prompt: str | None = None,
         system_prompt_each_turn: bool = False,
+        rebuild_from_session_id: str | None = None,
     ) -> tuple[str, list[dict], str | None]:
         current_task = asyncio.current_task()
         run_key = next(
@@ -2493,6 +2501,7 @@ class AssistantRuntime:
             **({"capture_prompt_input": True} if self._capture_prompt_input() else {}),
             **({"internal_event":turn_state['internal_event']} if turn_state.get('internal_event') else {}),
             **({'session_retention_key': turn_state['session_retention_key']} if turn_state.get('session_retention_key') else {}),
+            **({"rebuild_from_session_id": rebuild_from_session_id} if rebuild_from_session_id else {}),
         )
 
         if auxiliary_capture:
@@ -2500,7 +2509,7 @@ class AssistantRuntime:
             return raw, [event for event in events if event.get("type") != "prompt_input"], resolved
         return result
 
-    def _requires_native_context_rebuild(self, session: AssistantSession, prompt: str) -> bool:
+    def _requires_native_context_rebuild(self, session: AssistantSession) -> bool:
         return False
 
     def _build_rebuild_prompt(self, session: AssistantSession) -> str:

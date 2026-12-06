@@ -2134,17 +2134,12 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         tail = prompt_section("conversation_history", history) + "\nContinue."
         return f"{prompt}\n\n{tail}" if prompt else tail
 
-    def _requires_native_context_rebuild(self, session, prompt: str) -> bool:
-        current = session.extra.get('digital_person_standing_memory')
-        if not session.resolved_session_id or current is None:
-            return False
-        if current == session.extra.get('digital_person_previous_standing_memory'):
-            return False
+    def _requires_native_context_rebuild(self, session) -> bool:
         # Codex SDK's history injection is append-only. Replay visible WorkStep
         # dialogue in a new native thread without previous developer items.
-        if prompt.strip() == '/compact':
-            raise ValueError('Standing memory changed. Send a message to refresh the context before compacting.')
-        return True
+        current = session.extra.get('digital_person_standing_memory')
+        return (bool(session.resolved_session_id) and current is not None
+                and current != session.extra.get('digital_person_previous_standing_memory'))
 
     def _build_rebuild_prompt(self, session) -> str:
         """Rebuild a lost engine thread from the persisted conversation."""

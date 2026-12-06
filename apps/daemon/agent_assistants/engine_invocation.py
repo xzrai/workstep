@@ -49,6 +49,7 @@ async def run_engine_turn(
     capture_prompt_input: bool = False,
     internal_event: str | None = None,
     session_retention_key: str | None = None,
+    rebuild_from_session_id: str | None = None,
     interactive: bool = True,
 ) -> tuple[str, list[dict], str | None]:
     """Run one engine turn; stream events; return (text, events, session_id).
@@ -120,6 +121,8 @@ async def run_engine_turn(
         if running_engines is not None and run_key is not None:
             running_engines[run_key] = engine
         spawn_kwargs: dict[str, object] = {}
+        if rebuild_from_session_id:
+            spawn_kwargs["rebuild_from_session_id"] = rebuild_from_session_id
         if system_prompt:
             spawn_kwargs["system_prompt"] = system_prompt
         if system_prompt_each_turn:
