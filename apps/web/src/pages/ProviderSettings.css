@@ -57,6 +57,9 @@
   font-size: var(--text-caption);
   line-height: 1.45;
 }
+.provider-settings-account-quota .chat-input-quota-heading > .chat-input-quota-refresh {
+  margin-inline-start: 0;
+}
 .provider-settings-account-quota .engine-quota-cards { overflow: visible; }
 .provider-settings-account-quota .engine-quota-card--inline { padding: 0; border: 0; }
 .provider-settings-account-quota .engine-quota-window-info > :first-child { overflow-wrap: anywhere; }
