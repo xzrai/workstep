@@ -336,6 +336,7 @@
     flex: 1; min-width: 0; width: auto; margin: 0; padding: 0 2px; justify-content: center; gap: 5px;
     height: var(--mobile-control-regular); min-height: var(--mobile-control-regular); font-size: calc(12px * var(--font-scale));
   }
+  .layout-sidebar-actions > .layout-sidebar-browser.btn { order: 3; min-height: var(--mobile-control-menu, 44px); }
   .layout-sidebar-actions > .layout-sidebar-nav-button > svg { width: 16px; height: 16px; flex-shrink: 0; }
 }
 
@@ -350,6 +351,3 @@
 }
 
 .app-shell:has(> .digital-browser-panel) { position: relative; }
-@media (max-width: 1023px) {
-  .layout-sidebar-actions > .layout-sidebar-browser.btn { order: 3; min-height: var(--mobile-control-menu, 44px); }
-}
