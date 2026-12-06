@@ -2632,6 +2632,23 @@ export const jaJP: Messages = {
     "all": "すべて",
     "unknownError": "不明なエラー"
   },
+  browserPanel: {
+    popup: "ポップアップで開く",
+    dock: "右サイドバーに戻す",
+    title: "ブラウザー",
+    take: "操作を引き継ぐ",
+    release: "操作を返す",
+    address: "アドレス",
+    open: "開く",
+    empty: "ページがありません",
+    disconnected: "ブラウザーに接続できません",
+    text: "テキストを入力",
+    insert: "テキストを送信",
+    clear: "閲覧データを消去",
+    clearMessage: "キャッシュ、Cookie、サイトデータ、履歴を消去します。サイトへの再ログインが必要になる場合があります。",
+    cleared: "閲覧データを消去しました",
+    resourceLimit: "リソース使用量が上限を超えたためブラウザーを閉じました。",
+  },
   nav: {
     tasks: 'タスク',
     canvas: 'フローキャンバス',

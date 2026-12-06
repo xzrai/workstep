@@ -22,6 +22,8 @@ from api.digital_calendar import router as calendar_router
 from api.native_calendar import router as native_calendar_router
 router.include_router(native_calendar_router)
 router.include_router(calendar_router)
+from api.digital_browser_panel import router as browser_panel_router
+router.include_router(browser_panel_router)
 
 
 @router.get("", response_model=DigitalPersonProfile)

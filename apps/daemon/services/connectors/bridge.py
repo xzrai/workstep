@@ -48,6 +48,9 @@ async def serve():
         async with stdio_server() as (read, write):
             await server.run(read, write, server.create_initialization_options())
     else:
+        from services.connectors.browser_panel import serve_shared_browser
+        if await serve_shared_browser(server, item, checked, project, session_id):
+            return
         async with connect(item) as upstream:
             @server.list_tools()
             async def list_tools():

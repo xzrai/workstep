@@ -2552,6 +2552,23 @@ export const enUS: Messages = {
     "all": "All",
     "unknownError": "Unknown error"
   },
+  browserPanel: {
+    popup: "Open in pop-up",
+    dock: "Dock to right sidebar",
+    title: "Browser",
+    take: "Take control",
+    release: "Release control",
+    address: "Address",
+    open: "Open",
+    empty: "No page open",
+    disconnected: "Browser connection unavailable",
+    text: "Enter text",
+    insert: "Send text",
+    clear: "Clear browsing data",
+    clearMessage: "This clears the cache, cookies, site data, and history. Sites may require you to sign in again.",
+    cleared: "Browsing data cleared",
+    resourceLimit: "The browser closed after exceeding its resource budget.",
+  },
   nav: {
     tasks: 'Tasks',
     canvas: 'Flow Canvas',

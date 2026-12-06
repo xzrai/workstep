@@ -353,12 +353,15 @@ async def _application_lifespan(app: FastAPI):
         from services.engine_login import login_manager
         from services.shutdown import run_shutdown, close_deepseek_pool
 
+        from services.digital_browser_panel import browser_panel
+
         app.state.local_cli_runtime = None
         logger.info("WorkStep Daemon shutting down")
         steps = [
             ("task_auto_retry", task_auto_retry.close),
             ("system_statistics", system_statistics.close),
             ("local_cli", lambda: asyncio.to_thread(local_cli_runtime.close)),
+            ("browser_panel", browser_panel.close),
             ("completion_push", completion_push.shutdown),
             ("notification_hooks", notification_hooks.service.shutdown),
             ("audit_retention", audit_retention.close),
