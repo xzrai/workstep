@@ -18,7 +18,7 @@
 .provider-settings-type-badge { padding: 1px 6px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: calc(11px * var(--font-scale)); text-transform: uppercase; }
 .provider-settings-card-detail { overflow-wrap: anywhere; color: var(--muted); font-size: calc(11px * var(--font-scale)); }
 .provider-settings-test-status { margin-top: 7px; font-size: calc(11px * var(--font-scale)); }
-.provider-settings-test-status--success, .provider-settings-model-status--success { color: var(--success); }
+.provider-settings-test-status--success { color: var(--success); }
 .provider-settings-test-status--failure, .provider-settings-model-status--error { color: var(--danger); }
 .provider-settings-model-status { margin-top: 4px; font-size: calc(11px * var(--font-scale)); }
 .provider-settings-model-status--empty { color: var(--meta); }
@@ -46,3 +46,17 @@
   margin-top: var(--space-2);
 }
 .provider-settings-account-controls .engine-login-control { max-width: 100%; }
+
+.provider-settings-account-quota {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 100%;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 26rem;
+  font-size: var(--text-caption);
+  line-height: 1.45;
+}
+.provider-settings-account-quota .engine-quota-cards { overflow: visible; }
+.provider-settings-account-quota .engine-quota-card--inline { padding: 0; border: 0; }
+.provider-settings-account-quota .engine-quota-window-info > :first-child { overflow-wrap: anywhere; }

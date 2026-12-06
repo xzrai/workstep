@@ -5,9 +5,9 @@ import { engineLabel } from '../engineMeta'
 import type { EngineQuotaWindow, QuotaResult } from '../api/client'
 
 export default function EngineQuotaPopover({ entries, selectedEngine = '', compact, refreshing = false, error = false,
-  alwaysVisible = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
+  alwaysVisible = false, inline = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
   entries: QuotaResult[]; selectedEngine?: string; compact: boolean; refreshing?: boolean; error?: boolean
-  alwaysVisible?: boolean; collectedAt?: number; onRefresh?: () => void
+  alwaysVisible?: boolean; inline?: boolean; collectedAt?: number; onRefresh?: () => void
   selectedProvider?: string; onShowAll?: (all: boolean) => void
 }) {
   const { t, locale } = useI18n()
@@ -111,6 +111,56 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
       <i style={{width: `${Math.min(100, Math.max(0, window.remaining_percent))}%`}} />
     </span>
   </span>
+  const heading = <span className="chat-input-quota-heading">
+    <strong>{t('chatInput.quotaTitle')}</strong>
+    {collectedDate && Number.isFinite(collectedDate.getTime()) && <time className="engine-quota-updated" dateTime={collectedDate.toISOString()}
+      title={t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleString(locale)})}>
+      {t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
+    </time>}
+    {onRefresh && <button type="button" className="chat-input-quota-refresh" data-quota-refresh="" disabled={refreshing}
+      aria-label={t('common.refresh')} title={t('common.refresh')} onClick={onRefresh}>
+      {refreshing ? <span className="task-status-spinner" aria-hidden="true" /> : <Icon name="refresh" size={14} />}
+    </button>}
+  </span>
+  const cards = <span className="engine-quota-cards" id={`${uid}-panel`} {...(tabbed ? { role: 'tabpanel', 'aria-labelledby': `${uid}-${all ? 'all' : 'focused'}` } : {})}>
+    {error && <span className="engine-quota-status" role="status">{t('chatInput.quotaUnavailable')}
+      {visible.some(entry => entry.quota) && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
+    {!visible.length && (refreshing || !error) && <span className="engine-quota-status" role="status">{refreshing
+      ? <><span className="task-status-spinner" />{t('chatInput.quotaLoading')}</> : t('chatInput.quotaEmpty')}</span>}
+    {visible.map(entry => {
+      const updated = entry.collected_at ? new Date(entry.collected_at * 1000) : null
+      const title = entry.name || (onShowAll
+        ? `${engineLabel(entry.engine_id, t)} · ${t('chatInput.quotaDefault')}`
+        : engineLabel(entry.engine_id, t))
+      return <span className={`engine-quota-card${inline ? ' engine-quota-card--inline' : ''}`} data-quota-engine={entry.engine_id} key={entry.provider_id || entry.engine_id}>
+        {(!inline || entry.quota?.plan_type) && <span className="engine-quota-card-heading">{!inline && <strong>{title}</strong>}
+          {entry.quota?.plan_type && <span className="engine-quota-plan">{entry.quota.plan_type}</span>}</span>}
+        {updated && all && <time className="engine-quota-updated" dateTime={updated.toISOString()}>
+          {t('chatInput.quotaLastRefresh', {time: updated.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
+        </time>}
+        {(entry.status !== 'ok' || !entry.quota) && <span className="engine-quota-status">{failureText(entry)}
+          {entry.quota && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
+        {entry.quota && <>
+          {entry.quota.limit_name && entry.quota.limit_name !== title && <span className="engine-quota-limit-name">{entry.quota.limit_name}</span>}
+          {(entry.quota.groups?.length ? entry.quota.groups : [{name: '', windows: [
+            entry.quota.primary, entry.quota.secondary,
+          ].filter((window): window is EngineQuotaWindow => Boolean(window))}]).map((group, index) => <span className="chat-input-quota-group" key={index}>
+            {group.name && <strong>{group.name}</strong>}{group.windows.map(windowRow)}
+          </span>)}
+          {entry.quota.credits && <span className="engine-quota-balance">{entry.quota.credits.unlimited ? t('chatInput.quotaCreditsUnlimited')
+            : t('chatInput.quotaCredits', {balance: [entry.quota.credits.balance, entry.quota.credits.unit].filter(Boolean).join(' ')})}</span>}
+          {entry.quota.individual_limit && <span className="engine-quota-balance">{t('chatInput.quotaIndividual', {
+            used: entry.quota.individual_limit.used, limit: entry.quota.individual_limit.limit,
+            remaining: entry.quota.individual_limit.remaining_percent,
+          })}<span className="engine-quota-reset">{resetText(entry.quota.individual_limit.resets_at)}</span></span>}
+        </>}
+      </span>
+    })}
+  </span>
+  if (inline) return <span className="provider-settings-account-quota">
+    {heading}
+    {cards}
+  </span>
   return <span ref={ref} className={`chat-input-context chat-input-quota${open ? ' is-tip-open' : ''}`}
     aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(value => !value) }}>
     <button className="engine-quota-trigger" type="button" aria-label={label} aria-expanded={open}
@@ -119,58 +169,14 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     </button>
     <span className="chat-input-quota-tip engine-quota-panel" style={position} role="dialog" aria-label={t('chatInput.quotaTitle')}
       hidden={!open} onClick={event => event.stopPropagation()}>
-      <span className="chat-input-quota-heading">
-        <strong>{t('chatInput.quotaTitle')}</strong>
-        {collectedDate && Number.isFinite(collectedDate.getTime()) && <time className="engine-quota-updated" dateTime={collectedDate.toISOString()}
-          title={t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleString(locale)})}>
-          {t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
-        </time>}
-        {onRefresh && <button type="button" className="chat-input-quota-refresh" data-quota-refresh="" disabled={refreshing}
-          aria-label={t('common.refresh')} title={t('common.refresh')} onClick={onRefresh}>
-          {refreshing ? <span className="task-status-spinner" aria-hidden="true" /> : <Icon name="refresh" size={14} />}
-        </button>}
-      </span>
+      {heading}
       {tabbed && <span className="engine-quota-tabs" role="tablist" aria-label={t('chatInput.quotaTitle')}>
         {tabs.map((tab, index) => <button key={tab.key} id={`${uid}-${tab.key}`} type="button" role="tab" title={tab.label}
           aria-selected={all === tab.all} aria-controls={`${uid}-panel`} tabIndex={all === tab.all ? 0 : -1}
           data-quota-tab={tab.key} {...(tab.all ? { 'data-quota-all': '' } : {})}
           onClick={() => changeTab(tab.all)} onKeyDown={event => moveTab(event, index)}>{tab.label}</button>)}
       </span>}
-      <span className="engine-quota-cards" id={`${uid}-panel`} {...(tabbed ? { role: 'tabpanel', 'aria-labelledby': `${uid}-${all ? 'all' : 'focused'}` } : {})}>
-        {error && <span className="engine-quota-status" role="status">{t('chatInput.quotaUnavailable')}
-          {visible.some(entry => entry.quota) && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
-        {!visible.length && (refreshing || !error) && <span className="engine-quota-status" role="status">{refreshing
-          ? <><span className="task-status-spinner" />{t('chatInput.quotaLoading')}</> : t('chatInput.quotaEmpty')}</span>}
-        {visible.map(entry => {
-          const updated = entry.collected_at ? new Date(entry.collected_at * 1000) : null
-          const title = entry.name || (onShowAll
-            ? `${engineLabel(entry.engine_id, t)} · ${t('chatInput.quotaDefault')}`
-            : engineLabel(entry.engine_id, t))
-          return <span className="engine-quota-card" data-quota-engine={entry.engine_id} key={entry.provider_id || entry.engine_id}>
-          <span className="engine-quota-card-heading"><strong>{title}</strong>
-            {entry.quota?.plan_type && <span className="engine-quota-plan">{entry.quota.plan_type}</span>}</span>
-          {updated && all && <time className="engine-quota-updated" dateTime={updated.toISOString()}>
-            {t('chatInput.quotaLastRefresh', {time: updated.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
-          </time>}
-          {(entry.status !== 'ok' || !entry.quota) && <span className="engine-quota-status">{failureText(entry)}
-            {entry.quota && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
-          {entry.quota && <>
-            {entry.quota.limit_name && entry.quota.limit_name !== title && <span className="engine-quota-limit-name">{entry.quota.limit_name}</span>}
-            {(entry.quota.groups?.length ? entry.quota.groups : [{name: '', windows: [
-              entry.quota.primary, entry.quota.secondary,
-            ].filter((window): window is EngineQuotaWindow => Boolean(window))}]).map((group, index) => <span className="chat-input-quota-group" key={index}>
-              {group.name && <strong>{group.name}</strong>}{group.windows.map(windowRow)}
-            </span>)}
-            {entry.quota.credits && <span className="engine-quota-balance">{entry.quota.credits.unlimited ? t('chatInput.quotaCreditsUnlimited')
-              : t('chatInput.quotaCredits', {balance: [entry.quota.credits.balance, entry.quota.credits.unit].filter(Boolean).join(' ')})}</span>}
-            {entry.quota.individual_limit && <span className="engine-quota-balance">{t('chatInput.quotaIndividual', {
-              used: entry.quota.individual_limit.used, limit: entry.quota.individual_limit.limit,
-              remaining: entry.quota.individual_limit.remaining_percent,
-            })}<span className="engine-quota-reset">{resetText(entry.quota.individual_limit.resets_at)}</span></span>}
-          </>}
-        </span>
-        })}
-      </span>
+      {cards}
     </span>
   </span>
 }

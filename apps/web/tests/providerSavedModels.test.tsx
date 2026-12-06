@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
 import ProviderSavedModels from '../src/components/ProviderSavedModels'
 import ProviderSettings from '../src/pages/ProviderSettings'
-import { providerApi, type ProviderInfo } from '../src/api/client'
+import { engineApi, providerApi, type ProviderInfo, type QuotaResult } from '../src/api/client'
 import type { ProviderProtocolModels } from '../src/utils/providerModels'
 
 const groups: ProviderProtocolModels[] = [
@@ -183,6 +183,7 @@ test('provider page opens saved details without refreshing models or changing di
     const card = container.querySelector('[data-provider-id="demo"]')
     assert.ok(card)
     assert.doesNotMatch(card.textContent ?? '', /Chat model|Responses model/)
+    assert.equal(Boolean(card.querySelector('.provider-settings-model-status--success')), false)
     const count = card.querySelector<HTMLButtonElement>('.provider-saved-models-count')
     assert.ok(count)
     await act(async () => count.click())
@@ -315,6 +316,61 @@ test('model discovery selects once across protocols and saves each protocol subs
     assert.equal(previews.length, 2, 'confirm never fetches another preview')
   } finally {
     Object.assign(providerApi, originals)
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+
+test('provider cards show cached account quotas without clicks and refresh only the selected provider', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = { list: providerApi.list, quotas: engineApi.quotas }
+  const type = 'codex-login'
+  const provider = (id: string): ProviderInfo => ({
+    id, name: id, type, auth_kind: type, auth_credential: 'login', protocol: '',
+    protocols: [], base_url: '', api_key: '', has_key: false, enabled: true,
+    verified: false, created_at: '', model_count: 0, models_fetched_at: null,
+  })
+  const timestamp = 1796000000
+  const quota = (id: string, remaining: number): QuotaResult => ({
+    engine_id: 'codex', provider_id: id, name: id, supported: true, status: 'ok', collected_at: timestamp,
+    quota: { engine_id: 'codex', primary: { used_percent: 100 - remaining, remaining_percent: remaining, window_duration_mins: 300 } },
+  })
+  providerApi.list = async () => ({
+    providers: [provider('work'), provider('personal')],
+    types: [{id: type, label: 'Codex', default_protocols: [], auth_credential: 'login', engine_ids: [], quota_engine_id: 'codex'}],
+  })
+  const calls: Array<[boolean, string | undefined]> = []
+  let finishRefresh: ((rows: QuotaResult[]) => void) | undefined
+  engineApi.quotas = async (_project, refresh = false, target) => {
+    calls.push([refresh, target?.providerId])
+    const entries = refresh
+      ? await new Promise<QuotaResult[]>(resolve => { finishRefresh = resolve })
+      : [quota('work', 75), quota('personal', 35)]
+    return { engines: entries, cached: !refresh, collected_at: timestamp, expires_at: timestamp + 300 }
+  }
+  try {
+    await act(async () => root.render(<I18nProvider><ProviderSettings /></I18nProvider>))
+    const quotaRow = (id: string) => container.querySelector(`[data-provider-id="${id}"] .provider-settings-account-quota`)!
+    const meter = (id: string) => quotaRow(id)?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')
+    assert.equal(meter('work'), '75')
+    assert.equal(meter('personal'), '35')
+    assert.deepEqual(calls, [[false, undefined]])
+    assert.ok(Boolean(quotaRow('work').querySelector('time[datetime]')))
+    await act(async () => quotaRow('work').querySelector<HTMLButtonElement>('button[data-quota-refresh]')!.click())
+    assert.equal(meter('work'), '75')
+    assert.equal(meter('personal'), '35')
+    assert.deepEqual(calls, [[false, undefined], [true, 'work']])
+    assert.ok(finishRefresh)
+    await act(async () => finishRefresh!([quota('work', 61)]))
+    assert.equal(meter('work'), '61')
+    assert.equal(meter('personal'), '35')
+  } finally {
+    providerApi.list = original.list
+    engineApi.quotas = original.quotas
     await act(async () => root.unmount())
     container.remove()
     await window.happyDOM.close()

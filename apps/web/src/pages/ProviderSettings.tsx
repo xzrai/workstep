@@ -133,9 +133,11 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
     void refresh()
   }, [refresh])
 
-  const accountQuotas = useEngineQuota('', '', '', providers.some(provider =>
-    provider.enabled && types.some(type => type.id === provider.auth_kind && type.quota_engine_id),
-  ), { all: true })
+  const quotaProviderIds = providers
+    .filter(provider => provider.enabled && types.some(type => type.id === provider.auth_kind && type.quota_engine_id))
+    .map(provider => provider.id)
+    .sort()
+  const accountQuotas = useEngineQuota('', '', quotaProviderIds.join(','), quotaProviderIds.length > 0, { all: true })
   const typeLabel = (id: string) => types.find((item) => item.id === id)?.label ?? id
   const openCreate = () => setEditorTarget({ mode: 'create' })
 
@@ -403,17 +405,11 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                         × {t('providerSettings.modelsFailed')}: {modelErrors[provider.id]}
                       </div>
                     )}
-                    {!provider.auth_kind && (modelFetchedAt[provider.id] ? (
-                      <div role="status" className="provider-settings-model-status provider-settings-model-status--success">
-                        ✓ {t('providerSettings.modelsFetched', { count: modelCounts[provider.id] ?? 0 })}
-                        {' · '}
-                        {t('providerSettings.modelsFetchedAt', { time: modelFetchedAt[provider.id] ?? '' })}
-                      </div>
-                    ) : (
+                    {!provider.auth_kind && !modelFetchedAt[provider.id] && (
                       <div role="status" className="provider-settings-model-status provider-settings-model-status--empty">
                         {t('providerSettings.modelsNotFetched')}
                       </div>
-                    ))}
+                    )}
                     <ProviderSavedModels
                       providerName={provider.name}
                       groups={providerModelGroups}
@@ -428,7 +424,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                             onChanged()
                             await accountQuotas.refresh(false)
                           }} />}
-                        {quotaEngine && <EngineQuotaPopover compact={false} alwaysVisible
+                        {quotaEngine && <EngineQuotaPopover compact={false} alwaysVisible inline
                           entries={quota ? [quota] : []} selectedEngine={quota?.engine_id}
                           selectedProvider={provider.id} collectedAt={quota?.collected_at}
                           refreshing={accountQuotas.refreshing} error={accountQuotas.error}
