@@ -111,7 +111,7 @@ test('digital voice uses the full output settings, guards drafts and preserves t
     assert.equal(host.querySelector('[data-settings-tab=appearance] span')?.textContent, '声音')
     assert.ok(host.querySelector('.digital-person-appearance-form') === null)
     assert.ok(host.querySelector('.digital-person-form-actions') === null)
-    assert.ok(host.querySelector('.speech-output-settings input[type=radio]'))
+    assert.ok(host.querySelector('.speech-output-settings .segmented-control'))
     assert.ok(host.querySelector('[data-output-model]'))
     assert.ok(host.querySelector('.speech-output-model-manager'))
     assert.ok(host.querySelector('.speech-output-settings select'), 'voice remains selectable')

@@ -37,6 +37,7 @@ _CUSTOM_NAMES: dict[str, str] = {
     "subagent": "workstep.subagent",
     "compacted": "workstep.compacted",
     "goal_update": "workstep.goal_update",
+    "coordinator_handoff": "workstep.coordinator_handoff",
     "engine_state": "workstep.engine_state",
     "session_started": "workstep.session_started",
     "error": "workstep.error",

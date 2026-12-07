@@ -9,6 +9,25 @@ import EngineSettingsPanel from '../src/components/EngineSettingsPanel'
 import EngineSelect from '../src/components/EngineSelect'
 import { resetEngineAvailabilityStoreForTests, useCoordinatorEngines } from '../src/stores/engineAvailabilityStore'
 
+test('CodeBuddy settings card uses the CodeBuddy brand icon', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = { list: engineApi.list, executionConfig: engineApi.executionConfig }
+  engineApi.list = async () => ({ engines: [{ id: 'codebuddy', installed: true, config: null } as EngineInfo] })
+  engineApi.executionConfig = async () => ({ engine: '' })
+  try {
+    await act(async () => root.render(<I18nProvider><EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" /></I18nProvider>))
+    const logo = container.querySelector<HTMLImageElement>('[data-engine-id="codebuddy"] .engine-settings-icon img')
+    assert.match(logo?.src ?? '', /\/engine-icons\/codebuddy\.png$/)
+  } finally {
+    Object.assign(engineApi, original)
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
 test('engine-declared login appears only for installed capable engines', async () => {
   const { window } = installDomEnvironment()
   const root = createRoot(document.body.appendChild(document.createElement('div')))

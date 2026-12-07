@@ -49,11 +49,16 @@
 .engine-settings-custom-input { flex: 0 1 auto; min-width: 0; max-width: 200px; width: auto; height: 28px; }
 .engine-settings-small-action.btn { flex-shrink: 0; height: 24px; padding: 0 8px; font-size: calc(11px * var(--font-scale)); }
 
-.engine-settings-card { border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg); }
+.engine-settings-card {
+  --engine-settings-card-inline-padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg);
+}
 .engine-settings-card[data-installed="true"] { border-color: var(--border); }
 .engine-settings-card[data-onboarding-compatible="true"] { border-color: var(--accent); }
 .engine-settings-card[data-available="false"] { opacity: 0.62; }
-.engine-settings-card-row { padding: 12px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; row-gap: 8px; }
+.engine-settings-card-row { padding: 12px var(--engine-settings-card-inline-padding); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; row-gap: 8px; }
 .engine-settings-expand-button.btn { flex-shrink: 0; width: 28px; height: 28px; padding: 0; justify-content: center; }
 .engine-settings-card-summary { flex: 1; min-width: 0; cursor: pointer; }
 .engine-settings-card-name-row { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
@@ -72,8 +77,23 @@
 .engine-settings-config-actions:empty { display: none; }
 .engine-settings-save-button.btn { min-width: 84px; height: 30px; justify-content: center; }
 .engine-settings-card-details[hidden] { display: none; }
+.engine-settings-account-logins {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 var(--engine-settings-card-inline-padding) var(--space-2);
+  font-size: var(--text-body);
+}
+.engine-settings-account-logins > .engine-login-control { display: contents; }
+.engine-settings-account-logins .engine-login-row { order: -1; }
+.engine-settings-account-logins .engine-login-row:has(.engine-login-heading:empty) { display: none; }
+.engine-settings-account-logins > .engine-login-control > :not(.engine-login-row) {
+  flex-basis: 100%;
+  min-width: 0;
+}
 
-.engine-settings-model-footer { padding: 9px 14px; border-top: 1px solid var(--border-soft); background: var(--surface); }
+.engine-settings-model-footer { padding: 9px var(--engine-settings-card-inline-padding); border-top: 1px solid var(--border-soft); background: var(--surface); }
 .engine-settings-model-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; row-gap: 8px; }
 .engine-settings-model-error { margin-top: 4px; color: var(--meta); font-size: calc(11px * var(--font-scale)); }
 .engine-settings-footer-rounded { border-radius: 0 0 12px 12px; }

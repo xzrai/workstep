@@ -37,12 +37,15 @@ test('settings loads the model, downloads resources, exposes cancellation and sa
     return structuredClone(status)
   }
   speechApi.configure = async (enabled, language) => { configurations++; status = { ...status, enabled, language }; return status }
-  const button = (text: string | RegExp) => Array.from(document.querySelectorAll('button')).find(b => typeof text === 'string' ? b.textContent === text : text.test(b.textContent ?? ''))!
+  const button = (text: string | RegExp) => Array.from(document.querySelectorAll('button')).find(b => {
+    const name = b.getAttribute('aria-label') ?? b.textContent ?? ''
+    return typeof text === 'string' ? name === text : text.test(name)
+  })!
   try {
     await act(async () => root.render(<I18nProvider><VoiceInputSettings /></I18nProvider>))
     assert.match(document.body.textContent!, /Streaming Paraformer/)
     assert.equal((document.querySelector('input[type=checkbox]') as HTMLInputElement).checked, false)
-    assert.match(document.body.textContent!, /(?:模型文件|Model files) 227\.5 MiB/)
+    assert.equal(document.querySelector('.voice-model-size')?.textContent, '227.5 MiB')
     const source = document.querySelector<HTMLSelectElement>('[data-model-mirror]')!
     await act(async () => { source.value = 'china'; source.dispatchEvent(new window.Event('change', { bubbles: true })) })
     await act(async () => button('下载模型与运行库').click())
@@ -55,6 +58,8 @@ test('settings loads the model, downloads resources, exposes cancellation and sa
     await act(async () => button(/^(?:暂停下载|Pause download)$/).click())
     assert.equal(cancelled, 1)
     assert.ok(button(/^(?:继续下载|Resume download)$/))
+    await act(async () => document.querySelector<HTMLButtonElement>('.voice-model-more')!.click())
+    assert.equal(document.querySelector('.voice-model-more')?.getAttribute('aria-expanded'), 'true')
     await act(async () => button(/^(?:清理下载文件|Clear downloaded files)$/).click())
     await act(async () => document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click())
     assert.ok(button('下载模型与运行库'))
@@ -123,7 +128,7 @@ test('installed speech model offers punctuation-only download without disabling 
     await act(async () => root.render(<I18nProvider><VoiceInputSettings /></I18nProvider>))
     const buttons = Array.from(document.querySelectorAll('button'))
     assert.equal(buttons.find(button => button.textContent === '测试麦克风')!.disabled, false)
-    const upgrade = buttons.find(button => button.textContent === '下载标点模型（72 MiB）')!
+    const upgrade = buttons.find(button => button.getAttribute('aria-label') === '下载标点模型（72 MiB）')!
     assert.ok(upgrade)
     await act(async () => upgrade.click())
     assert.equal(downloaded, 1)
@@ -151,9 +156,9 @@ test('local models download by id and selection uses the installed current model
     await act(async () => root.render(<I18nProvider><VoiceInputSettings /></I18nProvider>))
     assert.equal(document.querySelectorAll('.speech-model').length, 2)
     const second = document.querySelectorAll('.speech-model')[1]
-    await act(async () => Array.from(second.querySelectorAll('button')).find(b => b.textContent === '下载模型与运行库')!.click())
+    await act(async () => Array.from(second.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === '下载模型与运行库')!.click())
     assert.deepEqual(downloads, ['second'])
-    await act(async () => Array.from(second.querySelectorAll('button')).find(b => b.textContent === '使用此模型')!.click())
+    await act(async () => Array.from(second.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === '使用此模型')!.click())
     assert.deepEqual(selections, ['second'])
     assert.equal(status.model_id, 'second')
     assert.equal(Array.from(document.querySelectorAll('button')).filter(b => b.textContent === '测试麦克风').length, 1)
@@ -225,7 +230,11 @@ test('input offers cloud credentials and a self-hosted address without requiring
   }
   try {
     await act(async()=>root.render(<I18nProvider><VoiceInputSettings onDirtyChange={value=>{dirty=value}}/></I18nProvider>))
-    const chooseMode=async (value:string)=>act(async()=>host.querySelector<HTMLInputElement>(`.speech-input-connection input[type=radio][value="${value}"]`)!.click())
+    const chooseMode = async (value: string) => {
+      const option = host.querySelector<HTMLButtonElement>(`.speech-input-connection .segmented-control button[value="${value}"]`)!
+      await act(async () => option.click())
+      assert.equal(option.getAttribute('aria-pressed'), 'true')
+    }
     await chooseMode('cloud')
     assert.match(host.textContent!,/腾讯云/)
     assert.ok([...host.querySelectorAll('label')].some(l=>l.textContent==='SecretKey'))

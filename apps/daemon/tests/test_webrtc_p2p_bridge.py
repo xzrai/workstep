@@ -801,3 +801,87 @@ async def test_sctp_fast_retransmit_recovers_dropped_chunk_before_rto():
         await asyncio.gather(t1, t2, return_exceptions=True)
         await client.close()
         await server.close()
+
+
+@pytest.mark.asyncio
+async def test_sctp_concurrent_bulk_sends_preserve_tsn_order_without_retransmit_storm():
+    """Concurrent multi-chunk sends must emit TSNs in order without false fast-retransmit storms or window stalls."""
+    import struct
+    from services.webrtc_p2p.sctp import ChunkType, SctpAssociation
+
+    loop = asyncio.get_running_loop()
+    pending_deliveries: list[asyncio.Task] = []
+    tx_data_packets = 0
+    tx_data_tsns: list[int] = []
+
+    async def deliver(target: SctpAssociation, pkt: bytes, delay: float) -> None:
+        await asyncio.sleep(delay)
+        await target.handle_incoming_packet(pkt)
+
+    async def s2c(pkt: bytes) -> None:
+        nonlocal tx_data_packets
+        if len(pkt) >= 20 and struct.unpack("!B", pkt[12:13])[0] == ChunkType.DATA:
+            tx_data_packets += 1
+            tx_data_tsns.append(struct.unpack("!I", pkt[16:20])[0])
+        pending_deliveries.append(loop.create_task(deliver(client, pkt, 0.002)))
+        # Match aioice.Connection.send() yielding to the event loop on each datagram send.
+        await asyncio.sleep(0)
+
+    async def c2s(pkt: bytes) -> None:
+        pending_deliveries.append(loop.create_task(deliver(server, pkt, 0.002)))
+
+    server = SctpAssociation(send_packet=s2c, heartbeat_interval=0)
+    client = SctpAssociation(send_packet=c2s, heartbeat_interval=0)
+
+    num_streams = 6
+    chunks_per_stream = 8
+    chunk_bytes = 32768
+    expected_total = num_streams * chunks_per_stream * chunk_bytes
+    received_bytes = 0
+    done = asyncio.Event()
+
+    def on_msg(_sid: int, _ppid: int, payload: bytes) -> None:
+        nonlocal received_bytes
+        received_bytes += len(payload)
+        if received_bytes >= expected_total:
+            done.set()
+
+    client.on_datachannel_message = on_msg
+
+    try:
+        await asyncio.gather(
+            asyncio.wait_for(client.connect(), timeout=2.0),
+            asyncio.wait_for(server.accept(), timeout=2.0),
+        )
+        tx_data_packets = 0
+        tx_data_tsns.clear()
+
+        async def send_stream(tag: int) -> None:
+            payload = bytes([tag]) * chunk_bytes
+            for _ in range(chunks_per_stream):
+                await server.send_datachannel_bytes(stream_id=0, data=payload)
+
+        await asyncio.wait_for(
+            asyncio.gather(*(send_stream(i + 1) for i in range(num_streams))),
+            timeout=3.0,
+        )
+        await asyncio.wait_for(done.wait(), timeout=2.0)
+
+        assert received_bytes == expected_total
+        # 32768 / 1100 = 30 DATA chunks per message; 6 * 8 = 48 messages => 1440 exact chunks, zero retransmit storm.
+        expected_chunks = num_streams * chunks_per_stream * 30
+        assert tx_data_packets <= int(expected_chunks * 1.05), (
+            f"unexpected packet amplification: sent {tx_data_packets} DATA packets for {expected_chunks} chunks"
+        )
+        # Verify TSNs were transmitted in strict monotonic order (no interleaving gaps).
+        assert len(tx_data_tsns) == expected_chunks
+        for prev, curr in zip(tx_data_tsns, tx_data_tsns[1:]):
+            assert ((curr - prev) & 0xFFFFFFFF) == 1
+    finally:
+        for task in pending_deliveries:
+            if not task.done():
+                task.cancel()
+        if pending_deliveries:
+            await asyncio.gather(*pending_deliveries, return_exceptions=True)
+        await client.close()
+        await server.close()

@@ -85,31 +85,34 @@ test('output form manages local models, validates cloud credentials and preserve
   digitalPersonApi.get = async () => ({ ...identity })
   digitalPersonApi.save = async value => { identity = value as typeof identity; return value }
   const choose = async (_label: string, value: string) => {
-    const radio = document.querySelector<HTMLInputElement>(`.speech-output-settings input[type=radio][value="${value}"]`)!
-    assert.ok(radio, 'output mode uses native radio options')
-    await act(async () => radio.click())
-    assert.equal(radio.checked, true)
+    const option = document.querySelector<HTMLButtonElement>(`.speech-output-settings .segmented-control button[value="${value}"]`)!
+    assert.ok(option, 'output mode uses a segmented control')
+    await act(async () => option.click())
+    assert.equal(option.getAttribute('aria-pressed'), 'true')
   }
 
   try {
     await act(async () => root.render(<I18nProvider><VoiceOutputSettings onDirtyChange={() => {}} /></I18nProvider>))
     await choose('输出方式', 'local')
-    assert.equal(document.querySelectorAll('.speech-output-model').length, 2)
+    assert.equal(document.querySelectorAll('.speech-output-settings .speech-model').length, 2)
     assert.match(document.body.textContent!, /小妮/)
-    assert.match(document.body.textContent!, /(?:模型文件|Model files) .*MiB/)
+    assert.match(document.querySelector('.voice-model-size')?.textContent ?? '', /^\d+\.\d MiB$/)
     window.localStorage.setItem('workstep:voice-model-mirror:output', 'https://mirror.example/hub')
     await act(async () => root.render(<I18nProvider><VoiceOutputSettings key="mirror" onDirtyChange={() => {}} /></I18nProvider>))
     await choose('输出方式', 'local')
     assert.equal(document.querySelector<HTMLInputElement>('[data-custom-model-mirror]')?.value, 'https://mirror.example/hub')
-    await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent === '下载模型与运行库')!.click())
+    await act(async () => [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === '下载模型与运行库')!.click())
     assert.equal(mirror, 'https://mirror.example/hub')
     assert.equal(document.querySelector('progress')?.getAttribute('value'), '10')
-    await act(async () => [...document.querySelectorAll('button')].find(b => /^(?:暂停下载|Pause download)$/.test(b.textContent ?? ''))!.click())
+    await act(async () => [...document.querySelectorAll('button')].find(b => /^(?:暂停下载|Pause download)$/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!.click())
     assert.equal(status.models[1].install.stage, 'cancelled')
-    await act(async () => [...document.querySelectorAll('button')].find(b => /^(?:继续下载|Resume download)$/.test(b.textContent ?? ''))!.click())
+    await act(async () => [...document.querySelectorAll('button')].find(b => /^(?:继续下载|Resume download)$/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!.click())
     assert.equal(status.models[1].install.stage, 'downloading')
-    await act(async () => [...document.querySelectorAll('button')].find(b => /^(?:暂停下载|Pause download)$/.test(b.textContent ?? ''))!.click())
-    await act(async () => [...document.querySelectorAll('button')].find(b => /^(?:清理下载文件|Clear downloaded files)$/.test(b.textContent ?? ''))!.click())
+    await act(async () => [...document.querySelectorAll('button')].find(b => /^(?:暂停下载|Pause download)$/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!.click())
+    const more = document.querySelectorAll<HTMLButtonElement>('.voice-model-more')[1]
+    await act(async () => more.click())
+    assert.equal(more.getAttribute('aria-expanded'), 'true')
+    await act(async () => [...document.querySelectorAll('button')].find(b => /^(?:清理下载文件|Clear downloaded files)$/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!.click())
     await act(async () => document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!.click())
     assert.equal(status.models[1].install.stage, 'idle')
     identity.name = '外部更新姓名'
@@ -167,7 +170,7 @@ test('output restores saved cloud and remote connections without submitting reve
     })
     return Response.json({ value: 'example-remote-key' })
   }
-  const choose = (mode: string) => act(async () => host.querySelector<HTMLInputElement>(`input[type=radio][value="${mode}"]`)!.click())
+  const choose = (mode: string) => act(async () => host.querySelector<HTMLButtonElement>(`.segmented-control button[value="${mode}"]`)!.click())
   const key = () => host.querySelector<HTMLInputElement>('.speech-secret-controls input')!
   const reveal = () => host.querySelector<HTMLButtonElement>('.speech-secret-controls button')!
   try {
@@ -269,8 +272,8 @@ test('local catalog selects Qwen voices and prefills an editable VoiceDesign des
   try {
     await act(async () => root.render(<I18nProvider><VoiceOutputSettings onDirtyChange={() => {}} /></I18nProvider>))
     const selectModel = async (id: string) => {
-      const card = [...document.querySelectorAll('.speech-output-model')].find(e => e.textContent?.includes(id))!
-      await act(async () => [...card.querySelectorAll('button')].find(b => b.textContent === '使用此模型')!.click())
+      const card = [...document.querySelectorAll('.speech-output-settings .speech-model')].find(e => e.textContent?.includes(id))!
+      await act(async () => [...card.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === '使用此模型')!.click())
     }
     await selectModel('Qwen3-TTS 0.6B')
     assert.ok([...document.querySelectorAll('option')].some(o => o.value === 'Vivian' && o.selected))
@@ -337,7 +340,7 @@ for (const mode of ['local', 'cloud', 'remote'] as const) test(`personalization 
   digitalPersonApi.get = async () => ({ enabled: true, name: '测试助手', role: '', personality: '', duties: '', avatar: 'robot', greeting: '' })
   try {
     await act(async () => root.render(<I18nProvider><VoiceOutputSettings parametersOnly onDirtyChange={() => {}} /></I18nProvider>))
-    assert.ok(host.querySelector('input[type=radio], input[type=password], [data-output-model], .speech-output-model-manager') === null)
+    assert.ok(host.querySelector('.segmented-control, input[type=password], [data-output-model], .speech-output-model-manager') === null)
     assert.ok(host.querySelector('[data-voice-instructions] textarea'))
     assert.match(host.querySelector('.speech-voice-presets')!.textContent!, /清亮高声线.*低沉声线/)
     if (mode === 'remote') {

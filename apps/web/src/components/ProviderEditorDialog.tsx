@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { providerApi, type ProviderInfo, type ProviderTypeMeta } from '../api/client'
 import { useI18n, type TKey, localizeErrorDisplay } from '../i18n'
 import Button from './Button'
@@ -35,6 +35,13 @@ const PROTOCOLS: { value: string; labelKey: TKey }[] = [
   { value: 'openai_chat_completions', labelKey: 'providerSettings.protocolChat' },
 ]
 
+const PROVIDER_CATEGORIES = [
+  { id: 'api', labelKey: 'providerSettings.apiProviders' },
+  { id: 'engine', labelKey: 'providerSettings.engineAccounts' },
+] as const
+
+type ProviderCategory = typeof PROVIDER_CATEGORIES[number]['id']
+
 function defaultProtocols(types: ProviderTypeMeta[], id: string) {
   const type = types.find((item) => item.id === id)
   return type?.default_protocols?.length
@@ -46,15 +53,19 @@ function defaultBaseUrl(types: ProviderTypeMeta[], id: string) {
   return types.find((item) => item.id === id)?.default_base_url ?? ''
 }
 
+function newForm(types: ProviderTypeMeta[], type: string): ProviderForm {
+  const protocols = defaultProtocols(types, type)
+  return {
+    name: '', type, protocols,
+    protocol_base_urls: Object.fromEntries(protocols.map((protocol) => [protocol, defaultBaseUrl(types, type)])),
+    api_key: '', clear_key: false,
+  }
+}
+
 function initialForm(target: ProviderEditorTarget, types: ProviderTypeMeta[]): ProviderForm {
   if (target.mode === 'create') {
-    const type = types[0]?.id ?? 'custom'
-    const protocols = defaultProtocols(types, type)
-    return {
-      name: '', type, protocols,
-      protocol_base_urls: Object.fromEntries(protocols.map((protocol) => [protocol, defaultBaseUrl(types, type)])),
-      api_key: '', clear_key: false,
-    }
+    const type = types.find((item) => !item.auth_credential) ?? types[0]
+    return newForm(types, type?.id ?? 'custom')
   }
   const { provider } = target
   const protocols = provider.protocols?.length ? provider.protocols : [provider.protocol]
@@ -75,9 +86,20 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
   const [form, setForm] = useState(() => initialForm(target, types))
   const [baseline, setBaseline] = useState(() => initialForm(target, types))
   const currentType = types.find((item) => item.id === form.type)
-  const savedAuthKind = target.mode !== 'create' ? target.provider.auth_kind : undefined
-  const authKind = currentType?.auth_credential ? form.type : savedAuthKind
-  const credential = currentType?.auth_credential || (target.mode !== 'create' ? target.provider.auth_credential : undefined)
+  const savedProvider = target.mode === 'create' ? undefined : target.provider
+  const savedAuth = savedProvider?.type === form.type ? savedProvider : undefined
+  const authKind = currentType?.auth_credential ? form.type : savedAuth?.auth_kind
+  const credential = currentType?.auth_credential ?? savedAuth?.auth_credential
+  const category = authKind ? 'engine' : 'api'
+  const categoryTypes = {
+    api: types.filter((type) => !type.auth_credential),
+    engine: types.filter((type) => type.auth_credential),
+  }
+  const showCategories = target.mode !== 'edit'
+    && (categoryTypes.api.length > 0 || (savedProvider && !savedProvider.auth_kind))
+    && (categoryTypes.engine.length > 0 || Boolean(savedProvider?.auth_kind))
+  const categoryDrafts = useRef<Partial<Record<ProviderCategory, ProviderForm>>>({})
+  const categoryId = useId()
   const [confirmClose, setConfirmClose] = useState(false)
   const [formError, setFormError] = useState('')
   const [formSaving, setFormSaving] = useState(false)
@@ -149,6 +171,17 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
     setFormError('')
   }
 
+  const changeCategory = (nextCategory: ProviderCategory) => {
+    if (nextCategory === category) return
+    const previousDraft = categoryDrafts.current[nextCategory]
+    const firstType = categoryTypes[nextCategory][0]
+    if (!previousDraft && !firstType) return
+    categoryDrafts.current[category] = form
+    setForm({ ...(previousDraft ?? newForm(types, firstType.id)), name: form.name })
+    setKeyRevealed(false)
+    setFormError('')
+  }
+
   const toggleReveal = async () => {
     if (keyRevealed) {
       setKeyRevealed(false)
@@ -197,7 +230,7 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
           base_url: protocolBaseUrls[form.protocols[0]],
           protocol_base_urls: protocolBaseUrls,
         }),
-        api_key: form.api_key,
+        api_key: credential === 'login' ? '' : form.api_key,
         clear: form.clear_key ? { api_key: true } : undefined,
       })
       if (!result.saved || !result.provider) {
@@ -237,14 +270,35 @@ export default function ProviderEditorDialog({ target, types, onClose, onSaved }
               placeholder={t('providerSettings.namePlaceholder')} autoFocus
               onChange={(event) => { setForm((current) => ({ ...current, name: event.target.value })); setFormError('') }} />
           </Field>
-          <Field label={t('providerSettings.type')} htmlFor="provider-type" required>
-            <Select id="provider-type" className="provider-editor-control" value={form.type} disabled={target.mode === 'edit' && Boolean(savedAuthKind)}
-              onChange={(event) => changeType(event.target.value)}>
-              {savedAuthKind && !types.some(type => type.id === savedAuthKind) && <option value={savedAuthKind}>{savedAuthKind}</option>}
-              {types.filter(type => target.mode !== 'edit' || savedAuthKind || !type.auth_credential)
-                .map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
-            </Select>
-          </Field>
+          {showCategories && <div className="segmented-control provider-editor-categories" role="tablist"
+            aria-label={t('providerSettings.type')}>
+            {PROVIDER_CATEGORIES.map(({ id, labelKey }, index) => (
+              <button key={id} type="button" role="tab" id={`${categoryId}-${id}`}
+                aria-controls={`${categoryId}-type`} aria-selected={category === id}
+                className={category === id ? 'is-selected' : undefined} tabIndex={category === id ? 0 : -1}
+                disabled={!copyReady || formSaving} onClick={() => changeCategory(id)}
+                onKeyDown={(event) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+                  event.preventDefault()
+                  const next = PROVIDER_CATEGORIES[event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index].id
+                  changeCategory(next)
+                  document.getElementById(`${categoryId}-${next}`)?.focus()
+                }}>
+                {t(labelKey)}
+              </button>
+            ))}
+          </div>}
+          <div id={showCategories ? `${categoryId}-type` : undefined} role={showCategories ? 'tabpanel' : undefined}
+            aria-labelledby={showCategories ? `${categoryId}-${category}` : undefined}>
+            <Field label={t('providerSettings.type')} htmlFor="provider-type" required>
+              <Select id="provider-type" className="provider-editor-control" value={form.type}
+                disabled={(target.mode === 'edit' && Boolean(authKind)) || !copyReady}
+                onChange={(event) => changeType(event.target.value)}>
+                {!currentType && <option value={form.type}>{form.type}</option>}
+                {categoryTypes[category].map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
+              </Select>
+            </Field>
+          </div>
           {!authKind && <Field label={t('providerSettings.protocols')} required>
             <div className="provider-protocol-options">
               {PROTOCOLS.map((option) => {

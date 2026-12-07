@@ -3,8 +3,45 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import TaskConversationMessage from '../src/components/TaskConversationMessage'
+
+test('mobile coordinator handoff keeps a text session ID button in the status row', async () => {
+  const { window } = installDomEnvironment()
+  window.innerWidth = 390
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const previousLocale = useLocaleStore.getState().locale
+  useLocaleStore.getState().setLocale('zh-CN')
+  try {
+    for (const [run_status, label] of [['running', '正在智能交接'], ['succeeded', '已智能交接']]) {
+      await act(async () => root.render(<I18nProvider><TaskConversationMessage
+        message={{ id: 'handoff', role: 'assistant', channel: 'coordinator',
+          content: run_status === 'succeeded' ? '已继续处理' : '', run_status,
+          events: [
+            { type: 'CUSTOM', name: 'workstep.session_started', value: { session_id: 'engine-session' } },
+            ...(run_status === 'running' ? [{ type: 'CUSTOM', name: 'workstep.coordinator_handoff' }] : []),
+          ],
+          event_detail: run_status === 'succeeded' ? { coordinator_handoff: true } : undefined }}
+        task={null} steps={[]} stepProgress={[]} reviews={[]} artifacts={[]}
+        latestStepMessageIds={new Map()} latestExecutionMessageIds={new Map()}
+        locale="zh-CN" canChat={false} onOpenArtifact={() => {}}
+        sessionIdForStep={() => null} stepLastRef={{ current: {} }}
+      /></I18nProvider>))
+      assert.equal(container.querySelector('.process-trace-session-summary .coordinator-handoff-status')?.textContent, label)
+      assert.equal(Boolean(container.querySelector('.coordinator-handoff-status [aria-hidden="true"]')), run_status === 'running')
+      const sessionButton = container.querySelector<HTMLButtonElement>('.message-meta-details .chat-message-action--id')
+      assert.equal(sessionButton?.textContent, '会话 ID')
+      await act(async () => sessionButton?.click())
+      assert.match(container.querySelector('.msg-id-popover')?.textContent || '', /engine-session/)
+    }
+  } finally {
+    await act(async () => root.unmount())
+    useLocaleStore.getState().setLocale(previousLocale)
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
 
 test('stopped thinking-only history keeps the shared footer and persisted summary', async () => {
   const { window } = installDomEnvironment()

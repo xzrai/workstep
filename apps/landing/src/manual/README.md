@@ -461,3 +461,5 @@ Web regression passed 1,688 tests and its production build passed. This is behav
 画布步骤配置与任务中的步骤提示词编辑新增模板变量插入按钮，画布的「自动开始」与「成功后复用」开关调整了位置。两处编辑入口的操作说明、译文及固定演示环境截图待同步。
 
 直连下 20 MiB 以内的 MP4 预览会先载入完整视频，失败后可重试。加载与重试状态的操作说明、译文和正式截图待同步。
+
+会话 Worktree、圆桌导入专家团和 CodeBuddy 接入的操作说明、译文及固定演示环境截图待同步。

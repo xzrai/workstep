@@ -1221,6 +1221,30 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
   margin-left: 2px;
 }
 
+.message-meta-status-badge {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.message-meta-status-badge > .status-badge {
+  max-width: 100%;
+}
+
+.message-meta-status-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.message-meta-clock-short {
+  display: none;
+}
+
+@media (max-width: 360px) {
+  .message-meta-clock-full { display: none; }
+  .message-meta-clock-short { display: inline; }
+}
+
 .process-trace-thinking-block .process-trace-chevron {
   margin-left: 2px;
 }

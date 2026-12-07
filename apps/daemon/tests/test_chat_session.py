@@ -214,6 +214,87 @@ async def chat_module(tmp_path, monkeypatch):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(("kind", "operation"), [
+    ("ordinary", "merge"), ("ordinary", "keep"), ("ordinary", "force"), ("roundtable", "force"),
+])
+async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch, kind, operation):
+    import subprocess
+
+    import main
+
+    module, _bus, manager, project, _ = chat_module
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    monkeypatch.setattr("agent_assistants.roundtable_model.validate_roundtable_engine", lambda _: None)
+    from services.config import config_store
+    if kind == "roundtable":
+        config_store.set("user_name", "Worktree tester")
+
+    def git(*args, cwd=project.path, check=True):
+        return subprocess.run(["git", "-C", str(cwd), *args], check=check, capture_output=True, text=True)
+
+    git("init", "-b", "main")
+    git("-c", "user.name=WorkStep", "-c", "user.email=tests@example.invalid", "commit", "--allow-empty", "-m", "base")
+    session = module.create_session(project.id, kind=kind)
+    session_id = session["id"]
+    session_route = f"/api/chat-sessions/{session_id}"
+    params = {"project_id": project.id}
+
+    async with AsyncClient(transport=ASGITransport(app=main.app, client=("127.0.0.1", 1234)), base_url="http://localhost") as client:
+        response = await client.post(f"{session_route}/worktree", params=params, json={"base_branch": "main"})
+        assert response.status_code == 200, response.text
+        binding = response.json()["worktree"]
+        tree = project.path / binding["relative_path"]
+        assert git("branch", "--show-current", cwd=tree).stdout.strip() == session_id
+
+        (tree / "feature.txt").write_text("committed", encoding="utf-8")
+        git("add", "feature.txt", cwd=tree)
+        git("-c", "user.name=WorkStep", "-c", "user.email=tests@example.invalid", "commit", "-m", "feature", cwd=tree)
+        (tree / "feature.txt").write_text("uncommitted", encoding="utf-8")
+
+        response = await client.patch(f"{session_route}/archive", json={**params, "archived": True})
+        assert response.status_code == 200, response.text
+        assert response.json()["archived"] is True
+        assert (tree / "feature.txt").read_text(encoding="utf-8") == "uncommitted"
+
+        restored = await client.patch(f"{session_route}/archive", json={**params, "archived": False})
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["archived"] is False
+        assert restored.json()["has_worktree"] is True
+        archived = await client.patch(f"{session_route}/archive", json={**params, "archived": True})
+        assert archived.status_code == 200, archived.text
+        assert archived.json()["archived"] is True
+
+        if operation != "force":
+            git("restore", "feature.txt", cwd=tree)
+        response = await client.get(f"{session_route}/worktree", params=params)
+        assert response.status_code == 200, response.text
+        snapshot = response.json()["worktree"]["snapshot"]
+        if operation == "force":
+            payload = {"session_ids": [session_id], "worktree_mode": "force", "worktree_snapshots": {session_id: snapshot}}
+            changed = tree / "feature.txt"
+            changed.write_text("changed after confirmation", encoding="utf-8")
+            stale = await client.post("/api/chat-sessions/bulk-delete", params=params, json=payload)
+            assert stale.json()["skipped"] == [session_id]
+            assert tree.exists()
+            payload["worktree_snapshots"][session_id] = (await client.get(
+                f"{session_route}/worktree", params=params,
+            )).json()["worktree"]["snapshot"]
+            response = await client.post("/api/chat-sessions/bulk-delete", params=params, json=payload)
+            assert response.json()["deleted"] == [session_id]
+        else:
+            response = await client.request("DELETE", session_route, params=params, json={
+                "mode": operation, "snapshot": snapshot, "target_branch": "main",
+            })
+            assert response.json()["deleted"] is True
+        assert response.status_code == 200, response.text
+        assert not tree.exists()
+        exists = git("show-ref", "--verify", "--quiet", f"refs/heads/{session_id}", check=False).returncode == 0
+        assert exists is (operation == "keep")
+        assert (project.path / "feature.txt").exists() is (operation == "merge")
+
+
+@pytest.mark.anyio
 async def test_compact_requires_existing_engine_session(chat_module):
     module, _, _, project, _ = chat_module
     session = module.create_session(project.id)

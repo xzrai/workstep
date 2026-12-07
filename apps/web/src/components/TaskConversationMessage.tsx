@@ -8,10 +8,12 @@ import { useCoordinatorProposalActions } from '../contexts/CoordinatorProposalCo
 import ScheduledMessageStatus from './ScheduledMessageStatus'
 import ChatMessageBubble from './ChatMessageBubble'
 import StreamingStatusText from './StreamingStatusText'
+import StatusBadge from './StatusBadge'
 import MessageMetaBar from './MessageMetaBar'
 import ConversationUserHeader from './ConversationUserHeader'
 import MessageResponseFooter, { usageFromEvents } from './MessageResponseFooter'
 import { stripA2uiBlocks } from '../utils/a2ui'
+import { CUSTOM, isCustom, type AGUIEvent } from '../utils/agui'
 import ReviewDecisionActions from './ReviewDecisionActions'
 import TaskMessageArtifacts from './TaskMessageArtifacts'
 import TaskReviewCommentInput from './TaskReviewCommentInput'
@@ -232,12 +234,19 @@ export default function TaskConversationMessage({
                     })()
                   : []
               : []
-          const processEvents =
+          const processEvents: AGUIEvent[] =
             Array.isArray(
               msg.events,
             )
               ? msg.events
               : EMPTY_EVENTS
+          const handoffStatus = isCoordinator && !isUser
+            && (msg.event_detail?.coordinator_handoff === true
+              || processEvents.some(event => isCustom(event, CUSTOM.coordinatorHandoff)))
+            ? msg.run_status : undefined
+          const handoffLabel = handoffStatus === 'running'
+            ? t('taskDetail.coordinatorHandoffRunning')
+            : handoffStatus === 'succeeded' ? t('taskDetail.coordinatorHandoffCompleted') : undefined
           const isManualReview =
             isReview &&
             isManualReviewMessage(
@@ -462,6 +471,13 @@ export default function TaskConversationMessage({
                   />
                 ) : (
                   <MessageMetaBar
+                    statusBadge={handoffLabel ? (
+                      <StatusBadge
+                        className="coordinator-handoff-status"
+                        status={handoffStatus === 'running' ? 'running' : 'completed'}
+                        label={<span className="message-meta-status-label" title={handoffLabel}>{handoffLabel}</span>}
+                      />
+                    ) : undefined}
                     createdAt={
                       msg.created_at
                     }

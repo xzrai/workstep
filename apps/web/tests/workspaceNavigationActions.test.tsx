@@ -81,7 +81,7 @@ test('project gateway keeps personal appearance and hides host role/settings ent
   }
 })
 
-test('browser entry precedes statistics on desktop and is omitted from the compact drawer', async () => {
+test('browser entry follows Role Center on desktop and is omitted from the compact drawer', async () => {
   const { window } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width: 1024, height: 900 })
   useLocaleStore.setState({ locale: 'zh-CN' })
@@ -93,7 +93,7 @@ test('browser entry precedes statistics on desktop and is omitted from the compa
       <WorkspaceNavigationActions onOpenSettings={() => {}} onOpenBrowser={() => { browserOpens++ }} />
     </MemoryRouter></I18nProvider>))
     const browserButton = container.querySelector<HTMLButtonElement>('[aria-label="浏览器"]')!
-    assert.equal(browserButton.nextElementSibling?.getAttribute('aria-label'), '数据统计')
+    assert.equal(browserButton.previousElementSibling?.getAttribute('aria-label'), '角色中心')
     await act(async () => browserButton.click())
     assert.equal(browserOpens, 1)
     for (const width of [1023, 390, 320]) {

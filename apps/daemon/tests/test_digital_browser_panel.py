@@ -60,6 +60,59 @@ async def test_session_tabs_run_in_parallel_and_takeover_is_local(monkeypatch):
     }
 
 
+async def test_manual_tabs_share_session_scope_and_global_capacity():
+    panel = BrowserPanel()
+    first = ('project', 'first')
+    second = ('project', 'second')
+    tabs = [await panel.view('new_tab', {}, 'viewer', scope=first) for _ in range(browser.TAB_LIMIT - 2)]
+    tab_id = tabs[0]['tab_id']
+    assert [tab['id'] for tab in (await panel.view('frame', {}, 'viewer', scope=first))['tabs']] == [
+        '', *(tab['tab_id'] for tab in tabs),
+    ]
+    assert (await panel.view('frame', {}, 'viewer', scope=second))['tabs'] == [{'id': '', 'label': ''}]
+    with pytest.raises(ValueError, match='tab limit'):
+        await panel.view('new_tab', {}, 'viewer', scope=second)
+    with pytest.raises(ValueError, match='closed'):
+        await panel.view('take', {}, 'viewer', scope=second, tab_id=tab_id)
+    await panel.view('take', {}, 'viewer', scope=first, tab_id=tab_id)
+    with pytest.raises(ValueError, match='in use'):
+        await panel.view('close_tab', {}, 'other', scope=first, tab_id=tab_id)
+    await panel.view('close_tab', {}, 'viewer', scope=first, tab_id=tab_id)
+    assert (await panel.view('new_tab', {}, 'viewer', scope=first))['tab_id'] != tab_id
+
+
+async def test_close_tab_waits_for_preview_and_does_not_reopen_it(monkeypatch):
+    panel = BrowserPanel()
+    tab_id = (await panel.view('new_tab', {}, 'viewer'))['tab_id']
+    key = (None, tab_id)
+    panel.tabs[key].opened = True
+    started = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def send(operation, args, scope=None):
+        assert operation == 'frame' and scope == key
+        started.set()
+        await finish.wait()
+        return {'image': 'frame'}
+
+    async def exchange(scope, operation, args):
+        assert scope == key and operation == 'close'
+        return {}
+
+    monkeypatch.setattr(panel, '_send', send)
+    monkeypatch.setattr(panel, '_exchange', exchange)
+    poll = asyncio.create_task(panel.view('frame', {}, 'viewer', tab_id=tab_id))
+    await started.wait()
+    close = asyncio.create_task(panel.view('close_tab', {}, 'viewer', tab_id=tab_id))
+    await asyncio.sleep(0)
+    late_poll = asyncio.create_task(panel.view('frame', {}, 'viewer', tab_id=tab_id))
+    finish.set()
+    await poll
+    assert (await close)['tabs'] == [{'id': '', 'label': ''}]
+    assert 'image' not in await late_poll
+    assert key not in panel.tabs
+
+
 async def test_empty_takeover_releases_slot_without_starting_chromium():
     panel = BrowserPanel()
     for number in range(browser.TAB_LIMIT * 2):
@@ -280,7 +333,7 @@ async def test_agent_route_requires_session_selection_and_project_match(monkeypa
         await check_access()
         return {'scope': scope}
 
-    async def view(operation, args, viewer, *, scope):
+    async def view(operation, args, viewer, *, scope, tab_id):
         return {'scope': scope}
 
     monkeypatch.setattr(api, '_session_scope', scope)
@@ -344,7 +397,7 @@ async def test_real_chromium_reuses_login_cookie_and_clears_it(tmp_path, monkeyp
         content = b'<button>Signed in</button>' if login or logged_in else b'<button>Sign in</button>'
         writer.write(b'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n'
                      + (b'Set-Cookie: signed_in=yes; Max-Age=3600; Path=/; HttpOnly\r\n' if login else b'')
-                     + b'\r\n' + content)
+                     + b'\r\n' + (b'<title>First page</title>' if path == b'/first' else b'<title>Second page</title>' if path == b'/second' else b'') + content)
         await writer.drain()
         writer.close()
 
@@ -363,12 +416,39 @@ async def test_real_chromium_reuses_login_cookie_and_clears_it(tmp_path, monkeyp
             panel.agent('snapshot', {}, scope=second),
         )
         assert frame_a['controlling'] and frame_a['url'] == base + '/first'
+        assert frame_a['tabs'][0] == {'id': '', 'label': base + '/first', 'title': 'First page'}
         assert page_b['url'] == base + '/second'
         await panel.view('navigate', {'url': base + '/changed'}, 'first-viewer', scope=first)
+        changed = await panel.view('frame', {}, 'first-viewer', scope=first)
+        assert changed['can_go_back'] and not changed['can_go_forward']
+        assert changed['tabs'][0] == {'id': '', 'label': base + '/changed'}
+        await panel.view('back', {}, 'first-viewer', scope=first)
+        previous = await panel.view('frame', {}, 'first-viewer', scope=first)
+        assert previous['url'] == base + '/first' and previous['can_go_forward']
+        await panel.view('forward', {}, 'first-viewer', scope=first)
+        assert (await panel.view('frame', {}, 'first-viewer', scope=first))['url'] == base + '/changed'
+        extra = (await panel.view('new_tab', {}, 'first-viewer', scope=first))['tab_id']
+        await panel.view('take', {}, 'first-viewer', scope=first, tab_id=extra)
+        await panel.view('navigate', {'url': base + '/extra'}, 'first-viewer', scope=first, tab_id=extra)
+        extra_frame = await panel.view('frame', {}, 'first-viewer', scope=first, tab_id=extra)
+        assert extra_frame['url'] == base + '/extra' and not extra_frame['can_go_forward']
+        await panel.view('close_tab', {}, 'first-viewer', scope=first, tab_id=extra)
         with pytest.raises(ValueError, match='page changed'):
             await panel.view('click', {'x': .1, 'y': .1, 'frame_version': frame_a['frame_version']},
                              'first-viewer', scope=first)
         assert (await panel.agent('snapshot', {}, scope=second))['url'] == base + '/second'
+        sized = await panel.view('frame', {'viewport_width': 640, 'viewport_height': 950},
+                                 'first-viewer', scope=first)
+        assert (sized['width'], sized['height']) == (640, 950)
+        observed = await panel.view('frame', {'viewport_width': 500, 'viewport_height': 500},
+                                    'observer', scope=first)
+        assert (observed['width'], observed['height']) == (640, 950)
+        await panel.view('close_tab', {}, 'first-viewer', scope=first)
+        blank = await panel.view('frame', {}, 'first-viewer', scope=first)
+        assert not blank.get('image') and blank['tabs'] == [{'id': '', 'label': ''}]
+        await panel.view('take', {}, 'first-viewer', scope=first)
+        await panel.view('navigate', {'url': base + '/changed'}, 'first-viewer', scope=first)
+        assert not (await panel.view('frame', {}, 'first-viewer', scope=first))['can_go_back']
         await panel.view('release', {}, 'first-viewer', scope=first)
         await panel.agent('navigate', {'url': base + '/login'})
         frame = await panel.view('frame', {}, 'viewer')

@@ -4,8 +4,66 @@ import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { engineApi, type EngineLoginState } from '../src/api/engine'
+import { ApiError } from '../src/api/transport'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
 import EngineLoginControl from '../src/components/EngineLoginControl'
+
+test('restricted quota login explains where to sign in and leaves native login available', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = { quotaLoginStatus: engineApi.quotaLoginStatus, loginStatus: engineApi.loginStatus }
+  engineApi.quotaLoginStatus = async () => { throw new ApiError('Host workspace access required', 403) }
+  engineApi.loginStatus = async () => null
+  try {
+    await act(async () => root.render(<I18nProvider>
+      <EngineLoginControl engineId="codebuddy" active onAuthenticated={() => {}} />
+      <EngineLoginControl engineId="codebuddy" quota active onAuthenticated={() => {}} />
+    </I18nProvider>))
+    assert.equal(container.querySelector('[role="alert"]')?.textContent?.trim(), '请在安装引擎的电脑上打开 WorkStep 登录积分账号')
+    assert.deepEqual([...container.querySelectorAll('button')].map(button => button.textContent), ['登录'])
+  } finally {
+    Object.assign(engineApi, original)
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+test('separate quota sign-in uses the quota session from settings', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = {quotaLoginStatus: engineApi.quotaLoginStatus, startQuotaLogin: engineApi.startQuotaLogin,
+    cancelQuotaLogin: engineApi.cancelQuotaLogin}
+  let state: EngineLoginState | null = null
+  const calls: string[][] = []
+  engineApi.quotaLoginStatus = async () => state
+  engineApi.startQuotaLogin = async engine => {
+    calls.push(['start', engine])
+    return state = {id:'credits', phase:'waiting_browser', authorization_url:null, error:null}
+  }
+  engineApi.cancelQuotaLogin = async (engine, id) => {
+    calls.push(['cancel', engine, id])
+    return state = {id, phase:'cancelled', authorization_url:null, error:null}
+  }
+  try {
+    await act(async () => root.render(<I18nProvider><EngineLoginControl engineId="codebuddy" quota active onAuthenticated={() => {}} /></I18nProvider>))
+    assert.equal(container.querySelector('button')?.textContent, '登录积分账号')
+    await act(async () => container.querySelector<HTMLButtonElement>('button')!.click())
+    assert.match(container.textContent || '', /等待网页授权/)
+    assert.equal(container.querySelector('input') === null, true)
+    await act(async () => container.querySelector<HTMLButtonElement>('button')!.click())
+    assert.deepEqual(calls, [['start', 'codebuddy'], ['cancel', 'codebuddy', 'credits']])
+    assert.equal(container.querySelector('button')?.textContent, '登录积分账号')
+  } finally {
+    Object.assign(engineApi, original)
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
 
 for (const engineId of ['codex', 'codex_sdk']) test(`${engineId} labels native authentication as login or re-login`, async () => {
   const { window } = installDomEnvironment()

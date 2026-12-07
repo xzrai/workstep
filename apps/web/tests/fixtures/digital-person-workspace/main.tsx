@@ -7,9 +7,7 @@ import AssistantChatPanel from '../../../src/components/AssistantChatPanel'
 import DigitalPersonWorkspace from '../../../src/components/digital-person/DigitalPersonWorkspace'
 import DigitalPersonFeedback from '../../../src/components/digital-person/DigitalPersonFeedback'
 import SettingsPage from '../../../src/pages/SettingsPage'
-import SettingsNavigation from '../../../src/components/SettingsNavigation'
 import '../../../src/pages/SettingsPage.css'
-import VoiceInputSettings from '../../../src/pages/VoiceInputSettings'
 import DigitalPersonCamera from '../../../src/components/digital-person/DigitalPersonCamera'
 import DigitalPersonSettings from '../../../src/components/digital-person/DigitalPersonSettings'
 import SkinSettings from '../../../src/components/SkinSettings'
@@ -55,6 +53,13 @@ digitalRuntimeApi.channels=async()=>new URLSearchParams(location.search).has('ch
  bindings:[{id:'peer-bound',bot_id:'demo-bot',bot_name:'研发机器人',platform:'dingtalk',conversation_type:'group',conversation_id:'bound-group',title:'已绑定研发群',notify:true}],
 }:({available:[],bindings:[]})
 let speechStatus={enabled:false,language:'auto',model_id:'demo',languages:['auto'],service:'stopped' as const,models:[{id:'demo',name:'Paraformer 三语版',license:'模型来源',license_url:'https://example.com',model_bytes:100,installed:true,punctuation:true,streaming:'native',install:{stage:'idle',downloaded_bytes:100,total_bytes:100,error:''}}],connection:{mode:'local',provider:'tencent',base_url:'',model:'16k_zh',resource_id:'volc.seedasr.sauc.duration',app_id:''} as import('../../../src/api/speech').SpeechConnection}
+if(new URLSearchParams(location.search).get('view')==='speech'){
+ const paraformer=speechStatus.models[0]
+ speechStatus.models=[
+  {...paraformer,name:'Streaming Paraformer 三语版 INT8',model_bytes:314048512},
+  {...paraformer,id:'sensevoice',name:'SenseVoiceSmall INT8',model_bytes:239599616,installed:false,streaming:'segment'},
+ ]
+}
 speechApi.status=async()=>structuredClone(speechStatus)
 speechApi.configure=async(enabled,language,_id,connection)=>{speechStatus={...speechStatus,enabled,language,...(connection?{connection}:{})};return structuredClone({...speechStatus,ready:enabled,streaming:speechStatus.connection.provider==='openai'?'final':'native'}) as import('../../../src/api/speech').SpeechStatus}
 ;(window as any).workspaceFixture.getInputSettings=()=>speechStatus
@@ -92,4 +97,4 @@ function Preview(){
  const copy={emptyIntro:profile.greeting,thinking:'思考中',me:'我',meInitials:'我',agent:profile.name,agentInitials:'研',placeholder:'说说你想做的事…',fullPrompt:'提示词',closePrompt:'关闭'}
  return <DigitalPersonWorkspace profile={profile} activity={data} running={running}><AssistantChatPanel projectId="demo" sessionId="main" title="与小研对话" messages={messages} running={running} stopping={false} input={input} copy={copy} locale="zh-CN" config={config} attachmentPrefix="fixture" onInputChange={setInput} onSend={send} onSendContent={async()=>true} onStop={()=>setRunning(false)} renderMessageActions={id=><DigitalPersonFeedback messageId={id} initialValue={data.feedback[id] || 0}/>}/></DigitalPersonWorkspace>
 }
-createRoot(document.getElementById('root')!).render(<BrowserRouter><I18nProvider>{new URLSearchParams(location.search).get('view')==='skin-settings'?<div className="fixture-namecard settings-content"><SkinSettings/></div>:new URLSearchParams(location.search).get('view')==='provider-settings'?<div className="fixture-namecard settings-content"><ProviderSettings/></div>:new URLSearchParams(location.search).get('view')==='camera'?<DigitalPersonCamera projectId="demo" autoStart onPrepare={prepare=>{(window as any).prepareCameraMessage=prepare}}/>:new URLSearchParams(location.search).get('view')==='settings'?<SettingsPage initialSection="digital-person" onClose={()=>{}}/>:new URLSearchParams(location.search).get('view')==='speech'?<div className="modal-overlay settings-dialog-overlay"><div className="modal settings-dialog-panel"><div className="modal-header settings-dialog-header"><span className="modal-title">设置</span><button type="button" aria-label="关闭设置">✕</button></div><div className="settings-layout"><SettingsNavigation activeSection="speech" onSelect={()=>{}}/><section className="settings-content"><VoiceInputSettings/></section></div></div></div>:new URLSearchParams(location.search).get('view')==='card'?<div className="fixture-namecard"><DigitalPersonSettings onClose={()=>{}}/></div>:<Preview/>}</I18nProvider></BrowserRouter>)
+createRoot(document.getElementById('root')!).render(<BrowserRouter><I18nProvider>{new URLSearchParams(location.search).get('view')==='skin-settings'?<div className="fixture-namecard settings-content"><SkinSettings/></div>:new URLSearchParams(location.search).get('view')==='provider-settings'?<div className="fixture-namecard settings-content"><ProviderSettings/></div>:new URLSearchParams(location.search).get('view')==='camera'?<DigitalPersonCamera projectId="demo" autoStart onPrepare={prepare=>{(window as any).prepareCameraMessage=prepare}}/>:new URLSearchParams(location.search).get('view')==='settings'?<SettingsPage initialSection="digital-person" onClose={()=>{}}/>:new URLSearchParams(location.search).get('view')==='speech'?<SettingsPage initialSection="speech" onClose={()=>{}}/>:new URLSearchParams(location.search).get('view')==='card'?<div className="fixture-namecard"><DigitalPersonSettings onClose={()=>{}}/></div>:<Preview/>}</I18nProvider></BrowserRouter>)

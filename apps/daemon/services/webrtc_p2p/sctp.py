@@ -149,6 +149,7 @@ class _InflightChunk:
     rto: float
     retries: int = 0
     miss_count: int = 0
+    transmitted: bool = True
     encoded: bytes | None = None
 
     def encode(self) -> bytes:
@@ -187,6 +188,8 @@ class SctpAssociation:
         self._established = asyncio.Event()
         self._closed = False
         self._send_lock = asyncio.Lock()
+        self._bulk_lock = asyncio.Lock()
+        self._tx_lock = asyncio.Lock()
 
         # Outbound tracking
         self._outbound_ssn: dict[int, int] = {}
@@ -211,10 +214,13 @@ class SctpAssociation:
 
     def _pack_packet(self, verification_tag: int, chunks: list[bytes]) -> bytes:
         # RFC 4960 §6.8 / RFC 3309 encodes SCTP CRC32c in little-endian wire order.
-        header = struct.pack("!HHI", self.local_port, self.remote_port, verification_tag) + b"\x00\x00\x00\x00"
-        raw_zero = header + b"".join(chunks)
-        checksum = crc32c(raw_zero)
-        return header[:8] + struct.pack("<I", checksum) + raw_zero[12:]
+        buf = bytearray(struct.pack("!HHI", self.local_port, self.remote_port, verification_tag))
+        buf += b"\x00\x00\x00\x00"
+        for chunk in chunks:
+            buf += chunk
+        checksum = crc32c(buf)
+        struct.pack_into("<I", buf, 8, checksum)
+        return bytes(buf)
 
     async def _send_chunks(self, verification_tag: int, chunks: list[bytes]) -> None:
         if self._closed:
@@ -278,7 +284,7 @@ class SctpAssociation:
                 resend: list[_InflightChunk] = []
                 async with self._send_lock:
                     for chunk in self._inflight.values():
-                        if now - chunk.sent_at >= chunk.rto:
+                        if chunk.transmitted and now - chunk.sent_at >= chunk.rto:
                             chunk.sent_at = now
                             chunk.rto = min(MAX_RTO, chunk.rto * 1.5)
                             chunk.retries += 1
@@ -416,14 +422,14 @@ class SctpAssociation:
                             self._srtt = sample if self._srtt is None else (0.875 * self._srtt + 0.125 * sample)
                     if num_gaps > 0 and self._inflight:
                         for tsn, chunk in self._inflight.items():
-                            if _tsn_gt(highest_acked, tsn):
+                            if chunk.transmitted and _tsn_gt(highest_acked, tsn):
                                 chunk.miss_count += 1
                                 if chunk.miss_count >= FAST_RETRANSMIT_THRESHOLD and len(fast_resend) < 8:
                                     chunk.miss_count = 0
                                     chunk.sent_at = now
                                     chunk.retries += 1
                                     fast_resend.append(chunk)
-                    if len(self._inflight) <= self._effective_bulk_limit():
+                    if len(self._inflight) < self._effective_bulk_limit():
                         self._inflight_space.set()
                 for chunk in fast_resend:
                     await self._send_chunks(self._remote_tag, [chunk.encode()])
@@ -580,6 +586,50 @@ class SctpAssociation:
             return
         await self._send_user_message(stream_id, WEBRTC_BINARY, data)
 
+    async def _transmit_slices(self, stream_id: int, ppid: int, slices: list[bytes]) -> None:
+        # Hold _tx_lock across SSN/TSN assignment and wire emission so fragments of each message
+        # leave in strict ascending TSN order and concurrent streams cannot interleave TSNs.
+        async with self._tx_lock:
+            if self._closed:
+                raise ConnectionError("SCTP association is closed")
+            chunks_to_send: list[_InflightChunk] = []
+            async with self._send_lock:
+                ssn = self._outbound_ssn.get(stream_id, 0)
+                self._outbound_ssn[stream_id] = (ssn + 1) & 0xFFFF
+                now = time.monotonic()
+                rto = self._current_rto()
+                total = len(slices)
+                for idx, part in enumerate(slices):
+                    flags = 0
+                    if idx == 0:
+                        flags |= 0x02  # B-bit
+                    if idx == total - 1:
+                        flags |= 0x01  # E-bit
+                    tsn = self._local_tsn
+                    self._local_tsn = (self._local_tsn + 1) & 0xFFFFFFFF
+                    chunk = _InflightChunk(
+                        tsn=tsn,
+                        stream_id=stream_id,
+                        ssn=ssn,
+                        ppid=ppid,
+                        flags=flags,
+                        payload=part,
+                        sent_at=now,
+                        rto=rto,
+                        transmitted=False,
+                    )
+                    self._inflight[tsn] = chunk
+                    chunks_to_send.append(chunk)
+                if len(self._inflight) >= self._effective_bulk_limit():
+                    self._inflight_space.clear()
+
+            for chunk in chunks_to_send:
+                if self._closed:
+                    break
+                chunk.sent_at = time.monotonic()
+                chunk.transmitted = True
+                await self._send_chunks(self._remote_tag, [chunk.encode()])
+
     async def _send_user_message(self, stream_id: int, ppid: int, data: bytes) -> None:
         if not self.established:
             raise ConnectionError("SCTP association is not open")
@@ -590,11 +640,11 @@ class SctpAssociation:
         if not data:
             slices = [b""]
 
-        # Single-chunk control messages (e.g. p2p.pong, window_update) bypass bulk backpressure
-        # up to CONTROL_INFLIGHT_LIMIT so heartbeats and flow-control never starve behind downloads.
+        # Single-chunk control messages (e.g. p2p.pong, window_update, small JSON replies) bypass
+        # _bulk_lock and bulk backpressure up to CONTROL_INFLIGHT_LIMIT so they never starve behind downloads.
         is_control = len(slices) == 1
-        if not is_control:
-            while len(self._inflight) >= self._effective_bulk_limit() and not self._closed:
+        if is_control:
+            while len(self._inflight) >= CONTROL_INFLIGHT_LIMIT and not self._closed:
                 self._inflight_space.clear()
                 try:
                     await asyncio.wait_for(self._inflight_space.wait(), timeout=0.04)
@@ -602,49 +652,33 @@ class SctpAssociation:
                     pass
             if self._closed:
                 raise ConnectionError("SCTP association is closed")
+            await self._transmit_slices_atomically(stream_id, ppid, slices)
+            return
 
-        chunks_to_send: list[_InflightChunk] = []
-        async with self._send_lock:
-            ssn = self._outbound_ssn.get(stream_id, 0)
-            self._outbound_ssn[stream_id] = (ssn + 1) & 0xFFFF
-            now = time.monotonic()
-            rto = self._current_rto()
-            total = len(slices)
-            for idx, part in enumerate(slices):
-                flags = 0
-                if idx == 0:
-                    flags |= 0x02  # B-bit
-                if idx == total - 1:
-                    flags |= 0x01  # E-bit
-                tsn = self._local_tsn
-                self._local_tsn = (self._local_tsn + 1) & 0xFFFFFFFF
-                chunk = _InflightChunk(
-                    tsn=tsn,
-                    stream_id=stream_id,
-                    ssn=ssn,
-                    ppid=ppid,
-                    flags=flags,
-                    payload=part,
-                    sent_at=now,
-                    rto=rto,
-                )
-                self._inflight[tsn] = chunk
-                chunks_to_send.append(chunk)
-            if len(self._inflight) > self._effective_bulk_limit():
-                self._inflight_space.clear()
-
-        for chunk in chunks_to_send:
-            limit = CONTROL_INFLIGHT_LIMIT if is_control else max(self._effective_bulk_limit(), len(chunks_to_send))
-            while len(self._inflight) > limit and not self._closed:
+        async with self._bulk_lock:
+            needed = len(slices)
+            while not self._closed:
+                limit = max(self._effective_bulk_limit(), needed)
+                if len(self._inflight) + needed <= limit:
+                    break
                 self._inflight_space.clear()
                 try:
                     await asyncio.wait_for(self._inflight_space.wait(), timeout=0.04)
                 except asyncio.TimeoutError:
                     pass
             if self._closed:
-                break
-            chunk.sent_at = time.monotonic()
-            await self._send_chunks(self._remote_tag, [chunk.encode()])
+                raise ConnectionError("SCTP association is closed")
+            await self._transmit_slices_atomically(stream_id, ppid, slices)
+
+    async def _transmit_slices_atomically(self, stream_id: int, ppid: int, slices: list[bytes]) -> None:
+        # Once TSN/SSN assignment starts, complete emission even if the caller HTTP stream cancels
+        # so the ordered SCTP stream never orphans an untransmitted fragment.
+        task = asyncio.create_task(self._transmit_slices(stream_id, ppid, slices))
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
+            raise
 
     async def close(self) -> None:
         if self._closed:

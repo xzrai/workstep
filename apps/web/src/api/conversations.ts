@@ -187,7 +187,29 @@ export const taskDraftApi = {
 
 export type ChatSessionKind = 'ordinary' | 'roundtable'
 
+export interface SessionWorktree {
+  id: string
+  branch: string
+  base_branch: string
+  relative_path: string
+  snapshot: string
+  dirty: boolean
+}
+
+export interface SessionWorktreeStatus {
+  branches: string[]
+  base_branch: string | null
+  worktree: SessionWorktree | null
+}
+
+export interface SessionWorktreeDelete {
+  mode: 'keep' | 'merge'
+  snapshot: string
+  target_branch?: string
+}
+
 export interface ChatSessionSummary {
+  has_worktree?: boolean
   response_review?: ChatResponseReviewConfig
   kind?: ChatSessionKind
   id: string
@@ -543,10 +565,24 @@ export const chatSessionApi = {
       }),
     },
   ),
-  remove: (sessionId: string, projectId: string) =>
+  worktree: (sessionId: string, projectId: string) =>
+    request<SessionWorktreeStatus>(
+      `/chat-sessions/${encodeURIComponent(sessionId)}/worktree?project_id=${encodeURIComponent(projectId)}`,
+    ),
+  createWorktree: (sessionId: string, projectId: string, baseBranch: string, branchName?: string) =>
+    request<SessionWorktreeStatus>(
+      `/chat-sessions/${encodeURIComponent(sessionId)}/worktree?project_id=${encodeURIComponent(projectId)}`,
+      { method: 'POST', body: JSON.stringify({ branch_name: branchName, base_branch: baseBranch }) },
+    ),
+  removeWorktree: (sessionId: string, projectId: string, worktree: SessionWorktreeDelete) =>
+    request<{ deleted: boolean }>(
+      `/chat-sessions/${encodeURIComponent(sessionId)}/worktree/remove?project_id=${encodeURIComponent(projectId)}`,
+      { method: 'POST', body: JSON.stringify(worktree) },
+    ),
+  remove: (sessionId: string, projectId: string, worktree?: SessionWorktreeDelete) =>
     request<{ deleted: boolean }>(
       `/chat-sessions/${encodeURIComponent(sessionId)}?project_id=${encodeURIComponent(projectId)}`,
-      { method: 'DELETE' },
+      { method: 'DELETE', ...(worktree ? { body: JSON.stringify(worktree) } : {}) },
     ),
   fork: (sessionId: string, input: ChatSessionForkInput) =>
     request<ChatSessionDetail>(
@@ -621,12 +657,15 @@ export const chatSessionApi = {
         body: JSON.stringify({ ordered_ids: orderedIds }),
       },
     ),
-  bulkDelete: (projectId: string, sessionIds: string[]) =>
-    request<{ deleted: string[]; skipped: string[] }>(
+  bulkDelete: (projectId: string, sessionIds: string[], worktreeSnapshots?: Record<string, string>) =>
+    request<{ deleted: string[]; skipped: string[]; failures?: Record<string, string> }>(
       `/chat-sessions/bulk-delete?project_id=${encodeURIComponent(projectId)}`,
       {
         method: 'POST',
-        body: JSON.stringify({ session_ids: sessionIds }),
+        body: JSON.stringify({
+          session_ids: sessionIds,
+          ...(worktreeSnapshots ? { worktree_mode: 'force', worktree_snapshots: worktreeSnapshots } : {}),
+        }),
       },
     ),
   quickButtons: (projectId: string) =>

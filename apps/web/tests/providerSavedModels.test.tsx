@@ -323,11 +323,11 @@ test('model discovery selects once across protocols and saves each protocol subs
 })
 
 
-test('provider cards show cached account quotas without clicks and refresh only the selected provider', async () => {
+test('provider cards display cached quotas only after authorization and refresh the selected provider', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
-  const original = { list: providerApi.list, quotas: engineApi.quotas }
+  const original = { list: providerApi.list, quotas: engineApi.quotas, loginStatus: engineApi.loginStatus }
   const type = 'codex-login'
   const provider = (id: string): ProviderInfo => ({
     id, name: id, type, auth_kind: type, auth_credential: 'login', protocol: '',
@@ -340,8 +340,13 @@ test('provider cards show cached account quotas without clicks and refresh only 
     quota: { engine_id: 'codex', primary: { used_percent: 100 - remaining, remaining_percent: remaining, window_duration_mins: 300 } },
   })
   providerApi.list = async () => ({
-    providers: [provider('work'), provider('personal')],
-    types: [{id: type, label: 'Codex', default_protocols: [], auth_credential: 'login', engine_ids: [], quota_engine_id: 'codex'}],
+    providers: [provider('work'), provider('personal'), provider('waiting'), provider('signed-out')],
+    types: [{id: type, label: 'Codex', default_protocols: [], auth_credential: 'login', engine_ids: ['codex'], quota_engine_id: 'codex'}],
+  })
+  engineApi.loginStatus = async (_engine, id) => ({
+    id: id ?? '', phase: id === 'waiting' ? 'waiting_browser' : 'idle',
+    ...(id === 'waiting' ? { verification_code: 'TEST-CODE' } : { authenticated: id !== 'signed-out' }),
+    authorization_url: null, error: null,
   })
   const calls: Array<[boolean, string | undefined]> = []
   let finishRefresh: ((rows: QuotaResult[]) => void) | undefined
@@ -349,7 +354,7 @@ test('provider cards show cached account quotas without clicks and refresh only 
     calls.push([refresh, target?.providerId])
     const entries = refresh
       ? await new Promise<QuotaResult[]>(resolve => { finishRefresh = resolve })
-      : [quota('work', 75), quota('personal', 35)]
+      : [quota('work', 75), quota('personal', 35), quota('waiting', 90), quota('signed-out', 95)]
     return { engines: entries, cached: !refresh, collected_at: timestamp, expires_at: timestamp + 300 }
   }
   try {
@@ -358,6 +363,8 @@ test('provider cards show cached account quotas without clicks and refresh only 
     const meter = (id: string) => quotaRow(id)?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')
     assert.equal(meter('work'), '75')
     assert.equal(meter('personal'), '35')
+    assert.equal(Boolean(quotaRow('waiting')), false)
+    assert.equal(Boolean(quotaRow('signed-out')), false)
     assert.deepEqual(calls, [[false, undefined]])
     assert.ok(Boolean(quotaRow('work').querySelector('time[datetime]')))
     await act(async () => quotaRow('work').querySelector<HTMLButtonElement>('button[data-quota-refresh]')!.click())
@@ -371,6 +378,7 @@ test('provider cards show cached account quotas without clicks and refresh only 
   } finally {
     providerApi.list = original.list
     engineApi.quotas = original.quotas
+    engineApi.loginStatus = original.loginStatus
     await act(async () => root.unmount())
     container.remove()
     await window.happyDOM.close()

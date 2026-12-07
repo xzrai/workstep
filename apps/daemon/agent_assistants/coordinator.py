@@ -843,6 +843,14 @@ class CoordinatorModule:
                     0,
                 )
                 live_event_sequence = 1
+                if prepared["default_handoff"]:
+                    await self._event_journal.arecord(
+                        journal_ref, {"type": "coordinator_handoff", "data": {}}, force=True,
+                    )
+                    await self._publish_message_event(
+                        project_id, task_id, assistant, "coordinator_handoff", {}, live_event_sequence,
+                    )
+                    live_event_sequence += 1
 
                 def make_live_callback(journaled_events: list[dict]):
                     raw_content = ""
@@ -1085,6 +1093,7 @@ class CoordinatorModule:
                         result,
                         journal_snapshot,
                         provider_id=provider_id,
+                        default_handoff=prepared["default_handoff"],
                         project=self._project_manager.get_project_by_id(project_id),
                         project_memory_digest=(
                             prepared["project_memory_digest"]
@@ -1260,9 +1269,12 @@ class CoordinatorModule:
         assistant.started_at = turn.started_at
         assistant.save()
         from types import SimpleNamespace
+        follows_defaults = not (task.coordinator_engine or task.coordinator_provider_id)
         session = (SimpleNamespace(session_id=None, engine_state_json=None, session_provider=None)
                    if turn.execution_scope == "scheduled"
-                   else self._prepare_session(task, turn.engine or "", turn.model))
+                   else self._prepare_session(
+                       task, turn.engine or "", turn.model, defer_engine_switch=follows_defaults,
+                   ))
         engine_state = None
         if session.engine_state_json:
             try:
@@ -1287,7 +1299,11 @@ class CoordinatorModule:
                     Message.run_status.in_(["succeeded", "completed"]),
                 ).exists()
             )
-        if turn.execution_scope != "scheduled" and not switching_provider:
+        default_handoff = (
+            turn.execution_scope != "scheduled" and follows_defaults
+            and (switching_provider or session.engine != turn.engine)
+        )
+        if turn.execution_scope != "scheduled" and not switching_provider and not default_handoff:
             session.session_provider = provider_id
             session.save(only=[CoordinatorSession.session_provider])
         thinking_effort = self._resolve_thinking_effort(task)
@@ -1298,11 +1314,13 @@ class CoordinatorModule:
         ).exists()
         project_memory = load_memory_for_prompt(project.workstep_dir) or ""
         memory_digest = hashlib.sha256(project_memory.encode("utf-8")).hexdigest()
-        resuming = bool(session.session_id and engine is not None and engine.supports_resume)
+        session_id = None if default_handoff else session.session_id
+        resuming = bool(session_id and engine is not None and engine.supports_resume)
         memory_unchanged = resuming and session.project_memory_digest == memory_digest
         prompt, system_prompt, artifacts = assemble_context(
             project, task, turn, root_dir=coordinator_root, separate_instructions=True,
             project_memory=project_memory if not memory_unchanged and (project_memory or resuming) else None,
+            default_handoff=default_handoff,
         )
         source_context = request_source_prompt(user_message, previous_channel=previous_channel)
         if source_context:
@@ -1323,9 +1341,10 @@ class CoordinatorModule:
             "workstep_dir": project.workstep_dir,
             "assistant": assistant,
             "coordinator_root": coordinator_root,
-            "session_id": session.session_id,
-            "engine_state": engine_state,
-            "provider_changed": switching_provider,
+            "session_id": session_id,
+            "engine_state": None if default_handoff else engine_state,
+            "provider_changed": switching_provider and not default_handoff,
+            "default_handoff": default_handoff,
             "fast_model": fast_model,
             "provider_id": provider_id,
             "thinking_effort": thinking_effort,
@@ -1349,7 +1368,7 @@ class CoordinatorModule:
         requested,
         result,
         journal_snapshot,
-        *, project=None, provider_id="", project_memory_digest=None,
+        *, project=None, provider_id="", project_memory_digest=None, default_handoff=False,
     ):
         turn = CoordinatorTurn.get_by_id(turn_id)
         assistant = Message.get_by_id(turn.assistant_message_id)
@@ -1376,6 +1395,11 @@ class CoordinatorModule:
         turn.save()
         if turn.execution_scope == "main":
             session = CoordinatorSession.get_by_id(task_id)
+            if default_handoff:
+                session.engine = turn.engine
+                session.model = turn.model
+                session.engine_state_json = None
+                session.version += 1
             session.session_id = session_id
             session.session_provider = provider_id
             session.project_memory_digest = project_memory_digest if session_id else None
@@ -1532,6 +1556,8 @@ class CoordinatorModule:
         task: Task,
         engine: str,
         model: str | None,
+        *,
+        defer_engine_switch: bool = False,
     ) -> CoordinatorSession:
         session = CoordinatorSession.get_or_none(CoordinatorSession.task == task)
         now = utc_now()
@@ -1545,6 +1571,8 @@ class CoordinatorModule:
                 updated_at=now,
             )
         if session.engine != engine:
+            if defer_engine_switch:
+                return session
             session.engine = engine
             session.model = model
             session.session_id = None

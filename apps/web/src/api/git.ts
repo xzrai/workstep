@@ -2,7 +2,7 @@ import { contentLocale } from '../utils/contentLocale'
 import { request } from './client'
 
 export interface GitFile { path: string; old_path: string | null; index_status: string; worktree_status: string; untracked: boolean; staged: boolean; conflict: boolean; submodule: boolean }
-export interface GitWorktree { id: string; path: string; branch: string | null; head: string; main: boolean; available: boolean; locked: boolean; prunable: boolean }
+export interface GitWorktree { conversation_owned?: boolean; id: string; path: string; branch: string | null; head: string; main: boolean; available: boolean; locked: boolean; prunable: boolean }
 export interface GitRepository { id: string; name: string; common_dir: string; worktrees: GitWorktree[]; projects: { id: string; relative_path: string }[] }
 export interface GitDiscovery { projects: { id: string; name: string; path: string }[]; repositories: GitRepository[]; depth: number; scanned_at: number | null; errors: { path: string; message: string }[] }
 export interface TaskGitWorktree extends GitWorktree { alias: string; repository_id: string; repository_name: string; created_branch?: string | null; relative_path?: string }

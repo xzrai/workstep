@@ -22,7 +22,9 @@ test('clear empties the controlled review input and preserves new edits across r
     const input = container.querySelector<HTMLTextAreaElement>('textarea')!
     assert.equal(clear.textContent, '清除')
     assert.equal(clear.type, 'button')
-    assert.equal(clear.compareDocumentPosition(input) & 4, 4)
+    assert.equal(input.getAttribute('rows'), '6')
+    assert.equal(input.parentElement === clear.parentElement?.parentElement, true)
+    assert.equal(input.compareDocumentPosition(clear) & 4, 4)
     await act(async () => clear.click())
     assert.equal(input.value, '')
     await render()

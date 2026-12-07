@@ -1,13 +1,16 @@
+import type { ReactNode } from 'react'
 import Icon from './Icon'
 import MessageIdPopover from './MessageIdPopover'
 import ProcessTrace from './ProcessTrace'
 import {
   formatConversationDateTime,
   formatDurationBetween,
+  formatExecutionClock,
   toMilliseconds,
 } from '../utils/datetime'
 import { useI18n } from '../i18n'
 import { useUserSettingsStore } from '../stores/userSettingsStore'
+import { useCompactLayout } from '../hooks/useCompactLayout'
 
 /* ══════════════════════════════════════════
    MessageMetaBar — shared LLM message meta row
@@ -56,6 +59,7 @@ export interface MessageMetaBarProps {
   onViewPrompt: (prompt: string) => void
   /** Terminal message status shown as a pill (cancelled/stopped/failed). */
   status?: 'cancelled' | 'stopped' | 'failed'
+  statusBadge?: ReactNode
   onRetryFailedMessage?: () => void
   retryingFailedMessage?: boolean
   onRestartStoppedMessage?: () => void
@@ -98,6 +102,7 @@ export default function MessageMetaBar({
   artifactRound,
   onViewPrompt,
   status,
+  statusBadge,
   onRetryFailedMessage,
   retryingFailedMessage = false,
   onRestartStoppedMessage,
@@ -115,12 +120,14 @@ export default function MessageMetaBar({
 }: MessageMetaBarProps) {
   const { t, locale } = useI18n()
   const openMode = useUserSettingsStore((state) => state.openMode)
+  const compactStatusRow = useCompactLayout(Boolean(statusBadge))
   const eventStartedAt = (events || []).reduce<number | null>((earliest, event) => {
     const timestamp = toMilliseconds(event?.created_at ?? event?.timestamp)
     if (timestamp === null) return earliest
     return earliest === null ? timestamp : Math.min(earliest, timestamp)
   }, null)
   const displayStartedAt = startedAt || createdAt || eventStartedAt
+  const compactClock = compactStatusRow ? formatExecutionClock(displayStartedAt) : ''
   const eventSessionId = (events || []).reduce<string | null>((found, event) => {
     if (found) return found
     const sid = event?.session_id
@@ -214,13 +221,14 @@ export default function MessageMetaBar({
         summaryMeta={(
           <>
           {setReviewCompleteButton}
+          {statusBadge && <span className="message-meta-status-badge" role="status">{statusBadge}</span>}
           <span
             className="message-meta-details"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
             style={{
               marginLeft: 'auto', minWidth: 0,
-              display: 'inline-flex', alignItems: 'center', gap: 8,
+              display: 'inline-flex', alignItems: 'center', gap: compactStatusRow ? 'var(--space-1)' : 8,
             }}
           >
             {status === 'failed' ? (
@@ -332,8 +340,12 @@ export default function MessageMetaBar({
                   minHeight: 24, flexShrink: 0,
                 }}
               >
-                <span className="message-meta-prompt-full">{t('meta.viewPrompt')}</span>
-                <span className="message-meta-prompt-short">{t('flow.prompt')}</span>
+                {compactStatusRow ? <Icon name="file" /> : (
+                  <>
+                    <span className="message-meta-prompt-full">{t('meta.viewPrompt')}</span>
+                    <span className="message-meta-prompt-short">{t('flow.prompt')}</span>
+                  </>
+                )}
               </button>
             )}
             {artifactRound && artifactRound > 0 && (
@@ -345,7 +357,12 @@ export default function MessageMetaBar({
               title={formatConversationDateTime(displayStartedAt, Date.now(), locale)}
               style={{ minHeight: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
             >
-              {formatConversationDateTime(displayStartedAt, Date.now(), locale)}
+              {compactStatusRow ? (
+                <>
+                  <span className="message-meta-clock-full">{compactClock}</span>
+                  <span className="message-meta-clock-short">{compactClock.slice(0, -3)}</span>
+                </>
+              ) : formatConversationDateTime(displayStartedAt, Date.now(), locale)}
             </span>
           </span>
           </>

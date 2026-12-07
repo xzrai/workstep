@@ -25,6 +25,7 @@ async function main() {
     const pages = new Map()
     const tasks = new Set()
     const pageVersions = new WeakMap()
+    const pageSessions = new WeakMap()
     const [initial, ...extraPages] = context.pages()
     await Promise.all(extraPages.map(page => page.close()))
     if (initial) {
@@ -82,17 +83,46 @@ async function main() {
         const result = {}
         switch (operation) {
           case 'frame': {
+            const size = page.viewportSize()
+            const width = args.viewport_width || size.width
+            const height = args.viewport_height || size.height
+            if (width !== size.width || height !== size.height) {
+              await page.setViewportSize({ width, height })
+              pageVersions.set(page, randomUUID())
+            }
             const options = { type: 'jpeg', quality: 65, timeout: 3000, scale: 'css' }
-            let version = pageVersions.get(page)
-            const bytes = await page.screenshot(options).catch(async error => {
-              // Navigation can detach the old page from the screenshot command.
-              if (!error.message.includes('Not attached to an active page') || page.isClosed()) throw error
-              await page.waitForLoadState('domcontentloaded', { timeout: 3000 })
-              version = pageVersions.get(page)
-              return page.screenshot(options)
-            })
-            if (version !== pageVersions.get(page)) throw new Error('Page changed during screenshot')
-            Object.assign(result, viewport, { url: page.url(), frame_version: version, image: bytes.toString('base64') })
+            // Keep history and pixels from the same navigation. A click or
+            // submitted form can finish navigating while a frame is captured.
+            for (let attempt = 0; attempt < 2; attempt++) {
+              const version = pageVersions.get(page)
+              try {
+                let session = pageSessions.get(page)
+                if (!session) {
+                  session = await context.newCDPSession(page)
+                  pageSessions.set(page, session)
+                }
+                const bytes = await page.screenshot(options)
+                const { currentIndex, entries } = await session.send('Page.getNavigationHistory')
+                const title = (await page.title()).trim().slice(0, 512)
+                if (version === pageVersions.get(page)) {
+                  Object.assign(result, { width, height,
+                    url: page.url(), title, frame_version: version, image: bytes.toString('base64'),
+                    can_go_back: currentIndex > 0 && entries[currentIndex - 1].url !== 'about:blank',
+                    can_go_forward: currentIndex + 1 < entries.length,
+                  })
+                  break
+                }
+              } catch (error) {
+                if (page.isClosed() || (error.name !== 'TimeoutError' && !error.message.includes('Not attached to an active page'))) throw error
+              }
+              if (attempt) {
+                await write(id, { transient_frame: true })
+                return
+              }
+              await page.waitForLoadState('domcontentloaded', { timeout: 3000 }).catch(error => {
+                if (page.isClosed() || (error.name !== 'TimeoutError' && !error.message.includes('Not attached to an active page'))) throw error
+              })
+            }
             break
           }
           case 'navigate': {
@@ -104,6 +134,13 @@ async function main() {
             result.url = page.url()
             break
           }
+          case 'back':
+          case 'forward': {
+            const options = { waitUntil: 'domcontentloaded', timeout: 8000 }
+            if (operation === 'back') await page.goBack(options)
+            else await page.goForward(options)
+            break
+          }
           case 'snapshot':
             Object.assign(result, {
               url: page.url(),
@@ -112,7 +149,10 @@ async function main() {
             break
           case 'click':
             if (args.selector) await page.locator(args.selector).click()
-            else await page.mouse.click(args.x * viewport.width, args.y * viewport.height)
+            else {
+              const { width, height } = page.viewportSize()
+              await page.mouse.click(args.x * width, args.y * height)
+            }
             break
           case 'fill':
             await page.locator(args.selector).fill(args.text)
@@ -123,10 +163,12 @@ async function main() {
           case 'key':
             await page.keyboard.press(args.key)
             break
-          case 'scroll':
-            await page.mouse.move(args.x * viewport.width, args.y * viewport.height)
+          case 'scroll': {
+            const { width, height } = page.viewportSize()
+            await page.mouse.move(args.x * width, args.y * height)
             await page.mouse.wheel(args.dx, args.dy)
             break
+          }
           default:
             throw new Error('Unsupported browser action')
         }

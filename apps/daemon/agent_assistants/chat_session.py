@@ -137,6 +137,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             persistence=ChatRowPersistence(),
             event_journal=self._event_journal,
             validate_engine=self._validate_engine,
+            session_cwd_resolver=self._conversation_cwd,
         )
         super().__init__(config, event_bus, project_manager)
         assistant_registry.register(config)
@@ -376,6 +377,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 raise ValueError("Chat session not found")
             if archived and self._digital_person_session_kind(project_id, session_id) in {'main', 'reflection'}:
                 raise ValueError('Digital hub system conversations cannot be archived or deleted')
+            from services.chat_worktree import guard_worktree_change
+            guard_worktree_change(project_id, session_id)
             if archived:
                 active = ("queued", "running", "stopping")
                 if any(
@@ -405,6 +408,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                     and summary["message_count"] == 0
                     and summary.get("source") != "channel"
                     and not row.parent_session_id
+                    and not row.worktree_json
                 ):
                     self.delete_session(project_id, session_id)
                     summary.update(archived=False, archived_at=None, deleted=True)
@@ -710,6 +714,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 raise ValueError("Chat session not found")
             if self._digital_person_session_kind(project_id, session_id) in {'main', 'reflection'}:
                 raise ValueError('Digital hub system conversations cannot be archived or deleted')
+            if row.worktree_json:
+                raise ValueError("Review the Worktree before deleting the session.")
             from .roundtable_store import guard_lifecycle, purge_native_directory
             guard_lifecycle(row)
             roundtable = row.kind == "roundtable"
@@ -772,7 +778,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 continue
             with self._project_ctx(project_id):
                 row = ChatSession.get_or_none(ChatSession.id == session_id)
-                if row is None:
+                if row is None or row.worktree_json:
                     skipped.append(session_id)
                     continue
                 if ChatMessage.select().where(
@@ -861,6 +867,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             **channel_session_source(row.id, row.title),
             "archived": bool(row.archived),
             "archived_at": _iso(row.archived_at),
+            "has_worktree": bool(row.worktree_json),
             "engine": row.engine,
             "model": row.model,
             "fast_model": row.fast_model,
@@ -968,6 +975,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
     ) -> ChatAccepted:
         if not session_id:
             raise ValueError("Chat session id is required")
+        from services.chat_worktree import guard_worktree_change
+        guard_worktree_change(project_id, session_id)
         requested_permission_mode = permission_mode
         permission_mode = (permission_mode or "").strip()
         if permission_mode and not is_valid_permission_mode(permission_mode):
@@ -1551,8 +1560,15 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             and project and is_default_workspace(project)
         )
 
+    def _conversation_cwd(self, session):
+        worktree = session.extra.get("worktree_context")
+        return str(worktree[0]) if worktree else self._cwd(session.project_id)
+
     async def _prepare_turn_context(self, session):
         await super()._prepare_turn_context(session)
+        if self._config.name == "chat_session" and self._project_manager:
+            from services.chat_worktree import prepare_execution
+            await prepare_execution(self._project_manager, session)
         turn_state = self._turn_states.get(session.extra.get('current_turn_id'), {})
         turn_state.pop('session_retention_key', None)
         if self._config.name == 'chat_session' and self._project_manager is not None:

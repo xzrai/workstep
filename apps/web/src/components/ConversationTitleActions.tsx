@@ -4,7 +4,7 @@ import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissi
 import { useI18n } from '../i18n'
 import Button from './Button'
 import ChatSessionLinkButton from './ChatSessionLinkButton'
-import ProjectGitButton from './git/ProjectGitButton'
+import ConversationWorktreeActions from './git/ConversationWorktreeActions'
 import Icon from './Icon'
 import MobileSheet from './MobileSheet'
 import OpenLocationButton from './OpenLocationButton'
@@ -30,7 +30,7 @@ export default function ConversationTitleActions({ project, sessionId, creating,
     </Button>}
     {can('file.read') && <div className="conversation-title-location"><OpenLocationButton activeProject={project} t={t}
       buttonIcon={<Icon name="house" />} /></div>}
-    <ProjectGitButton project={project} />
+    <ConversationWorktreeActions key={sessionId} project={project} sessionId={sessionId} />
     {canOpenSettings && <Button size="sm" aria-label={t('nav.settings')} onClick={() => { setOverflow(false); onSettings() }}>
       <Icon name="settings" /><span>{t('nav.settings')}</span>
     </Button>}

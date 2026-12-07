@@ -105,6 +105,14 @@ export const jaJP: Messages = {
     restoreBeforeLoad: "元に戻す",
     roleNameTooLong: "ロール名が40文字を超えています。ロールセンターで短くしてください。",
 
+    importTeam: "専門家チームを追加",
+    importTeamModelRequest: "専門家チームを導入しました。新しいメンバー：{members}。テスト済みモデルと能力の説明を調べ、各メンバーの担当に合うエンジン、モデル、プロバイダーを選択して保存してください。他のメンバーの設定は保持してください。今回はモデル設定のみで、業務タスクは開始しないでください。",
+    configureTeamModels: "メンバーのモデルを設定",
+    configureTeamModelsQuestion: "調整役が担当に合うモデルを選択しますか？",
+    skipTeamModelConfiguration: "今は設定しない",
+    teamAlreadyImported: "この専門家チームは追加済みです",
+    memberLimitReached: "メンバーは最大12人です。チームまたは既存のメンバーを調整してください。",
+    teamPromptTooLong: "メンバーのプロンプトが合計200000文字を超えています。ロールセンターで短くしてください。",
     addMember: "メンバーを追加",
     memberName: "メンバー名",
     deleteMember: "メンバーを削除",
@@ -258,6 +266,8 @@ export const jaJP: Messages = {
   },
   projectConnection: zhCN.projectConnection,
   engineLogin: {
+    quotaStart: 'クレジットアカウントにログイン', quotaBrowserUnavailable: '先にローカルブラウザーコンポーネントをインストールしてください',
+    quotaLocalRequired: 'エンジンをインストールしたパソコンで WorkStep を開き、クレジットアカウントにログインしてください。',
     "waitingBrowser": "ブラウザの認可を待つ",
     "deviceCode": "認可ページにこのコードを入力します",
     "title": "アカウントへのログイン",
@@ -1441,6 +1451,10 @@ export const jaJP: Messages = {
     "next": "次へ"
   },
   voiceModel: {
+    "download": "取得",
+    "use": "使用",
+    "pauseShort": "一時停止",
+    "resumeShort": "再開",
     "source": "モデルダウンロードソース",
     "china": "中国ミラー(HF-Mirror)",
     "custom": "カスタムミラー",
@@ -2323,6 +2337,20 @@ export const jaJP: Messages = {
     }
   },
   git: {
+    sessionWorktreeMenu: "Git menu",
+    sessionWorktreeCreate: "Create Worktree",
+    sessionWorktreeCreated: "Created",
+    sessionWorktreeBranch: "Branch name",
+    sessionWorktreeBase: "Base branch",
+    sessionWorktreeMergeTarget: "Merge into",
+    sessionWorktreeRemove: "Delete Worktree",
+    sessionWorktreeMergeDelete: "Merge and delete",
+    sessionWorktreeKeepBranch: "Delete without merging",
+    sessionWorktreeDirty: "Resolve uncommitted Worktree changes before deleting.",
+    sessionWorktreeForceWarning: "Force-delete {count} Worktrees and their local branches, discarding uncommitted changes and unmerged commits.",
+    sessionWorktreeBound: "Has Worktree",
+    sessionWorktreeDeleteFailed: "{count} conversations were not deleted.",
+    sessionWorktreeKeepHint: "Unmerged branches are kept when skipping the merge.",
     forceSync: 'リモートブランチと強制同期',
     forceSyncConfirm: 'ローカルブランチ {branch} を {upstream} の最新コミットにリセットしますか？ステージ済みの変更と追跡中のファイルの変更は失われ、ローカルにのみ存在するコミットはこのブランチから外れます。リモートのファイルとパスが競合する未追跡の内容も上書きされます。',
     discardSelected: '批量撤销文件修改',
@@ -2633,6 +2661,11 @@ export const jaJP: Messages = {
     "unknownError": "不明なエラー"
   },
   browserPanel: {
+    tabs: "タブ",
+    newTab: "新しいタブ",
+    closeTab: "タブを閉じる",
+    back: "戻る",
+    forward: "進む",
     tabReclaimed: "リソースを解放するため、このタブを閉じました。アドレスを入力して開き直してください。",
     tabLimit: "ブラウザーのタブが上限に達しました。",
     popup: "ポップアップで開く",
@@ -2886,6 +2919,7 @@ export const jaJP: Messages = {
       "codex": "Codex CLI",
       "hermes": "Hermes",
       "opencode": "OpenCode",
+      "codebuddy": "CodeBuddy",
       "cursor": "Cursor",
       "qoder_sdk": "Qoder Agent SDK",
       "openclaw": "OpenClaw",
@@ -2901,6 +2935,7 @@ export const jaJP: Messages = {
       "codex": "OpenAI 公式コーディング CLI",
       "hermes": "Hermes ACP 実行エンジン",
       "opencode": "OpenCode ACP 実行エンジン",
+      "codebuddy": "Tencent WorkBuddy Code ACP 実行エンジン",
       "cursor": "Cursor 公式 SDK 実行エンジン",
       "qoder_sdk": "Qoder 公式 Agent SDK（qodercli を内蔵駆動）",
       "openclaw": "OpenClaw ローカル実行エンジン",
@@ -4152,6 +4187,8 @@ export const jaJP: Messages = {
     "protocolChat": "OpenAI Chat Completions",
     "protocols": "APIプロトコル",
     "protocolsHint": "1つ以上のプロトコルを選択し、エンジンが必要とするURLを入力します。 Anthropic Messagesは追加する必要はありません /v1 モデルリストには /models 最初は試しに /v1/models.",
+    "apiProviders": "API プロバイダー",
+    "engineAccounts": "エンジンアカウント",
     "protocolsRequired": "少なくとも1つのAPIプロトコルを選択します",
     "baseUrl": "API URL",
     "baseUrlPlaceholder": "https://api.example.com/v1",
@@ -4532,6 +4569,8 @@ export const jaJP: Messages = {
     projectNameWhitespace: 'プロジェクト名に空白文字（スペース、タブなど）は使用できません',
   },
   taskDetail: {
+    coordinatorHandoffRunning: 'コンテキストを引き継ぎ中',
+    coordinatorHandoffCompleted: 'コンテキストを引き継ぎ済み',
     renameTitleHint: '双击修改任务名',
     taskTitle: '任务名',
     titleRequired: '任务名不能为空',
@@ -4967,7 +5006,7 @@ export const jaJP: Messages = {
       "generateHint": "共有リンクを生成すると、他のデバイスがこのプロジェクトをインポートできます。"
     }
   },
-  chatResponseReview: {"roundLabel": "レビュー第{round}ラウンド", "engineRequired": "エンジンを選択してください", "roundsInvalid": "0～{max} の整数を入力してください", "title": "自動レビュー", "short": "レビュー", "enable": "自動レビューを有効化", "requirements": "レビュー要件", "rounds": "レビュー回数", "unlimited": "無制限", "more": "レビュー回数を増やす", "fewer": "レビュー回数を減らす", "resultPassed": "合格", "resultRejected": "不合格", "failed": "レビューに失敗", "stopped": "レビューを停止しました", "running": "レビュー中", "revising": "修正中", "revisionFailed": "修正に失敗"},
+  chatResponseReview: {"roundLabel": "レビュー第{round}ラウンド", "engineRequired": "エンジンを選択してください", "roundsInvalid": "0～{max} の整数を入力してください", "title": "自動レビュー", "short": "レビュー", "enable": "自動レビューを有効化", "requirements": "レビュー要件", "rounds": "レビュー回数", "unlimited": "無制限", "resultPassed": "合格", "resultRejected": "不合格", "failed": "レビューに失敗", "stopped": "レビューを停止しました", "running": "レビュー中", "revising": "修正中", "revisionFailed": "修正に失敗", "defaultRequirements": "回答が正確かつ完全で、ユーザーの要件を満たしているか確認してください。"},
   chatSession: {
     welcome: '{project} で何を実現したいですか？',
     ordinaryTabShort: '普通',

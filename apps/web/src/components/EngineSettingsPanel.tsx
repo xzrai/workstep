@@ -459,6 +459,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                     }}>{control}</EngineLoginControl>
                 )
                 const showLogin = engine.installed && engine.supports_login && !resolveEngineProvider(engine.id)
+                const standaloneLogin = showLogin && !engine.config?.fields.some(field => field.key === 'provider_id')
                 const onboardingCompatible = Boolean(
                   focusTarget === 'execution-engine'
                   && preferredProviderProtocol
@@ -558,7 +559,13 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                   </div>
                   </div>
                   <div className="engine-settings-card-details" hidden={!isExpanded}>
-                  {showLogin && !engine.config?.fields.some(field => field.key === 'provider_id') && loginControl()}
+                  {engine.installed && engine.supports_quota_login ? (
+                    <div className="engine-settings-account-logins">
+                      {standaloneLogin && loginControl()}
+                      <EngineLoginControl engineId={engine.id} quota active={!hidden && isExpanded}
+                        onAuthenticated={() => onConfigurationChanged?.()} />
+                    </div>
+                  ) : standaloneLogin && loginControl()}
                   {engine.config && (
                     <EngineConfigForm
                       ref={(el) => { engineFormRefs.current[engine.id] = el }}

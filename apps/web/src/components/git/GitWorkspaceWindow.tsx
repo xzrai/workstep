@@ -7,7 +7,7 @@ import ResizablePanel from '../ResizablePanel'
 import Button from '../Button'
 import Icon from '../Icon'
 
-export default function GitWorkspaceWindow({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+export default function GitWorkspaceWindow({ projectId, initialWorktreeId, onClose }: { projectId: string; initialWorktreeId?: string; onClose: () => void }) {
   const { t } = useI18n()
   const panel = useRef<HTMLDivElement>(null)
   useOverlay(true, onClose, panel, false)
@@ -17,7 +17,7 @@ export default function GitWorkspaceWindow({ projectId, onClose }: { projectId: 
         <Icon name="git-fork" size={16} /><strong>{t('git.title')}</strong>
         <Button variant="icon" className="git-window-close" aria-label={t('common.close')} onClick={onClose}><Icon name="x" size={16} /></Button>
       </header>
-      <div className="git-window-content"><GitWorkspace embeddedProjectId={projectId} /></div>
+      <div className="git-window-content"><GitWorkspace embeddedProjectId={projectId} initialWorktreeId={initialWorktreeId} /></div>
     </ResizablePanel>
   </div>, document.body)
 }

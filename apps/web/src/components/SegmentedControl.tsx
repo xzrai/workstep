@@ -10,6 +10,7 @@ interface SegmentedControlProps<T extends string> {
   value: T
   options: readonly SegmentedOption<T>[]
   onChange: (value: T) => void
+  disabled?: boolean
   style?: CSSProperties
 }
 
@@ -18,6 +19,7 @@ export default function SegmentedControl<T extends string>({
   value,
   options,
   onChange,
+  disabled,
   style,
 }: SegmentedControlProps<T>) {
   return (
@@ -33,6 +35,8 @@ export default function SegmentedControl<T extends string>({
           <button
             key={option.value}
             type="button"
+            value={option.value}
+            disabled={disabled}
             aria-pressed={selected}
             className={selected ? 'is-selected' : undefined}
             onClick={() => onChange(option.value)}

@@ -368,6 +368,7 @@ class TurnEventJournal:
         commentary_item: dict[str, Any] | None = None
         commentary_source_id = None
         answer_started = False
+        coordinator_handoff = False
         tool_ids: set[str] = set()
         edited_files = EditedFilePaths()
         summary_events: list[dict[str, Any]] = []
@@ -431,6 +432,8 @@ class TurnEventJournal:
                     "data": data,
                     "timestamp": event.get("timestamp"),
                 }
+            elif event_type == "coordinator_handoff":
+                coordinator_handoff = True
             elif event_type in _SUMMARY_EVENT_TYPES:
                 summary_events.append({
                     "type": event_type,
@@ -447,6 +450,8 @@ class TurnEventJournal:
             "tool_count": len(tool_ids),
             "edited_files": edited_files.paths(),
         }
+        if coordinator_handoff:
+            summary["coordinator_handoff"] = True
         if output_rate.last_sample is not None:
             summary["output_rate_sample"] = output_rate.last_sample
         # Visible commentary is a history projection, not a length-limited thought preview.

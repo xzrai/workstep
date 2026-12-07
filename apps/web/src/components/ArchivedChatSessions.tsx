@@ -9,6 +9,9 @@ import { useChatListStore, useChatSessionStore } from '../stores/chatSessionStor
 import { useRecentVisitsStore } from '../stores/recentVisitsStore'
 import Button from './Button'
 import ConfirmDialog from './ConfirmDialog'
+import Icon from './Icon'
+import { ConversationWorktreeDeleteDialog } from './git/ConversationWorktreeActions'
+import type { SessionWorktreeDelete, SessionWorktreeStatus } from '../api/conversations'
 import Input from './Input'
 import ResizablePanel from './ResizablePanel'
 import { formatConversationDateTime } from '../utils/datetime'
@@ -24,6 +27,28 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [deleteIds, setDeleteIds] = useState<string[]>([])
+  const [worktreeStates, setWorktreeStates] = useState<Record<string, SessionWorktreeStatus>>({})
+  const [bulkConfirmed, setBulkConfirmed] = useState(false)
+  const singleWorktree = !bulkConfirmed && deleteIds.length === 1 ? worktreeStates[deleteIds[0]] : null
+  const worktreeCount = Object.values(worktreeStates).filter(state => state.worktree).length
+
+  async function beginDelete(ids: string[], bulk: boolean) {
+    if (busy || !ids.length) return
+    setBusy(true)
+    setError('')
+    try {
+      const bound = sessions.filter(session => session.has_worktree && ids.includes(session.id))
+      const records = await Promise.all(bound.map(async session =>
+        [session.id, await chatSessionApi.worktree(session.id, projectId)] as const))
+      setWorktreeStates(Object.fromEntries(records))
+      setBulkConfirmed(bulk)
+      setDeleteIds(ids)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('chatSession.deleteFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     let live = true
@@ -64,18 +89,25 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
     }
   }
 
-  const remove = async () => {
+  const remove = async (options?: SessionWorktreeDelete) => {
     if (busy || !deleteIds.length) return
     setBusy(true)
     setError('')
     try {
-      const result = await chatSessionApi.bulkDelete(projectId, deleteIds)
+      const snapshots = Object.fromEntries(Object.entries(worktreeStates).flatMap(([id, state]) =>
+        state.worktree ? [[id, state.worktree.snapshot]] : []))
+      const result = options
+        ? await chatSessionApi.remove(deleteIds[0], projectId, options).then(() => ({ deleted: deleteIds, skipped: [], failures: undefined }))
+        : await chatSessionApi.bulkDelete(projectId, deleteIds, bulkConfirmed && worktreeCount ? snapshots : undefined)
       useRecentVisitsStore.getState().removeSessions(projectId, result.deleted)
       const deleted = new Set(result.deleted)
       setSessions((current) => current.filter((session) => !deleted.has(session.id)))
       setSelected((current) => new Set([...current].filter((id) => !deleted.has(id))))
       result.deleted.forEach((id) => useChatSessionStore.getState().resetSession(id))
-      if (result.skipped.length) setError(t('chatSession.archiveSkipped', { count: result.skipped.length }))
+      if (result.skipped.length) {
+        const failures = result.failures ? Object.values(result.failures) : []
+        setError([t(result.failures ? 'git.sessionWorktreeDeleteFailed' : 'chatSession.archiveSkipped', { count: result.skipped.length }), ...failures].join(' '))
+      }
       setDeleteIds([])
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('chatSession.deleteFailed'))
@@ -104,7 +136,7 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
       <Button variant="ghost" disabled={!selected.size || busy} loading={busy}
         onClick={() => void restore([...selected])}>{t('chatSession.restoreSelected')}</Button>
       <Button variant="ghost" disabled={!selected.size || busy}
-        onClick={() => setDeleteIds([...selected])}>{t('chatSession.deleteSelected')}</Button>
+        onClick={() => void beginDelete([...selected], true)}>{t('chatSession.deleteSelected')}</Button>
     </div>
     {error && <div role="alert" style={{ color: 'var(--danger)' }}>{localizeErrorDisplay(error)}</div>}
     {loading ? <div>{t('common.loading')}</div> : visible.length === 0 ? (
@@ -121,7 +153,7 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
       <button type="button" className="archived-session-open" aria-expanded={previewId === session.id}
         onClick={() => setPreviewId((current) => current === session.id ? null : session.id)}>
         <div className="archived-session-heading">
-          <div className="archived-session-title" title={session.title}>{session.title}</div>
+          <div className="archived-session-title" title={session.title}>{session.title}</div>{session.has_worktree && <small>{t('git.sessionWorktreeBound')}</small>}
         </div>
         {session.preview && <div className="archived-session-description">
           <span className="archived-session-summary">{session.preview}</span>
@@ -137,7 +169,7 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
           <ChatSessionSourceBadge source={session.source} platform={session.channel_platform} botName={session.channel_name} conversationType={session.channel_conversation_type} peerName={session.channel_peer_name} />
         </span>
       <Button variant="ghost" size="sm" disabled={busy} onClick={() => void restore([session.id])}>{t('chatSession.restore')}</Button>
-      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDeleteIds([session.id])}>{t('common.delete')}</Button>
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => void beginDelete([session.id], false)}><Icon name="trash" size={14} />{t('common.delete')}</Button>
       </div>
       </div>
 
@@ -146,10 +178,14 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
           projectId={projectId} sessionId={session.id} title={session.title} /></div>
         : <ArchivedChatPreview key={`${projectId}:${session.id}`} projectId={projectId} sessionId={session.id} />)}
     </div>)}
-    <ConfirmDialog open={deleteIds.length > 0} title={t('chatSession.deleteTitle')}
+    <ConfirmDialog open={deleteIds.length > 0 && !singleWorktree?.worktree} title={t('chatSession.deleteTitle')}
       message={t('chatSession.archiveDeleteMessage', { count: deleteIds.length })}
       confirmText={t('chatSession.deleteConfirm')} danger loading={busy}
-      onConfirm={() => void remove()} onCancel={() => { if (!busy) setDeleteIds([]) }} />
+      onConfirm={() => void remove()} onCancel={() => { if (!busy) setDeleteIds([]) }}>
+      {bulkConfirmed && worktreeCount > 0 && <p>{t('git.sessionWorktreeForceWarning', { count: worktreeCount })}</p>}
+    </ConfirmDialog>
+    {singleWorktree?.worktree && <ConversationWorktreeDeleteDialog status={singleWorktree} title={t('chatSession.deleteTitle')}
+      saving={busy} error={error} onCancel={() => { if (!busy) setDeleteIds([]) }} onDelete={options => void remove(options)} />}
   </div>
 }
 

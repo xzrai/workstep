@@ -15,9 +15,12 @@ router = APIRouter(prefix='/browser/panel')
 
 class PanelAction(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    operation: Literal['frame', 'take', 'release', 'clear', 'navigate', 'click', 'scroll', 'text', 'key']
+    operation: Literal['frame', 'take', 'release', 'clear', 'new_tab', 'close_tab', 'navigate', 'back', 'forward', 'click', 'scroll', 'text', 'key']
     project: str = Field(default='', max_length=128)
     session: str = Field(default='', max_length=256)
+    tab_id: str = Field(default='', pattern=r'^(?:[a-f0-9]{32})?$')
+    viewport_width: int | None = Field(default=None, ge=240, le=1920)
+    viewport_height: int | None = Field(default=None, ge=160, le=1800)
     frame_version: str = Field(default='', max_length=64)
     viewer: str = Field(pattern=r'^[a-zA-Z0-9-]{16,64}$')
     url: str = Field(default='', max_length=4096)
@@ -87,8 +90,8 @@ async def panel_action(body: PanelAction, request: Request, response: Response):
     response.headers['Cache-Control'] = 'no-store'
     try:
         return await browser_panel.view(
-            body.operation, body.model_dump(exclude={'operation', 'viewer', 'project', 'session'}),
-            body.viewer, scope=scope,
+            body.operation, body.model_dump(exclude={'operation', 'viewer', 'project', 'session', 'tab_id'}),
+            body.viewer, scope=scope, tab_id=body.tab_id,
         )
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc

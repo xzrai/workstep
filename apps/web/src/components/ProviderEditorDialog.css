@@ -2,6 +2,8 @@
 .provider-editor-panel { width: 560px; max-width: calc(100vw - 48px); }
 .provider-editor-header { padding: 16px 20px; }
 .provider-editor-body { padding: 18px 20px 20px; }
+.provider-editor-categories { margin-bottom: 12px; }
+.provider-editor-categories > button { justify-content: center; text-align: center; }
 .provider-editor-control { width: 100%; height: 32px; }
 .provider-editor-hint { margin-top: 6px; font-size: 12px; opacity: .65; }
 .provider-editor-key-row { display: flex; align-items: center; gap: 8px; }

@@ -5,7 +5,8 @@ export interface DigitalBrowserStatus {
 }
 export type BrowserPanelKey = 'Enter' | 'Tab' | 'Shift+Tab' | 'Backspace' | 'Delete' | 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'
 export type BrowserPanelAction =
-  | {operation: 'frame' | 'take' | 'release' | 'clear'}
+  | {operation: 'frame'; viewport_width?: number; viewport_height?: number}
+  | {operation: 'take' | 'release' | 'clear' | 'new_tab' | 'close_tab' | 'back' | 'forward'}
   | {operation: 'navigate'; url: string}
   | {operation: 'click'; x: number; y: number; frame_version?: string}
   | {operation: 'scroll'; x: number; y: number; dx: number; dy: number; frame_version?: string}
@@ -14,21 +15,28 @@ export type BrowserPanelAction =
 export interface BrowserPanelScope {
   project: string
   session: string
+  tab_id?: string
 }
 export interface BrowserPanelFrame {
   url?: string
+  tab_id?: string
+  tabs?: { id: string; label: string; title?: string }[]
+  can_go_back?: boolean
+  can_go_forward?: boolean
   image?: string
   available?: boolean
   controlling?: boolean
   resource_limit?: boolean
   tab_reclaimed?: boolean
   tab_limit?: boolean
+  adaptive_viewport?: boolean
+  frame_pending?: boolean
   frame_version?: string
 }
 export const digitalBrowserApi={
-  panel: (viewer: string, scope: BrowserPanelScope, action: BrowserPanelAction, keepalive = false) =>
+  panel: (viewer: string, { tab_id, ...scope }: BrowserPanelScope, action: BrowserPanelAction, keepalive = false) =>
     request<BrowserPanelFrame>('/digital-person/browser/panel', {
-      method: 'POST', keepalive, body: JSON.stringify({ viewer, ...scope, ...action }),
+      method: 'POST', keepalive, body: JSON.stringify({ viewer, ...scope, tab_id: tab_id || undefined, ...action }),
     }),
   status:()=>request<DigitalBrowserStatus>('/digital-person/browser'),
   install:()=>request<DigitalBrowserStatus>('/digital-person/browser/install',{method:'POST'}),

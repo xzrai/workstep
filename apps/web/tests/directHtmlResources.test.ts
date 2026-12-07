@@ -120,3 +120,61 @@ for (const source of ['html', 'css']) test(`independent ${source} resources down
     else assert.equal((html.match(/background:url\("data:image/g)||[]).length,12)
   }finally{release();resources.dispose();globalThis.fetch=previous;await window.happyDOM.close()}
 })
+
+test('direct HTML omits non-HTML assets from preview registry and prefetches CSS url assets concurrently', async () => {
+  const { window } = installDomEnvironment()
+  const previous = globalThis.fetch
+  const root = 'http://localhost/api/fs/html-resource/project/ticket/'
+  let cssAssetActive = 0
+  let cssAssetMaxActive = 0
+  let releaseCssAssets!: () => void
+  const cssAssetGate = new Promise<void>(resolve => { releaseCssAssets = resolve })
+
+  globalThis.fetch = async input => {
+    const url = new URL(String(input))
+    const rel = url.pathname.slice(new URL(root).pathname.length)
+    if (rel === 'index.html') {
+      return new Response('<link rel="stylesheet" href="styles.css"><script src="app.js"></script><img src="hero.png"><iframe src="child.html"></iframe>', { headers: { 'content-type': 'text/html' } })
+    }
+    if (rel === 'styles.css') {
+      return new Response('.a{background:url(a.png)}.b{background:url(b.png)}.c{background:url(c.png)}', { headers: { 'content-type': 'text/css' } })
+    }
+    if (rel === 'app.js') {
+      return new Response('window.__appReady = true', { headers: { 'content-type': 'text/javascript' } })
+    }
+    if (rel === 'child.html') {
+      return new Response('<p>child</p>', { headers: { 'content-type': 'text/html' } })
+    }
+    if (rel === 'a.png' || rel === 'b.png' || rel === 'c.png') {
+      cssAssetActive++
+      cssAssetMaxActive = Math.max(cssAssetMaxActive, cssAssetActive)
+      if (cssAssetActive === 3) releaseCssAssets()
+      await cssAssetGate
+      cssAssetActive--
+      return new Response('png-' + rel, { headers: { 'content-type': 'image/png' } })
+    }
+    return new Response('png-hero', { headers: { 'content-type': 'image/png' } })
+  }
+
+  const resources = new DirectHtmlResources(root)
+  try {
+    const html = await Promise.race([
+      resources.document(root + 'index.html'),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('CSS asset prefetch deadlocked (serial fetch)')), 500)),
+    ])
+    assert.equal(cssAssetMaxActive, 3)
+    const registryMatch = html.match(/window\.__workstepPreviewResources=(\{.*?\});<\/script>/)
+    assert.ok(registryMatch, 'expected __workstepPreviewResources registry script')
+    const registry = JSON.parse(registryMatch[1]) as Record<string, string>
+    assert.ok(registry[root + 'child.html']?.startsWith('data:text/html;base64,'))
+    assert.equal(registry[root + 'app.js'], undefined)
+    assert.equal(registry[root + 'hero.png'], undefined)
+    assert.equal(registry[root + 'styles.css'], undefined)
+    assert.equal(registry[root + 'a.png'], undefined)
+  } finally {
+    releaseCssAssets?.()
+    resources.dispose()
+    globalThis.fetch = previous
+    await window.happyDOM.close()
+  }
+})

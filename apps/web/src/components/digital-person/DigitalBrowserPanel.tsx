@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '../../i18n'
 import { digitalBrowserApi, type BrowserPanelAction, type BrowserPanelKey, type BrowserPanelFrame, type BrowserPanelScope } from '../../api/digitalPersonBrowser'
@@ -20,9 +20,21 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
   const { t } = useI18n()
   const compact = useCompactLayout()
   const sidebar = useRef<HTMLElement>(null)
+  const [dockWidth, setDockWidth] = useState<number>()
+  const resize = useRef<{ pointerId: number; x: number; width: number; max: number } | null>(null)
+  const [resizing, setResizing] = useState(false)
+  useEffect(() => {
+    if (compact || popup) {
+      resize.current = null
+      setResizing(false)
+    }
+  }, [compact, popup])
   const dialog = useRef<HTMLDivElement>(null)
+  const tabList = useRef<HTMLDivElement>(null)
   const modeButton = useRef<HTMLButtonElement>(null)
   const [viewer] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''))
+  const panelId = useId()
+  const tabId = useRef('')
   const [frame, setFrame] = useState<BrowserPanelFrame>({})
   const [address, setAddress] = useState('')
   const [busy, setBusy] = useState(false)
@@ -35,6 +47,9 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
   const requestGeneration = useRef(0)
   const touchStart = useRef<{ x: number; y: number; frame_version?: string } | null>(null)
   const surface = useRef<HTMLImageElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
+  const supportsViewport = useRef(false)
+  supportsViewport.current = Boolean(frame.adaptive_viewport)
   const keyboard = useRef<HTMLTextAreaElement>(null)
   const composing = useRef(false)
   const pendingInput = useRef(Promise.resolve())
@@ -46,6 +61,19 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
   useOverlay(compact && !popup, onClose, sidebar)
   useOverlay(popup, onClose, dialog, compact, true, modeButton)
 
+  function frameAction(): BrowserPanelAction {
+    const element = viewport.current
+    if (!supportsViewport.current || !element || !control.current || resize.current) return { operation: 'frame' }
+    const { clientWidth: width, clientHeight: height } = element
+    if (width < 240 || height < 160) return { operation: 'frame' }
+    const scale = Math.min(1, 1920 / width, 1800 / height)
+    return {
+      operation: 'frame',
+      viewport_width: Math.max(240, Math.floor(width * scale)),
+      viewport_height: Math.max(160, Math.floor(height * scale)),
+    }
+  }
+
   useEffect(() => {
     mounted.current = true
     let active = true
@@ -54,9 +82,13 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
       if (!document.hidden && !inFlight.current) {
         const generation = requestGeneration.current
         try {
-          const next = await digitalBrowserApi.panel(viewer, { project, session }, { operation: 'frame' })
+          const next = await digitalBrowserApi.panel(viewer, { project, session, tab_id: tabId.current }, frameAction())
           if (active && generation === requestGeneration.current) {
-            setFrame(next)
+            if (tabId.current && next.tabs && !next.tabs.some(tab => tab.id === tabId.current)) {
+              tabId.current = ''
+              setAddress('')
+            }
+            setFrame(current => next.frame_pending && current.image ? { ...current, ...next } : next)
             setConnected(true)
           }
         } catch {
@@ -70,11 +102,11 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
       active = false
       mounted.current = false
       clearTimeout(clock)
-      void digitalBrowserApi.panel(viewer, { project, session }, { operation: 'release' }, true).catch(() => {})
+      void digitalBrowserApi.panel(viewer, { project, session, tab_id: tabId.current }, { operation: 'release' }, true).catch(() => {})
     }
   }, [viewer, project, session])
 
-  async function act(action: BrowserPanelAction) {
+  async function act(action: BrowserPanelAction, target = tabId.current) {
     if (inFlight.current) return false
     requestGeneration.current++
     inFlight.current = true
@@ -82,7 +114,21 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
     setError('')
     setNote('')
     try {
-      await digitalBrowserApi.panel(viewer, { project, session }, action)
+      const result = await digitalBrowserApi.panel(viewer, { project, session, tab_id: target }, action)
+      const remainingTabs = result.tabs?.filter(tab => tab.id !== target)
+      const nextTab = action.operation === 'clear' ? ''
+        : action.operation === 'new_tab' ? result.tab_id ?? tabId.current
+          : action.operation === 'close_tab' && target === tabId.current
+            ? remainingTabs?.[selectedTab]?.id ?? remainingTabs?.at(-1)?.id ?? ''
+            : tabId.current
+      if (nextTab !== tabId.current || (action.operation === 'close_tab' && target === tabId.current)) {
+        if (action.operation === 'new_tab') await releaseTab()
+        tabId.current = nextTab
+        setAddress('')
+        setFrame({ tabs: result.tabs })
+      } else if (action.operation === 'close_tab') {
+        setFrame(current => ({ ...current, tabs: result.tabs }))
+      }
       if (action.operation === 'clear') {
         setAddress('')
         setSettings(false)
@@ -90,7 +136,8 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
         setNote(t('browserPanel.cleared'))
       }
       try {
-        setFrame(await digitalBrowserApi.panel(viewer, { project, session }, { operation: 'frame' }))
+        const next = await digitalBrowserApi.panel(viewer, { project, session, tab_id: tabId.current }, frameAction())
+        setFrame(current => next.frame_pending && current.image ? { ...current, ...next } : next)
         setConnected(true)
       } catch {
         // The action succeeded. Polling will refresh the preview after navigation settles.
@@ -105,14 +152,44 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
     }
   }
 
+  async function releaseTab() {
+    await digitalBrowserApi.panel(viewer, { project, session, tab_id: tabId.current },
+      { operation: 'release' }, true).catch(() => {})
+  }
+
+  async function selectTab(id: string) {
+    if (id === tabId.current || inFlight.current) return
+    requestGeneration.current++
+    inFlight.current = true
+    setBusy(true)
+    try {
+      await releaseTab()
+      if (!mounted.current) return
+      tabId.current = id
+      setAddress('')
+      setError('')
+      setNote('')
+      setFrame(current => ({ tabs: current.tabs }))
+      const next = await digitalBrowserApi.panel(viewer, { project, session, tab_id: id }, { operation: 'frame' })
+      setFrame(next)
+      setConnected(true)
+    } catch {
+      setConnected(false)
+    } finally {
+      inFlight.current = false
+      setBusy(false)
+    }
+  }
+
   function forward(action: BrowserPanelAction) {
+    const tab = tabId.current
     if (action.operation === 'scroll') {
       if (queuedScrolls.current >= 2) return
       queuedScrolls.current++
     }
     pendingInput.current = pendingInput.current.then(async () => {
       try {
-        if (mounted.current && control.current) await act(action)
+        if (mounted.current && control.current && tab === tabId.current) await act(action)
       } finally {
         if (action.operation === 'scroll') queuedScrolls.current--
       }
@@ -152,13 +229,78 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
   }
 
   const modeLabel = t(popup ? 'browserPanel.dock' : 'browserPanel.popup')
+  const tabs = frame.tabs ?? [{ id: '', label: '', title: undefined }]
+  const selectedTab = Math.max(0, tabs.findIndex(tab => tab.id === tabId.current))
+  const activeTab = tabId.current
+  useEffect(() => {
+    const list = tabList.current
+    if (!list) return
+    const showSelected = () => {
+      list.querySelector('[data-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    }
+    showSelected()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(showSelected)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [activeTab, selectedTab])
   const content = <>
+    <div className="digital-browser-panel-tabbar" data-dialog-drag-handle={popup || undefined}>
+      <div ref={tabList} className="digital-browser-panel-tabs" role="tablist" aria-label={t('browserPanel.tabs')}
+        onKeyDown={event => {
+          const offset = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
+          if (!offset && event.key !== 'Home' && event.key !== 'End') return
+          event.preventDefault()
+          if (busy) return
+          const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+            : (selectedTab + offset + tabs.length) % tabs.length
+          event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')[index]?.focus()
+          void selectTab(tabs[index].id)
+        }}>
+        {tabs.map(({ id, label, title }, index) => {
+          const name = title || (label ? label.replace(/^https?:\/\//, '') : index === 0 ? t('browserPanel.title') : t('browserPanel.newTab'))
+          const selected = activeTab === id
+          return <div key={id} className="digital-browser-panel-tab" data-selected={selected} role="presentation">
+            <Button id={panelId + '-tab-' + id} className="digital-browser-panel-tab-label"
+              type="button" role="tab" aria-selected={selected} aria-controls={panelId}
+              tabIndex={selected ? 0 : -1} title={title && label ? title + '\n' + label : label || name} onClick={() => void selectTab(id)}>
+              <span>{name}</span>
+            </Button>
+            {(id || (frame.adaptive_viewport && label)) && <Button type="button" variant="icon" className="digital-browser-panel-tab-close"
+              disabled={busy || !connected} title={t('browserPanel.closeTab')}
+              aria-label={t('browserPanel.closeTab') + ' ' + name}
+              onClick={event => {
+                const button = event.currentTarget
+                void act({ operation: 'close_tab' }, id).then(ok => {
+                  if (ok && !button.isConnected && document.activeElement === document.body) {
+                    tabList.current?.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus()
+                  }
+                })
+              }}><Icon name="x" /></Button>}
+          </div>
+        })}
+      </div>
+      {frame.tabs && <Button type="button" variant="icon" disabled={busy || !connected}
+        title={t('browserPanel.newTab')} aria-label={t('browserPanel.newTab')}
+        onClick={() => void act({ operation: 'new_tab' })}><Icon name="plus" /></Button>}
+      <Button type="button" variant="icon" title={t('common.close')} aria-label={t('common.close')} onClick={onClose}>
+        <Icon name="x" />
+      </Button>
+    </div>
     <form className="digital-browser-panel-bar" data-dialog-drag-handle={popup || undefined} onSubmit={event => {
       event.preventDefault()
       if (address.trim()) void act({ operation: 'navigate', url: address.trim() }).then(ok => {
         if (ok) setAddress('')
       })
     }}>
+      <div className="digital-browser-panel-history">
+        <Button type="button" variant="icon" title={t('browserPanel.back')} aria-label={t('browserPanel.back')}
+          disabled={!connected || !frame.controlling || !frame.can_go_back || busy}
+          onClick={() => { setAddress(''); void act({ operation: 'back' }) }}><Icon name="chevron-left" /></Button>
+        <Button type="button" variant="icon" title={t('browserPanel.forward')} aria-label={t('browserPanel.forward')}
+          disabled={!connected || !frame.controlling || !frame.can_go_forward || busy}
+          onClick={() => { setAddress(''); void act({ operation: 'forward' }) }}><Icon name="chevron-right" /></Button>
+      </div>
       <input type="url" aria-label={t('browserPanel.address')} placeholder={frame.url || 'https://'}
         value={address} onChange={event => setAddress(event.target.value)} disabled={!frame.controlling} required />
       {frame.controlling && <textarea ref={keyboard} className="digital-browser-panel-keyboard"
@@ -190,7 +332,6 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
           <Icon name={popup ? 'minimize-2' : 'maximize-2'} />
         </Button>
         <Button type="button" variant="icon" aria-label={t('nav.settings')} aria-expanded={settings} onClick={() => setSettings(!settings)}><Icon name="settings" /></Button>
-        <Button type="button" variant="icon" aria-label={t('common.close')} onClick={onClose}><Icon name="x" /></Button>
       </div>
     </form>
     {settings && <div className="digital-browser-panel-settings">
@@ -199,7 +340,7 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
     </div>}
     {error && <p className="digital-browser-panel-feedback" role="alert">{error}</p>}
     {note && <p className="digital-browser-panel-feedback" role="status">{note}</p>}
-    <div className="digital-browser-panel-surface" data-controlling={Boolean(frame.controlling)}>
+    <div ref={viewport} className="digital-browser-panel-surface" id={panelId} role="tabpanel" aria-labelledby={panelId + '-tab-' + tabId.current} data-controlling={Boolean(frame.controlling)}>
       {connected && frame.image ? <img ref={surface} alt={t('browserPanel.title')} draggable={false}
         src={'data:image/jpeg;base64,' + frame.image}
         onPointerDown={event => {
@@ -236,8 +377,41 @@ export default function DigitalBrowserPanel({ project, session, popup, onToggleP
     document.body,
   )
 
+  function dockLimits() {
+    const panel = sidebar.current
+    const width = panel?.getBoundingClientRect().width ?? 300
+    const main = panel?.parentElement?.querySelector('.layout-main')
+    return { width, max: Math.max(300, width + (main?.getBoundingClientRect().width ?? 240) - 240) }
+  }
+
   return <aside ref={sidebar} className="digital-browser-panel" role={compact ? 'dialog' : undefined}
+    style={!compact && dockWidth !== undefined ? { flexBasis: dockWidth } : undefined}
+    data-resizing={resizing || undefined}
     aria-modal={compact || undefined} tabIndex={-1} aria-label={t('browserPanel.title')}>
+    {!compact && <div className="digital-browser-panel-resizer" role="separator" aria-orientation="vertical"
+      aria-label={t('browserPanel.title')} tabIndex={0}
+      onPointerDown={event => {
+        if (event.button !== 0 || !event.isPrimary) return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        resize.current = { pointerId: event.pointerId, x: event.clientX, ...dockLimits() }
+        setResizing(true)
+      }}
+      onPointerMove={event => {
+        const start = resize.current
+        if (start?.pointerId !== event.pointerId) return
+        setDockWidth(Math.min(start.max, Math.max(300, start.width + start.x - event.clientX)))
+      }}
+      onLostPointerCapture={() => {
+        resize.current = null
+        setResizing(false)
+      }}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        const { width, max } = dockLimits()
+        setDockWidth(Math.min(max, Math.max(300, width + (event.key === 'ArrowLeft' ? 16 : -16))))
+      }} />}
     {content}
   </aside>
 }

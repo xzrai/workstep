@@ -182,6 +182,10 @@ class GitService(GitQueries, GitWrites, GitRecoveries):
                 if current:
                     tree_path = current['path']
                     current.update(id=identity(tree_path), available=await asyncio.to_thread(Path(tree_path).is_dir))
+                    from settings import settings
+                    target = Path(tree_path)
+                    if target.parent.name == "conversation-worktrees" and target.parent.parent.name == settings.workstep_dir:
+                        current["conversation_owned"] = True
                     trees.append(current)
                     current = {}
                 continue

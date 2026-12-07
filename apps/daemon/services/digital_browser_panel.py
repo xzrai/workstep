@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
+from uuid import uuid4
 
 import psutil
 
@@ -64,6 +65,7 @@ class BrowserTab:
     watching_until: float = 0
     frames: dict = field(default_factory=dict)
     last_url: str = ''
+    title: str = ''
     frame_at: float = 0
     opened: bool = False
     retiring: bool = False
@@ -100,23 +102,25 @@ class BrowserPanel:
                 if scope is not None and not tab.users and now >= tab.watching_until
                 and now - tab.active_at >= IDLE_SECONDS]
 
-    def _retire(self, scope):
+    def _retire(self, scope, *, remember=True):
         tab = self.tabs.pop(scope)
-        if tab.last_url:
+        if remember and tab.last_url:
             self.recent_urls[scope] = tab.last_url
             if len(self.recent_urls) > RECENT_TAB_LIMIT:
                 self.recent_urls.popitem(last=False)
 
     @asynccontextmanager
-    async def _use_tab(self, scope, operation):
+    async def _use_tab(self, scope, operation, *, manual=False):
         async with self.lock:
             now = asyncio.get_running_loop().time()
             if self.process is None:
                 self._retire_idle_tabs(now)
-            create = operation not in ('frame', 'release') or (
+            create = operation not in ('frame', 'release', 'close_tab') or (
                 operation == 'frame' and scope in self.recent_urls and len(self.tabs) < TAB_LIMIT
             )
-            tab = self._tab(scope, create=create)
+            tab = self._tab(scope, create=create and (
+                not manual or scope in self.recent_urls
+            ))
             if tab is not None:
                 tab.users += 1
         if tab is None:
@@ -124,21 +128,21 @@ class BrowserPanel:
             return
         try:
             async with tab.lock:
-                yield tab
+                yield tab if self.tabs.get(scope) is tab else None
         finally:
             tab.users -= 1
-            if (scope is not None and not tab.users and not tab.owner
+            if (scope is not None and not manual and not tab.users and not tab.owner
                     and not tab.opened and not tab.last_url and not tab.retiring
                     and self.tabs.get(scope) is tab):
                 self.tabs.pop(scope)
 
-    async def _close_tab(self, scope):
+    async def _close_tab(self, scope, *, remember=True):
         tab = self.tabs[scope]
         if tab.opened or tab.retiring:
             result = await self._exchange(scope, 'close', {})
             if not isinstance(result, dict) or 'error' in result:
                 raise OSError('Could not retire browser tab')
-        self._retire(scope)
+        self._retire(scope, remember=remember)
 
     async def _relieve_pressure(self, now):
         candidates = [(scope, tab) for scope, tab in self.tabs.items()
@@ -256,7 +260,9 @@ class BrowserPanel:
         tab = self.tabs[scope]
         now = asyncio.get_running_loop().time()
         if (operation == 'frame' and tab.frames and now - tab.frame_at < .35
-                and self.process and self.process.returncode is None):
+                and self.process and self.process.returncode is None
+                and all(not args.get(field) or args[field] == tab.frames.get(axis)
+                        for field, axis in (('viewport_width', 'width'), ('viewport_height', 'height')))):
             return tab.frames
         async with self.lock:
             await self._start()
@@ -282,6 +288,8 @@ class BrowserPanel:
                 if self.process is process:
                     await self._close()
             raise
+        if operation == 'frame' and result.get('transient_frame'):
+            return {**tab.frames, 'frame_pending': True}
         tab.opened = result.get('opened', True)
         if 'error' in result:
             tab.frames = {}
@@ -289,10 +297,16 @@ class BrowserPanel:
         url = result.get('url', '')
         if operation == 'navigate':
             tab.reclaimed = False
+        if url and (url != tab.last_url or operation == 'navigate'):
+            tab.title = ''
         if url.startswith(('http://', 'https://')):
             if url != tab.last_url or operation == 'navigate':
                 tab.navigated_at = asyncio.get_running_loop().time()
             tab.last_url = url
+            if operation == 'frame':
+                tab.title = result.get('title', '')
+        elif url == 'about:blank':
+            tab.last_url = ''
         if operation == 'frame':
             tab.frames, tab.frame_at = result, now
         else:
@@ -404,7 +418,48 @@ class BrowserPanel:
             tab.active_at = now
             return await self._send(operation, args, scope)
 
-    async def view(self, operation, args, viewer, *, scope=None):
+    def _tab_list(self, scope):
+        def entry(tab_id, key):
+            tab = self.tabs.get(key)
+            label = tab.last_url if tab else self.recent_urls.get(key, '')
+            item = {'id': tab_id, 'label': label}
+            if tab and tab.title:
+                item['title'] = tab.title
+            return item
+
+        tabs = [entry('', scope)]
+        for key in self.tabs:
+            if key is not None and key[0] == scope:
+                tabs.append(entry(key[1], key))
+        for key, url in self.recent_urls.items():
+            if key is not None and key[0] == scope:
+                tabs.append({'id': key[1], 'label': url})
+        return tabs
+
+    async def _change_tabs(self, operation, scope, tab_id, viewer, now):
+        if operation == 'new_tab':
+            async with self.lock:
+                if self.process is None:
+                    self._retire_idle_tabs(now)
+                # Keep the session's primary page available alongside its extra tabs.
+                if len(self.tabs) + (scope not in self.tabs) >= TAB_LIMIT:
+                    raise ValueError('Browser tab limit reached. Wait for an inactive tab to be released.')
+                self._tab(scope)
+                tab_id = uuid4().hex
+                self._tab((scope, tab_id))
+                return {'tab_id': tab_id, 'tabs': self._tab_list(scope)}
+        key = (scope, tab_id) if tab_id else scope
+        async with self._use_tab(key, 'close_tab', manual=bool(tab_id)) as tab:
+            async with self.lock:
+                if tab is not None:
+                    self._expire_control(tab, asyncio.get_running_loop().time())
+                    if tab.owner and tab.owner != viewer:
+                        raise ValueError('The browser tab is in use')
+                    await finish_cleanup(self._close_tab(key, remember=False))
+                self.recent_urls.pop(key, None)
+                return {'tabs': self._tab_list(scope)}
+
+    async def view(self, operation, args, viewer, *, scope=None, tab_id=''):
         now = asyncio.get_running_loop().time()
         if operation == 'clear':
             async with self.lock:
@@ -415,10 +470,18 @@ class BrowserPanel:
                 await self._close()
                 await finish_cleanup(self._clear_data())
                 return {}
-        async with self._use_tab(scope, operation) as tab:
+        if operation in ('new_tab', 'close_tab'):
+            return await self._change_tabs(operation, scope, tab_id, viewer, now)
+        key = (scope, tab_id) if tab_id else scope
+        async with self._use_tab(key, operation, manual=bool(tab_id)) as tab:
             if tab is None:
-                return {} if operation == 'release' else {'available': len(self.tabs) < TAB_LIMIT,
-                                                           'tab_limit': len(self.tabs) >= TAB_LIMIT}
+                if operation == 'release':
+                    return {}
+                if operation != 'frame':
+                    raise ValueError('This browser tab is closed or unavailable')
+                return {'available': len(self.tabs) < TAB_LIMIT,
+                        'tab_limit': len(self.tabs) >= TAB_LIMIT, 'tabs': self._tab_list(scope),
+                        'adaptive_viewport': True}
             now = asyncio.get_running_loop().time()
             self._expire_control(tab, now)
             if operation == 'release':
@@ -428,12 +491,14 @@ class BrowserPanel:
             if operation == 'frame':
                 tab.watching_until = now + FRAME_INTEREST_SECONDS
                 can_restore = tab.last_url and not tab.reclaimed and not self.reaped_for_resources
-                result = await self._send(operation, args, scope) if tab.opened or can_restore else {}
+                frame_args = args if tab.owner == viewer else {}
+                result = await self._send(operation, frame_args, key) if tab.opened or can_restore else {}
                 if tab.owner == viewer:
                     tab.expires = asyncio.get_running_loop().time() + CONTROL_SECONDS
                     tab.active_at = now
                 return {
-                    **result, 'available': not tab.owner or tab.owner == viewer,
+                    **result, 'tabs': self._tab_list(scope), 'adaptive_viewport': True,
+                    'available': not tab.owner or tab.owner == viewer,
                     'controlling': tab.owner == viewer,
                     'resource_limit': tab.reclaimed or self.reaped_for_resources,
                     'tab_reclaimed': tab.reclaimed,
@@ -445,12 +510,12 @@ class BrowserPanel:
                 tab.active_at = now
                 tab.expires = now + CONTROL_SECONDS
                 if self.reaped_for_resources and not tab.reclaimed and now >= self.backoff_until and tab.last_url:
-                    await self._send('frame', {}, scope)
+                    await self._send('frame', {}, key)
                 return {}
             if tab.owner != viewer:
                 raise ValueError('Take control of the browser first')
             tab.expires = now + CONTROL_SECONDS
-            return await self._send(operation, args, scope)
+            return await self._send(operation, args, key)
 
 
 browser_panel = BrowserPanel()

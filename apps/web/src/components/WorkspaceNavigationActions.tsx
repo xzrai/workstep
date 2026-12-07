@@ -47,11 +47,11 @@ export default function WorkspaceNavigationActions({ onOpenSettings, activeSetti
       <span className="layout-sidebar-action-label">{t(sidebarCollapsed ? 'layout.expandConversationList' : 'layout.collapseConversationList')}</span>
     </Button>}
     {!compact && projects.filter(project => project.is_default_workspace).map(project => <DigitalPersonSidebarEntry key={project.id} project={project} rail />)}
-    {!compact && !bound && onOpenBrowser && action(t('browserPanel.title'), 'compass', () => { dismissNavigation(); onOpenBrowser() }, browserOpen, 'layout-sidebar-browser')}
     {can('statistics.read') && action(t('nav.statistics'), 'bar-chart', () => navigate('/statistics'), pathname === '/statistics')}
     <ScheduleCenter />
     {!bound && action(t('connectors.title'), 'plug', () => onOpenSettings('connectors'), activeSettingsSection === 'connectors', 'layout-sidebar-external-only')}
     {!bound && action(t('roleCenter.title'), 'drama', () => onOpenSettings('roles'), activeSettingsSection === 'roles', 'layout-sidebar-external-only')}
+    {!compact && !bound && onOpenBrowser && action(t('browserPanel.title'), 'compass', () => { dismissNavigation(); onOpenBrowser() }, browserOpen, 'layout-sidebar-browser')}
     <DesktopUpdateRailAction onOpenSettings={onOpenSettings} />
     {!bound && action(t('digitalPerson.title'), 'bot-settings', () => onOpenSettings('digital-person'), activeSettingsSection === 'digital-person', 'layout-sidebar-external-only layout-sidebar-digital-person')}
     {action(t('skins.appearance'), 'sparkles', () => bound ? navigate('/appearance') : onOpenSettings('appearance'),

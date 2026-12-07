@@ -56,7 +56,7 @@ export default function VoiceModelMirror({ settings, disabled }: {
 }) {
   const { t } = useI18n()
   return <div className="voice-model-mirror">
-    <label>{t('voiceModel.source')}<Select data-model-mirror value={settings.source} disabled={disabled}
+    <label className="voice-model-source">{t('voiceModel.source')}<Select data-model-mirror value={settings.source} disabled={disabled}
       onChange={event => settings.choose(event.target.value as typeof settings.source)}>
       <option value="official">Hugging Face</option>
       <option value="china">{t('voiceModel.china')}</option>
@@ -67,6 +67,5 @@ export default function VoiceModelMirror({ settings, disabled }: {
       aria-invalid={!settings.valid} placeholder="https://mirror.example.com"
       onChange={event => settings.edit(event.target.value)} /></label>}
     {settings.source === 'custom' && !settings.valid && <p>{t('voiceModel.invalid')}</p>}
-    <p>{t('voiceModel.runtimeHint')}</p>
   </div>
 }

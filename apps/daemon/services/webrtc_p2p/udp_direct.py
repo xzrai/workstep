@@ -195,6 +195,7 @@ class UdpReliableChannel:
         self._inflight: dict[int, _InflightSegment] = {}
         self._window_open = asyncio.Event()
         self._window_open.set()
+        self._bulk_lock = asyncio.Lock()
         self._send_lock = asyncio.Lock()
 
         self._recv_ack_seq = 0
@@ -250,26 +251,21 @@ class UdpReliableChannel:
     async def send_bytes(self, data: bytes) -> None:
         await self._send_message(bytes(data), is_binary=True)
 
-    async def _send_message(self, raw: bytes, *, is_binary: bool) -> None:
-        if self._closed:
-            raise ConnectionError("UDP direct channel closed")
-        part_kind = Wsd2Kind.BIN_PART if is_binary else Wsd2Kind.TEXT_PART
-        end_kind = Wsd2Kind.BIN_END if is_binary else Wsd2Kind.TEXT_END
-        chunks = [raw[i : i + MAX_SEGMENT_PAYLOAD] for i in range(0, len(raw), MAX_SEGMENT_PAYLOAD)] or [b""]
-        is_control = (not is_binary) and len(chunks) == 1
-        window_limit = CONTROL_SEND_WINDOW if is_control else SEND_WINDOW
-        # Wait for send-window space OUTSIDE _send_lock so small control messages
-        # (e.g. p2p.pong, window.update) never starve behind stalled bulk downloads.
-        while len(self._inflight) >= window_limit and not self._closed:
-            self._window_open.clear()
-            await self._window_open.wait()
-        if self._closed:
-            raise ConnectionError("UDP direct channel closed")
+    async def _emit_chunks(
+        self,
+        chunks: list[bytes],
+        *,
+        part_kind: int,
+        end_kind: int,
+        is_control: bool,
+    ) -> None:
         async with self._send_lock:
+            if self._closed:
+                raise ConnectionError("UDP direct channel closed")
             last_idx = len(chunks) - 1
             for idx, chunk in enumerate(chunks):
-                if not is_control and idx > 0:
-                    while len(self._inflight) >= window_limit and not self._closed:
+                if not is_control and len(chunks) > SEND_WINDOW and idx > 0:
+                    while len(self._inflight) >= SEND_WINDOW and not self._closed:
                         self._window_open.clear()
                         await self._window_open.wait()
                 if self._closed:
@@ -287,6 +283,52 @@ class UdpReliableChannel:
                 self._emit_wire(kind, seq, chunk)
                 if idx % 8 == 7:
                     await asyncio.sleep(0)
+
+    async def _emit_chunks_atomically(
+        self,
+        chunks: list[bytes],
+        *,
+        part_kind: int,
+        end_kind: int,
+        is_control: bool,
+    ) -> None:
+        # Once a WSD2 message starts emitting, finish its PART..END sequence so cancelling
+        # an HTTP stream mid-chunk never corrupts the receiver's reassembly stream.
+        task = asyncio.create_task(
+            self._emit_chunks(chunks, part_kind=part_kind, end_kind=end_kind, is_control=is_control)
+        )
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
+            raise
+
+    async def _send_message(self, raw: bytes, *, is_binary: bool) -> None:
+        if self._closed:
+            raise ConnectionError("UDP direct channel closed")
+        part_kind = Wsd2Kind.BIN_PART if is_binary else Wsd2Kind.TEXT_PART
+        end_kind = Wsd2Kind.BIN_END if is_binary else Wsd2Kind.TEXT_END
+        chunks = [raw[i : i + MAX_SEGMENT_PAYLOAD] for i in range(0, len(raw), MAX_SEGMENT_PAYLOAD)] or [b""]
+        is_control = (not is_binary) and len(chunks) == 1
+        # Single-chunk control messages (p2p.pong, window.update, small JSON replies) bypass
+        # _bulk_lock and bulk backpressure up to CONTROL_SEND_WINDOW so they never wait behind downloads.
+        if is_control:
+            while len(self._inflight) >= CONTROL_SEND_WINDOW and not self._closed:
+                self._window_open.clear()
+                await self._window_open.wait()
+            if self._closed:
+                raise ConnectionError("UDP direct channel closed")
+            await self._emit_chunks_atomically(chunks, part_kind=part_kind, end_kind=end_kind, is_control=True)
+            return
+
+        async with self._bulk_lock:
+            needed = min(len(chunks), SEND_WINDOW)
+            while len(self._inflight) + needed > SEND_WINDOW and not self._closed:
+                self._window_open.clear()
+                await self._window_open.wait()
+            if self._closed:
+                raise ConnectionError("UDP direct channel closed")
+            await self._emit_chunks_atomically(chunks, part_kind=part_kind, end_kind=end_kind, is_control=False)
 
     def handle_datagram(self, packet: bytes) -> bool:
         """Process one inbound WSD2 packet. Returns True if authenticated."""

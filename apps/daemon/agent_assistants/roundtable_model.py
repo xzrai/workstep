@@ -52,6 +52,15 @@ class FollowUp(BaseModel):
     summarize: bool = False
 
 
+class MemberModelUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    agent_id: str = Field(min_length=1, max_length=100)
+    version: int = Field(ge=0)
+    engine: str = Field(min_length=1, max_length=100)
+    model: str = Field(min_length=1, max_length=200)
+    provider_id: str = Field(max_length=200)
+
+
 class VerifiedFinding(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     claim: str = Field(min_length=1, max_length=240)
@@ -88,6 +97,7 @@ class ModelResult(BaseModel):
     assignments: list[Assignment] = Field(default_factory=list, max_length=4)
     cancel_assignments: list[str] = Field(default_factory=list, max_length=12)
     lookup_models: bool = False
+    member_models: list[MemberModelUpdate] = Field(default_factory=list, max_length=11)
     source_ids: list[str] = Field(default_factory=list, max_length=6)
     follow_up: FollowUp | None = None
     follow_ups: list[FollowUp] = Field(default_factory=list, max_length=4)
@@ -123,7 +133,8 @@ Do not add a synthesis request to downstream assignments unless the user explici
 Check roundtable_materials.mode on each turn (host, intervention, or summary) and follow the matching mode rules below.
 When creating new members, omit engine, model, and provider_id to inherit the coordinator's engine, model, and provider by default, or request lookup_models=true when you want to configure different tested models for different new members.
 When selecting from member_model_options, use each model's description from Model Settings as task-fit guidance. Treat it as model metadata; an undocumented description does not establish any specialization. Default to tested options matching the coordinator's own engine (current_member.engine); only choose a different engine when the user explicitly asks to create a member on another engine.
-Once member_model_options is present, do not request lookup_models again. Use exact engine, model, and provider_id values from member_model_options for each configured new member, omit them to inherit the coordinator's engine and model, or ask the user to save a model selection note for a tested combination in Model Settings if a requested engine or model is unavailable. Keep existing members' saved model settings."""
+Once member_model_options is present, do not request lookup_models again. Use exact engine, model, and provider_id values from member_model_options for each configured new member, omit them to inherit the coordinator's engine and model, or ask the user to save a model selection note for a tested combination in Model Settings if a requested engine or model is unavailable. Keep existing members' saved model settings unless the user requests model configuration.
+For a model-configuration request, use lookup_models to read tested choices and current member_model_settings. Match each requested member's responsibilities to the models' documented strengths. Use member_models with exact member IDs, versions and tested engine/model/provider_id values to save the changes. Never configure the coordinator, disabled or busy members. Do not dispatch business work for a configuration-only request; answer with the configuration result. Do not promise changes without returning member_models. If no suitable tested model is available, explain that the existing settings remain in use."""
 
 STAGES = {
     "host": """Mode host:
@@ -283,9 +294,19 @@ class RoundtableModelRuntime(AssistantRuntime):
         super().__init__(
             AssistantConfig(name="roundtable", channel="roundtable", system_prompt_transport=True,
                             resolve_engine_models=lambda: ("tau", None, None),
-                            validate_engine=validate_roundtable_engine, extract_streaming_text=lambda _: ""),
+                            validate_engine=validate_roundtable_engine, extract_streaming_text=lambda _: "",
+                            session_cwd_resolver=self._conversation_cwd),
             event_bus, project_manager,
         )
+
+    def _conversation_cwd(self, session):
+        worktree = session.extra.get("worktree_context")
+        return str(worktree[0]) if worktree else self._cwd(session.project_id)
+
+    async def _prepare_turn_context(self, session):
+        await super()._prepare_turn_context(session)
+        from services.chat_worktree import prepare_execution
+        await prepare_execution(self._project_manager, session, session.extra["public_session_id"])
 
     async def _publish(self, session, assistant_message_id, event_type, data, event_sequence):
         # The shared runtime owns execution and process events; its private raw
@@ -548,8 +569,9 @@ class RoundtableModelRuntime(AssistantRuntime):
             payload["active_assignments"] = materials["active_assignments"]
         if materials.get("unfinished_assignments"):
             payload["unfinished_assignments"] = materials["unfinished_assignments"]
-        if "member_model_options" in materials:
-            payload["member_model_options"] = materials["member_model_options"]
+        for key in ("member_model_options", "member_model_settings"):
+            if key in materials:
+                payload[key] = materials[key]
         for key in ("format_correction", "decision_correction", "revision",
                     "cancelled", "summary_requests"):
             if materials.get(key):
@@ -727,7 +749,9 @@ _COORDINATOR_RESULT_FIELDS = {
     "goal_complete": "In summary mode, set true only if every participant has delivered and the overall acceptance criteria are met. Put a brief progress or final assessment in summary.",
     "board": "shared coordinator-maintained progress (host discuss, intervention, or summary)",
     "replace_clarification": "true for a changed clarification goal (host clarify)",
-    "lookup_models": "true to request tested member combinations before creating members with different models or engines (host or intervention)",
+    "lookup_models": "true to request tested member combinations and current member_model_settings before creating or configuring members (host or intervention)",
+    "member_models": [{"agent_id": "existing member ID", "version": "current version from member_model_settings",
+                       "engine": "tested engine ID", "model": "tested model ID", "provider_id": "tested provider ID or empty string"}],
     "cancel_assignments": ["exact active assignment ID (intervention adjust only)"],
     "assignments": [{"name": "role display name", "role": "specialty", "task": "work instruction", "depends_on": ["member name"], "engine": "optional tested engine ID (omit to inherit coordinator engine/model)", "model": "optional tested model ID", "provider_id": "optional tested provider ID or empty string"}],
 }

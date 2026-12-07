@@ -34,6 +34,7 @@ ACP_CONTENT_EVENT_TYPES = frozenset({
 # 非 ACP 编排事件：与 ACP 词汇共存，不参与引擎内容映射。
 ORCHESTRATION_EVENT_TYPES = frozenset({
     "async_question",
+    "coordinator_handoff",
     "status",
     "session_started",
     "live_message",

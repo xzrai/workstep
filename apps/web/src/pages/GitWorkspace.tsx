@@ -39,7 +39,7 @@ export function gitReturnTarget(returnTo: unknown, projectName?: string) {
   return projectName ? `/tasks?project=${encodeURIComponent(projectName)}` : '/tasks'
 }
 
-export default function GitWorkspace({ embeddedProjectId }: { embeddedProjectId?: string } = {}) {
+export default function GitWorkspace({ embeddedProjectId, initialWorktreeId }: { embeddedProjectId?: string; initialWorktreeId?: string } = {}) {
   const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
@@ -68,7 +68,7 @@ export default function GitWorkspace({ embeddedProjectId }: { embeddedProjectId?
   useEffect(() => { if (!projectScoped && loaded) void scan(`${depth}:${projectKey}`) }, [scan, depth, loaded, projectKey, projectScoped])
   const scopedData = data ? scopeGitDiscovery(data, projectId) : null
   const preferred = scopedData?.repositories[0]
-  const selected = (embeddedProjectId !== undefined ? windowSelection?.worktree : params.get('worktree')) || preferred?.worktrees.find(w => w.available)?.id || scopedData?.repositories.flatMap(r => r.worktrees).find(w => w.available)?.id
+  const selected = (embeddedProjectId !== undefined ? (windowSelection?.worktree || initialWorktreeId) : params.get('worktree')) || preferred?.worktrees.find(w => w.available)?.id || scopedData?.repositories.flatMap(r => r.worktrees).find(w => w.available)?.id
   const valid = scopedData?.repositories.some(r => r.worktrees.some(w => w.id === selected && w.available))
   const selectedRepository = scopedData?.repositories.find(repo => repo.worktrees.some(tree => tree.id === selected && tree.available))
   const selectedTree = selectedRepository?.worktrees.find(tree => tree.id === selected)

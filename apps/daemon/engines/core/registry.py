@@ -254,6 +254,7 @@ def get_available_engines() -> list[dict]:
                 "supports_service_tier": instance.supports_service_tier,
                 "supports_quota": instance.supports_quota,
                 "supports_login": instance.SUPPORTS_LOGIN,
+                "supports_quota_login": instance.SUPPORTS_QUOTA_LOGIN,
                 "supports_workstep_tools": caps.supports_workstep_tools,
                 "supports_mcp": caps.supports_mcp,
                 "skill_policy": instance.skill_policy.value,
@@ -280,6 +281,7 @@ def get_available_engines() -> list[dict]:
                 "supports_service_tier": bool(instance and instance.supports_service_tier),
                 "supports_quota": instance.supports_quota if instance is not None else bool(target and target.SUPPORTS_QUOTA),
                 "supports_login": bool(target and target.SUPPORTS_LOGIN),
+                "supports_quota_login": bool(target and target.SUPPORTS_QUOTA_LOGIN),
                 "config": _engine_config_payload(instance) if instance is not None else None,
                 "supports_provider": bool(
                     target and target.supported_provider_protocols()

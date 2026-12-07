@@ -115,6 +115,7 @@ _ADDITIVE_COLUMNS = {
         "reviewer_device_name": "TEXT",
     },
     "chat_sessions": {
+        "worktree_json": "TEXT",
         "response_review_json": "TEXT",
         "kind": "TEXT NOT NULL DEFAULT 'ordinary'",
         "session_provider": "TEXT",

@@ -1,11 +1,12 @@
 """Host-only interactive engine login endpoints."""
 import asyncio
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from api.project_scope import require_catalog_project
+from api.workspace_access import require_local_device
 from engines.core.registry import create_engine
 from engines.provider_accounts import auth_method
 from services.config import config_store
@@ -41,6 +42,33 @@ def _login_target(engine_id, provider_id):
 
 def _session_key(engine_id, provider_id, provider=None):
     return (provider["auth_kind"], provider_id) if provider is not None else engine_id
+
+
+def _quota_login_key(engine_id):
+    return f'quota:{engine_id}'
+
+
+@router.get('/{engine_id}/quota/login', dependencies=[Depends(require_local_device)])
+async def quota_login_status(engine_id: str):
+    return response(await login_manager.poll(_quota_login_key(engine_id)))
+
+
+@router.post('/{engine_id}/quota/login', dependencies=[Depends(require_local_device)])
+async def start_quota_login(engine_id: str):
+    engine = await asyncio.to_thread(create_engine, engine_id)
+    if engine is None:
+        raise HTTPException(404, 'Engine is not installed')
+    if not engine.SUPPORTS_QUOTA_LOGIN:
+        raise HTTPException(400, 'This engine does not support separate quota login')
+    return response(await login_manager.start(_quota_login_key(engine_id), engine, quota=True))
+
+
+@router.post('/{engine_id}/quota/login/cancel', dependencies=[Depends(require_local_device)])
+async def cancel_quota_login(engine_id: str, request: LoginSessionRequest):
+    try:
+        return response(await login_manager.cancel(_quota_login_key(engine_id), request.id))
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.get('/{engine_id}/login')

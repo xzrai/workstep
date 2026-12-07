@@ -17,15 +17,15 @@ import './ChatRoleBinding.css'
 interface Props {
   binding: ChatRoleReference | null; busy: boolean; error: string
   onSelect: (binding: ChatRoleReference, role?: RoleDocument) => Promise<boolean>; onClose: () => void
-  rolesOnly?: boolean; confirmText?: string; zIndex?: number
+  rolesOnly?: boolean; teamsOnly?: boolean; confirmText?: string; zIndex?: number
 }
 
-export default function RoleAssetPicker({ binding, busy, error, onSelect, onClose, rolesOnly = false, confirmText, zIndex }: Props) {
+export default function RoleAssetPicker({ binding, busy, error, onSelect, onClose, rolesOnly = false, teamsOnly = false, confirmText, zIndex }: Props) {
   const { t } = useI18n()
   const panel = useRef<HTMLDivElement>(null)
   const compact = useCompactLayout()
   const [catalog, setCatalog] = useState<RoleCatalog | null>(null)
-  const [kind, setKind] = useState<'role' | 'team'>(binding?.kind || 'role')
+  const [kind, setKind] = useState<'role' | 'team'>(teamsOnly ? 'team' : binding?.kind || 'role')
   const [selected, setSelected] = useState(binding)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
@@ -69,15 +69,15 @@ export default function RoleAssetPicker({ binding, busy, error, onSelect, onClos
   const records = kind === 'role' ? catalog?.roles || [] : catalog?.teams || []
   const filtered = records.filter(record => (!category || ('category' in record && record.category === category))
     && `${record.name} ${record.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
-  const title = t(rolesOnly ? 'roleCenter.title' : 'roleCenter.chooseForChat')
-  const searchLabel = t(rolesOnly ? 'roleCenter.searchRoles' : 'roleCenter.searchChatAssets')
+  const title = t(teamsOnly ? 'roleCenter.teams' : rolesOnly ? 'roleCenter.title' : 'roleCenter.chooseForChat')
+  const searchLabel = t(teamsOnly ? 'roleCenter.searchTeams' : rolesOnly ? 'roleCenter.searchRoles' : 'roleCenter.searchChatAssets')
   return createPortal(<div className="modal-overlay chat-role-picker-overlay" style={zIndex === undefined ? undefined : { zIndex }} onMouseDown={event => { if (event.currentTarget === event.target) close() }}>
     <ResizablePanel ref={panel} className="modal chat-role-picker" minWidth={560} minHeight={380} role="dialog" aria-modal="true" aria-label={title}>
       <header className="modal-header"><span className="modal-title"><Icon name="drama" /> {title}</span>
         <Button variant="icon" aria-label={t('common.close')} onClick={close} disabled={busy}><Icon name="x" /></Button>
       </header>
       <div className="chat-role-picker-filters">
-        {!rolesOnly && <div className="chat-role-picker-tabs" role="tablist" aria-label={t('roleCenter.chooseForChat')}>
+        {!rolesOnly && !teamsOnly && <div className="chat-role-picker-tabs" role="tablist" aria-label={t('roleCenter.chooseForChat')}>
           {(['role', 'team'] as const).map(value => <button type="button" role="tab" aria-selected={kind === value} key={value} disabled={busy}
             onClick={() => { setKind(value); setCategory(''); setQuery(''); setSelected(null); setPreview(''); setPreviewError(''); setLoading(false) }}>{t(value === 'role' ? 'roleCenter.roles' : 'roleCenter.teams')}</button>)}
         </div>}
@@ -94,7 +94,7 @@ export default function RoleAssetPicker({ binding, busy, error, onSelect, onClos
           {filtered.map(record => <button type="button" className="chat-role-picker-item" key={record.id} disabled={busy}
             aria-label={t(kind === 'role' ? 'roleCenter.selectRoleLabel' : 'roleCenter.selectTeamLabel', { name: record.name })}
             aria-pressed={selected?.id === record.id && selected.kind === kind} onClick={() => setSelected({ kind, id: record.id })}>
-            <strong>{record.name}</strong><span>{record.description}</span>
+            <strong title={record.name}>{record.name}</strong><span title={record.description}>{record.description}</span>
             {'members' in record && <small>{t('roleCenter.memberCount', { count: record.members.length })}</small>}
           </button>)}
         </div>
@@ -106,7 +106,7 @@ export default function RoleAssetPicker({ binding, busy, error, onSelect, onClos
       </div>
       <footer className="chat-role-picker-footer">
         <div role="alert" className="chat-role-picker-error">{localizeErrorDisplay(error)}</div>
-        {!rolesOnly && <p>{t('roleCenter.chatBindingHint')}</p>}
+        {!rolesOnly && !teamsOnly && <p>{t('roleCenter.chatBindingHint')}</p>}
         <div>{(loadError || previewError) && <Button onClick={() => setRetry(value => value + 1)}>{t('roleCenter.retry')}</Button>}
           <Button onClick={close} disabled={busy}>{t('common.cancel')}</Button>
           <Button variant="primary" loading={busy} disabled={!selected || !preview || loading || Boolean(previewError || loadError)}

@@ -5,7 +5,7 @@ const brands = new Map<string, string>([
   ['codex', 'codex'], ['codex_sdk', 'codex'],
   ['cursor', 'cursor'], ['qoder_sdk', 'qoder'], ['tau', 'tau'],
   ['hermes', 'hermes'], ['opencode', 'opencode'], ['openclaw', 'openclaw'],
-  ['deepseek_harness', 'deepseek'], ['antigravity', 'antigravity'],
+  ['deepseek_harness', 'deepseek'], ['antigravity', 'antigravity'], ['codebuddy', 'codebuddy'],
 ])
 
 export default function EngineAvatar({ id, mode }: { id: string; mode?: string | null }) {

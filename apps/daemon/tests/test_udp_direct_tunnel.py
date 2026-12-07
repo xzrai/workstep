@@ -805,6 +805,50 @@ async def test_udp_reliable_channel_control_text_bypasses_bulk_window_backpressu
 
 
 @pytest.mark.asyncio
+async def test_udp_reliable_channel_partial_window_bulk_send_does_not_block_control_text():
+    """A multi-chunk bulk send hitting SEND_WINDOW mid-message must not hold _send_lock and block p2p.pong."""
+    from services.webrtc_p2p.udp_direct import (
+        MAX_SEGMENT_PAYLOAD,
+        SEND_WINDOW,
+        UdpReliableChannel,
+        Wsd2Cipher,
+        Wsd2Kind,
+    )
+
+    emitted: list[bytes] = []
+    sender = UdpReliableChannel(
+        send_key=b'a' * 32,
+        recv_key=b'b' * 32,
+        send_datagram=emitted.append,
+        on_text=AsyncMock(),
+        on_bytes=AsyncMock(),
+        initial_rto=10.0,
+    )
+    peer = Wsd2Cipher(send_key=b'b' * 32, recv_key=b'a' * 32)
+    # Leave only 2 segments free (< 24 chunks for a 32 KiB HTTP frame).
+    await sender.send_bytes(b'x' * (MAX_SEGMENT_PAYLOAD * (SEND_WINDOW - 2)))
+    assert len(sender._inflight) == SEND_WINDOW - 2
+
+    bulk_task = asyncio.create_task(sender.send_bytes(b'y' * 32768))
+    await asyncio.sleep(0.02)
+    assert not bulk_task.done()
+
+    try:
+        # Must NOT deadlock behind bulk_task holding _send_lock waiting for ACKs.
+        await asyncio.wait_for(
+            sender.send_text('{"type":"p2p.pong","nonce":"partial-win"}'),
+            timeout=0.2,
+        )
+        decoded = [peer.open(pkt) for pkt in emitted]
+        text_payloads = [d[5] for d in decoded if d is not None and d[0] == Wsd2Kind.TEXT_END]
+        assert b'{"type":"p2p.pong","nonce":"partial-win"}' in text_payloads
+    finally:
+        bulk_task.cancel()
+        await asyncio.gather(bulk_task, return_exceptions=True)
+        await sender.close(notify_peer=False)
+
+
+@pytest.mark.asyncio
 async def test_udp_port_map_records_granted_lifetime_and_renews_pcp_and_nat_pmp():
     import socket
     import struct

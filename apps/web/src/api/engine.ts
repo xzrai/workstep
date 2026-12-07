@@ -28,6 +28,7 @@ const quotaCache = new Map<string, { expires: number; result: QuotaResult }>()
 
 export interface EngineInfo {
   supports_login?: boolean
+  supports_quota_login?: boolean
   permission_modes?: string[]
   permission_config_options?: PermissionConfigOption[]
   supports_service_tier?: boolean
@@ -500,8 +501,8 @@ export function invalidateEngineModels(engineId?: string): void {
   }
 }
 
-const loginPath = (engineId: string, providerId?: string, action = '') =>
-  `/engine/${encodeURIComponent(engineId)}/login${action}${providerId ? `?provider_id=${encodeURIComponent(providerId)}` : ''}`
+const loginPath = (engineId: string, providerId?: string, action = '', quota = false) =>
+  `/engine/${encodeURIComponent(engineId)}${quota ? '/quota' : ''}/login${action}${providerId ? `?provider_id=${encodeURIComponent(providerId)}` : ''}`
 
 export const engineApi = {
   loginStatus: (engineId: string, providerId?: string) => request<EngineLoginState | null>(loginPath(engineId, providerId)),
@@ -510,6 +511,11 @@ export const engineApi = {
     method: 'POST', body: JSON.stringify({ id, code }),
   }),
   cancelLogin: (engineId: string, id: string, providerId?: string) => request<EngineLoginState>(loginPath(engineId, providerId, '/cancel'), {
+    method: 'POST', body: JSON.stringify({ id }),
+  }),
+  quotaLoginStatus: (engineId: string) => request<EngineLoginState | null>(loginPath(engineId, undefined, '', true)),
+  startQuotaLogin: (engineId: string) => request<EngineLoginState>(loginPath(engineId, undefined, '', true), { method: 'POST' }),
+  cancelQuotaLogin: (engineId: string, id: string) => request<EngineLoginState>(loginPath(engineId, undefined, '/cancel', true), {
     method: 'POST', body: JSON.stringify({ id }),
   }),
   customImport: async (file: File) => {

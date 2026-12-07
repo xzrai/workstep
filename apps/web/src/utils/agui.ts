@@ -99,6 +99,7 @@ export const CUSTOM = {
   plan: 'workstep.plan',
   planUpdate: 'workstep.plan_update',
   goalUpdate: 'workstep.goal_update',
+  coordinatorHandoff: 'workstep.coordinator_handoff',
   planRemoved: 'workstep.plan_removed',
   usage: 'workstep.usage',
   sessionStarted: 'workstep.session_started',

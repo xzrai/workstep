@@ -145,6 +145,8 @@ class GitWrites:
             tree = next((tree for tree in repository['worktrees'] if tree['id'] == id), None)
             if not tree or tree['main'] or tree['locked']:
                 raise GitError('The home directory or locked working directory cannot be deleted.', 409)
+            if tree.get('conversation_owned'):
+                raise GitError('Remove this Worktree from its conversation.', 409)
             path = tree['path']
             missing = not await asyncio.to_thread(os.path.lexists, path)
             if tree['branch']:
@@ -524,6 +526,8 @@ class GitWrites:
 
     async def switch(self, id, branch, snapshot, remote=None):
         directory = await self.directory(id)
+        if directory.get('conversation_owned'):
+            raise GitError('The Worktree branch is bound to its conversation.', 409)
         async with self.locks.setdefault(directory['common_dir'], asyncio.Lock()):
             state = await self.reviewed(id, snapshot)
             if state['active']:

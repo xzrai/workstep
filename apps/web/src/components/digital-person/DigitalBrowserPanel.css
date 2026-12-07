@@ -6,6 +6,29 @@
   background: var(--surface);
   border-left: 1px solid var(--border);
   overflow: hidden;
+  container-type: inline-size;
+  position: relative;
+}
+.digital-browser-panel-resizer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.digital-browser-panel-resizer:hover,
+.digital-browser-panel-resizer:focus-visible,
+.digital-browser-panel[data-resizing] > .digital-browser-panel-resizer {
+  background: var(--accent);
+}
+.app-shell:has(> .digital-browser-panel[data-resizing]) {
+  cursor: col-resize;
+  user-select: none;
+}
+@media (min-width: 1024px) {
+  .app-shell:has(> .digital-browser-panel) > .layout-main { min-width: 240px; }
 }
 html[data-skin-sidebar="right"] .app-shell > .digital-browser-panel { order: 1; }
 .digital-browser-popup-backdrop { z-index: 1400; }
@@ -16,6 +39,53 @@ html[data-skin-sidebar="right"] .app-shell > .digital-browser-panel { order: 1; 
   max-height: none;
   border-left: 0;
 }
+.digital-browser-panel-tabbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.digital-browser-panel-tabs {
+  display: flex;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-x: auto;
+}
+.digital-browser-panel-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: min(12rem, 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.digital-browser-panel-tabs .digital-browser-panel-tab-label {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  border-radius: inherit;
+}
+.digital-browser-panel-tab-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.digital-browser-panel-tab[data-selected="true"] {
+  background: var(--accent-light);
+  border-color: var(--accent);
+}
+.digital-browser-panel-tab-close.btn-icon {
+  border: 0;
+  background: transparent;
+}
+.digital-browser-panel-tab-close.btn-icon:hover { background: var(--surface); }
+.digital-browser-panel-history {
+  display: flex;
+  gap: var(--space-1);
+}
+.digital-browser-panel-tabbar .btn-icon { flex-shrink: 0; padding: 0; }
 .digital-browser-panel-bar,
 .digital-browser-panel-settings {
   display: flex;
@@ -71,22 +141,24 @@ html[data-skin-sidebar="right"] .app-shell > .digital-browser-panel { order: 1; 
     max-height: var(--app-viewport-height, 100dvh) !important;
     border-radius: 0;
   }
-  .digital-browser-panel-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1);
-    padding-inline: var(--space-2);
-  }
-  .digital-browser-panel-actions { grid-column: 1 / -1; }
   .digital-browser-panel-bar .btn {
     min-height: var(--mobile-control-regular);
   }
-  .digital-browser-panel .digital-browser-panel-bar .btn-icon {
+  .digital-browser-panel .btn-icon {
     min-width: var(--mobile-control-touch);
     min-height: var(--mobile-control-touch);
   }
 }
 
+@container (max-width: 440px) {
+  .digital-browser-panel-bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+  }
+  .digital-browser-panel-actions { grid-column: 1 / -1; }
+}
 .digital-browser-panel .digital-browser-panel-keyboard {
   position: fixed;
   width: 1px;

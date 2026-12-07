@@ -1054,6 +1054,7 @@
   .message-meta-prompt-full { display: none; }
   .message-meta-prompt-short { display: inline; }
   .process-trace-compact .process-trace-session-summary { gap: 2px; }
+  .process-trace-compact .message-meta-status-badge { flex: 0 0 auto; max-width: 48%; }
   /* 左侧状态溢出时由共享跑马灯展示全文，为右侧元信息保留空间。 */
   .process-trace-compact .process-trace-status {
     flex: 0 1 auto;
@@ -1204,6 +1205,11 @@
   .message-meta-details .chat-message-action--prompt {
     width: auto !important;
     flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .task-review-comment-toolbar .chat-message-action {
+    width: auto !important;
+    padding-inline: var(--space-2) !important;
     white-space: nowrap;
   }
   .chat-async-question .chat-message-action {

@@ -137,6 +137,8 @@ export const roundtableApi = {
     avatar_shape?: string; avatar_color?: string; name: string; prompt: string; engine: string; model?: string | null; provider_id?: string | null;
     fast_model?: string | null; vision_model?: string | null; thinking_effort?: string | null; service_tier?: string | null;
   }) => change<RoundtableSnapshot>(sessionId, projectId, '/members', input),
+  importTeam: (sessionId: string, projectId: string, teamId: string) =>
+    change<RoundtableSnapshot & { created_member_ids: string[] }>(sessionId, projectId, '/members/from-team', { team_id: teamId }),
   deleteMember: (sessionId: string, projectId: string, memberId: string) =>
     request<RoundtableSnapshot>(route(sessionId, projectId, `/members/${encodeURIComponent(memberId)}`), { method: 'DELETE' }),
   reset: (sessionId: string, projectId: string, member?: RoundtableMember) =>

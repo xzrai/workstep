@@ -105,6 +105,14 @@ export const zhTW: Messages = {
     restoreBeforeLoad: "還原",
     roleNameTooLong: "角色名稱超過 40 字，請先在角色中心縮短。",
 
+    importTeam: "引入專家團",
+    importTeamModelRequest: "已引入專家團，新增成員：{members}。請根據這些成員的職責和能力，查詢已測試模型及能力說明，為他們選擇並儲存合適的引擎、模型和供應商。保留其他成員的設定，本則僅調整模型，不啟動業務任務。",
+    configureTeamModels: "設定成員模型",
+    configureTeamModelsQuestion: "讓協調依成員職責選擇合適的模型？",
+    skipTeamModelConfiguration: "暫不設定",
+    teamAlreadyImported: "此專家團已引入",
+    memberLimitReached: "成員總數不能超過 12 個，請調整專家團或現有成員。",
+    teamPromptTooLong: "成員提示詞合計超過 200000 字，請先在角色中心精簡。",
     addMember: "新增成員",
     memberName: "成員名字",
     deleteMember: "刪除成員",
@@ -258,6 +266,8 @@ export const zhTW: Messages = {
   },
   projectConnection: zhCN.projectConnection,
   engineLogin: {
+    quotaStart: '登入積分帳號', quotaBrowserUnavailable: '請先安裝本機瀏覽器元件',
+    quotaLocalRequired: '請在安裝引擎的電腦上開啟 WorkStep 登入積分帳號',
     "waitingBrowser": "等待網頁授權",
     "deviceCode": "在授權網頁輸入驗證碼：",
     "title": "賬號登入",
@@ -1476,6 +1486,10 @@ export const zhTW: Messages = {
     "next": "下一頁"
   },
   voiceModel: {
+    "download": "下載",
+    "use": "使用",
+    "pauseShort": "暫停",
+    "resumeShort": "繼續",
     "source": "模型下載來源",
     "china": "中國大陸映象（HF-Mirror）",
     "custom": "自訂映象",
@@ -2358,6 +2372,20 @@ export const zhTW: Messages = {
     }
   },
   git: {
+    sessionWorktreeMenu: "Git 下拉",
+    sessionWorktreeCreate: "创建 Worktree",
+    sessionWorktreeCreated: "已创建",
+    sessionWorktreeBranch: "分支名",
+    sessionWorktreeBase: "基于分支",
+    sessionWorktreeMergeTarget: "合并到",
+    sessionWorktreeRemove: "删除 Worktree",
+    sessionWorktreeMergeDelete: "合并并删除",
+    sessionWorktreeKeepBranch: "不合并，删除",
+    sessionWorktreeDirty: "请先处理 Worktree 的未提交改动。",
+    sessionWorktreeForceWarning: "将强制删除 {count} 个 Worktree 及其本地分支，未提交改动和未合并提交将被丢弃。",
+    sessionWorktreeBound: "有 Worktree",
+    sessionWorktreeDeleteFailed: "{count} 个会话未删除。",
+    sessionWorktreeKeepHint: "不合并时保留尚未合入的分支。",
     recoveryButton: '撤銷與還原',
     recoveryTitle: '還原歷史',
     recoveryChooseHint: '選擇要撤銷的合併，或從提交歷史選擇還原點。',
@@ -2668,6 +2696,11 @@ export const zhTW: Messages = {
     "unknownError": "未知錯誤"
   },
   browserPanel: {
+    tabs: "分頁",
+    newTab: "新增分頁",
+    closeTab: "關閉分頁",
+    back: "返回",
+    forward: "前進",
     tabReclaimed: "目前分頁因資源用量過高而關閉。可輸入網址重新開啟。",
     tabLimit: "瀏覽器分頁已滿。",
     popup: "以彈出視窗開啟",
@@ -2921,6 +2954,7 @@ export const zhTW: Messages = {
       "codex": "Codex CLI",
       "hermes": "Hermes",
       "opencode": "OpenCode",
+      "codebuddy": "CodeBuddy",
       "cursor": "Cursor",
       "qoder_sdk": "Qoder Agent SDK",
       "openclaw": "OpenClaw",
@@ -2936,6 +2970,7 @@ export const zhTW: Messages = {
       "codex": "OpenAI 官方編碼 CLI",
       "hermes": "Hermes ACP 執行引擎",
       "opencode": "OpenCode ACP 執行引擎",
+      "codebuddy": "騰訊 WorkBuddy Code ACP 執行引擎",
       "cursor": "Cursor 官方 SDK 執行引擎",
       "qoder_sdk": "Qoder 官方 Agent SDK，內嵌驅動 qodercli",
       "openclaw": "OpenClaw 本機執行引擎",
@@ -4213,6 +4248,8 @@ export const zhTW: Messages = {
     "protocolChat": "OpenAI Chat Completions",
     "protocols": "介面協議",
     "protocolsHint": "協議可多選，地址按引擎要求填寫。Anthropic Messages 無需為模型列表額外新增 /v1：先請求 /models，失敗再請求 /v1/models。",
+    "apiProviders": "API 供應商",
+    "engineAccounts": "引擎帳號",
     "protocolsRequired": "至少選擇一個介面協議",
     "baseUrl": "API 地址",
     "baseUrlPlaceholder": "https://api.example.com/v1",
@@ -4593,6 +4630,8 @@ export const zhTW: Messages = {
     projectNameWhitespace: '專案名稱不能包含空白字元（空格、Tab 等）',
   },
   taskDetail: {
+    coordinatorHandoffRunning: '正在進行智慧交接',
+    coordinatorHandoffCompleted: '已完成智慧交接',
     renameTitleHint: '双击修改任务名',
     taskTitle: '任务名',
     titleRequired: '任务名不能为空',
@@ -5028,7 +5067,7 @@ export const zhTW: Messages = {
       "generateHint": "產生分享連結後，其他裝置可匯入此專案。"
     }
   },
-  chatResponseReview: {"roundLabel": "覆核第 {round} 輪", "engineRequired": "請選擇引擎", "roundsInvalid": "請輸入 0～{max} 的整數", "title": "自動複核", "short": "複核", "enable": "啟用自動複核", "requirements": "複核要求", "rounds": "複核輪數", "unlimited": "不限", "more": "增加複核輪數", "fewer": "減少複核輪數", "resultPassed": "通過", "resultRejected": "未通過", "failed": "複核失敗", "stopped": "複核已停止", "running": "複核中", "revising": "正在修改", "revisionFailed": "修改失敗"},
+  chatResponseReview: {"roundLabel": "覆核第 {round} 輪", "engineRequired": "請選擇引擎", "roundsInvalid": "請輸入 0～{max} 的整數", "title": "自動複核", "short": "複核", "enable": "啟用自動複核", "requirements": "複核要求", "rounds": "複核輪數", "unlimited": "不限", "resultPassed": "通過", "resultRejected": "未通過", "failed": "複核失敗", "stopped": "複核已停止", "running": "複核中", "revising": "正在修改", "revisionFailed": "修改失敗", "defaultRequirements": "檢查回覆是否準確、完整，並符合使用者的要求。"},
   chatSession: {
     welcome: '你想在 {project} 中完成什麼？',
     ordinaryTabShort: '普通',

@@ -557,18 +557,80 @@ async def update_execution_config(session_id: str, req: ChatExecutionConfigReque
         raise HTTPException(status_code=_error_status(exc), detail=str(exc)) from exc
 
 
+class WorktreeCreateRequest(BaseSchema):
+    branch_name: str | None = Field(default=None, min_length=1, max_length=255)
+    base_branch: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+class WorktreeDeleteRequest(BaseSchema):
+    mode: Literal["keep", "merge"]
+    snapshot: str
+    target_branch: str | None = None
+
+
+def _worktree_manager(project_id, *, edit=False):
+    from main import project_manager
+    from services.remote_access import has_project_edit_scope
+    _enforce_project_scope(project_id)
+    if edit and not has_project_edit_scope(project_id):
+        raise HTTPException(403, "Project scope denied")
+    return project_manager
+
+
+async def _worktree_result(operation):
+    from api.git import result
+    try:
+        return await result(operation)
+    except ValueError as exc:
+        raise HTTPException(_error_status(exc), detail=str(exc)) from exc
+
+
+@router.get("/{session_id}/worktree")
+async def get_session_worktree(session_id: str, project_id: str = Query(...)):
+    from services import chat_worktree
+    return await _worktree_result(chat_worktree.status(_worktree_manager(project_id), project_id, session_id))
+
+
+@router.post("/{session_id}/worktree")
+async def create_session_worktree(session_id: str, body: WorktreeCreateRequest, project_id: str = Query(...)):
+    from services import chat_worktree
+    manager = _worktree_manager(project_id, edit=True)
+    await _enforce_roundtable_edit(project_id, [session_id])
+    return await _worktree_result(chat_worktree.create(
+        manager, _module(), project_id, session_id, body.branch_name, body.base_branch,
+    ))
+
+
+@router.post("/{session_id}/worktree/remove")
+async def remove_session_worktree(session_id: str, body: WorktreeDeleteRequest, project_id: str = Query(...)):
+    from services import chat_worktree
+    manager = _worktree_manager(project_id, edit=True)
+    await _enforce_roundtable_edit(project_id, [session_id])
+    await _worktree_result(chat_worktree.remove(
+        manager, _module(), project_id, session_id, body.mode, body.snapshot, body.target_branch,
+    ))
+    return {"deleted": True}
+
+
 @router.delete("/{session_id}")
 async def delete_session(
     session_id: str,
     project_id: str = Query(..., alias="project_id"),
+    worktree: WorktreeDeleteRequest | None = Body(None),
 ):
     """Delete one chat session and all of its messages."""
     _enforce_project_scope(project_id)
     await _enforce_roundtable_edit(project_id, [session_id])
     try:
-        deleted = await _run_db(
-            project_id, lambda: _module().delete_session(project_id, session_id)
-        )
+        if worktree:
+            from services import chat_worktree
+            manager = _worktree_manager(project_id, edit=True)
+            deleted = await _worktree_result(chat_worktree.remove(
+                manager, _module(), project_id, session_id, worktree.mode, worktree.snapshot, worktree.target_branch,
+                finalize=lambda: _module().delete_session(project_id, session_id),
+            ))
+        else:
+            deleted = await _run_db(project_id, lambda: _module().delete_session(project_id, session_id))
     except ValueError as exc:
         raise HTTPException(status_code=_error_status(exc), detail=str(exc)) from exc
     if not deleted:
@@ -630,14 +692,32 @@ async def reorder_sessions(
 async def bulk_delete_sessions(
     pid: str = Query(..., alias="project_id"),
     session_ids: list[str] = Body(..., embed=True),
+    worktree_mode: Literal["force"] | None = Body(None),
+    worktree_snapshots: dict[str, str] | None = Body(None),
 ):
     """Delete multiple chat sessions; running sessions are skipped."""
     _enforce_project_scope(pid)
     await _enforce_roundtable_edit(pid, session_ids)
     try:
-        result = await _run_db(
-            pid, lambda: _module().bulk_delete_sessions(pid, session_ids)
-        )
+        if worktree_mode == "force":
+            from services import chat_worktree
+            from services.git.command import GitError
+            manager = _worktree_manager(pid, edit=True)
+            result = {"deleted": [], "skipped": [], "failures": {}}
+            for session_id in dict.fromkeys(session_ids):
+                try:
+                    removed = await chat_worktree.remove(
+                        manager, _module(), pid, session_id, "force", (worktree_snapshots or {}).get(session_id),
+                        finalize=lambda: _module().delete_session(pid, session_id),
+                    )
+                    if not removed:
+                        raise GitError("Chat session not found.", 404)
+                    result["deleted"].append(session_id)
+                except (GitError, ValueError, OSError) as exc:
+                    result["skipped"].append(session_id)
+                    result["failures"][session_id] = str(exc)
+        else:
+            result = await _run_db(pid, lambda: _module().bulk_delete_sessions(pid, session_ids))
     except ValueError as exc:
         raise HTTPException(status_code=_error_status(exc), detail=str(exc)) from exc
     from services.chat_session_retention import release_main_session_retention

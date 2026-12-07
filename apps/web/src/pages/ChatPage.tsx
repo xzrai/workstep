@@ -14,7 +14,7 @@ import { useRecentVisitsStore } from '../stores/recentVisitsStore'
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
 import { useChatSessionRead, type ChatReadTarget } from '../hooks/useChatSessionRead'
 import { useChatListTurnRefresh } from '../hooks/useChatListTurnRefresh'
-import ProjectGitButton from '../components/git/ProjectGitButton'
+import ConversationWorktreeActions from '../components/git/ConversationWorktreeActions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import MobileHeaderActions from '../components/MobileHeaderActions'
 import { useNavigate, useSearchParams, type NavigateFunction } from 'react-router-dom'
@@ -782,7 +782,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
           <Icon name="archive" size={16} /> {t('chatSession.viewArchive')}
         </Button>}
         {can('file.read') && <MobileOpenLocationButton onClick={() => { setMobileMenuOpen(false); setShowMobileDirectoryBrowser(true) }} />}
-        <ProjectGitButton project={activeProject} />
+        <ConversationWorktreeActions key={sessionId} project={activeProject} sessionId={sessionId} />
         {canOpenSettings && <Button
           variant="ghost"
           onClick={() => { setMobileMenuOpen(false); setShowSettingsPanel(true) }}

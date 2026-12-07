@@ -375,12 +375,17 @@ class BaseLLMEngine(ABC):
     SUPPORTS_MANUAL_COMPACTION: ClassVar[bool] = True
     SUPPORTS_QUOTA: ClassVar[bool] = False
     SUPPORTS_LOGIN: ClassVar[bool] = False
+    SUPPORTS_QUOTA_LOGIN: ClassVar[bool] = False
     SUPPORTS_SERVICE_TIER: ClassVar[bool] = False
     SUPPORTS_HOST_SESSION_IDS: ClassVar[bool] = False
 
     def create_login_session(self):
         """Return an engine-owned EngineLoginSession; invoked off-loop."""
         raise NotImplementedError('This engine does not support interactive login')
+
+    def create_quota_login_session(self):
+        """Return an optional login session for a distinct quota data source."""
+        raise NotImplementedError('This engine does not support separate quota login')
 
     @classmethod
     def permission_modes(cls) -> tuple[str, ...]:

@@ -15,7 +15,7 @@ import MobileHeaderActions from '../MobileHeaderActions'
 import MobileOpenLocationButton from '../MobileOpenLocationButton'
 import MobileSheet from '../MobileSheet'
 import ProjectDirectoryBrowserDialog from '../ProjectDirectoryBrowserDialog'
-import ProjectGitButton from '../git/ProjectGitButton'
+import ConversationWorktreeActions from '../git/ConversationWorktreeActions'
 import ProjectSettingsPanel from '../ProjectSettingsPanel'
 import NewConversationTypeDialog from './NewConversationTypeDialog'
 
@@ -94,7 +94,7 @@ export default function RoundtableTitleActions({ project, sessionId, title, acti
         <Icon name="archive" size={16} /> {t('chatSession.viewArchive')}
       </Button>}
       {can('file.read') && <MobileOpenLocationButton onClick={() => { setMobileMenu(false); setMobileDirectory(true) }} />}
-      <ProjectGitButton project={project} />
+      <ConversationWorktreeActions key={sessionId} project={project} sessionId={sessionId} />
       {canOpenSettings && <Button variant="ghost" className="chat-session-mobile-action"
         onClick={() => { setMobileMenu(false); setSettings(true) }}>
         <Icon name="settings" size={16} /> {t('taskList.settings')}

@@ -105,6 +105,14 @@ export const enUS: Messages = {
     restoreBeforeLoad: "Restore",
     roleNameTooLong: "The role name exceeds 40 characters. Shorten it in Role Center before loading.",
 
+    importTeam: "Import expert team",
+    importTeamModelRequest: "Imported an expert team. New members: {members}. Look up tested models and their capability descriptions, then choose and save suitable engines, models and providers for these members based on their responsibilities. Preserve other members’ settings. This request only configures models; do not start business tasks.",
+    configureTeamModels: "Configure member models",
+    configureTeamModelsQuestion: "Let the coordinator choose suitable models for the members’ responsibilities?",
+    skipTeamModelConfiguration: "Not now",
+    teamAlreadyImported: "This expert team has already been imported",
+    memberLimitReached: "A roundtable supports up to 12 members. Adjust the team or existing members.",
+    teamPromptTooLong: "A combined member prompt exceeds 200000 characters. Shorten it in Role Center.",
     addMember: "Add member",
     memberName: "Member name",
     deleteMember: "Delete member",
@@ -264,6 +272,8 @@ export const enUS: Messages = {
     remoteHint: 'Paste the project share string provided by the other device.',
   },
   engineLogin: {
+    quotaStart: 'Sign in for credits', quotaBrowserUnavailable: 'Install the local browser components first',
+    quotaLocalRequired: 'Open WorkStep on the computer where the engine is installed to sign in for credits.',
     waitingBrowser: 'Waiting for browser authorization', deviceCode: 'Enter this code on the authorization page:',
     title: 'Account sign-in', start: 'Sign in', again: 'Sign in again', cancel: 'Cancel sign-in',
     loading: 'Reading sign-in status…', starting: 'Preparing sign-in…', waiting: 'Waiting for authorization code',
@@ -1386,7 +1396,7 @@ export const enUS: Messages = {
     "previous": "Previous",
     "next": "Next"
   },
-  voiceModel: {"source": "Model download source", "china": "China mirror (HF-Mirror)", "custom": "Custom mirror", "address": "Hugging Face-compatible mirror URL", "invalid": "Enter a valid HTTP or HTTPS URL.", "runtimeHint": "The selected source serves model files. Runtime packages come from their package registries.", "size": "Model files {size}", "pause": "Pause download", "resume": "Resume download", "discard": "Clear downloaded files", "discardConfirm": "The next download for this model will start from the beginning.", "retained": "{size} kept. You can resume the download.", "background": "Downloads continue on the WorkStep host after you close Settings."},
+  voiceModel: {"download": "Download", "use": "Use", "pauseShort": "Pause", "resumeShort": "Resume", "source": "Model download source", "china": "China mirror (HF-Mirror)", "custom": "Custom mirror", "address": "Hugging Face-compatible mirror URL", "invalid": "Enter a valid HTTP or HTTPS URL.", "runtimeHint": "The selected source serves model files. Runtime packages come from their package registries.", "size": "Model files {size}", "pause": "Pause download", "resume": "Resume download", "discard": "Clear downloaded files", "discardConfirm": "The next download for this model will start from the beginning.", "retained": "{size} kept. You can resume the download.", "background": "Downloads continue on the WorkStep host after you close Settings."},
   speech: {
     "recordingCheckTimeout": "Checking the recorded audio timed out. Try recording again.",
     "vadUnavailable": "Local voice detection failed to start. Try again or use manual dictation.",
@@ -2243,6 +2253,20 @@ export const enUS: Messages = {
     }
   },
   git: {
+    sessionWorktreeMenu: "Git menu",
+    sessionWorktreeCreate: "Create Worktree",
+    sessionWorktreeCreated: "Created",
+    sessionWorktreeBranch: "Branch name",
+    sessionWorktreeBase: "Base branch",
+    sessionWorktreeMergeTarget: "Merge into",
+    sessionWorktreeRemove: "Delete Worktree",
+    sessionWorktreeMergeDelete: "Merge and delete",
+    sessionWorktreeKeepBranch: "Delete without merging",
+    sessionWorktreeDirty: "Resolve uncommitted Worktree changes before deleting.",
+    sessionWorktreeForceWarning: "Force-delete {count} Worktrees and their local branches, discarding uncommitted changes and unmerged commits.",
+    sessionWorktreeBound: "Has Worktree",
+    sessionWorktreeDeleteFailed: "{count} conversations were not deleted.",
+    sessionWorktreeKeepHint: "Unmerged branches are kept when skipping the merge.",
     forceSync: 'Force sync with upstream',
     forceSyncConfirm: 'Reset {branch} to the latest commit on {upstream}? Staged and tracked changes will be lost. Local-only commits will be removed from this branch. Untracked content in the way of incoming files will be overwritten.',
     discardSelected: '批量撤销文件修改',
@@ -2553,6 +2577,11 @@ export const enUS: Messages = {
     "unknownError": "Unknown error"
   },
   browserPanel: {
+    tabs: "Tabs",
+    newTab: "New tab",
+    closeTab: "Close tab",
+    back: "Back",
+    forward: "Forward",
     tabReclaimed: "This tab was closed to free resources. Enter an address to reopen it.",
     tabLimit: "All browser tabs are in use.",
     popup: "Open in pop-up",
@@ -2822,6 +2851,7 @@ export const enUS: Messages = {
       "codex": "Codex CLI",
       "hermes": "Hermes",
       "opencode": "OpenCode",
+      "codebuddy": "CodeBuddy",
       "cursor": "Cursor",
       "qoder_sdk": "Qoder Agent SDK",
       "openclaw": "OpenClaw",
@@ -2837,6 +2867,7 @@ export const enUS: Messages = {
       "codex": "OpenAI's official coding CLI",
       "hermes": "Hermes ACP execution engine",
       "opencode": "OpenCode ACP execution engine",
+      "codebuddy": "Tencent WorkBuddy Code ACP engine",
       "cursor": "Cursor official SDK execution engine",
       "qoder_sdk": "Qoder official Agent SDK, drives qodercli internally",
       "openclaw": "OpenClaw local execution engine",
@@ -4088,6 +4119,8 @@ export const enUS: Messages = {
     "protocolChat": "OpenAI Chat Completions",
     "protocols": "API protocols",
     "protocolsHint": "Select one or more protocols and enter the URL required by the engine. Anthropic Messages does not require an extra /v1 for the model list: /models is tried first, then /v1/models.",
+    "apiProviders": "API providers",
+    "engineAccounts": "Engine accounts",
     "protocolsRequired": "Select at least one API protocol",
     "baseUrl": "API URL",
     "baseUrlPlaceholder": "https://api.example.com/v1",
@@ -4468,6 +4501,8 @@ export const enUS: Messages = {
     projectNameWhitespace: 'Project name cannot contain whitespace characters (spaces, tabs, etc.)',
   },
   taskDetail: {
+    coordinatorHandoffRunning: 'Handing off context',
+    coordinatorHandoffCompleted: 'Context handed off',
     renameTitleHint: '双击修改任务名',
     taskTitle: '任务名',
     titleRequired: '任务名不能为空',
@@ -4903,7 +4938,7 @@ export const enUS: Messages = {
       "generateHint": "Generate a share link so other devices can import this project."
     }
   },
-  chatResponseReview: {"roundLabel": "Review round {round}", "engineRequired": "Select an engine", "roundsInvalid": "Enter a whole number from 0 to {max}", "title": "Automatic review", "short": "Review", "enable": "Enable automatic review", "requirements": "Review requirements", "rounds": "Review attempts", "unlimited": "Unlimited", "more": "Increase review attempts", "fewer": "Decrease review attempts", "resultPassed": "Passed", "resultRejected": "Rejected", "failed": "Review failed", "stopped": "Review stopped", "running": "Reviewing", "revising": "Revising", "revisionFailed": "Revision failed"},
+  chatResponseReview: {"roundLabel": "Review round {round}", "engineRequired": "Select an engine", "roundsInvalid": "Enter a whole number from 0 to {max}", "title": "Automatic review", "short": "Review", "enable": "Enable automatic review", "requirements": "Review requirements", "rounds": "Review attempts", "unlimited": "Unlimited", "resultPassed": "Passed", "resultRejected": "Rejected", "failed": "Review failed", "stopped": "Review stopped", "running": "Reviewing", "revising": "Revising", "revisionFailed": "Revision failed", "defaultRequirements": "Check that the response is accurate, complete, and meets the user’s requirements."},
   chatSession: {
     welcome: 'What would you like to accomplish in {project}?',
     ordinaryTabShort: '普通',

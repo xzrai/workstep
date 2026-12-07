@@ -4,7 +4,7 @@ import { useI18n, localizeErrorDisplay } from '../i18n'
 import Button from './Button'
 import Input from './Input'
 import Select from './Select'
-import RadioCardGroup from './RadioCardGroup'
+import SegmentedControl from './SegmentedControl'
 import SpeechAddressField from './SpeechAddressField'
 import SpeechSecretField from './SpeechSecretField'
 import { speechDestinationKey, type SpeechSecret } from '../api/speechCredentials'
@@ -57,9 +57,11 @@ export default function VoiceInputConnection({ status, disabled, onSaved, onDirt
   }
   return <section className="speech-input-connection">
     <fieldset disabled={disabled || saving}>
-      <RadioCardGroup label={t('asr.mode')} value={draft.mode} disabled={disabled || saving}
-        options={(['local', 'cloud', 'remote'] as const).map(mode => ({ value: mode, label: t(`asr.mode_${mode}`), description: t(`speechModes.${mode}`) }))}
-        onChange={value => choose(value as SpeechConnection['mode'])} />
+      <div className="speech-mode-row">
+        <SegmentedControl ariaLabel={t('asr.mode')} value={draft.mode} disabled={disabled || saving}
+          options={(['local', 'cloud', 'remote'] as const).map(mode => ({ value: mode, label: t(`asr.mode_${mode}`) }))}
+          onChange={choose} />
+      </div>
       {draft.mode === 'cloud' && <label>{t('tts.provider')}<Select value={draft.provider} onChange={e => choose('cloud', e.target.value as SpeechConnection['provider'])}>
         <option value="tencent">{t('asr.tencent')}</option><option value="volcengine">{t('asr.volcengine')}</option><option value="openai">OpenAI compatible</option>
       </Select></label>}
@@ -76,8 +78,13 @@ export default function VoiceInputConnection({ status, disabled, onSaved, onDirt
         <datalist id="speech-tencent-engines"><option value="16k_zh"/><option value="16k_zh_en"/><option value="16k_yue"/><option value="16k_en"/></datalist>
         <p>{t(draft.provider === 'openai' ? 'asr.finalOnly' : 'asr.realtime')}</p>
       </>}
-      {dirty && <div className="speech-model-actions"><Button data-save-input variant="primary" loading={saving} disabled={!speechConnectionReady(draft)} onClick={() => void save()}>{t('common.save')}</Button>
-        <Button onClick={() => { connections.reset(); setDraft(saved); setError('') }}>{t('common.cancel')}</Button><span>{t('asr.saveBeforeTest')}</span></div>}
+      {dirty && <>
+        <p>{t('asr.saveBeforeTest')}</p>
+        <div className="settings-action-group speech-connection-actions">
+          <Button data-save-input variant="primary" loading={saving} disabled={!speechConnectionReady(draft)} onClick={() => void save()}>{t('common.save')}</Button>
+          <Button onClick={() => { connections.reset(); setDraft(saved); setError('') }}>{t('common.cancel')}</Button>
+        </div>
+      </>}
     </fieldset>
     {error && <p role="alert">{localizeErrorDisplay(error)}</p>}
   </section>

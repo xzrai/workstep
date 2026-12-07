@@ -365,13 +365,28 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
             const loginEngine = accountType?.engine_ids?.[0]
             const quotaEngine = accountType?.quota_engine_id
             const quota = accountQuotas.entries.find(entry => entry.provider_id === provider.id)
+            const loginAccount = (accountType?.auth_credential ?? provider.auth_credential) === 'login'
+            const quotaPanel = quotaEngine && <EngineQuotaPopover compact={false} alwaysVisible inline
+              entries={quota ? [quota] : []} selectedEngine={quota?.engine_id}
+              selectedProvider={provider.id} collectedAt={quota?.collected_at}
+              refreshing={accountQuotas.refreshing} error={accountQuotas.error}
+              onRefresh={() => { void accountQuotas.refresh(true, { engineId: quotaEngine, providerId: provider.id }) }} />
+            const accountControls = loginAccount
+              ? loginEngine && <EngineLoginControl
+                engineId={loginEngine} providerId={provider.id} active authenticatedContent={quotaPanel}
+                onAuthenticated={async () => {
+                  accountType?.engine_ids?.forEach(invalidateEngineModels)
+                  onChanged()
+                  if (quotaEngine) await accountQuotas.refresh(true, { engineId: quotaEngine, providerId: provider.id })
+                }} />
+              : provider.has_key && quota?.status !== 'unauthenticated' && quotaPanel
             return (
               <div
                 key={provider.id}
                 data-provider-id={provider.id}
                 className={`provider-settings-card${provider.enabled ? '' : ' provider-settings-card--disabled'}`}
               >
-                <div className="provider-settings-card-row">
+                <div className={`provider-settings-card-row${provider.auth_kind ? ' provider-settings-card-row--account' : ''}`}>
                   <span className="provider-settings-avatar">
                     {provider.name.slice(0, 2).toUpperCase()}
                   </span>
@@ -382,7 +397,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                         {typeLabel(provider.type)}
                       </span>
                     </div>
-                    <div className="provider-settings-card-detail">
+                    {!loginAccount && <div className="provider-settings-card-detail">
                       {!provider.auth_kind && (provider.protocols?.length ? provider.protocols : [provider.protocol]).map((protocol) => {
                         const option = ALL_PROTOCOLS.find((item) => item.value === protocol)
                         return (
@@ -392,9 +407,8 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                           </div>
                         )
                       })}
-                      {(accountType?.auth_credential || provider.auth_credential) === 'login'
-                        ? null : <div>{provider.has_key ? t('providerSettings.hasKey') : t('providerSettings.noKey')}</div>}
-                    </div>
+                      <div>{provider.has_key ? t('providerSettings.hasKey') : t('providerSettings.noKey')}</div>
+                    </div>}
                     {testResult && (
                       <div role="status" className={`provider-settings-test-status provider-settings-test-status--${testResult.success ? 'success' : 'failure'}`}>
                         {testResult.success ? '✓' : '×'} {testResult.message}
@@ -415,21 +429,6 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       groups={providerModelGroups}
                       protocolLabel={protocolLabel}
                     />
-                    {provider.enabled && (loginEngine && accountType?.auth_credential === 'login' || quotaEngine)
-                      && <div className="provider-settings-account-controls">
-                        {loginEngine && accountType?.auth_credential === 'login' && <EngineLoginControl
-                          engineId={loginEngine} providerId={provider.id} active
-                          onAuthenticated={async () => {
-                            accountType.engine_ids?.forEach(invalidateEngineModels)
-                            onChanged()
-                            await accountQuotas.refresh(false)
-                          }} />}
-                        {quotaEngine && <EngineQuotaPopover compact={false} alwaysVisible inline
-                          entries={quota ? [quota] : []} selectedEngine={quota?.engine_id}
-                          selectedProvider={provider.id} collectedAt={quota?.collected_at}
-                          refreshing={accountQuotas.refreshing} error={accountQuotas.error}
-                          onRefresh={() => { void accountQuotas.refresh(true, { engineId: quotaEngine, providerId: provider.id }) }} />}
-                      </div>}
                     {provider.managed && <p className="provider-settings-card-detail">{t('providerSettings.managedHint')}</p>}
                   </div>
                   <div className="provider-settings-card-actions">
@@ -502,6 +501,9 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                         : undefined} />}
                   </div>
                 </div>
+                {provider.enabled && accountControls && <div className="provider-settings-account-controls">
+                  {accountControls}
+                </div>}
               </div>
             )
           })}

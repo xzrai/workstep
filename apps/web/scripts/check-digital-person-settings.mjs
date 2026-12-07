@@ -11,10 +11,11 @@ await build({root,logLevel:'error',publicDir:false,build:{outDir:out,emptyOutDir
 const html=await fs.readFile(path.join(out,'tests/fixtures/digital-person-workspace/index.html'))
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
 const results=[]
-const navigationOnly=process.argv.includes('--navigation-only'),widthArgs=process.argv.slice(2).filter(arg=>arg!=='--navigation-only')
+const navigationOnly=process.argv.includes('--navigation-only'),speechOnly=process.argv.includes('--speech-only')
+const widthArgs=process.argv.slice(2).filter(arg=>!arg.startsWith('--'))
 try{
  for(const width of (widthArgs.length?widthArgs.map(Number):[320,390,1023,1024,1280,1440,1470])){
-  const page=await browser.newPage({viewport:{width,height:width===1470?720:1000},reducedMotion:'reduce'}),errors=[]
+  const page=await browser.newPage({viewport:{width,height:width===1470?720:1000},reducedMotion:'reduce',hasTouch:speechOnly&&width<=1023}),errors=[]
   page.on('pageerror',error=>errors.push(error.message))
   await page.addInitScript(()=>{
    Object.defineProperty(screen,'orientation',{configurable:true,value:{type:innerHeight>=innerWidth?'portrait-primary':'landscape-primary'}})
@@ -33,6 +34,93 @@ try{
    if(!filename.startsWith(out+path.sep))return route.abort()
    try{const body=await fs.readFile(filename);return route.fulfill({body,contentType:{'.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml'}[path.extname(filename)]||'application/octet-stream'})}catch{return route.fulfill({status:404,body:''})}
   })
+  if(speechOnly){
+   await page.goto('https://settings.invalid/?view=speech&voice=qwen')
+   const content=page.locator('.settings-content')
+   const assertContentInsets=async locator=>{
+    const offsets=await locator.evaluate(el=>{
+     const parent=el.parentElement
+     const {left}=parent.getBoundingClientRect()
+     const style=getComputedStyle(parent)
+     const child=el.getBoundingClientRect()
+     const innerLeft=left+parent.clientLeft+parseFloat(style.paddingLeft)
+     const innerRight=left+parent.clientLeft+parent.clientWidth-parseFloat(style.paddingRight)
+     return [child.left-innerLeft,innerRight-child.right]
+    },undefined,{timeout:5000})
+    assert.ok(offsets.every(offset=>Math.abs(offset)<1),`${width}: ${locator} fills the shared settings insets, extra offsets ${offsets}px`)
+   }
+   await assertContentInsets(content.locator('.speech-settings'))
+   for(const [tab,count] of [['input',3],['output',4]]){
+    await page.locator(`#speech-tab-${tab}`).click()
+    const panel=page.locator(`#speech-panel-${tab}`)
+    const mode=panel.locator('.segmented-control')
+    await mode.waitFor()
+    await assertContentInsets(panel)
+    const tabBox=await page.locator(`#speech-tab-${tab}`).boundingBox()
+    const panelBox=await panel.boundingBox()
+    const tabGap=panelBox.y-(tabBox.y+tabBox.height)
+    assert.ok(tabGap>=0&&tabGap<=12,`${width}: ${tab} tab-to-panel gap is ${tabGap}px`)
+    assert.equal(await mode.locator('button').count(),count)
+    assert.equal(await mode.locator('button[value=local]').getAttribute('aria-pressed'),'true')
+    const modeLabel=tab==='input'?'识别方式':'输出方式'
+    assert.equal(await panel.getByText(modeLabel,{exact:true}).count(),0)
+    assert.equal(await mode.getAttribute('aria-label'),modeLabel)
+    if(tab==='output'){
+     await assertContentInsets(panel.locator('.speech-output-settings'))
+     await mode.locator('button[value=system]').click()
+     assert.equal(await mode.locator('button[value=system]').getAttribute('aria-pressed'),'true')
+     await page.screenshot({path:path.join(artifacts,`speech-output-system-${width}.png`),animations:'disabled'})
+     await mode.locator('button[value=local]').click()
+    }
+    const boxes=await mode.locator('button').evaluateAll(buttons=>buttons.map(button=>{
+     const {top,height}=button.getBoundingClientRect()
+     return {top,height}
+    }))
+    assert.ok(boxes.every(box=>box.top===boxes[0].top && box.height<=38),`${width}: ${tab} modes fit one compact row`)
+    assert.equal(await mode.evaluate(el=>el.scrollWidth>el.clientWidth),false,`${width}: ${tab} options are all visible`)
+    if(tab==='output'){
+     const manager=panel.locator('.speech-output-model-manager')
+     if(await manager.getAttribute('open')===null)await manager.locator('summary').click()
+    }
+    const models=panel.locator('.voice-model-list')
+    await models.waitFor()
+    for(const row of await models.locator('.speech-model').all()){
+     const cells=await row.locator('.voice-model-name, .voice-model-size, .voice-model-actions').evaluateAll(els=>els.map(el=>{
+      const {top,height}=el.getBoundingClientRect()
+      return top+height/2
+     }))
+     assert.equal(cells.length,3)
+     assert.ok(cells.every(center=>Math.abs(center-cells[0])<1),`${width}: ${tab} model name, size and actions share one line`)
+     assert.ok((await row.boundingBox()).height<=50,`${width}: ${tab} model row stays compact`)
+    }
+    const more=models.locator('.voice-model-more').first()
+    if(width<=1023)await more.tap()
+    else await more.press('Enter')
+    assert.equal(await more.getAttribute('aria-expanded'),'true')
+    assert.equal(await models.locator('.voice-model-details a:visible').count(),1)
+    await more.click()
+    assert.equal(await models.evaluate(el=>el.scrollWidth>el.clientWidth),false,`${width}: ${tab} model list fits`)
+    assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth),false,`${width}: ${tab} panel fits`)
+    if(width>=1024){
+     const sizeEdges=await models.locator('.voice-model-size').evaluateAll(sizes=>sizes.map(size=>size.getBoundingClientRect().right))
+     assert.ok(sizeEdges.every(edge=>edge===sizeEdges[0]),`${width}: ${tab} model sizes align`)
+    }
+    await page.screenshot({path:path.join(artifacts,`speech-${tab}-${width}.png`),animations:'disabled'})
+    const cloud=mode.locator('button[value=cloud]')
+    if(width<=1023)await cloud.tap()
+    else await cloud.press('Enter')
+    assert.equal(await cloud.getAttribute('aria-pressed'),'true')
+    if(tab==='input')await panel.locator('.speech-connection-actions').getByRole('button',{name:'取消',exact:true}).click()
+   }
+   await page.reload()
+   for(const [section,selector] of [['providers','.provider-settings-page'],['engines','.engine-settings-page'],['pricing','.model-pricing-settings'],['system','.settings-system-page']]){
+    await page.locator(`.settings-nav [data-tour=${section}]`).click()
+    await assertContentInsets(content.locator(selector))
+    if(section==='providers')await page.screenshot({path:path.join(artifacts,`aligned-provider-${width}.png`),animations:'disabled'})
+   }
+   assert.deepEqual(errors,[])
+   results.push({width,speech:true});await page.close();continue
+  }
   await page.goto('https://settings.invalid/?view=settings&voice=qwen&channels=bound')
   await page.locator('.digital-person-body-image').evaluate(image=>image.decode())
   const settingsTitle=await page.locator('.settings-dialog-title').boundingBox()
@@ -291,7 +379,7 @@ try{
   await output.locator('[data-voice-instructions] textarea').waitFor()
   assert.equal(await page.locator('#digital-person-panel-title').textContent(),'声音')
   assert.equal(await page.locator('.digital-person-appearance-form, .digital-person-form-actions').count(),0)
-  assert.equal(await output.locator('input[type=radio]').count(),4)
+  assert.equal(await output.locator('.segmented-control button').count(),4)
   assert.equal(await output.locator('[data-output-model], .speech-output-model-manager').count(),2)
   for(const [index,value] of ['1.2','0.7'].entries()){
    const input=output.locator('.speech-output-row input[type=number]').nth(index)

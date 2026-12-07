@@ -15,6 +15,7 @@ from services.business_ids import new_id
 from services.prompt_sections import prompt_section
 import asyncio
 from copy import deepcopy
+from contextlib import nullcontext
 import inspect
 import json
 import logging
@@ -2369,11 +2370,21 @@ class AssistantRuntime:
         超时后 stop 引擎并取消回合任务，由回合异常处理统一落为
         error 终态；引擎会话 id 保持不变，下次发送可原生 resume。
         """
+        from services.engine_project_context import engine_project_context
+
+        def call_engine(callback):
+            paths = session.extra.get("worktree_context")
+            scope = engine_project_context(*paths) if paths else nullcontext()
+
+            async def invoke():
+                with scope:
+                    return await self._invoke(*invoke_args, callback, **invoke_kwargs)
+
+            return invoke()
+
         timeout = await self._engine_idle_timeout_seconds()
         if not timeout or timeout <= 0:
-            return await self._invoke(
-                *invoke_args, live_callback, **invoke_kwargs
-            )
+            return await call_engine(live_callback)
         last_activity = time.monotonic()
 
         async def watched_event(event: InternalEvent) -> None:
@@ -2411,9 +2422,7 @@ class AssistantRuntime:
             _watch(), name=f"assistant-idle-watch:{turn_id}"
         )
         try:
-            return await self._invoke(
-                *invoke_args, watched_event, **invoke_kwargs
-            )
+            return await call_engine(watched_event)
         finally:
             watcher.cancel()
 

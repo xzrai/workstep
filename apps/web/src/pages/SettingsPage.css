@@ -37,6 +37,12 @@
   container-type: inline-size;
 }
 
+.settings-dialog-panel .settings-content--aligned > * {
+  inline-size: 100%;
+  max-inline-size: none;
+  margin-inline: 0;
+}
+
 .settings-system-page {
   max-width: 880px;
   margin: 0 auto;

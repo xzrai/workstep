@@ -234,6 +234,8 @@ class RoundtableModule:
         ]
 
         def submit(session, state):
+            from services.chat_worktree import guard_worktree_change
+            guard_worktree_change(project_id, session_id)
             nonlocal live_item, preempted, side_id
             existing = RoundtableRound.get_or_none(
                 (RoundtableRound.session == session_id) & (RoundtableRound.key == key)
@@ -627,23 +629,42 @@ class RoundtableModule:
         return updated, engine_changed, provider_changed
 
     async def create_member(self, project_id, session_id, name, changes):
+        return await self._create_members(project_id, session_id, [(name, changes)])
+
+    async def import_team(self, project_id, session_id, team_id):
+        from agent_assistants.roundtable_team import member_drafts
+
+        drafts = await asyncio.to_thread(member_drafts, team_id)
+        return await self._create_members(project_id, session_id, drafts, team_id=team_id)
+
+    async def _create_members(self, project_id, session_id, drafts, *, team_id=None):
+        created_ids = []
         def add(_session, state):
-            if len(state["members"]) >= MAX_MEMBERS:
+            if team_id and team_id in state.get("imported_team_ids", []):
+                raise ValueError("Roundtable expert team already imported")
+            if len(state["members"]) + len(drafts) > MAX_MEMBERS:
                 raise ValueError("Roundtable member limit reached")
-            if any(item["name"].casefold() == name.casefold() for item in state["members"].values()):
+            names = [item["name"].casefold() for item in state["members"].values()]
+            names.extend(name.casefold() for name, _ in drafts)
+            if len(names) != len(set(names)):
                 raise ValueError("Roundtable member name already exists")
             host = state["members"][store.HOST]
-            settings = {key: host.get(key) for key in ("engine", "provider_id", *store.MODEL_OPTIONS)}
-            settings.update(changes)
-            role = settings.pop("role", None) or "participant"
-            if role.casefold() == store.HOST:
-                raise ValueError("Roundtable member role cannot be host")
-            member = store.member(new_id(project_id), name, role, engine="")
-            settings, _, _ = self._member_settings(member, settings)
-            member.update(settings, prompt=settings.get("prompt") or "")
-            state["members"][member["id"]] = member
+            for name, changes in drafts:
+                settings = {key: host.get(key) for key in ("engine", "provider_id", *store.MODEL_OPTIONS)}
+                settings.update(changes)
+                role = settings.pop("role", None) or "participant"
+                if role.casefold() == store.HOST:
+                    raise ValueError("Roundtable member role cannot be host")
+                member = store.member(new_id(project_id), name, role, engine="")
+                settings, _, _ = self._member_settings(member, settings)
+                member.update(settings, prompt=settings.get("prompt") or "")
+                state["members"][member["id"]] = member
+                created_ids.append(member["id"])
+            if team_id:
+                state.setdefault("imported_team_ids", []).append(team_id)
         await self._update((project_id, session_id), add)
-        return await self.snapshot(project_id, session_id)
+        result = await self.snapshot(project_id, session_id)
+        return {**result, "created_member_ids": created_ids} if team_id else result
 
     async def delete_member(self, project_id, session_id, agent_id):
         def remove(session, state):
@@ -1261,6 +1282,11 @@ class RoundtableModule:
                     {field: choice[field] for field in ("engine", "model", "provider_id", "label", "description")}
                     for choice in choices[:16]
                 ]
+                def member_settings(_project):
+                    _, _, state = store.load(*key)
+                    return [{field: candidate.get(field) for field in ("id", "name", "role", "version", "engine", "model", "provider_id")}
+                            for candidate in state["members"].values() if candidate["id"] != store.HOST]
+                context["member_model_settings"] = await self._projects.run_db(key[0], member_settings)
                 for bound_key in ("entries", "dependencies", "member_model_options"):
                     while context.get(bound_key) and len(RoundtableModelRuntime._materials_prompt(context, stage).encode()) > 6144:
                         context[bound_key].pop(0)
@@ -1491,6 +1517,39 @@ class RoundtableModule:
             targets[item.name] = matching["id"]
         return targets
 
+    def _apply_member_models(self, key, state, updates):
+        if not updates:
+            return
+        from services.roundtable_model_options import list_options
+
+        choices = {(choice["engine"], choice["model"], choice["provider_id"])
+                   for choice in list_options(self._projects.get_project_by_id(key[0]))}
+        seen = set()
+        for update in updates:
+            if update.agent_id == store.HOST or update.agent_id in seen:
+                raise ValueError("Invalid roundtable member model selection")
+            seen.add(update.agent_id)
+            target = self._addressable(state, update.agent_id)
+            if target["version"] != update.version:
+                raise ValueError("Roundtable member version changed")
+            executing = self._inflight.get(key, {}).get(update.agent_id)
+            if executing and executing.round_id in store.active_round_ids(state):
+                raise ValueError("Roundtable member is in use")
+            if (update.engine, update.model, update.provider_id) not in choices:
+                raise ValueError("Roundtable member model is not a tested combination")
+            if (update.engine, update.model, update.provider_id) == (
+                target.get("engine"), target.get("model"), target.get("provider_id") or "",
+            ):
+                continue
+            changes = {field: None for field in store.MODEL_OPTIONS}
+            changes.update(engine=update.engine, model=update.model, provider_id=update.provider_id or None)
+            settings, engine_changed, provider_changed = self._member_settings(target, changes)
+            if engine_changed or provider_changed:
+                context_handoff.remember_switch(target, settings)
+            target.update(settings)
+            target["version"] += 1
+            self._invalidate(target)
+
     async def _host_result(self, key, turn, member, result, native, details):
         if not result.content.strip() or result.action is None:
             raise ValueError("Invalid roundtable host reply")
@@ -1504,6 +1563,7 @@ class RoundtableModule:
 
         def commit(session, state):
             self._ensure_active(state, turn, member)
+            self._apply_member_models(key, state, result.member_models)
             state.pop("pending_host_round_id", None)
             prior = state["topics"].get(state["topic_id"])
             goal = (state["clarification"] or {}).get("goal") or turn["instruction"]
@@ -1834,6 +1894,7 @@ class RoundtableModule:
 
             def save(session, state):
                 self._ensure_active(state, turn, member)
+                self._apply_member_models(key, state, result.member_models)
                 targets = self._assignment_targets(key, state, turn, member, ordered)
                 stopped = [index for index, round_id, worker in cancelled
                            if self._record_cancelled_assignment(session, state, round_id, worker)]

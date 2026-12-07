@@ -13,7 +13,8 @@ import VoiceOutputSettings from '../components/VoiceOutputSettings'
 import VoiceInputConnection from '../components/VoiceInputConnection'
 import VoiceprintSettings from '../components/VoiceprintSettings'
 import VoiceModelMirror, { formatVoiceModelSize as modelSize, useVoiceModelMirror } from '../components/VoiceModelMirror'
-import VoiceModelDownloadActions, { VoiceModelSavedDownload } from '../components/VoiceModelDownloadActions'
+import { VoiceModelSavedDownload } from '../components/VoiceModelDownloadActions'
+import VoiceModelRow from '../components/VoiceModelRow'
 import { modelDownloading } from '../api/speechModelInstall'
 import '../components/ProjectSharingTabs.css'
 import '../components/SpeechSettings.css'
@@ -84,41 +85,47 @@ export default function VoiceInputSettings({ onDirtyChange, onBusyChange, sectio
       <VoiceInputConnection status={status} disabled={saving || voiceprintBusy || voice.active || installing}
         onSaved={setStatus} onDirtyChange={setInputDirty} onModeChange={setInputMode} onBusyChange={setInputBusy} />
       <p>{t(inputMode === 'local' ? 'speech.hostHint' : 'asr.remoteHint')}</p>
-      <label>{t('speech.language')}<Select value={status.language} disabled={saving || voiceprintBusy || voice.active || installing}
-        onChange={e => void mutate(() => speechApi.configure(status.enabled, e.target.value))}>
-        {status.languages.map(language => <option key={language} value={language}>{t(`speech.lang_${language}` as Parameters<typeof t>[0])}</option>)}
-      </Select></label>
-      <p>{t('speech.service')}: {t(`speech.service_${status.service}`)}</p>
+      <div className="speech-language-row">
+        <label>{t('speech.language')}<Select value={status.language} disabled={saving || voiceprintBusy || voice.active || installing}
+          onChange={e => void mutate(() => speechApi.configure(status.enabled, e.target.value))}>
+          {status.languages.map(language => <option key={language} value={language}>{t(`speech.lang_${language}` as Parameters<typeof t>[0])}</option>)}
+        </Select></label>
+        <p>{t('speech.service')}: {t(`speech.service_${status.service}`)}</p>
+      </div>
       {inputMode === 'local' && <><h2>{t('speech.models')}</h2>
       <VoiceModelMirror settings={mirror} disabled={installing || saving || voiceprintBusy} />
       {installing && <p>{t('voiceModel.background')}</p>}
-      <div className="speech-models">{status.models.map(model => {
+      <ul className="voice-model-list">{status.models.map(model => {
         const stage = model.install.stage
         const rowInstalling = modelDownloading(model.install)
         const blocked = saving || voiceprintBusy || voice.active || status.service === 'busy'
-        return <div className="speech-model" key={model.id} data-current={model.id === status.model_id || undefined}>
-        <div className="speech-model-heading"><strong>{model.name}</strong><span>{t('voiceModel.size', { size: modelSize(model.model_bytes) })}</span></div>
-        {model.installed && <p>{t(model.id === status.model_id ? 'speech.currentModel' : 'speech.installedModel')}</p>}
-        <p>{t(model.streaming === 'segment' ? 'speech.senseVoiceHint' : 'speech.modelHint')}</p><p><a href={model.license_url} target="_blank" rel="noreferrer">{model.license}</a></p>
-        {rowInstalling && <>
-          <span className="task-status-spinner" aria-hidden="true" /><span role="status">{t(`speech.stage_${stage}` as Parameters<typeof t>[0])}</span>
-          <progress max={model.install.total_bytes || 1} value={model.install.total_bytes ? model.install.downloaded_bytes : undefined} />
-          <span>{modelSize(model.install.downloaded_bytes)}{model.install.total_bytes ? ` / ${modelSize(model.install.total_bytes)}` : ''}</span>
-        </>}
-        {model.install.error && <p role="alert" className="voice-input-error">{localizeErrorDisplay(model.install.error)}</p>}
-        <VoiceModelSavedDownload install={model.install} />
-        <div className="speech-model-actions">
-          <VoiceModelDownloadActions install={model.install} disabled={saving} startDisabled={blocked || installing || !mirror.valid}
-            downloadLabel={!model.installed ? t(stage === 'error' ? 'speech.retry' : 'speech.download')
-              : model.punctuation === false ? t('speech.downloadPunctuation') : undefined}
-            onDownload={() => void mutate(() => speechApi.download(model.id, mirror.mirror))}
-            onPause={() => void mutate(speechApi.cancelDownload)}
-            onDiscard={() => setConfirmDelete({ id: model.id, partial: true })} />
-          {model.installed && <Button disabled={blocked || installing} onClick={() => setConfirmDelete({ id: model.id })}>{t('speech.delete')}</Button>}
-          {model.installed && model.id !== status.model_id && <Button disabled={blocked || installing}
-            onClick={() => { setSample(null); void mutate(() => speechApi.configure(status.enabled, status.language, model.id)) }}>{t('speech.selectModel')}</Button>}
-        </div>
-      </div>})}</div></>}
+        const current = model.id === status.model_id
+        return <VoiceModelRow key={model.id} name={model.name} bytes={model.model_bytes} current={current} installed={model.installed}
+          source={model.license_url} description={t(model.streaming === 'segment' ? 'speech.senseVoiceHint' : 'speech.modelHint')}
+          download={{
+            install: model.install,
+            disabled: saving,
+            startDisabled: blocked || installing || !mirror.valid,
+            downloadLabel: !model.installed ? t(stage === 'error' ? 'speech.retry' : 'speech.download')
+              : model.punctuation === false ? t('speech.downloadPunctuation') : undefined,
+            onDownload: () => void mutate(() => speechApi.download(model.id, mirror.mirror)),
+            onPause: () => void mutate(speechApi.cancelDownload),
+            onDiscard: () => setConfirmDelete({ id: model.id, partial: true }),
+          }}
+          remove={model.installed ? { disabled: blocked || installing, run: () => setConfirmDelete({ id: model.id }) } : undefined}
+          select={model.installed && !current ? {
+            disabled: blocked || installing,
+            run: () => { setSample(null); void mutate(() => speechApi.configure(status.enabled, status.language, model.id)) },
+          } : undefined}>
+          {rowInstalling && <div className="voice-model-progress" role="status">
+            <span className="task-status-spinner" aria-hidden="true" /><span>{t(`speech.stage_${stage}` as Parameters<typeof t>[0])}</span>
+            <progress max={model.install.total_bytes || 1} value={model.install.total_bytes ? model.install.downloaded_bytes : undefined} />
+            <span>{modelSize(model.install.downloaded_bytes)}{model.install.total_bytes ? ` / ${modelSize(model.install.total_bytes)}` : ''}</span>
+          </div>}
+          {model.install.error && <p role="alert" className="voice-input-error">{localizeErrorDisplay(model.install.error)}</p>}
+          <VoiceModelSavedDownload install={model.install} />
+        </VoiceModelRow>
+      })}</ul></>}
       {status.voiceprint && inputMode === 'local' && <VoiceprintSettings key={JSON.stringify(status.voiceprint)} initialStatus={status.voiceprint}
         disabled={saving || voice.active || installing || inputDirty || status.service === 'busy'}
         mirror={mirror.valid ? mirror.mirror ?? 'https://huggingface.co' : undefined} onBusyChange={setVoiceprintBusy} />}

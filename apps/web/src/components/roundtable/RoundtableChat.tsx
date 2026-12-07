@@ -33,6 +33,7 @@ import RoundtableAvatar, { roundtableRole } from './RoundtableAvatar'
 import RoundtableHistoryAside from './RoundtableHistoryAside'
 import RoundtableMemberDialog from './RoundtableMemberDialog'
 import RoundtableCreateMemberDialog from './RoundtableCreateMemberDialog'
+import RoundtableTeamImport from './RoundtableTeamImport'
 import RoundtableMessageRow from './RoundtableMessageRow'
 import RoundtableBoardTaskDialog from './RoundtableBoardTaskDialog'
 import RoundtableWelcome from './RoundtableWelcome'
@@ -455,6 +456,8 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
         board={view === 'history' && snapshot?.topic ? <RoundtableBoard {...boardProps} /> : undefined}
         latestMessageByMember={latestMessageByMember} onLocate={locate}
         onAdd={canConfigure && host && !snapshot?.archived && members.length < 12 && !busy ? () => setAddingMember(true) : undefined}
+        memberActions={canConfigure && host && !snapshot?.archived ? <RoundtableTeamImport key={sessionId}
+          projectId={projectId} sessionId={sessionId} disabled={!!busy || members.length >= 12} onImported={refresh} /> : undefined}
         onSettings={setMemberId} />}
       afterMessages={showWelcome ? <RoundtableWelcome key={sessionId} disabled={busy === 'send'} onPick={prompt => {
         onInputChange(applyAssistantQuickPrompt(input, prompt))

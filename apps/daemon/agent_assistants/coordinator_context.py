@@ -4,6 +4,7 @@ from services.prompt_sections import prompt_context, prompt_section
 import json
 from pathlib import Path
 
+from agent_assistants.context_handoff import compile_handoff, render_handoff
 from engines.core.registry import create_engine
 from models.fields import utc_now
 from models import ScheduleRun, CoordinatorSession, CoordinatorTurn, Message, ReviewRun, Task, TaskStep
@@ -43,6 +44,7 @@ def assemble_context(
     separate_instructions: bool = False,
     *,
     project_memory: str | None = None,
+    default_handoff: bool = False,
 ):
     from services.task_workflow_config import resolve_task_workflow
     from services.task_workflow import WorkflowConflict
@@ -127,24 +129,27 @@ def assemble_context(
     from services.task_state import summarize_task_state, current_task_steps
     task_state = summarize_task_state(task.status, current_task_steps(task), reason=task.status_reason)
     session = CoordinatorSession.get_or_none(CoordinatorSession.task == task)
+    history = Message.select().where(
+        (Message.task == task)
+        & (Message.channel == COORDINATOR_CHANNEL)
+        & (Message.id != turn.assistant_message_id)
+        & (Message.sequence < current_message.sequence)
+        & (Message.sequence >= (session.context_reset_sequence if session else 0))
+    )
+    if default_handoff:
+        history = history.where(Message.run_status.in_(["completed", "succeeded"]))
     messages = [
         {"role": item.role, "content": context_content(item.content)}
-        for item in Message.select()
-        .where(
-            (Message.task == task)
-            & (Message.channel == COORDINATOR_CHANNEL)
-            & (Message.id != turn.assistant_message_id)
-            & (Message.sequence < current_message.sequence)
-            & (Message.sequence >= (session.context_reset_sequence if session else 0))
-        )
-        .order_by(Message.sequence.desc())
-        .limit(20)
+        for item in history.order_by(Message.sequence.desc()).limit(20)
     ]
     messages.reverse()
     engine = create_engine(turn.engine) if turn.engine else None
     scheduled = turn.execution_scope == "scheduled"
     engine_manages_context = not scheduled and engine is not None and engine.supports_resume
-    if scheduled or engine_manages_context:
+    if default_handoff:
+        recent_messages = []
+        summary = session.summary
+    elif scheduled or engine_manages_context:
         # 历史由引擎恢复；本轮请求在独立分段中只传一次。
         recent_messages = []
         summary = None
@@ -271,6 +276,10 @@ def assemble_context(
             recent_messages, "conversation_history",
             description="Previous coordinator messages as JSON; excludes the current request.",
         ))
+    if default_handoff and messages:
+        sections.append(render_handoff(compile_handoff(
+            messages, "smart", source_session_id=f"task-{task.id}",
+        )))
     sections.append(prompt_section("user_request", current_message.content))
     prompt = "\n".join(sections)
     if separate_instructions:

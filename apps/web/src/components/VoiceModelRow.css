@@ -1,0 +1,44 @@
+.voice-model-list {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.voice-model-list:empty { display: none; }
+.voice-model-list > .speech-model {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  overflow-wrap: anywhere;
+}
+.voice-model-list > .speech-model + .speech-model { border-block-start: 1px solid var(--border-soft); }
+.voice-model-summary { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.voice-model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-model-current { display: inline-flex; flex: none; }
+.speech-model[data-current] .voice-model-summary { color: var(--text-accent); }
+.voice-model-size { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: var(--text-caption); }
+.voice-model-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); white-space: nowrap; }
+.voice-model-actions .voice-model-more { padding-inline: var(--space-2); }
+.voice-model-feedback, .voice-model-details:not([hidden]) { grid-column: 1 / -1; display: grid; gap: var(--space-2); min-width: 0; }
+.voice-model-feedback:empty { display: none; }
+.voice-model-details p { margin: 0; font-size: var(--text-caption); color: var(--text-secondary); }
+.voice-model-detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-size: var(--text-caption); }
+.voice-model-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-caption); }
+.voice-model-progress progress { flex: 1 1 120px; min-width: 0; }
+
+@container (max-width: 17rem) {
+  .voice-model-list > .speech-model {
+    column-gap: var(--space-1);
+    padding-inline: var(--space-2);
+  }
+  .voice-model-actions > .btn:not(.voice-model-more) { padding-inline: var(--space-1); }
+}

@@ -7,7 +7,7 @@ import Button from './Button'
 import Input from './Input'
 import Select from './Select'
 import VoiceModelMirror, { formatVoiceModelSize as modelSize, useVoiceModelMirror } from './VoiceModelMirror'
-import VoiceModelDownloadActions, { VoiceModelSavedDownload } from './VoiceModelDownloadActions'
+import { VoiceModelSavedDownload } from './VoiceModelDownloadActions'
 import { modelDownloading } from '../api/speechModelInstall'
 import Textarea from './Textarea'
 import Spinner from './Spinner'
@@ -15,12 +15,14 @@ import ConfirmDialog from './ConfirmDialog'
 import DigitalPersonVoice from './digital-person/DigitalPersonVoice'
 import VoiceOutputConnection from './VoiceOutputConnection'
 import VoiceStyleSettings from './VoiceStyleSettings'
-import RadioCardGroup from './RadioCardGroup'
+import SegmentedControl from './SegmentedControl'
+import VoiceModelRow from './VoiceModelRow'
 import { DIGITAL_PERSON_CHANGED } from './digital-person/useDigitalPerson'
 import { speechDestinationKey } from '../api/speechCredentials'
 import { useSpeechConnections } from '../hooks/useSpeechConnections'
 import { useReferenceRecording } from '../hooks/useReferenceRecording'
 import './VoiceOutputSettings.css'
+import './SpeechSettings.css'
 
 const signature = (draft: OutputSettings | null, profile: DigitalPersonProfile | null) => JSON.stringify([
   draft, profile?.voice_name || '', profile?.expression || 'neutral', profile?.auto_speak ?? false,
@@ -243,39 +245,41 @@ export default function VoiceOutputSettings({ onDirtyChange, onBusyChange, initi
   return <section className="speech-output-settings" aria-label={t('speech.tab_output')}>
     {loading ? <span role="status"><Spinner />{t('common.loading')}</span> : draft && profile && status && <>
       <fieldset disabled={busy}>
-        {!parametersOnly && <RadioCardGroup label={t('tts.mode')} value={draft.mode} disabled={busy}
-          options={(['system', 'local', 'cloud', 'remote'] as const).map(mode => ({ value: mode, label: t(`tts.mode_${mode}`), description: t(`speechModes.${mode}`) }))}
-          onChange={value => choose(value as OutputSettings['mode'])} />}
+        {!parametersOnly && <div className="speech-mode-row">
+          <SegmentedControl ariaLabel={t('tts.mode')} value={draft.mode} disabled={busy}
+            options={(['system', 'local', 'cloud', 'remote'] as const).map(mode => ({ value: mode, label: t(`tts.mode_${mode}`) }))}
+            onChange={choose} />
+        </div>}
         {draft.mode === 'system' && <DigitalPersonVoice preview={false} profile={{ ...profile, voice_rate: draft.rate }} onChange={patch => setProfile({ ...profile, ...patch })} />}
         {draft.mode === 'local' && <>
           {!parametersOnly && (
           <details className="speech-output-model-manager" open={!selected?.installed || (followsPersona && runtimeMissing) || installing || status.models.some(model => (model.install.partial_bytes ?? 0) > 0)}>
           <summary>{t('tts.manageModels')}</summary>
-          <p className="speech-output-hint">{t('tts.localHint')}</p>
           <VoiceModelMirror settings={mirror} disabled={installing || acting} />
           {installing && <p>{t('voiceModel.background')}</p>}
-          <div className="speech-output-models">{status.models.map(model => {
+          <ul className="voice-model-list">{status.models.map(model => {
             const busy = modelDownloading(model.install)
-            return <section className="speech-output-model" key={model.id} data-current={draft.model_id === model.id || undefined}>
-              <div className="speech-output-model-heading"><strong>{model.name}</strong><span>{t('voiceModel.size', { size: modelSize(model.model_bytes) })}</span></div>
-              <div className="speech-output-model-meta"><span>{model.installed ? t('speech.installedModel') : t('tts.notInstalled')}</span><span>{t('tts.sentence')}</span><a href={model.license_url} target="_blank" rel="noreferrer">{t('tts.source')}</a></div>
-              {model.requirements && <p className="speech-output-hint">{model.requirements}</p>}
+            const current = draft.model_id === model.id
+            return <VoiceModelRow key={model.id} name={model.name} bytes={model.model_bytes} current={current} installed={model.installed}
+              source={model.license_url} description={model.requirements}
+              download={{
+                install: model.install,
+                disabled: playing || acting,
+                startDisabled: installing || !mirror.valid || !!model.availability_error,
+                downloadLabel: !model.installed ? t(model.install.stage === 'error' ? 'speech.retry' : 'speech.download')
+                  : model.persona_runtime_missing ? t('tts.omniInstallPersonaRuntime') : undefined,
+                onDownload: () => void modelAction('download', model.id),
+                onPause: () => void modelAction('cancel'),
+                onDiscard: () => setPendingDelete({ id: model.id, action: 'discard' }),
+              }}
+              remove={model.installed ? { disabled: playing || installing, run: () => setPendingDelete({ id: model.id, action: 'delete' }) } : undefined}
+              select={model.installed && !current ? { disabled: installing, run: () => selectLocalModel(model) } : undefined}>
               {model.availability_error && <p className="speech-output-hint">{localizeErrorDisplay(model.availability_error)}</p>}
-              {busy && <div className="speech-output-progress" role="status"><Spinner /><span>{model.runtime === 'qwen' && model.install.stage === 'installing' ? t('tts.installingRuntime') : t(`speech.stage_${model.install.stage}` as never)}</span><progress max={model.install.total_bytes || 1} value={model.install.total_bytes ? model.install.downloaded_bytes : undefined} /><span>{modelSize(model.install.downloaded_bytes)}{model.install.total_bytes ? ` / ${modelSize(model.install.total_bytes)}` : ''}</span></div>}
+              {busy && <div className="voice-model-progress" role="status"><Spinner /><span>{model.runtime === 'qwen' && model.install.stage === 'installing' ? t('tts.installingRuntime') : t(`speech.stage_${model.install.stage}` as never)}</span><progress max={model.install.total_bytes || 1} value={model.install.total_bytes ? model.install.downloaded_bytes : undefined} /><span>{modelSize(model.install.downloaded_bytes)}{model.install.total_bytes ? ` / ${modelSize(model.install.total_bytes)}` : ''}</span></div>}
               {model.install.error && <p role="alert">{localizeErrorDisplay(model.install.error)}</p>}
               <VoiceModelSavedDownload install={model.install} />
-              <div className="speech-output-actions">
-                <VoiceModelDownloadActions install={model.install} disabled={playing || acting} startDisabled={installing || !mirror.valid || !!model.availability_error}
-                  downloadLabel={!model.installed ? t('speech.download') : model.persona_runtime_missing ? t('tts.omniInstallPersonaRuntime') : undefined}
-                  onDownload={() => void modelAction('download', model.id)}
-                  onPause={() => void modelAction('cancel')}
-                  onDiscard={() => setPendingDelete({ id: model.id, action: 'discard' })} />
-                {model.installed && <Button disabled={playing || installing} onClick={() => setPendingDelete({ id: model.id, action: 'delete' })}>{t('speech.delete')}</Button>}
-                {model.installed && draft.model_id !== model.id && <Button disabled={installing} onClick={() => selectLocalModel(model)}>{t('speech.selectModel')}</Button>}
-                {model.id === draft.model_id && <span className="speech-output-selected">{t('tts.selected')}</span>}
-              </div>
-            </section>
-          })}</div>
+            </VoiceModelRow>
+          })}</ul>
           </details>
           )}
           {(!parametersOnly || supportsReference) && <label>{t('tts.model')}<Select data-output-model value={draft.model_id} onChange={event => {

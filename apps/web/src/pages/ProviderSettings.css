@@ -38,19 +38,15 @@
 .provider-settings-badge--unverified { background: color-mix(in oklab, var(--warn), transparent 88%); color: var(--warn); }
 .provider-settings-badge--failed { background: color-mix(in oklab, var(--danger), transparent 88%); color: var(--danger); }
 
+.provider-settings-card-row--account .provider-settings-card-name { overflow-wrap: anywhere; }
 .provider-settings-account-controls {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+  border-top: 1px solid var(--border-soft);
+  padding: var(--space-3) 14px;
 }
-.provider-settings-account-controls .engine-login-control { max-width: 100%; }
 
 .provider-settings-account-quota {
   display: flex;
   flex-direction: column;
-  flex: 1 1 100%;
   gap: var(--space-2);
   min-width: 0;
   max-width: 26rem;

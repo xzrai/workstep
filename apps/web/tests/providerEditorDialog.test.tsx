@@ -171,7 +171,7 @@ test('protocol checkboxes keep independent selections in the draft until Save', 
 })
 
 
-test('a login supplier saves without a URL or API key', async () => {
+test('provider tabs group supported types and preserve login-only saves', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
@@ -184,6 +184,12 @@ test('a login supplier saves without a URL or API key', async () => {
   const types = [{
     id: 'codex-login', label: 'Codex · ChatGPT', auth_credential: 'login',
     default_protocols: [], default_base_url: '', default_protocol: '', auth: '', help: '',
+  }, {
+    id: 'cursor-key', label: 'Cursor · API Key', auth_credential: 'key',
+    default_protocols: [], default_base_url: '', default_protocol: '', auth: '', help: '',
+  }, {
+    id: 'deepseek', label: 'DeepSeek', default_protocols: ['openai_chat_completions'],
+    default_base_url: 'https://api.deepseek.com', default_protocol: 'openai_chat_completions', auth: '', help: '',
   }] satisfies ProviderTypeMeta[]
   try {
     await act(async () => root.render(<I18nProvider><ProviderEditorDialog
@@ -194,6 +200,20 @@ test('a login supplier saves without a URL or API key', async () => {
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(name, 'Codex · 工作')
       name.dispatchEvent(new window.Event('input', {bubbles: true}))
     })
+    const [apiTab, engineTab] = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    assert.ok(apiTab && engineTab)
+    const options = () => [...container.querySelectorAll<HTMLOptionElement>('#provider-type option')].map(option => option.value)
+    assert.equal(apiTab.getAttribute('aria-selected'), 'true')
+    assert.deepEqual(options(), ['deepseek'])
+    assert.ok(container.querySelector('#provider-api-key'))
+    await act(async () => apiTab.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
+    assert.equal(engineTab.getAttribute('aria-selected'), 'true')
+    assert.ok(window.document.activeElement === engineTab)
+    assert.deepEqual(options(), ['codex-login', 'cursor-key'])
+    await act(async () => apiTab.click())
+    assert.deepEqual(options(), ['deepseek'])
+    await act(async () => engineTab.click())
+    assert.equal(name.value, 'Codex · 工作')
     assert.equal(Boolean(container.querySelector('#provider-api-key')), false)
     assert.equal(Boolean(container.querySelector('.provider-protocol-options')), false)
     const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent === '保存')!

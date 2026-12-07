@@ -46,17 +46,23 @@ class EngineLoginManager:
                     session = self.sessions.pop(key)
                     await session.cancel()
 
-    async def start(self, engine_id, engine, provider=None):
+    async def start(self, engine_id, engine, provider=None, *, quota=False):
         async with self._lock:
             old = self.sessions.get(engine_id)
             if old and old.state.active:
                 return old.snapshot()
             if old:
                 await old.cancel()
-            if not engine.SUPPORTS_LOGIN and provider is None:
+            if quota:
+                if not engine.SUPPORTS_QUOTA_LOGIN:
+                    raise ValueError('This engine does not support separate quota login')
+                create = engine.create_quota_login_session
+            elif engine.SUPPORTS_LOGIN or provider is not None:
+                create = engine.create_login_session
+            else:
                 raise ValueError('This engine does not support interactive login')
             args = (provider,) if provider is not None else ()
-            session = await asyncio.to_thread(engine.create_login_session, *args)
+            session = await asyncio.to_thread(create, *args)
             self.sessions[engine_id] = session
             try:
                 await session.start()

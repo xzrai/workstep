@@ -5,10 +5,11 @@ from agent_assistants.roundtable_avatars import AvatarShape, AvatarColor
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, Body, Header, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
 from pydantic import Field, field_validator, model_validator
 
 from schemas.base import BaseSchema
+from api.workspace_access import require_host_workspace
 from services.remote_access import UserIdentityRequired, has_project_edit_scope, require_user_actor
 
 router = APIRouter(
@@ -117,6 +118,10 @@ class ResetRequest(ProjectRequest):
     version: int | None = Field(default=None, ge=0)
 
 
+class ImportTeamRequest(ProjectRequest):
+    team_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
 class HandoffRequest(ProjectRequest):
     workflow_id: str = Field(min_length=1, max_length=100)
 
@@ -156,7 +161,8 @@ async def _do(method, project_id, session_id, *args, edit=False, **kwargs):
         message = str(exc)
         code = 404 if "not found" in message else 409 if (
             "version changed" in message or "archived" in message
-            or message in {"Roundtable member has spoken", "Roundtable member is in use", "Roundtable coordinator cannot be deleted"}
+            or message in {"Roundtable member has spoken", "Roundtable member is in use", "Roundtable coordinator cannot be deleted",
+                           "Roundtable expert team already imported"}
             or message in {"Roundtable active message changed", "Roundtable draft selection changed", "Roundtable insert is being processed",
                            "Roundtable engine does not support live insertion", "Roundtable must be idle to reset before sending"}
         ) else 400
@@ -238,6 +244,14 @@ async def create_member(session_id: str, req: CreateMemberRequest):
 @router.delete("/members/{agent_id}")
 async def delete_member(session_id: str, agent_id: str, project_id: str = Query(...)):
     return await _do("delete_member", project_id, session_id, agent_id, edit=True)
+
+
+@router.post("/members/from-team", dependencies=[Depends(require_host_workspace)])
+async def import_team(session_id: str, req: ImportTeamRequest):
+    try:
+        return await _do("import_team", req.project_id, session_id, req.team_id, edit=True)
+    except OSError as exc:
+        raise HTTPException(503, "Role center file read/write failed, please try again later") from exc
 
 
 @router.post("/reset")

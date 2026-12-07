@@ -28,7 +28,7 @@ function saveAsideWidth(width: number | null) {
 }
 
 export default function RoundtableHistoryAside({
-  id, expanded, members, activeAgentIds, coordinator, board, latestMessageByMember, onLocate, onSettings, onAdd,
+  id, expanded, members, activeAgentIds, coordinator, board, latestMessageByMember, onLocate, onSettings, onAdd, memberActions,
 }: {
   id: string
   expanded: boolean
@@ -40,6 +40,7 @@ export default function RoundtableHistoryAside({
   onLocate: (id: string) => void
   onSettings: (memberId: string) => void
   onAdd?: () => void
+  memberActions?: ReactNode
 }) {
   const { t } = useI18n()
   const settingsLabel = t('nav.settings')
@@ -199,7 +200,9 @@ export default function RoundtableHistoryAside({
     <section className="roundtable-member-section" aria-labelledby={`${id}-members`}>
       <div className="roundtable-member-section-heading"><h3 id={`${id}-members`}>
         {t('roundtable.members')}{' '}<span className="roundtable-member-count">{members.length}</span>
-      </h3>{onAdd && <Button size="sm" variant="ghost" onClick={onAdd}><Icon name="plus" />{t('roundtable.addMember')}</Button>}</div>
+      </h3><div className="roundtable-member-section-actions">{memberActions}
+        {onAdd && <Button size="sm" variant="ghost" onClick={onAdd}><Icon name="plus" />{t('roundtable.addMember')}</Button>}
+      </div></div>
       <ul className="roundtable-member-list" role="list">
         {visibleMembers.map(item => {
           const member = orderedMembers.find(candidate => candidate.id === item.member.id) ?? item.member

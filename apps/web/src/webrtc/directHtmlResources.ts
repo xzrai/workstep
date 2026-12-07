@@ -89,13 +89,16 @@ export class DirectHtmlResources {
         const html=await this.document(url,[...ancestors,url],await response.text())
         this.abort.signal.throwIfAborted()
         // An opaque sandbox cannot navigate a child to its parent's Blob origin.
-        return this.data(new Blob([html],{type:'text/html'}))
+        const encoded=await this.data(new Blob([html],{type:'text/html'}))
+        // Only child HTML documents are looked up by prototype-frames.js; omit JS/CSS/media to avoid doubling srcDoc size.
+        this.urls[url]=encoded
+        return encoded
       }
       if(type.includes('text/css')||/\.css(?:\?|$)/i.test(url))return this.data(new Blob([await this.css(await response.text(),url,[...ancestors,url])],{type:'text/css'}))
       const blob=await response.blob()
       // Some older hosts serve JS with a generic content type.
       return this.data(/\.m?js(?:\?|$)/i.test(url)?new Blob([blob],{type:'text/javascript'}):blob)
-    })().then(value=>{this.urls[url]=value;return value})
+    })()
     this.pending.set(url,load)
     return load
   }

@@ -44,7 +44,7 @@ async def test_coordinator_live_event_carries_project_scope():
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("event_type", ["session_started", "tool_call"])
+@pytest.mark.parametrize("event_type", ["session_started", "tool_call", "coordinator_handoff"])
 async def test_coordinator_slow_live_journal_keeps_health_responsive(
     api_context, monkeypatch, event_type,
 ):
@@ -54,18 +54,37 @@ async def test_coordinator_slow_live_journal_keeps_health_responsive(
 
     class Engine(CoordinatorFakeEngine):
         async def spawn(self, **kwargs):
-            yield InternalEvent(event_type, {
-                "session_id": "slow-journal",
-                "tool_call_id": "large-tool",
-                "title": "读取文件",
-                "output": "x" * 40000,
-            })
+            if event_type != "coordinator_handoff":
+                yield InternalEvent(event_type, {
+                    "session_id": "slow-journal",
+                    "tool_call_id": "large-tool",
+                    "title": "读取文件",
+                    "output": "x" * 40000,
+                })
             async for event in super().spawn(**kwargs):
                 yield event
 
     client, tmp_path = api_context
     project_id, task_id = await _create_task(client, tmp_path)
     monkeypatch.setitem(ENGINE_REGISTRY, "claude", Engine)
+    if event_type == "coordinator_handoff":
+        from agent_assistants import coordinator
+
+        first = await client.post(
+            f"/api/task/{task_id}/chat?project_id={project_id}",
+            headers={"Idempotency-Key": "slow-journal-handoff-source"},
+            json={"content": "交接前的任务状态"},
+        )
+        assert first.status_code == 200, first.text
+        reply = await _wait_for_reply(client, project_id, task_id, first.json()["assistant_message_id"])
+        assert reply["run_status"] == "succeeded"
+        monkeypatch.setattr(
+            coordinator.config_store, "get_assistant_defaults",
+            lambda _name: {"provider_id": "new-default-provider"}, raising=False,
+        )
+        handoff_events = main.coordinator_module._event_bus.subscribe(
+            lambda event: event.get("name") == "workstep.coordinator_handoff",
+        )
     journal = main.coordinator_module._event_journal
     original = journal.sync
     entered, release = threading.Event(), threading.Event()
@@ -96,6 +115,8 @@ async def test_coordinator_slow_live_journal_keeps_health_responsive(
     assert accepted.status_code == 200
     reply = await _wait_for_reply(client, project_id, task_id, accepted.json()["assistant_message_id"])
     assert reply["run_status"] == "succeeded"
+    if event_type == "coordinator_handoff":
+        assert handoff_events.get_nowait()["messageId"] == reply["id"]
 
 
 @pytest.mark.parametrize("script_path", ["../outside.sh", "nested/start.sh", "action.json"])
@@ -596,6 +617,7 @@ class ResumeCoordinatorFakeEngine(CoordinatorFakeEngine):
             "session_id": session_id,
             "message_history": kwargs.get("message_history"),
             "report_engine_state": kwargs.get("report_engine_state"),
+            "provider_id": self.resolve_provider_id(),
         })
         yield InternalEvent(
             type="session_started",
@@ -2361,7 +2383,7 @@ async def test_coordinator_sends_project_memory_only_when_needed(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("switch_provider", [False, True])
+@pytest.mark.parametrize("switch_provider", ["unchanged", "default", "engine", "both", "explicit"])
 async def test_coordinator_resume_engine_keeps_history_engine_side(
     api_context,
     monkeypatch,
@@ -2369,15 +2391,16 @@ async def test_coordinator_resume_engine_keeps_history_engine_side(
 ):
     """任务协调走 resume 引擎：prompt 不带历史，引擎状态跨轮传递并持久化。"""
     from engines.core.registry import ENGINE_REGISTRY
+    from agent_assistants import coordinator
 
     client, tmp_path = api_context
     ResumeCoordinatorFakeEngine.calls.clear()
     monkeypatch.setitem(ENGINE_REGISTRY, "claude", ResumeCoordinatorFakeEngine)
     selected = "provider-a"
-    if switch_provider:
-        monkeypatch.setattr(
-            ResumeCoordinatorFakeEngine, "resolve_provider_id", lambda self, provider_id=None: provider_id or selected,
-        )
+    monkeypatch.setattr(
+        coordinator.config_store, "get_assistant_defaults",
+        lambda _name: {"provider_id": selected}, raising=False,
+    )
     project_id, task_id = await _create_task(client, tmp_path)
 
     sent = await client.post(
@@ -2406,7 +2429,19 @@ async def test_coordinator_resume_engine_keeps_history_engine_side(
     memory_url = f"/api/fs/memory?project_id={project_id}"
     saved = await client.put(memory_url, json={"content": "  项目约定\r\n先检查现有流程。\n"})
     assert saved.status_code == 200, saved.text
-    selected = "provider-b"
+    if switch_provider == "explicit":
+        import main
+        from models import Task
+
+        await main.project_manager.run_db(
+            project_id,
+            lambda _project: Task.update(coordinator_provider_id="provider-b").where(Task.id == task_id).execute(),
+        )
+    if switch_provider in {"default", "both"}:
+        selected = "provider-b"
+    if switch_provider in {"engine", "both"}:
+        monkeypatch.setitem(ENGINE_REGISTRY, "codex", ResumeCoordinatorFakeEngine)
+        coordinator.config_store.set("coordinator_default_engine", "codex")
     second = await client.post(
         f"/api/task/{task_id}/chat?project_id={project_id}",
         headers={"Idempotency-Key": "chat-r2"},
@@ -2420,10 +2455,34 @@ async def test_coordinator_resume_engine_keeps_history_engine_side(
         assistant_message_id=second.json()["assistant_message_id"],
     )
 
-    if switch_provider:
+    if switch_provider == "explicit":
         assert reply["run_status"] == "failed"
         assert "智能交接" in reply["content"]
         assert len(ResumeCoordinatorFakeEngine.calls) == 1
+        return
+    assert reply["run_status"] == "succeeded"
+    if switch_provider != "unchanged":
+        handoff = ResumeCoordinatorFakeEngine.calls[1]
+        assert handoff["provider_id"] == selected
+        assert reply["engine"] == ("codex" if switch_provider in {"engine", "both"} else "claude")
+        assert reply["event_detail"]["coordinator_handoff"] is True
+        assert handoff["session_id"] is None
+        assert handoff["message_history"] is None
+        assert "第一问" in handoff["prompt"] and "协调回复" in handoff["prompt"]
+        assert "<workstep_context_handoff>" in handoff["prompt"]
+        assert handoff["prompt"].count("第二问") == 1
+        continued = await client.post(
+            f"/api/task/{task_id}/chat?project_id={project_id}",
+            headers={"Idempotency-Key": "chat-r3"},
+            json={"content": "第三问"},
+        )
+        assert continued.status_code == 200, continued.text
+        reply = await _wait_for_reply(client, project_id, task_id, continued.json()["assistant_message_id"])
+        assert reply["run_status"] == "succeeded"
+        assert not reply["event_detail"].get("coordinator_handoff")
+        assert ResumeCoordinatorFakeEngine.calls[2]["session_id"] == "engine-session-1"
+        assert ResumeCoordinatorFakeEngine.calls[2]["message_history"] == {"round": 2}
+        assert "<workstep_context_handoff>" not in ResumeCoordinatorFakeEngine.calls[2]["prompt"]
         return
     # 第二轮：引擎状态被传回，会话 id 保持稳定，prompt 依旧只带当前用户消息。
     assert ResumeCoordinatorFakeEngine.calls[1]["message_history"] == {"round": 1}

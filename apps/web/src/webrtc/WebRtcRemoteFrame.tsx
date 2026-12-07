@@ -25,7 +25,7 @@ import { consumeWebRtcPairingLink, loadSessionPairKey, saveSessionPairKey, valid
 import '../components/GatewayConnectionStatus.css'
 import './WebRtcRemoteFrame.css'
 import { initializeAppearancePreferences } from '../utils/appearancePreferences'
-import { directMediaResourceUrl } from './useDirectResource'
+import { clearDirectResourceCache, directMediaResourceUrl } from './useDirectResource'
 import { takeBootstrapConnection, publishDirectConnection } from './bootstrapConnection'
 
 const AUTO_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000] as const
@@ -115,6 +115,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       restoreTransportRef.current = null
       for (const blobUrl of blobCacheRef.current.values()) URL.revokeObjectURL(blobUrl)
       blobCacheRef.current.clear()
+      clearDirectResourceCache()
     }
     missedPingsRef.current = 0
     periodicProbeInFlightRef.current = false
@@ -510,6 +511,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         URL.revokeObjectURL(blobUrl)
       }
       blobCacheRef.current.clear()
+      clearDirectResourceCache()
       const current = handleRef.current
       if (!current.transport.isOpen) {
         const saved = loadSessionPairKey(deviceId)

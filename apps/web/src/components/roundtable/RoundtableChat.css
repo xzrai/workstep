@@ -219,7 +219,8 @@
 .roundtable-aside-divider::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 50%; width: 1px; background: var(--border-soft); }
 .roundtable-aside-divider:is(:hover, :focus-visible, :active)::after { background: var(--accent); }
 .roundtable-member-section { min-width: 0; flex: none; }
-.roundtable-member-section-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-block-end: var(--space-2); }
+.roundtable-member-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding-block-end: var(--space-2); }
+.roundtable-member-section-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-inline-start: auto; }
 .roundtable-member-section .roundtable-member-section-heading h3 { padding-block-end: 0; }
 .roundtable-member-error { color: var(--danger); font-size: var(--text-caption); }
 .roundtable-member-section h3 {

@@ -171,7 +171,7 @@ export default function SettingsPage({
       <div className={`settings-layout${digitalPersonSection&&!settingsNavigationExpanded?' settings-layout--digital-person':''}`}>
       <SettingsNavigation activeSection={activeSection} onSelect={selectSection} />
 
-      <section className="settings-content">
+      <section className={digitalPersonSection ? 'settings-content' : 'settings-content settings-content--aligned'}>
         <EngineSettingsPanel hidden={activeSection !== 'engines'} refreshRevision={engineRefreshRevision}
           preferredProviderProtocol={preferredProviderProtocol} focusTarget={focusTarget}
           onConfigurationChanged={onConfigurationChanged} onConversationStarted={closeSettings} />

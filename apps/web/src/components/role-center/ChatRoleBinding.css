@@ -12,10 +12,12 @@
 .chat-role-picker-body { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 1.5fr); flex: 1; min-height: 0; overflow: hidden; }
 .chat-role-picker-list, .chat-role-picker-preview { padding: 16px 20px; min-width: 0; overflow: auto; }
 .chat-role-picker-list { display: flex; flex-direction: column; gap: 10px; border-right: 1px solid var(--border-soft); }
-.chat-role-picker-item { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; flex-shrink: 0; gap: 6px; padding: 12px; height: auto; white-space: normal; text-align: left; overflow-wrap: anywhere; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--bg); }
+.chat-role-picker-item { display: flex; align-items: center; flex-shrink: 0; gap: var(--space-2); padding: var(--space-2) var(--space-3); min-height: var(--mobile-control-touch, 44px); height: auto; white-space: nowrap; text-align: left; overflow: hidden; border: 1px solid var(--border-soft); border-radius: 12px; background: var(--bg); }
 .chat-role-picker-item[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); }
 .chat-role-picker-item span, .chat-role-picker-item small { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
-.chat-role-picker-item span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.chat-role-picker-item strong { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+.chat-role-picker-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-role-picker-item small { flex: none; margin-inline-start: auto; }
 .chat-role-picker-preview { overflow-wrap: anywhere; }
 .chat-role-picker-loading { display: flex; align-items: center; gap: 8px; padding: 12px 0; color: var(--muted); }
 .chat-role-picker-footer { flex-shrink: 0; padding: 10px 20px 16px; border-top: 1px solid var(--border-soft); }

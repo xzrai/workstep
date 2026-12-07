@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { chatSessionApi, type ChatResponseReviewConfig, type ChatSessionDetail, type CoordinatorEngineSummary, type ProviderInfo } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
-import { useCompactLayout } from '../hooks/useCompactLayout'
 import { chatExecutionConfigKey, useChatExecutionConfigStore } from '../stores/chatExecutionConfigStore'
 import type { AssistantChatMessage } from '../stores/assistantStore'
 import type { MessageEventsLoader } from '../utils/messageFileChanges'
@@ -18,7 +17,7 @@ import MessageResponseFooter from './MessageResponseFooter'
 import Spinner from './Spinner'
 import './ChatResponseReview.css'
 
-const MOBILE_ROUNDS_MAX = 99
+const MAX_REVIEW_ROUNDS = 99
 
 export interface ChatResponseReviewControl {
   enabled: boolean
@@ -58,7 +57,6 @@ export function ChatResponseReviewDialog({
   projectId, sessionId, saved, engines, providers, defaultEngine, defaultProviderId, defaultFastModel, onClose,
 }: DialogProps) {
   const { t } = useI18n()
-  const compact = useCompactLayout()
   const [applied, setApplied] = useState(() => ({
     enabled: false, requirements: '', provider_id: defaultProviderId, model: defaultFastModel, thinking_effort: '', revision: 0,
     ...saved, engine: saved?.engine || defaultEngine, rounds: String(saved?.rounds ?? 0),
@@ -69,15 +67,14 @@ export function ChatResponseReviewDialog({
   const [validation, setValidation] = useState<'enable' | 'disable' | null>(null)
   const unlimited = draft.rounds === '0'
   const count = Number(draft.rounds)
-  const maxRounds = compact ? MOBILE_ROUNDS_MAX : Number.MAX_SAFE_INTEGER
   const roundsValid = /^\d+$/.test(draft.rounds) && Number.isSafeInteger(count)
-    && (count <= maxRounds || count === Number(applied.rounds))
+    && (count <= MAX_REVIEW_ROUNDS || count === Number(applied.rounds))
   const update = (change: Partial<typeof draft>) => setDraft(current => ({ ...current, ...change }))
   function step(delta: number) {
     setDraft(current => {
       const parsed = Number(current.rounds)
       const count = Number.isSafeInteger(parsed) ? Math.max(0, parsed) : 0
-      return { ...current, rounds: String(Math.max(0, Math.min(compact ? MOBILE_ROUNDS_MAX : Number.MAX_SAFE_INTEGER, count + delta))) }
+      return { ...current, rounds: String(Math.max(0, Math.min(MAX_REVIEW_ROUNDS, count + delta))) }
     })
   }
   async function save(enabled: boolean, close: boolean) {
@@ -87,12 +84,15 @@ export function ChatResponseReviewDialog({
       return
     }
     setValidation(enabled ? 'enable' : 'disable')
-    if (!roundsValid || (enabled && (!draft.requirements.trim() || !draft.engine))) return
+    if (!roundsValid || (enabled && !draft.engine)) return
     setSaving(true)
     setError('')
     try {
       const response = await chatSessionApi.updateExecutionConfig(sessionId, projectId, {
-        response_review: { ...draft, enabled, rounds: count },
+        response_review: {
+          ...draft, enabled, rounds: count,
+          requirements: draft.requirements.trim() ? draft.requirements : t('chatResponseReview.defaultRequirements'),
+        },
       })
       useChatExecutionConfigStore.getState().receive(projectId, response)
       if (close) {
@@ -121,11 +121,10 @@ export function ChatResponseReviewDialog({
       </div>
     }>
     <div className="chat-response-review-form">
-      <Field label={t('chatResponseReview.requirements')} htmlFor="chat-response-review-requirements"
-        error={validation === 'enable' && !draft.requirements.trim() ? t('common.required') : undefined}>
+      <Field label={t('chatResponseReview.requirements')} htmlFor="chat-response-review-requirements">
         <MarkdownEditor id="chat-response-review-requirements" ariaLabel={t('chatResponseReview.requirements')}
           value={draft.requirements} onChange={requirements => update({ requirements })}
-          minHeight="var(--chat-response-review-editor-min, 76px)" maxHeight="max(120px, var(--chat-response-review-editor-min, 76px))"
+          minHeight="var(--chat-response-review-editor-min)"
           maxLength={20000} disabled={saving} allowAttachments={false}/>
       </Field>
       <CoordinatorConfigBar variant="menu" projectId={projectId} engines={engines} providers={providers}
@@ -138,32 +137,23 @@ export function ChatResponseReviewDialog({
         onModelChange={model => update({ model, thinking_effort: '' })}
         onThinkingEffortChange={thinking_effort => update({ thinking_effort })}/>
       <Field className="chat-response-review-rounds" label={t('chatResponseReview.rounds')} htmlFor="chat-response-review-rounds"
-        error={validation && !roundsValid ? t('chatResponseReview.roundsInvalid', { max: maxRounds }) : undefined}>
-        <div className={`chat-response-review-round-controls${compact ? ' chat-response-review-round-controls--slider' : ''}`}>
-          <div className="chat-response-review-stepper">
-            <Input id="chat-response-review-rounds" type="number" min={0} max={compact ? MOBILE_ROUNDS_MAX : undefined} step={1} inputMode="numeric"
-              value={unlimited ? '' : draft.rounds} placeholder={unlimited ? t('chatResponseReview.unlimited') : undefined}
-              aria-valuetext={unlimited ? t('chatResponseReview.unlimited') : undefined} disabled={saving}
-                onChange={event => update({ rounds: event.currentTarget.value })}
-              onKeyDown={event => {
-                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-                event.preventDefault()
-                step(event.key === 'ArrowUp' ? 1 : -1)
-              }}/>
-              {!compact && <div className="chat-response-review-step-buttons">
-              <Button type="button" size="sm" variant="icon" aria-label={t('chatResponseReview.more')}
-                disabled={saving} onClick={() => step(1)}><Icon name="chevron-down" className="chat-response-review-up" size={14}/></Button>
-              <Button type="button" size="sm" variant="icon" aria-label={t('chatResponseReview.fewer')}
-                disabled={saving || Number(draft.rounds) <= 0} onClick={() => step(-1)}><Icon name="chevron-down" size={14}/></Button>
-              </div>}
-          </div>
-          {compact ? <input type="range" className="chat-response-review-slider"
-            min={0} max={MOBILE_ROUNDS_MAX} step={1} value={Number.isFinite(count) ? Math.min(MOBILE_ROUNDS_MAX, Math.max(0, count)) : 0}
+        error={validation && !roundsValid ? t('chatResponseReview.roundsInvalid', { max: MAX_REVIEW_ROUNDS }) : undefined}>
+        <div className="chat-response-review-round-controls">
+          <Input id="chat-response-review-rounds" className="chat-response-review-round-input"
+            type="number" min={0} max={MAX_REVIEW_ROUNDS} step={1} inputMode="numeric"
+            value={unlimited ? '' : draft.rounds} placeholder={unlimited ? t('chatResponseReview.unlimited') : undefined}
+            aria-valuetext={unlimited ? t('chatResponseReview.unlimited') : undefined} disabled={saving}
+            onChange={event => update({ rounds: event.currentTarget.value })}
+            onKeyDown={event => {
+              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+              event.preventDefault()
+              step(event.key === 'ArrowUp' ? 1 : -1)
+            }}/>
+          <input type="range" className="chat-response-review-slider"
+            min={0} max={MAX_REVIEW_ROUNDS} step={1} value={Number.isFinite(count) ? Math.min(MAX_REVIEW_ROUNDS, Math.max(0, count)) : 0}
             aria-label={t('chatResponseReview.rounds')}
             aria-valuetext={unlimited ? t('chatResponseReview.unlimited') : undefined}
             disabled={saving} onChange={event => update({ rounds: event.currentTarget.value })}/>
-            : <Button type="button" size="sm" className="chat-response-review-unlimited" aria-pressed={unlimited}
-              disabled={saving} onClick={() => update({ rounds: '0' })}>{t('chatResponseReview.unlimited')}</Button>}
         </div>
       </Field>
       {error && <div>
