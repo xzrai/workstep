@@ -85,6 +85,11 @@ Before tagging:
    macOS identity discovery and notarization and disables Windows code signing,
    so it requires no certificate or Apple account secrets. Expect Windows
    SmartScreen and macOS Gatekeeper warnings during clean-machine validation.
+   The ad-hoc macOS release disables Electron cookie encryption to avoid its
+   Keychain prompt after updates. Existing encrypted cookies cannot be read by
+   this build, and users may need to sign in again. Newly persisted cookies are
+   stored without encryption. Restore the default cookie encryption setting
+   when migrating the release to Developer ID signing.
 4. Confirm GitHub secret scanning, push protection, private vulnerability
    reporting, branch rulesets, and the `release` Environment are enabled.
 5. Create and push the version tag. Do not reuse or move a published tag.

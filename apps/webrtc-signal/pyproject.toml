@@ -1,6 +1,6 @@
 [project]
 name = "workstep-webrtc-signal-server"
-version = "1.0.33"
+version = "1.0.34"
 description = "Standalone zero-database WebRTC signaling and STUN server"
 requires-python = ">=3.11"
 dependencies = [

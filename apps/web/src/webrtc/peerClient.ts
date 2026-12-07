@@ -14,6 +14,7 @@ import {
 } from './transportAdapter'
 
 export const ICE_DISCONNECT_GRACE_MS = 8000
+export const ICE_RESUME_GRACE_MS = 4000
 import { ConnectionDiagnostics, WebRtcConnectionError, type ConnectionSnapshot, type WebRtcConnectionStage } from './connectionDiagnostics'
 export { WEBRTC_CONNECTION_STAGES, type WebRtcConnectionStage, type WebRtcStageTiming } from './connectionDiagnostics'
 
@@ -194,12 +195,53 @@ export async function connectWebRtcDirect(options: {
   const stopDiagnostics = () => { window.clearInterval(diagnosticTimer); diagnostics.stop(); pc.onicegatheringstatechange = null; pc.onconnectionstatechange = null; pc.onicecandidateerror = null; pc.sctp?.transport.removeEventListener('statechange', observeDiagnostics) }
 
   let closed = false
+  let activeTransport: WebRtcTransportClient | null = null
   let disconnectTimer: number | null = null
+  let deferredDisconnect = false
+  let lastVisibleAt = Date.now()
   const clearDisconnectTimer = () => {
     if (disconnectTimer !== null) {
       window.clearTimeout(disconnectTimer)
       disconnectTimer = null
     }
+  }
+  const armDisconnectTimer = (delayMs: number) => {
+    clearDisconnectTimer()
+    disconnectTimer = window.setTimeout(() => {
+      disconnectTimer = null
+      if (closed || pc.iceConnectionState !== 'disconnected') return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        deferredDisconnect = true
+        return
+      }
+      const sinceVisible = Date.now() - lastVisibleAt
+      if (sinceVisible < ICE_RESUME_GRACE_MS) {
+        armDisconnectTimer(Math.max(100, ICE_RESUME_GRACE_MS - sinceVisible))
+        return
+      }
+      activeTransport?.close()
+      cleanup('disconnected')
+    }, delayMs)
+  }
+  const onVisibilityOrResume = () => {
+    if (closed) return
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    lastVisibleAt = Date.now()
+    if (deferredDisconnect || (pc.iceConnectionState === 'disconnected' && disconnectTimer === null)) {
+      deferredDisconnect = false
+      if (pc.iceConnectionState === 'disconnected') {
+        armDisconnectTimer(ICE_RESUME_GRACE_MS)
+      }
+    }
+  }
+  let visibilityAttached = false
+  const detachVisibility = () => {
+    if (!visibilityAttached) return
+    visibilityAttached = false
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityOrResume)
+    }
+    window.removeEventListener('workstep:resume', onVisibilityOrResume)
   }
   let notifyClosed!: (reason: string) => void
   const waitClosed = new Promise<string>((resolve) => {
@@ -208,6 +250,8 @@ export async function connectWebRtcDirect(options: {
 
   const cleanup = (reason = 'closed') => {
     clearDisconnectTimer()
+    deferredDisconnect = false
+    detachVisibility()
     if (closed) return
     closed = true
     stopDiagnostics()
@@ -396,6 +440,7 @@ export async function connectWebRtcDirect(options: {
 
     diagnostics.advance('authentication')
     const transport = new WebRtcTransportClient(channel)
+    activeTransport = transport
     const ready = await transport.authenticate(pairData.p2p_ticket, pairKey)
     if (addressFamily !== 'auto' && ready.candidate_info?.address_family !== addressFamily) {
       transport.close()
@@ -408,21 +453,23 @@ export async function connectWebRtcDirect(options: {
       try { sigWs.close() } catch { /* ignore */ }
     }
 
+    if (!closed) {
+      visibilityAttached = true
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', onVisibilityOrResume)
+      }
+      window.addEventListener('workstep:resume', onVisibilityOrResume)
+    }
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState
       if (state === 'connected' || state === 'completed') {
+        deferredDisconnect = false
         clearDisconnectTimer()
         return
       }
       if (state === 'disconnected') {
         if (disconnectTimer === null && !closed) {
-          disconnectTimer = window.setTimeout(() => {
-            disconnectTimer = null
-            if (!closed && pc.iceConnectionState === 'disconnected') {
-              transport.close()
-              cleanup('disconnected')
-            }
-          }, ICE_DISCONNECT_GRACE_MS)
+          armDisconnectTimer(ICE_DISCONNECT_GRACE_MS)
         }
         return
       }

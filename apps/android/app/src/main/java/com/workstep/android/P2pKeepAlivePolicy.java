@@ -19,6 +19,22 @@ final class P2pKeepAlivePolicy {
                 && !pageHadError;
     }
 
+    static boolean isP2pPageUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty()) return false;
+        try {
+            java.net.URI uri = java.net.URI.create(rawUrl);
+            String scheme = uri.getScheme();
+            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return false;
+            String path = uri.getPath();
+            if (path == null || !path.startsWith("/p2p/")) return false;
+            int end = path.indexOf('/', 5);
+            String deviceSegment = end < 0 ? path.substring(5) : path.substring(5, end);
+            return !deviceSegment.isEmpty();
+        } catch (IllegalArgumentException error) {
+            return false;
+        }
+    }
+
     static long resolveTimeoutMs(long requestedMs) {
         if (requestedMs <= 0L) return DEFAULT_TIMEOUT_MS;
         return Math.max(MIN_TIMEOUT_MS, Math.min(MAX_TIMEOUT_MS, requestedMs));

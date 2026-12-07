@@ -66,6 +66,8 @@ def test_release_workflow_builds_supported_desktop_architectures_only():
     assert "runner: macos-15-intel" in macos_job
     assert "arch: arm64" in macos_job and "arch: x64" in macos_job
     assert '--${{ matrix.arch }}' in macos_job
+    assert "--config.electronFuses.enableCookieEncryption=false" in macos_job
+    assert "enableCookieEncryption" not in windows_and_later
     assert "desktop-macos-${{ matrix.arch }}" in macos_job
     assert 'macos-desktop-acceptance.cjs' in macos_job
     assert 'lipo -archs' in macos_job

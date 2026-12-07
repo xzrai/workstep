@@ -134,9 +134,13 @@ public final class MainActivity extends Activity {
         return safe.build() + "；加载中=" + pageLoading + "；加载错误=" + pageHadError;
     }
 
+    private boolean isCurrentPageP2p() {
+        return activeP2p != null || P2pKeepAlivePolicy.isP2pPageUrl(webView == null ? null : webView.getUrl());
+    }
+
     private void startP2pKeepAliveService() {
         if (!P2pKeepAlivePolicy.shouldStartOnPause(
-                activeP2p != null,
+                isCurrentPageP2p(),
                 webView != null,
                 isFinishing(),
                 isChangingConfigurations(),
@@ -1665,7 +1669,7 @@ public final class MainActivity extends Activity {
                     notificationPage(getIntent()) != null,
                     pageLoading,
                     reload,
-                    activeP2p != null && !pageHadError)) {
+                    isCurrentPageP2p() && !pageHadError)) {
                 case NOTIFICATION -> openNotificationPage(getIntent());
                 case RELOAD -> { pageLoading = true; webView.reload(); }
                 case RESUME -> webView.evaluateJavascript("window.dispatchEvent(new Event('workstep:resume'))", null);

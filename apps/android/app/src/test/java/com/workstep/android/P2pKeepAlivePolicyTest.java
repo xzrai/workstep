@@ -17,6 +17,18 @@ public class P2pKeepAlivePolicyTest {
     }
 
     @Test
+    public void recognizesP2pWorkspacePageUrlsEvenWithoutSavedP2pShortcut() {
+        assertTrue(P2pKeepAlivePolicy.isP2pPageUrl("https://gateway.workstep.me/p2p/dev-123/"));
+        assertTrue(P2pKeepAlivePolicy.isP2pPageUrl("https://gateway.workstep.me/p2p/dev-123/tasks?tab=1"));
+        assertTrue(P2pKeepAlivePolicy.isP2pPageUrl("http://192.168.1.10:8000/p2p/my_device"));
+        assertFalse(P2pKeepAlivePolicy.isP2pPageUrl("https://gateway.workstep.me/workspace/dev-123/"));
+        assertFalse(P2pKeepAlivePolicy.isP2pPageUrl("https://gateway.workstep.me/p2p/"));
+        assertFalse(P2pKeepAlivePolicy.isP2pPageUrl("https://gateway.workstep.me/p2p-bootstrap/bootstrap.js"));
+        assertFalse(P2pKeepAlivePolicy.isP2pPageUrl("about:blank"));
+        assertFalse(P2pKeepAlivePolicy.isP2pPageUrl(null));
+    }
+
+    @Test
     public void clampsKeepAliveDurationToSafeShortTermWindow() {
         assertEquals(180_000L, P2pKeepAlivePolicy.DEFAULT_TIMEOUT_MS);
         assertEquals(180_000L, P2pKeepAlivePolicy.resolveTimeoutMs(0L));

@@ -4,6 +4,37 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 
 ## Unreleased
 
+## 1.0.34
+
+- Add conversation-specific Git worktrees and import expert teams into roundtables. Keep replies below the user supplements they used.
+- Add a shared browser panel, provider accounts and per-account quotas, and CodeBuddy engine support.
+- Let the digital assistant update its standing memory and refresh Codex context when that memory changes.
+- Improve mobile previews and WebRTC reconnects, including recovery after Android returns to the foreground.
+- Avoid Keychain prompts on ad-hoc signed macOS upgrades by disabling on-disk cookie encryption. Existing sessions may require signing in again.
+
+<!-- release-commits:start -->
+### Commits
+
+- feat: add conversation worktrees and roundtable team import ([be5a967d](https://github.com/xzregg/workstep/commit/be5a967db1520898b2ee8aa0b25abd3c4773068b)).
+- fix: refine reflection feedback and engine refresh ([3f09780d](https://github.com/xzregg/workstep/commit/3f09780dd55881da1b60bf1f8a528ee7b5956252)).
+- fix: guard Codex standing-memory context rebuilds ([bcc27638](https://github.com/xzregg/workstep/commit/bcc276380808b2ad498c3d1519214d867c66f791)).
+- fix: rebuild Codex threads when standing memory changes ([14c91023](https://github.com/xzregg/workstep/commit/14c91023b622538372a1786ec8bb93942f57c283)).
+- feat: manage and refresh digital hub standing memory ([08b9996b](https://github.com/xzregg/workstep/commit/08b9996ba314ecaa7d9f2932a0bc3295d81d2326)).
+- fix: refine browser sessions and engine controls ([cd2d4c4b](https://github.com/xzregg/workstep/commit/cd2d4c4bf8ef4b74f3f0df1ef86f2c9689fe735d)).
+- fix: keep browser navigation in the compact layout rule ([6f1a07d5](https://github.com/xzregg/workstep/commit/6f1a07d531ef9d46a6e36068a28b0fa930a2218d)).
+- Merge branch 'feat/digital-browser-panel' into dev ([c5d1ef1f](https://github.com/xzregg/workstep/commit/c5d1ef1f0350139d53499c6e2c6a240f9b709ff2)).
+- feat: add a shared browser sidebar and pop-up ([bccccb85](https://github.com/xzregg/workstep/commit/bccccb8559d84061723d87ee5c65f8ce605105f7)).
+- Merge branch 'feat/provider-accounts-and-quota' into dev ([239b96e0](https://github.com/xzregg/workstep/commit/239b96e0ac3afaa4e15e3df7302e4f2fcaf85687)).
+- feat: show countdowns before account quota percentages ([0254668f](https://github.com/xzregg/workstep/commit/0254668f150973cc23911e3ba4debe7190024423)).
+- fix: keep provider quota refresh beside its timestamp ([52e10b52](https://github.com/xzregg/workstep/commit/52e10b52e8052bfa6ec0d7a3a501b7ee0c61b021)).
+- fix: improve mobile path previews and reconnect timing ([03f07e7b](https://github.com/xzregg/workstep/commit/03f07e7b261f931d759974614ec3f8609f7b83b0)).
+- feat: show cached quota on provider cards ([21f78408](https://github.com/xzregg/workstep/commit/21f784085d59f63017cd6d28fc600ab282b1fc39)).
+- test: follow the shared assistant streaming status component ([31971518](https://github.com/xzregg/workstep/commit/319715187c6db1e3caf85c8522447ecc3580908c)).
+- feat: support engine provider accounts and scoped quota ([fc7f43b7](https://github.com/xzregg/workstep/commit/fc7f43b7bf761b1003749672d61ce997543dfd54)).
+- fix: keep roundtable replies after user supplements ([5a7c2a19](https://github.com/xzregg/workstep/commit/5a7c2a199e05ba251f824a1702747d27e8fa4149)).
+- fix: show elapsed time for WebRTC reconnect stages ([c4457c71](https://github.com/xzregg/workstep/commit/c4457c718f4fb0910160da17a770ae25090a3ffb)).
+<!-- release-commits:end -->
+
 ## 1.0.33
 
 - Add optional review and retry for chat replies. Preserve roundtable history and improve streaming and reconnects.

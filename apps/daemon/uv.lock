@@ -3488,7 +3488,7 @@ wheels = [
 
 [[package]]
 name = "workstep-daemon"
-version = "1.0.33"
+version = "1.0.34"
 source = { virtual = "." }
 dependencies = [
     { name = "agent-client-protocol" },

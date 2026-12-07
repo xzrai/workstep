@@ -34,6 +34,8 @@ export const WEBRTC_HEARTBEAT_TIMEOUT_MS = 5000
 export const WEBRTC_HEARTBEAT_MISS_LIMIT = 3
 export const WEBRTC_NET_CHANGE_PROBE_TIMEOUT_MS = 1500
 export const WEBRTC_RESUME_PROBE_TIMEOUT_MS = 800
+export const WEBRTC_RESUME_PROBE_RETRY_TIMEOUT_MS = 2000
+const RESUME_RECONNECT_DIALOG_DELAY_MS = 600
 
 type NetworkConnectionEventTarget = Navigator & {
   connection?: EventTarget & { type?: string }
@@ -65,9 +67,11 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const [reconnectTiming, setReconnectTiming] = useState<{ startedAt: number; endedAt?: number } | null>(null)
   const [handle, setHandle] = useState<WebRtcConnectionHandle | null>(null)
   const [softReloadNonce, setSoftReloadNonce] = useState(0)
+  const [dialogSuppressed, setDialogSuppressed] = useState(false)
   const latencyMs = useWebRtcConnectionStore((state) => state.latencyMs)
-  const showReconnectDialog = compact && (phase === 'reconnecting' || phase === 'reconnectFailed')
-  const showWorkspace = showReconnectDialog || (handle !== null && (phase === 'connected' || phase === 'reconnecting'))
+  const reconnectActive = compact && (phase === 'reconnecting' || phase === 'reconnectFailed')
+  const showReconnectDialog = reconnectActive && !dialogSuppressed
+  const showWorkspace = reconnectActive || (handle !== null && (phase === 'connected' || phase === 'reconnecting'))
   const pairing = active && !showWorkspace
   const pairingBusy = phase === 'connecting' || phase === 'reconnecting'
   const failed = phase === 'error' || phase === 'reconnectFailed'
@@ -91,6 +95,16 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
   const missedPingsRef = useRef(0)
   const connectedAtRef = useRef(0)
   const mountedRef = useRef(true)
+  const pendingBackgroundReconnectRef = useRef(false)
+  const reconnectDialogTimerRef = useRef<number | null>(null)
+
+  const clearReconnectDialogTimer = useCallback(() => {
+    if (reconnectDialogTimerRef.current !== null) {
+      window.clearTimeout(reconnectDialogTimerRef.current)
+      reconnectDialogTimerRef.current = null
+    }
+    setDialogSuppressed(false)
+  }, [])
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -106,6 +120,8 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
 
   const teardownTransport = useCallback((keepWorkspace = false) => {
     clearReconnectTimer()
+    clearReconnectDialogTimer()
+    pendingBackgroundReconnectRef.current = false
     releaseConnection()
     reconnectStoppedRef.current = keepWorkspace
     // A mounted workbench must keep routing background requests through the direct transport.
@@ -132,7 +148,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       addressFamily: '',
       testedPath: undefined,
     })
-  }, [clearReconnectTimer, releaseConnection])
+  }, [clearReconnectDialogTimer, clearReconnectTimer, releaseConnection])
 
   const cancelPairing = () => {
     manualDisconnectedRef.current = true
@@ -153,15 +169,18 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
 
   const startConnect = useCallback(async function startConnect(
     secret: string,
-    options?: { isAutoReconnect?: boolean },
+    options?: { isAutoReconnect?: boolean; silentGraceMs?: number },
   ) {
     const trimmed = secret.trim()
     const isAutoReconnect = Boolean(options?.isAutoReconnect)
+    const silentGraceMs = options?.silentGraceMs ?? 0
     if (!deviceId || !validWebRtcPairKey(trimmed)) return
 
     manualDisconnectedRef.current = false
     reconnectStoppedRef.current = false
+    pendingBackgroundReconnectRef.current = false
     clearReconnectTimer()
+    clearReconnectDialogTimer()
     if (!isAutoReconnect) {
       autoRetryCountRef.current = 0
     }
@@ -177,6 +196,15 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     }
     if (hasConnectedRef.current) {
       setReconnectTiming({ startedAt: performance.now() })
+      if (silentGraceMs > 0) {
+        setDialogSuppressed(true)
+        reconnectDialogTimerRef.current = window.setTimeout(() => {
+          reconnectDialogTimerRef.current = null
+          if (mountedRef.current && connectAttemptRef.current === attempt) {
+            setDialogSuppressed(false)
+          }
+        }, silentGraceMs)
+      }
       setPhase('reconnecting')
     } else setPhase('connecting')
     useWebRtcConnectionStore.setState((prev) => ({
@@ -217,6 +245,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         return
       }
       autoRetryCountRef.current = retryIdx + 1
+      clearReconnectDialogTimer()
       const startedAt = performance.now()
       setReconnectTiming(current => current && current.endedAt === undefined ? current : { startedAt })
       setPhase('reconnecting')
@@ -278,7 +307,11 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         const saved = loadSessionPairKey(deviceId)
         if (!saved) return Promise.resolve(null)
         if (!isConnectingRef.current && reconnectTimerRef.current === null) {
-          void startConnect(saved, { isAutoReconnect: true })
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            pendingBackgroundReconnectRef.current = true
+          } else {
+            void startConnect(saved, { isAutoReconnect: true })
+          }
         }
         return new Promise((resolve, reject) => {
           let unsubscribe = () => {}
@@ -319,6 +352,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       setDeviceName(nextHandle.deviceName)
       setDeviceOnline(true)
       setHandle(nextHandle)
+      clearReconnectDialogTimer()
       setPhase('connected')
       setReconnectTiming(null)
       setProgress(null)
@@ -345,6 +379,18 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
           return
         }
         releaseConnection()
+        // When the page is hidden in Android/iOS background, defer reconnecting until
+        // the user returns so we do not burn retry attempts against suspended sockets.
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          pendingBackgroundReconnectRef.current = true
+          useWebRtcConnectionStore.setState((prev) => ({
+            ...prev,
+            connected: false,
+            reconnecting: false,
+            latencyMs: null,
+          }))
+          return
+        }
         scheduleReconnect()
       })
     } catch (err) {
@@ -371,7 +417,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (requiresPairing && loadSessionPairKey(deviceId) === trimmed) saveSessionPairKey(deviceId, '')
       failConnection(/relay/i.test(msg) ? translate.current('webrtcP2p.relayRejected') : msg, requiresPairing)
     }
-  }, [clearReconnectTimer, deviceId, releaseConnection, teardownTransport])
+  }, [clearReconnectDialogTimer, clearReconnectTimer, deviceId, releaseConnection, teardownTransport])
 
   // Adopt a connection from the bootstrap page before the first pairing UI can paint.
   useLayoutEffect(() => {
@@ -418,11 +464,12 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     if (lockRef.current) return
     lockRef.current = true
     try {
+      const retryTimeoutMs = trigger === 'resume' ? WEBRTC_RESUME_PROBE_RETRY_TIMEOUT_MS : timeoutMs
       const measuredMs = await current.transport.ping(timeoutMs).catch((error: unknown) => {
         if ((!networkChange && trigger !== 'resume') || handleRef.current !== current || !current.transport.isOpen) {
           throw error
         }
-        return current.transport.ping(timeoutMs)
+        return current.transport.ping(retryTimeoutMs)
       })
       if (!mountedRef.current || handleRef.current !== current) return
       missedPingsRef.current = 0
@@ -443,6 +490,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
         if (saved) {
           void startConnect(saved, {
             isAutoReconnect: true,
+            silentGraceMs: trigger === 'resume' ? RESUME_RECONNECT_DIALOG_DELAY_MS : 0,
           })
         }
       }
@@ -469,6 +517,16 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (manualDisconnectedRef.current) return
       const saved = loadSessionPairKey(deviceId)
       if (!saved) return
+      if (!isNetworkEvent && (pendingBackgroundReconnectRef.current || reconnectTimerRef.current !== null)) {
+        pendingBackgroundReconnectRef.current = false
+        clearReconnectTimer()
+        autoRetryCountRef.current = 0
+        void startConnect(saved, {
+          isAutoReconnect: hasConnectedRef.current,
+          silentGraceMs: hasConnectedRef.current ? RESUME_RECONNECT_DIALOG_DELAY_MS : 0,
+        })
+        return
+      }
       if (isConnectingRef.current && reconnectTimerRef.current === null) return
       const current = handleRef.current
       if (
@@ -479,6 +537,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       ) {
         void startConnect(saved, {
           isAutoReconnect: hasConnectedRef.current,
+          silentGraceMs: !isNetworkEvent && hasConnectedRef.current ? RESUME_RECONNECT_DIALOG_DELAY_MS : 0,
         })
         return
       }
@@ -499,6 +558,10 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     const onNetworkChange = () => triggerRecover(true)
     const onTransferDisconnect = () => {
       if (manualDisconnectedRef.current || isConnectingRef.current) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        pendingBackgroundReconnectRef.current = true
+        return
+      }
       const saved = loadSessionPairKey(deviceId)
       if (saved) void startConnect(saved, { isAutoReconnect: true })
     }
@@ -553,7 +616,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       document.removeEventListener('visibilitychange', onVisible)
       connection?.removeEventListener?.('change', onConnectionChange)
     }
-  }, [active, deviceId, runPingProbe, startConnect])
+  }, [active, clearReconnectTimer, deviceId, runPingProbe, startConnect])
 
   // Keep audio/video seekable through the worker; images retain authenticated Blob loading.
   useEffect(() => {
