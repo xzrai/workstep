@@ -71,11 +71,19 @@ def notification_source_groups(context, ids, *, notify=True):
 
 
 def activity_failure_reason(run):
+    detail = safe_model_reason(run.get('error'))
+    if not detail:
+        return None
+    category = _activity_failure_category(run)
+    return f'{category}：{detail}' if category and category != detail else detail
+
+
+def _activity_failure_category(run):
     error = run.get('error')
     if not error:
         return None
     lower = str(error).lower()
-    # Only return fixed descriptions; never echo provider payloads or credentials.
+    # Fixed categories complement the redacted diagnostic, never replace it.
     for markers, reason in (
         (('insufficient_quota', 'insufficient balance', 'credit balance', 'quota exceeded', 'exceeded your current quota', 'not enough credits', '额度不足', '余额不足'), '供应商额度不足'),
         (('rate limit', 'rate_limit', 'too many requests', '限流'), '供应商请求限流'),
@@ -103,7 +111,7 @@ def activity_failure_reason(run):
         return '思考未完整读取必要消息，本轮结果未采用'
     if error.startswith('Source changed during thinking') or '来源已变化' in error:
         return '思考期间来源消息已变化，本轮结果未采用'
-    return "主动思考运行失败，请检查供应商或引擎后重试"
+    return None
 
 
 def is_notification_run(run):

@@ -2,6 +2,7 @@
 import asyncio
 import pytest
 from models.chat_session import ChatMessage
+from models.fields import utc_now
 from services import digital_person
 from services.digital_person_runtime import activity_failure_reason
 from tests.test_chat_session import chat_module
@@ -9,14 +10,14 @@ from tests.test_digital_person_runtime import runtime
 from tests.test_digital_person_unified import seed
 
 @pytest.mark.parametrize(('error','expected'), [
-    ('insufficient_quota api_key=super-secret', '供应商额度不足'),
-    ('429 rate limit exceeded', '供应商请求限流'),
-    ('401 invalid api key sk-secret', '供应商认证失败'),
-    ('request timed out', '思考请求超时'),
-    ('engine unavailable /Users/private', '思考引擎不可用'),
-    ('Invalid delegation action or source', '委派动作或目标不在本轮允许范围内，本轮结果未采用'),
-    ('Active notification must correspond to a specific source session', '通知引用了多个或未匹配的来源会话，本轮结果未采用'),
-    ('Active check incomplete:error token=private', '主动思考运行失败，请检查供应商或引擎后重试'),
+    ('insufficient_quota api_key=super-secret', '供应商额度不足：insufficient_quota [凭据已隐藏]'),
+    ('429 rate limit exceeded', '供应商请求限流：429 rate limit exceeded'),
+    ('401 invalid api key sk-secret', '供应商认证失败：401 invalid api key [凭据已隐藏]'),
+    ('request timed out', '思考请求超时：request timed out'),
+    ('engine unavailable /Users/private', '思考引擎不可用：engine unavailable [地址已隐藏]'),
+    ('Invalid delegation action or source', '委派动作或目标不在本轮允许范围内，本轮结果未采用：Invalid delegation action or source'),
+    ('Active notification must correspond to a specific source session', '通知引用了多个或未匹配的来源会话，本轮结果未采用：Active notification must correspond to a specific source session'),
+    ('Active check incomplete:error token=private', 'Active check incomplete:error [凭据已隐藏]'),
 ])
 def test_safe_failure_reason(error, expected):
     assert activity_failure_reason({'error':error}) == expected
@@ -119,9 +120,9 @@ async def test_actual_engine_error_is_classified_and_retry_counts_once(runtime, 
     result=await current.check()
     assert result['status']=='failed'
     detail=await current.run_detail(result['id'])
-    assert detail['failure_reason']=='供应商请求限流'
+    assert detail['failure_reason'].startswith('供应商请求限流：')
     assert 'private' not in str(detail)
-    assert '429' not in str({key:detail.get(key) for key in ('error','failure_reason','summary','draft_summary')})
+    assert '429 rate limit exceeded' in detail['failure_reason']
     assert (await current.state())['reflection_failures']==1
     assert 'private' not in str(await current.overview())
 
@@ -217,3 +218,37 @@ async def test_delivery_failure_ends_scheduled_cycle_before_later_success(runtim
         ChatMessage.select().where(ChatMessage.session==sid, ChatMessage.content.contains('连续 3 次运行失败'))])
     assert len(messages) == 1
     assert '思考请求超时' in messages[0]
+
+
+@pytest.mark.parametrize('error', [
+    'memories[2]: Invalid relation endpoints',
+    '429 rate limit exceeded token=private',
+])
+async def test_saved_reflection_errors_keep_actual_diagnostics_in_public_records(runtime, error):
+    current, _, _ = runtime
+    await current.mutate(lambda state: state['runs'].insert(0, {'id':'actual-diagnostics',
+        'status':'failed', 'created_at':utc_now().isoformat(), 'error':error,
+        'deliveries':[], 'relationship_updates':[]}))
+    detail = await current.run_detail('actual-diagnostics')
+    records = await current.activity_records()
+    record = next(row for row in records['runs'] if row['id'] == 'actual-diagnostics')
+    for row in (detail, record):
+        assert error.split(' token=')[0] in row['failure_reason']
+        assert 'private' not in str(row)
+
+
+def test_delivery_errors_keep_rejection_code_and_hide_credentials():
+    from services.digital_person_notifications import delivery_failure_reason
+    error = 'Channel API request failed (rejected, HTTP status=None, platform code=-2)'
+    assert delivery_failure_reason(error) == error
+    sanitized = delivery_failure_reason(error + ' token=private owner@example.com')
+    assert error in sanitized
+    assert 'private' not in sanitized and 'owner@example.com' not in sanitized
+
+
+@pytest.mark.parametrize('credential', ['"api_key": "private secret"', "password='private secret'", 'Authorization: Bearer private-secret'])
+def test_actual_error_display_redacts_quoted_credentials(credential):
+    error = 'memories[2]: Invalid relation endpoints; ' + credential
+    text = activity_failure_reason({'error': error})
+    assert 'memories[2]: Invalid relation endpoints' in text
+    assert 'private' not in text and 'secret' not in text

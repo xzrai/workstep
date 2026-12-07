@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { engineApi, invalidateEngineModels, type EngineInfo, type EngineModelsResult } from '../src/api/client'
-import { I18nProvider } from '../src/i18n'
+import { engineApi, fetchEngineModels, invalidateEngineModels, type EngineInfo, type EngineModelsResult } from '../src/api/client'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import EngineSettingsPanel from '../src/components/EngineSettingsPanel'
 import EngineSelect from '../src/components/EngineSelect'
 import { resetEngineAvailabilityStoreForTests, useCoordinatorEngines } from '../src/stores/engineAvailabilityStore'
@@ -210,6 +210,7 @@ test('Pydantic AI keeps engine controls without a separate skills and MCP viewer
 
 test('provider drafts replace model options and ignore late responses', async () => {
   const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const originals = { list: engineApi.list, executionConfig: engineApi.executionConfig, models: engineApi.models,
@@ -221,6 +222,7 @@ test('provider drafts replace model options and ignore late responses', async ()
     authenticated: true, login_method: 'device_code',
   } }
   const calls: unknown[] = []
+  let newProviderReads = 0
   let finishSlow!: (result: EngineModelsResult) => void
   const result = (provider: string): EngineModelsResult => ({
     engine_id: 'codex', models: [
@@ -248,6 +250,10 @@ test('provider drafts replace model options and ignore late responses', async ()
   engineApi.models = async (_engine, provider = '', refresh = false) => {
     calls.push([provider, refresh])
     if (provider === 'slow') return new Promise((resolve) => { finishSlow = resolve })
+    if (provider === 'new') {
+      if (!refresh) return result('cached')
+      return result(++newProviderReads === 1 ? 'new' : 'refreshed')
+    }
     return result(provider || 'native')
   }
   invalidateEngineModels('codex')
@@ -269,13 +275,21 @@ test('provider drafts replace model options and ignore late responses', async ()
     assert.ok(options().includes('saved-model'))
     assert.equal(container.querySelector('option[value="saved-unnamed"]')?.textContent, 'saved-unnamed')
     assert.equal(container.querySelector('option[value="saved-blank"]')?.textContent, 'saved-blank')
+    await fetchEngineModels('codex', false, 'new')
     await choose('slow')
     assert.equal(container.querySelector<HTMLSelectElement>('#default-model-codex')!.disabled, true)
     assert.ok(!options().includes('saved-model'))
     await choose('new')
     assert.ok(options().includes('new-model'))
+    assert.ok(!options().includes('cached-model'))
+    await act(async () => {
+      const refresh = Array.from(container.querySelectorAll<HTMLButtonElement>('.engine-settings-small-action'))
+        .find((button) => /刷新/.test(button.textContent || ''))!
+      refresh.click()
+    })
+    assert.deepEqual(calls.at(-1), ['new', true])
     await act(async () => { finishSlow(result('slow')) })
-    assert.ok(options().includes('new-model'))
+    assert.ok(options().includes('refreshed-model'))
     assert.ok(!options().includes('slow-model'))
     await choose('')
     assert.equal(container.querySelector<HTMLSelectElement>('#engine-config-codex-provider_id')!.value, '', 'completed login must not reset the supplier draft')
@@ -292,7 +306,7 @@ test('provider drafts replace model options and ignore late responses', async ()
     await choose('saved')
     assert.ok(options().includes('saved-model'))
     assert.equal(container.querySelector('.engine-login-control') === null, true)
-    assert.deepEqual(calls, [['saved', false], ['slow', false], ['new', false], ['', false]])
+    assert.deepEqual(calls, [['saved', false], ['new', false], ['slow', true], ['new', true], ['new', true], ['', false], ['saved', true]])
   } finally {
     Object.assign(engineApi, originals)
     invalidateEngineModels('codex')

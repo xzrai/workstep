@@ -49,16 +49,21 @@ test('invalidating in-flight models prevents a stale result replacing the new co
 })
 
 
-test('repeated explicit refreshes also share the current in-flight request', async () => {
+test('explicit refresh supersedes a pending ordinary read and subsequent refreshes share it', async () => {
   const original = engineApi.models
-  let calls = 0
-  let resolve!: (value: any) => void
-  engineApi.models = async () => { calls++; return new Promise(done => { resolve = done }) }
+  const pending: Array<{ refresh: boolean; resolve: (value: any) => void }> = []
+  engineApi.models = async (_engine, _provider, refresh = false) =>
+    new Promise(resolve => pending.push({ refresh, resolve }))
   try {
+    const ordinary = fetchEngineModels('dedup-refresh')
     const first = fetchEngineModels('dedup-refresh', true)
     const second = fetchEngineModels('dedup-refresh', true)
-    assert.equal(calls, 1)
-    resolve({models:[]})
-    await Promise.all([first,second])
+    assert.deepEqual(pending.map(({ refresh }) => refresh), [false, true])
+    const latest = { models: [{ id: 'new' }] }
+    pending[1].resolve(latest)
+    assert.deepEqual(await Promise.all([first, second]), [latest, latest])
+    pending[0].resolve({ models: [] })
+    await ordinary
+    assert.deepEqual(await fetchEngineModels('dedup-refresh'), latest)
   } finally { engineApi.models = original; invalidateEngineModels('dedup-refresh') }
 })

@@ -1,6 +1,7 @@
 import { gatewayFetch } from '../utils/gatewayWorkspacePath'
 import { workspaceCatalogPath } from './workspaceScope'
 import { browserActorHeaders } from '../utils/browserActor'
+import { randomUuid } from '../utils/uuid'
 import { isWebRtcRemoteBrowser } from '../webrtc/webrtcLocation'
 import { retryWebRtcTransfer } from '../webrtc/retryTransfer'
 import { BASE, fileDataUrl, request } from './transport'
@@ -325,7 +326,7 @@ export const fsApi = {
     ),
   uploadImage: async (file: File, projectId: string, prefix?: string) => {
     const dataUrl = await fileDataUrl(file)
-    const requestId = crypto.randomUUID()
+    const requestId = randomUuid()
     return retryWebRtcTransfer(async () => {
       const res = await gatewayFetch(
         `${BASE}/fs/upload/image?project_id=${encodeURIComponent(projectId)}`,
@@ -342,7 +343,7 @@ export const fsApi = {
   },
   uploadFile: async (file: File, projectId: string, prefix?: string) => {
     const dataUrl = await fileDataUrl(file)
-    const requestId = crypto.randomUUID()
+    const requestId = randomUuid()
     return retryWebRtcTransfer(async () => {
       const res = await gatewayFetch(
         `${BASE}/fs/upload/file?project_id=${encodeURIComponent(projectId)}`,

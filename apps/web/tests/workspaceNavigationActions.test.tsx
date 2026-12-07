@@ -80,3 +80,29 @@ test('project gateway keeps personal appearance and hides host role/settings ent
     await window.happyDOM.close()
   }
 })
+
+test('browser entry precedes statistics on desktop and is omitted from the compact drawer', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 1024, height: 900 })
+  useLocaleStore.setState({ locale: 'zh-CN' })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  let browserOpens = 0
+  try {
+    await act(async () => root.render(<I18nProvider><MemoryRouter>
+      <WorkspaceNavigationActions onOpenSettings={() => {}} onOpenBrowser={() => { browserOpens++ }} />
+    </MemoryRouter></I18nProvider>))
+    const browserButton = container.querySelector<HTMLButtonElement>('[aria-label="浏览器"]')!
+    assert.equal(browserButton.nextElementSibling?.getAttribute('aria-label'), '数据统计')
+    await act(async () => browserButton.click())
+    assert.equal(browserOpens, 1)
+    for (const width of [1023, 390, 320]) {
+      await act(async () => window.happyDOM.setWindowSize({ width, height: 844 }))
+      assert.equal(container.querySelector('[aria-label="浏览器"]') === null, true)
+      assert.equal(container.querySelector('[aria-label="设置"]') !== null, true)
+    }
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

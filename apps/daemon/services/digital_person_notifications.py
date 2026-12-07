@@ -9,7 +9,8 @@ def safe_model_reason(value):
     if not isinstance(value, str):
         return ''
     value = redact(value)
-    value = re.sub(r'(?i)\b(?:bearer\s+\S+|(?:api[_-]?key|token|password|secret)\s*[:=]\s*[\"\']?[^\s,，;；\"\']+|sk-[\w-]{12,})', '[凭据已隐藏]', value)
+    value = re.sub(r'(?i)\b(?:api[_-]?key|token|password|secret)["\']?\s*[:=]\s*(["\']).*?\1', '[凭据已隐藏]', value)
+    value = re.sub(r'(?i)\b(?:bearer\s+\S+|(?:api[_-]?key|token|password|secret)[\"\']?\s*[:=]\s*[\"\']?[^\s,，;；\"\'}]+|sk-[\w-]+)', '[凭据已隐藏]', value)
     value = re.sub(r'https?://[^\s<>]+|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}', '[地址已隐藏]', value)
     value = re.sub(r'(?<!\w)(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|/(?:Users|home|private|tmp)/[^\s，；]+', '[地址已隐藏]', value)
     return value.strip()[:1000]
@@ -75,7 +76,7 @@ def delivery_failure_reason(error):
         'The source session of the notification has been archived or deleted': '通知目标会话已归档或删除',
         'Notification binding has been disconnected or disabled. Please reselect the receiving session.': '通知绑定已断开或关闭，请重新选择接收会话',
     }
-    return known.get(error, '通知投递失败；详细错误保留在本机运行记录中。')
+    return known.get(error) or safe_model_reason(error) or '通知投递失败'
 
 
 def delivery_status(receipts):

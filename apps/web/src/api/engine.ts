@@ -449,7 +449,7 @@ export const providerApi = {
 // or binary path changes.
 
 const engineModelsCache = new Map<string, EngineModelsResult>()
-const engineModelRequests = new Map<string, Promise<EngineModelsResult>>()
+const engineModelRequests = new Map<string, { force: boolean; promise: Promise<EngineModelsResult> }>()
 
 function modelsCacheKey(engineId: string, providerId: string, projectId: string): string {
   return `${engineId}::${providerId}::${projectId}`
@@ -473,14 +473,14 @@ export async function fetchEngineModels(
   const cached = engineModelsCache.get(cacheKey)
   if (cached && !force) return cached
   const pending = engineModelRequests.get(cacheKey)
-  if (pending) return pending
+  if (pending && (!force || pending.force)) return pending.promise
   const request = engineApi.models(engineId, providerId, force, projectId).then(result => {
-    if (engineModelRequests.get(cacheKey) === request) engineModelsCache.set(cacheKey, result)
+    if (engineModelRequests.get(cacheKey)?.promise === request) engineModelsCache.set(cacheKey, result)
     return result
   }).finally(() => {
-    if (engineModelRequests.get(cacheKey) === request) engineModelRequests.delete(cacheKey)
+    if (engineModelRequests.get(cacheKey)?.promise === request) engineModelRequests.delete(cacheKey)
   })
-  engineModelRequests.set(cacheKey, request)
+  engineModelRequests.set(cacheKey, { force, promise: request })
   return request
 }
 

@@ -20,7 +20,13 @@ engineApi.list = async () => ({ engines:[{
     options:[{value:'supplier',label:'指定供应商'}]}],step_fields:[],values:{provider_id:savedProvider},secrets:{}},
 } as unknown as EngineInfo] })
 engineApi.executionConfig = async () => ({ engine:'antigravity',resolved_engine:'antigravity' })
-engineApi.models = async () => ({ engine_id:engineId,models:[{id:'fixture-model',label:'Fixture model'}],default_model:'',error:null })
+let supplierReads = 0
+engineApi.models = async (_engine, provider, refresh) => {
+  const id = provider === 'supplier'
+    ? (refresh ? `supplier-model-${++supplierReads}` : 'cached-supplier-model')
+    : 'fixture-model'
+  return { engine_id:engineId, models:[{id,label:id}], default_model:'', error:null }
+}
 engineApi.loginStatus = async () => state || (existingAuth ? {
   id:completedLogin ? 'previous-login' : '',phase:completedLogin ? 'succeeded' : 'idle',authenticated:true,login_method:'device_code',authorization_url:null,error:null,
 } : null)

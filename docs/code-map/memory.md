@@ -120,3 +120,6 @@ CLI 技能分层：`data/skills/workstep-cli/SKILL.md` 主描述仅说明能力�
 
 
 主动通知时效提示：`memory_policy.NOTIFICATION_RULES` 统一引导仅依据相对批次 clock 最近24小时的原消息变化发送普通及委派通知，按 created_at 与时区判断；重新领取、扫描或处理不刷新消息时间，过旧或无时间证据保持静默，知识提炼和摘要维护继续。主评估、独立委派评估及两类纠错提示共用该规则；仅调整提示词，不新增程序发送门槛或改变消息领取范围。回归：`test_companion_contact_context.py::test_notification_recency_guidance_covers_parent_reviewer_and_repairs`。
+
+
+主动思考真实错误展示：`digital_person_runtime.activity_failure_reason` 保留已知错误类别并附脱敏后的原始诊断，未知错误直接显示诊断，不再统一误归因为供应商／引擎失败；`digital_person_notifications.delivery_failure_reason` 保留渠道错误类型、HTTP状态和平台错误码。复用现有列表／详情与投递结果字段，无前端布局、通知或调度变更；凭证、URL、地址沿用 `safe_model_reason` 脱敏，新增引号包裹的凭证字段兼容。历史记录读取时投影，不改写原记录。回归：`test_reflection_failures.py`（真实引擎错误、持久化记录及渠道错误码）、`test_digital_person_notification_audit.py`、`test_digital_person_runtime.py`。

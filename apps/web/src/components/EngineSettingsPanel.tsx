@@ -72,7 +72,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
     return typeof providerId === 'string' ? providerId : ''
   }
 
-  // 供应商草稿变化时立即读取已保存的模型选择，不保存表单或刷新供应商目录。
+  // 切换供应商时重新读取其已保存的模型选择，避免复用聊天等入口留下的缓存。
   const handleEngineValuesChange = (engineId: string, values: Record<string, string>) => {
     const next = typeof values.provider_id === 'string' ? values.provider_id : ''
     const changed = next !== resolveEngineProvider(engineId)
@@ -80,7 +80,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
       if (current[engineId] === next) return current
       return { ...current, [engineId]: next }
     })
-    if (changed && expandedConfigs[engineId]) void loadEngineModels(engineId, false, next)
+    if (changed && expandedConfigs[engineId]) void loadEngineModels(engineId, Boolean(next), next)
   }
 
   const loadEngineModels = async (engineId: string, force = false, providerId?: string) => {

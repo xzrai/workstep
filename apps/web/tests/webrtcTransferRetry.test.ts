@@ -90,6 +90,39 @@ test('image upload retries a lost response with the same upload identifier', asy
   }
 })
 
+test('file and image uploads generate distinct UUIDs over LAN HTTP', async (t) => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setURL('http://192.168.1.20:8000/')
+  const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto')!
+  const originalReader = globalThis.FileReader
+  const { crypto } = globalThis
+  Object.defineProperty(globalThis, 'crypto', {
+    configurable: true,
+    value: { getRandomValues: crypto.getRandomValues.bind(crypto) },
+  })
+  globalThis.FileReader = window.FileReader as unknown as typeof FileReader
+  const requestIds = new Set<string>()
+  const fetch = t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const { filename, request_id } = JSON.parse(String(init?.body))
+    assert.match(request_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    requestIds.add(request_id)
+    assert.equal(input, `/api/fs/upload/${filename === 'notes.txt' ? 'file' : 'image'}?project_id=p1`)
+    return Response.json({ url: `.workstep/uploads/${filename}`, filename, size: 3 })
+  })
+  try {
+    const file = new window.File(['abc'], 'notes.txt', { type: 'text/plain' }) as unknown as File
+    const image = new window.File(['abc'], 'image.png', { type: 'image/png' }) as unknown as File
+    assert.equal((await fsApi.uploadFile(file, 'p1')).url, '.workstep/uploads/notes.txt')
+    assert.equal((await fsApi.uploadImage(image, 'p1')).url, '.workstep/uploads/image.png')
+    assert.equal(fetch.mock.callCount(), 2)
+    assert.equal(requestIds.size, 2)
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', originalCrypto)
+    globalThis.FileReader = originalReader
+    await window.happyDOM.close()
+  }
+})
+
 
 test('skin and language exports retry interrupted bodies and save ZIP bytes through Android', async () => {
   const { window } = installDomEnvironment()
