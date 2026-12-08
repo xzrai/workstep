@@ -160,9 +160,9 @@ test('automatic speech merges sentences from separate renders and includes the f
     await render('首句。第二句。她问：“第三句？！”还有尾巴')
     assert.deepEqual(started, ['首句。'])
     await render('首句。第二句。她问：“第三句？！”还有尾巴', 'succeeded')
-    assert.deepEqual(started, ['首句。', '第二句。她问：“第三句？！”还有尾巴'])
+    assert.deepEqual(started, ['首句。'])
     await act(async () => finishOpening({ done: true }))
-    assert.equal(started.length, 2)
+    assert.deepEqual(started, ['首句。', '第二句。她问：“第三句？！”还有尾巴'])
   } finally {
     await act(async () => { root.unmount(); finishOpening?.({ done: true }) })
     Object.assign(speechOutputApi, original)
@@ -220,7 +220,7 @@ test('retry keeps streaming text after a failure and stop clears the retry actio
   const original={...speechOutputApi}, started:string[]=[]
   speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'remote'}})
   speechOutputApi.start=async text=>{started.push(text);return {id:String(started.length)}}
-  speechOutputApi.next=async()=>({done:true,error:'语音服务认证失败',error_code:'authentication'})
+  speechOutputApi.next=async id=>id==='2'?{done:true}:{done:true,error:'语音服务认证失败',error_code:'authentication'}
   speechOutputApi.cancel=async()=>{}
   const profile={enabled:true,name:'助手',role:'',personality:'',duties:'',avatar:'robot' as const,greeting:'',auto_speak:true}
   const reply:AssistantChatMessage={id:'new',role:'assistant',content:'第一句话。',status:'running'}

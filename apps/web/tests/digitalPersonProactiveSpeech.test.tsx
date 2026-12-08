@@ -119,3 +119,27 @@ test('face welcome keeps template identity out of non-local speech',async()=>{
   speechOutputApi.status=oldStatus;SpeechOutputPlayer.prototype.enqueue=oldEnqueue;await window.happyDOM.close()
  }
 })
+
+test('a long local face welcome is submitted as one synthesis request',async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const original={...speechOutputApi}
+ const started:string[]=[]
+ const text='小林，欢迎回来。'+'今天也一起推进手边的工作。'.repeat(8)
+ speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'local',model_id:'cosyvoice3'}})
+ speechOutputApi.start=async text=>{started.push(text);return {id:String(started.length)}}
+ speechOutputApi.next=async()=>({done:true})
+ speechOutputApi.cancel=async()=>{}
+ Object.defineProperty(document,'hidden',{configurable:true,value:false})
+ try{
+  setProactiveSpeechContext({projectId:'long-welcome',sessionId:'main',profile:{enabled:true,auto_speak:true} as any,muted:false})
+  await act(async()=>root.render(<Player/>))
+  await act(async()=>{
+   playFaceWelcome({projectId:'long-welcome',sessionId:'main',messageId:'long-welcome',text})
+   await new Promise(resolve=>setTimeout(resolve,0))
+  })
+  assert.deepEqual(started,[text])
+ }finally{
+  await act(async()=>root.unmount());setProactiveSpeechContext(null)
+  Object.assign(speechOutputApi,original);await window.happyDOM.close()
+ }
+})

@@ -378,7 +378,7 @@ test('an audio device error leaves the unplayed segment for a manual gesture', a
   } finally { globalThis.AudioContext = previous; Object.assign(speechOutputApi, original) }
 })
 
-test('a broken stream after audio was scheduled drains audio and retries only later text', async () => {
+test('persistent failure drains the completed batch and leaves later text for manual retry', async () => {
   const original = { ...speechOutputApi }, previous = globalThis.AudioContext
   const started: string[] = [], cancelled: string[] = []
   const source = { onended: null as (() => void) | null, playbackRate: { value: 1 }, connect() {}, disconnect() {}, start() {},
@@ -391,23 +391,25 @@ test('a broken stream after audio was scheduled drains audio and retries only la
     createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} } }
   }
   globalThis.AudioContext = Context as unknown as typeof AudioContext
-  let chunks = 0
+  const reads = new Set<string>()
   speechOutputApi.start = async text => { started.push(text); return { id: String(started.length) } }
-  speechOutputApi.next = async () => ++chunks === 1
-    ? { done: false, audio: 'AAA=', format: 'pcm', sample_rate: 24000 }
-    : { done: true, error: 'temporary', error_code: 'temporary' }
+  speechOutputApi.next = async id => {
+    if (reads.has(id)) return id === '1' ? { done: true } : { done: true, error: 'temporary', error_code: 'temporary' }
+    reads.add(id)
+    return { done: false, audio: 'AAA=', format: 'pcm', sample_rate: 24000 }
+  }
   speechOutputApi.cancel = async id => { cancelled.push(id) }
   const states: boolean[] = []
   let recovered!: (remaining: string[]) => void
   const failure = new Promise<string[]>(resolve => { recovered = resolve })
-  const player = new SpeechOutputPlayer({ settings: { ...outputStatus.settings, mode: 'remote' },
+  const player = new SpeechOutputPlayer({ settings: { ...outputStatus.settings, mode: 'remote' }, batchStreaming: true,
     onState: state => states.push(state), onRecovery: (_, remaining) => recovered(remaining),
   })
   try {
-    player.enqueue(['已经开始。', '尚未开始。'])
+    player.enqueue(['已经开始。', '尚未开始。'], { final: true })
     assert.deepEqual(await failure, ['尚未开始。'])
-    assert.deepEqual(started, ['已经开始。', '尚未开始。'])
-    assert.deepEqual(cancelled, ['1', '2'])
+    assert.deepEqual(started, ['已经开始。', '尚未开始。', '尚未开始。'])
+    assert.deepEqual(cancelled, ['1', '2', '3'])
     assert.deepEqual(states, [true])
     source.onended?.()
     assert.deepEqual(states, [true, false])
@@ -543,6 +545,9 @@ test('coalesced playback starts the opening separately when a full reply is alre
     assert.deepEqual(started, ['第一句。'])
     acceptOpening({ id: 's1' })
     await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(started, ['第一句。'])
+    release({ done: true })
+    await new Promise(resolve => setImmediate(resolve))
     assert.deepEqual(started, ['第一句。', '第二句。第三句。'])
   } finally {
     player.stop(); acceptOpening?.({ id: 's1' }); release?.({ done: true }); await new Promise(resolve => setImmediate(resolve))
@@ -550,7 +555,7 @@ test('coalesced playback starts the opening separately when a full reply is alre
   }
 })
 
-test('streaming playback batches separate updates before prefetch and flushes the final tail', async context => {
+test('streaming playback queues separate updates until the active stream ends', async context => {
   context.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const original = { ...speechOutputApi }, started: string[] = [], cancelled: string[] = []
   let finishOpening!: (value: { done: boolean }) => void
@@ -566,13 +571,13 @@ test('streaming playback batches separate updates before prefetch and flushes th
     player.enqueue(['“Third?”'])
     assert.deepEqual(started, ['Opening.'])
     context.mock.timers.tick(150)
-    assert.deepEqual(started, ['Opening.', 'Second! “Third?”'])
+    assert.deepEqual(started, ['Opening.'])
     player.enqueue(['Fourth.', 'Tail'], { final: true })
-    assert.equal(started.length, 2, 'only one future request can be in flight')
+    assert.equal(started.length, 1)
     finishOpening({ done: true })
     await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(started, ['Opening.', 'Second! “Third?”', 'Fourth. Tail'])
-    assert.deepEqual(cancelled, ['1', '2', '3'])
+    assert.deepEqual(started, ['Opening.', 'Second! “Third?” Fourth. Tail'])
+    assert.deepEqual(cancelled, ['1', '2'])
   } finally {
     player.stop(); finishOpening?.({ done: true })
     await new Promise(resolve => setImmediate(resolve))
@@ -626,96 +631,116 @@ test('local streaming waits for opening audio, limits batch two, then restores t
   }
 })
 
-test('a merged stream starts before done and recovers from the first untouched batch', async context => {
-  context.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
-  const original = { ...speechOutputApi }, previous = globalThis.AudioContext, started: string[] = []
-  let finishOpening!: (value: { done: boolean }) => void
-  let received = false, plays = 0, failBatch!: (value: { done: true; error: string; error_code: 'temporary' }) => void
+test('an interrupted merged batch plays once after a complete retry', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const original = { ...speechOutputApi }, previous = globalThis.AudioContext
+  const started: string[] = [], played: number[] = []
+  const reads = new Map<string, number>()
+  let interrupt!: () => void
+  const interrupted = new Promise<void>(resolve => { interrupt = resolve })
   class Context {
     state = 'running'; currentTime = 0; destination = {}
     resume() { return Promise.resolve() }
-    createBuffer() { return { duration: 1, sampleRate: 24000, getChannelData: () => new Float32Array(1) } }
-    createBufferSource() { return { onended: null, playbackRate: { value: 1 }, connect() {}, disconnect() {}, start() { plays++ }, stop() {} } }
+    createBuffer() {
+      const samples = new Float32Array(1)
+      return { duration: .5, sampleRate: 24000, getChannelData: () => samples }
+    }
+    createBufferSource() {
+      return { buffer: null as AudioBuffer | null, onended: null, playbackRate: { value: 1 },
+        connect() {}, disconnect() {}, start() { played.push(this.buffer!.getChannelData(0)[0] * 32768) }, stop() {} }
+    }
     createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} } }
   }
   globalThis.AudioContext = Context as unknown as typeof AudioContext
   speechOutputApi.start = async text => { started.push(text); return { id: String(started.length) } }
+  const audio = (value: number) => ({ done: false, audio: btoa(String.fromCharCode(value, 0)), format: 'pcm' as const, sample_rate: 24000 })
   speechOutputApi.next = async id => {
-    if (id === '1') return new Promise(resolve => { finishOpening = resolve })
-    if (id !== '2') return { done: true }
-    if (received) return new Promise(resolve => { failBatch = resolve })
-    received = true
-    return { done: false, audio: 'AAA=', format: 'pcm', sample_rate: 24000 }
+    const read = (reads.get(id) ?? 0) + 1
+    reads.set(id, read)
+    if (id === '2' && read === 2) {
+      await interrupted
+      return { done: true, error: '断流', error_code: 'temporary' }
+    }
+    if (id === '3' && read < 3) return audio(read + 1)
+    if (read === 1) return audio(id === '4' ? 4 : Number(id))
+    return { done: true }
   }
   speechOutputApi.cancel = async () => {}
-  const settings = { ...outputStatus.settings, mode: 'remote' as const, provider: 'tencent' }
-  let recovery: { pending: string[]; submitted: number } | undefined
-  const player = new SpeechOutputPlayer({ settings, batchStreaming: true,
-    onRecovery: (_, pending, submitted) => { recovery = { pending, submitted } },
+  const errors: Error[] = []
+  const player = new SpeechOutputPlayer({ settings: { ...outputStatus.settings, mode: 'remote', provider: 'tencent' },
+    batchStreaming: true, onRecovery: error => errors.push(error),
   })
-  const resumed = new SpeechOutputPlayer({ settings, batchStreaming: true })
+  const second = '乙'.repeat(59) + '。'
+  const third = '丙'.repeat(59) + '。'
   try {
-    const second = '乙'.repeat(59) + '。'
-    const third = '丙'.repeat(59) + '。'
-    player.enqueue(['首句。', second, third, '第四句。'])
+    player.enqueue(['首句。', second, third, '尾巴。'], { final: true })
     await new Promise(resolve => setImmediate(resolve))
     assert.deepEqual(started, ['首句。', second + third])
-    finishOpening({ done: true })
-    await new Promise(resolve => setImmediate(resolve))
-    assert.equal(plays, 1, 'the merged batch is audible while its completion is pending')
-    context.mock.timers.tick(350)
-    assert.deepEqual(started, ['首句。', second + third, '第四句。'])
-    player.enqueue(['尾巴。'], { final: true })
-    failBatch({ done: true, error: '断流', error_code: 'temporary' })
+    assert.deepEqual(played, [1])
+    interrupt()
     await new Promise(resolve => setImmediate(resolve))
     context.mock.timers.tick(350)
     await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(started, ['首句。', second + third, '第四句。'])
-    assert.deepEqual(recovery, { pending: ['第四句。', '尾巴。'], submitted: 1 })
-    resumed.enqueue([...recovery!.pending, '恢复。'], { final: true, submitted: recovery!.submitted })
-    await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(started.slice(3), ['第四句。', '尾巴。恢复。'])
+    assert.deepEqual(started, ['首句。', second + third, second + third, '尾巴。'])
+    assert.deepEqual(played, [1, 2, 3, 4])
+    assert.deepEqual(errors, [])
   } finally {
-    player.stop(); resumed.stop()
-    finishOpening?.({ done: true })
-    failBatch?.({ done: true, error: '断流', error_code: 'temporary' })
+    player.stop(); interrupt()
     await new Promise(resolve => setImmediate(resolve))
     globalThis.AudioContext = previous
     Object.assign(speechOutputApi, original)
   }
 })
 
-test('queued short phrases coalesce and prepare one following synthesis before current audio completes',async()=>{
- const original={...speechOutputApi},started:string[]=[],cancelled:string[]=[]
- let release!:(value:any)=>void
- speechOutputApi.start=async text=>{started.push(text);return {id:`s${started.length}`}}
- speechOutputApi.next=async id=>id==='s1'?new Promise(resolve=>{release=resolve}):{done:true}
- speechOutputApi.cancel=async id=>{cancelled.push(id)}
- const player=new SpeechOutputPlayer({settings:{...outputStatus.settings,mode:'remote'},coalesce:true})
- try{
-  player.enqueue(['第一句。']);await new Promise(resolve=>setImmediate(resolve))
-  player.enqueue(['第二句。','第三句。']);await new Promise(resolve=>setImmediate(resolve))
-  assert.deepEqual(started,['第一句。','第二句。第三句。'],'one bounded lookahead synthesis, not one cold request per tiny sentence')
-  release({done:true});await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve))
-  assert.deepEqual(cancelled.sort(),['s1','s2'])
- }finally{player.stop();Object.assign(speechOutputApi,original)}
-})
-
-test('stop collects and cancels a late prefetched synthesis too',async()=>{
- const original={...speechOutputApi},cancelled:string[]=[]
- let ahead!:(value:{id:string})=>void,finish!:(value:any)=>void,count=0
- speechOutputApi.start=async()=>++count===1?{id:'current'}:new Promise(resolve=>{ahead=resolve})
- speechOutputApi.next=async()=>new Promise(resolve=>{finish=resolve})
- speechOutputApi.cancel=async id=>{cancelled.push(id)}
- const player=new SpeechOutputPlayer({settings:{...outputStatus.settings,mode:'remote'},coalesce:true})
- try{
-  player.enqueue(['第一句']);await new Promise(resolve=>setImmediate(resolve))
-  player.enqueue(['后一句']);await new Promise(resolve=>setImmediate(resolve))
-  assert.equal(count,2)
-  player.stop();ahead({id:'ahead'});finish({done:true})
-  await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve))
-  assert.deepEqual(cancelled.sort(),['ahead','current'])
- }finally{player.stop();Object.assign(speechOutputApi,original)}
+test('successor waits through more than 30 seconds of multi-chunk playback backpressure', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const original = { ...speechOutputApi }, previous = globalThis.AudioContext
+  const readsAt: [string, number][] = [], startsAt: number[] = []
+  const reads = new Map<string, number>()
+  const origin = Date.now()
+  let clock = 0
+  class Context {
+    state = 'running'; destination = {}
+    get currentTime() { return clock }
+    resume() { return Promise.resolve() }
+    createBuffer(_channels: number, length: number) {
+      return { duration: length === 1 ? 1 : 20, sampleRate: 24000, getChannelData: () => new Float32Array(length) }
+    }
+    createBufferSource() { return { onended: null, playbackRate: { value: 1 }, connect() {}, disconnect() {}, start() {}, stop() {} } }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} } }
+  }
+  globalThis.AudioContext = Context as unknown as typeof AudioContext
+  speechOutputApi.start = async () => { startsAt.push(Date.now() - origin); return { id: String(startsAt.length) } }
+  speechOutputApi.next = async id => {
+    readsAt.push([id, Date.now() - origin])
+    const read = (reads.get(id) ?? 0) + 1
+    reads.set(id, read)
+    if (id === '1' && read <= 3) return { done: false, audio: read === 1 ? 'AAA=' : 'AAAAAA==', format: 'pcm', sample_rate: 24000 }
+    return { done: true }
+  }
+  speechOutputApi.cancel = async () => {}
+  const player = new SpeechOutputPlayer({ settings: { ...outputStatus.settings, mode: 'local', model_id: 'omnivoice', rate: .5 },
+    batchStreaming: true, completeReply: true,
+  })
+  try {
+    player.enqueue(['首句。', '下一批。'], { final: true })
+    await new Promise(resolve => setImmediate(resolve))
+    for (const seconds of [31, 39, 70]) {
+      clock = seconds
+      context.mock.timers.tick(seconds * 1000 - (Date.now() - origin))
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(startsAt.length, 1)
+    }
+    clock = 80
+    context.mock.timers.tick(10000)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(startsAt, [0, 80000])
+    assert.ok(readsAt.some(([id, at]) => id === '2' && at === startsAt[1]))
+  } finally {
+    player.stop()
+    globalThis.AudioContext = previous
+    Object.assign(speechOutputApi, original)
+  }
 })
 
 test('voice gesture unlocks one output context reused after a turn stops',async()=>{
