@@ -25,6 +25,7 @@ dependencies = [
     "dingtalk-stream>=0.24.3",
     "workstep-gateway-protocol[http]",
     "cryptography>=43.0",
+    "crc32c>=2.8,<3",
     "pywebpush>=2.5.0",
     "tinycss2>=1.4,<2",
     "lark-oapi>=1.7.5,<1.8",
