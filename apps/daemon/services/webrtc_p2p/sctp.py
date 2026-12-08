@@ -13,8 +13,6 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from crc32c import crc32c
-
 logger = logging.getLogger(__name__)
 
 # WebRTC DataChannel SCTP Payload Protocol Identifiers (RFC 8831 / RFC 8832)
@@ -39,6 +37,57 @@ FAST_RETRANSMIT_THRESHOLD = 3
 DEFAULT_HEARTBEAT_INTERVAL = 10.0
 BULK_INFLIGHT_LIMIT = 256
 CONTROL_INFLIGHT_LIMIT = 512
+
+
+def _make_crc32c_tables() -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+    poly = 0x82F63B78
+    t0 = []
+    for i in range(256):
+        crc = i
+        for _ in range(8):
+            if crc & 1:
+                crc = (crc >> 1) ^ poly
+            else:
+                crc >>= 1
+        t0.append(crc)
+    t0_t = tuple(t0)
+    t1_t = tuple(t0_t[t0_t[i] & 0xFF] ^ (t0_t[i] >> 8) for i in range(256))
+    t2_t = tuple(t0_t[t1_t[i] & 0xFF] ^ (t1_t[i] >> 8) for i in range(256))
+    t3_t = tuple(t0_t[t2_t[i] & 0xFF] ^ (t2_t[i] >> 8) for i in range(256))
+    return t0_t, t1_t, t2_t, t3_t
+
+
+_CRC32C_T0, _CRC32C_T1, _CRC32C_T2, _CRC32C_T3 = _make_crc32c_tables()
+_CRC32C_TABLE = _CRC32C_T0
+
+
+def _crc32c_python(data: bytes) -> int:
+    crc = 0xFFFFFFFF
+    t0, t1, t2, t3 = _CRC32C_T0, _CRC32C_T1, _CRC32C_T2, _CRC32C_T3
+    n = len(data)
+    n4 = n & ~3
+    if n4:
+        for (word,) in struct.iter_unpack("<I", memoryview(data)[:n4]):
+            v = crc ^ word
+            crc = t3[v & 0xFF] ^ t2[(v >> 8) & 0xFF] ^ t1[(v >> 16) & 0xFF] ^ t0[(v >> 24) & 0xFF]
+    for byte in data[n4:]:
+        crc = t0[(crc ^ byte) & 0xFF] ^ (crc >> 8)
+    return crc ^ 0xFFFFFFFF
+
+
+try:
+    import google_crc32c as _google_crc32c  # type: ignore[import-not-found]
+
+    def crc32c(data: bytes) -> int:
+        return int(_google_crc32c.value(data))
+except ImportError:
+    try:
+        import crc32c as _native_crc32c  # type: ignore[import-not-found]
+
+        def crc32c(data: bytes) -> int:
+            return int(_native_crc32c.crc32c(data))
+    except ImportError:
+        crc32c = _crc32c_python
 
 
 class ChunkType(enum.IntEnum):
