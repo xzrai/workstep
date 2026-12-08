@@ -20,7 +20,11 @@ from models.fields import utc_now
 from engines.codex_visualize import convert_visualize_markers
 from engines.core.registry import create_engine
 from engines.core.events import InternalEvent, is_commentary
-from services.workflow_definition import WorkflowDefinition, WorkflowValidationError
+from services.workflow_definition import (
+    WorkflowDefinition,
+    WorkflowValidationError,
+    with_step_engine_fallback,
+)
 from services.task_read_model import task_to_dict
 from services.config import DEFAULT_EXECUTION_ENGINE
 from services.messages import (
@@ -81,10 +85,12 @@ class TaskService:
         creator_fields: dict[str, str] | None = None,
         project_id: str | None = None,
         task_id: str | None = None,
+        execution_engine_override: str | None = None,
     ) -> dict:
         """Create a task, optionally skipping steps before its start step."""
         steps = (
-            WorkflowDefinition.load(workflow).compile().to_steps_config()["steps"]
+            WorkflowDefinition.load(with_step_engine_fallback(workflow, execution_engine_override))
+            .compile().to_steps_config()["steps"]
             if workflow is not None
             else [{"key": "do", "engine": None}]
         )
@@ -119,6 +125,7 @@ class TaskService:
                 description=description,
                 cwd=cwd,
                 engine=engine,
+                execution_engine_override=execution_engine_override,
                 workflow_id=workflow_id,
                 created_at=now,
                 updated_at=now,
@@ -683,6 +690,7 @@ class TaskService:
                     description=original.description,
                     cwd=cwd_override or original.cwd,
                     engine=original.engine or DEFAULT_EXECUTION_ENGINE,
+                    execution_engine_override=original.execution_engine_override,
                     workflow_id=original.workflow_id,
                     workflow_overrides_json=original.workflow_overrides_json,
                     review_overrides_json=original.review_overrides_json,

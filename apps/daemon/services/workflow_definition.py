@@ -36,6 +36,20 @@ class CompiledWorkflow:
         return {"steps": deepcopy(list(self.steps))}
 
 
+def with_step_engine_fallback(workflow: dict, engine: str | None) -> dict:
+    """Fill missing engines in a transient workflow definition."""
+    if engine is None:
+        return workflow
+    collection = "nodes" if "nodes" in workflow else "steps"
+    return {
+        **workflow,
+        collection: [
+            step if str(step.get("engine") or "").strip() else {**step, "engine": engine}
+            for step in workflow.get(collection, [])
+        ],
+    }
+
+
 class WorkflowDefinition:
     """A persisted workflow definition awaiting validation and compilation."""
 

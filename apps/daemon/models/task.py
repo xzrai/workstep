@@ -24,7 +24,8 @@ class Task(BaseModel):
     status = pw.TextField(default="ready")  # ready / queued / running / waiting / stopped / failed / completed
     status_reason = pw.TextField(null=True)
     archived = pw.IntegerField(default=0)  # 1 = hidden from the active board
-    engine = pw.TextField(null=True)  # claude / codex / hermes
+    engine = pw.TextField(null=True)  # Legacy execution engine
+    execution_engine_override = pw.TextField(null=True)
     model = pw.TextField(null=True)
     coordinator_engine = pw.TextField(null=True)
     coordinator_model = pw.TextField(null=True)

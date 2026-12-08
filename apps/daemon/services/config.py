@@ -23,12 +23,13 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 DEFAULT_EXECUTION_ENGINE = "pydantic_ai"
 
 
-def resolve_execution_engine(engine_id: str | None) -> str:
+def resolve_execution_engine(engine_id: str | None, *, fallback: str | None = None) -> str:
     """Resolve an optional per-step engine to the current global default."""
     normalized = str(engine_id or "").strip()
     get_default = getattr(config_store, "get_execution_default_engine", None)
     return (
         normalized
+        or fallback
         or (get_default() if callable(get_default) else "")
         or DEFAULT_EXECUTION_ENGINE
     )

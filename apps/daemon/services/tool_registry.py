@@ -837,12 +837,17 @@ WORKSTEP_TOOLS: list[WorkstepTool] = [
             "workflow_id": {"type": "string", "description": "target workflow id (optional; defaults to the project default workflow)"},
             "start_step_key": {"type": "string", "description": "workflow step key to start from (optional)"},
             "auto_start": {"type": "boolean", "description": "false to create without starting; omit to inherit workflow defaults"},
+            "execution_engine_override": {"type": "string", "description": "enabled engine ID for steps without an explicit engine"},
         },
         required=("project_id", "title"),
         read_only=False,
         side_effect="create a task in the project",
         query_params=("project_id",),
-        body_params=("title", "cwd", "description", "workflow_id", "start_step_key", "auto_start"),
+        body_params=(
+            "title", "cwd", "description", "workflow_id", "start_step_key", "auto_start",
+            "execution_engine_override",
+        ),
+        blank_body_params=("execution_engine_override",),
     ),
     WorkstepTool(
         name="workstep_run_task",

@@ -8,7 +8,7 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 from schemas.base import BaseSchema
 
 
-class CreateTaskRequest(BaseSchema):
+class TaskCreationFields(BaseSchema):
     title: str = ""
     cwd: str | None = None
     description: str | None = None
@@ -20,7 +20,11 @@ class CreateTaskRequest(BaseSchema):
     scheduled_start_at: datetime | None = None
 
 
-class ScheduledTaskDraft(CreateTaskRequest):
+class CreateTaskRequest(TaskCreationFields):
+    execution_engine_override: str | None = None
+
+
+class ScheduledTaskDraft(TaskCreationFields):
     """AI-generated creation parameters, validated before any task is persisted."""
 
     model_config = ConfigDict(extra="forbid")

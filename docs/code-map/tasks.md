@@ -149,3 +149,5 @@ PC `TaskTableView.tsx` 与移动端共用 `components/useTaskBulkActions.tsx`，
 
 
 手动停止后接受已有产物的主任务收尾由 `services/task_state.py::settle_manual_completion` 统一持有，调用入口为 `failed_step_completion.py` 和人工审核决策。当前执行范围全部通过则完成主任务；停止的目标已被接受且只剩未启动下游时转为 waiting/manual_continue，并暂停原运行，不启动模型；其他阶段仍取消或失败时保留原中断状态。真实 HTTP、看板列表、AG-UI 完成事件回归在 `tests/test_task_completion_updates.py`，审核兼容见 `tests/test_review_gate.py`，慢 SQL canary 见 `test_api_contracts.py::test_set_failed_step_complete_api_does_not_block_health`；真实模型与工具操作链在 `scripts/workflow_live_manual_completion.py::stopped_step_completion`（13.07）。
+
+CLI 任务级引擎由 `cli.py::dispatch` 经 `workstep_create_task` / `POST /api/task/create` 提交，`services/task_creation.py` 复用引擎目录校验并写入 `Task.execution_engine_override`。启动、续跑和恢复经 `services/workflow_runtime.py::_current_workflow_steps` 合并任务画布后填充空引擎；执行证据保存在 `StepRun.engine`。回归入口为 `tests/test_api_contracts.py::test_cli_task_engine_fallback` 与 `test_cli_task_engine_catalog_keeps_health_responsive`。

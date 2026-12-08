@@ -262,6 +262,7 @@ def task_to_dict(task: Task) -> dict:
         **state,
         "archived": bool(task.archived),
         "engine": task.engine,
+        "execution_engine_override": task.execution_engine_override,
         "model": task.model,
         "coordinator_engine": task.coordinator_engine,
         "coordinator_model": task.coordinator_model,

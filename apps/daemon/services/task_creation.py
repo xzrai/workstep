@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from services.config import DEFAULT_EXECUTION_ENGINE
-from services.workflow_definition import WorkflowDefinition
+from services.workflow_definition import WorkflowDefinition, WorkflowValidationError
 from services.gateway_client.policy import is_managed_device_owner, require_managed_capability
 from services.remote_access import get_current_actor, replayed_actor_context
 
@@ -90,6 +90,7 @@ async def create_project_task(
     description: str | None = None,
     engine: str = DEFAULT_EXECUTION_ENGINE,
     workflow_id: str | None = None,
+    execution_engine_override: str | None = None,
     start_step_key: str | None = None,
     review_overrides: dict | None = None,
     execution_mode: str = "workflow",
@@ -118,6 +119,21 @@ async def create_project_task(
     if actor is not None and actor.project_id is not None:
         cwd = None
 
+    if execution_engine_override is not None:
+        from engines.core.registry import get_available_engines
+
+        execution_engine_override = execution_engine_override.strip()
+        if not execution_engine_override:
+            raise WorkflowValidationError("Engine ID cannot be empty")
+        catalog = await asyncio.to_thread(get_available_engines)
+        selected = next(
+            (item for item in catalog if item["id"] == execution_engine_override), None
+        )
+        if selected is None:
+            raise WorkflowValidationError(f"Unknown engine: {execution_engine_override}")
+        if not selected["enabled"]:
+            raise WorkflowValidationError(f"Engine is disabled: {execution_engine_override}")
+
     def persist_task(project):
         if task_id:
             existing = task_service.get_task(task_id)
@@ -140,6 +156,7 @@ async def create_project_task(
             cwd=cwd or str(project.path),
             description=description,
             engine=engine,
+            execution_engine_override=execution_engine_override,
             workflow=workflow["steps"],
             start_step_key=start_step_key,
             review_overrides=review_overrides,

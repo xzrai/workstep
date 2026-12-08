@@ -165,6 +165,7 @@ _ADDITIVE_COLUMNS = {
         "status_reason": "TEXT",
         "active_workflow_run_id": "TEXT",
         "workflow_overrides_json": "TEXT",
+        "execution_engine_override": "TEXT",
         "queued_run_json": "TEXT",
         "creator_id": "TEXT",
         "creator_username": "TEXT",

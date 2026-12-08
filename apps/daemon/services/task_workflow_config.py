@@ -74,7 +74,8 @@ def set_execution_override(project, task, key, target):
     patch = delta.setdefault("nodes", {}).setdefault(key, {})
     for field in ("engine", "model", "config"):
         patch.pop(field, None)
-    changed_engine = resolve_execution_engine(node.get("engine")) != target["engine"]
+    inherited_engine = resolve_execution_engine(node.get("engine"), fallback=task.execution_engine_override)
+    changed_engine = inherited_engine != target["engine"]
     if changed_engine:
         patch["engine"] = target["engine"]
     if changed_engine or node.get("model", "") != target["model"]:
@@ -146,7 +147,7 @@ def replace_review_overrides(task, reviews):
         set_review_override(task, key, review)
 
 
-def resolve_task_workflow(project, task: Task) -> dict:
+def resolve_task_workflow(project, task: Task, *, for_execution: bool = False) -> dict:
     """Legacy overrides are read-only fallbacks until the next configuration save."""
     source = source_workflow(project, task)
     items = source.get("nodes") if "nodes" in source else source.get("steps", [])
@@ -167,7 +168,12 @@ def resolve_task_workflow(project, task: Task) -> dict:
     for key, review in reviews.items():
         if key in by_key and isinstance(review, dict):
             by_key[key]["review"] = {**(by_key[key].get("review") or {}), **review}
-    return merge_workflow(source, task_overrides(task))
+    effective = merge_workflow(source, task_overrides(task))
+    if for_execution:
+        from services.workflow_definition import with_step_engine_fallback
+
+        effective = with_step_engine_fallback(effective, task.execution_engine_override)
+    return effective
 
 
 ACTIVE = {"running", "retrying", "rework", "reviewing", "rework_waiting"}
@@ -209,6 +215,7 @@ def get_task_workflow(project, task_id: str, *, active_runner: bool = False) -> 
 
 def save_task_workflow(project, task_id: str, edited: dict | None, revision: str,
                        *, active_runner: bool = False, context_mode: str | None = None) -> dict:
+    from services.config import resolve_execution_engine
     from services.step_execution_config import prepare_execution_handoff, validate_execution_config
 
     task = Task.get_or_none(Task.id == task_id)
@@ -236,7 +243,8 @@ def save_task_workflow(project, task_id: str, edited: dict | None, revision: str
             previous = before.get(key, {})
             execution_fields = ("engine", "model", "config")
             if any(previous.get(field) != node.get(field) for field in execution_fields):
-                validate_execution_config(node.get("engine"), node.get("config") or {})
+                engine = resolve_execution_engine(node.get("engine"), fallback=task.execution_engine_override)
+                validate_execution_config(engine, node.get("config") or {})
             row, _ = TaskStep.get_or_create(task=task, step_key=key, defaults={"status": "pending"})
             if context_mode is not None and (
                 previous.get("engine") != node.get("engine")
