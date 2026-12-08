@@ -631,6 +631,70 @@ test('local streaming waits for opening audio, limits batch two, then restores t
   }
 })
 
+for (const mode of ['cloud', 'remote'] as const) test(`${mode} live opening plays before its terminal frame`, async () => {
+  const original = { ...speechOutputApi }, previous = globalThis.AudioContext
+  const started: string[] = [], played: number[] = []
+  const reads = new Map<string, number>()
+  class Context {
+    state = 'running'; currentTime = 0; destination = {}
+    resume() { return Promise.resolve() }
+    createBuffer() {
+      const samples = new Float32Array(1)
+      return { duration: .5, sampleRate: 24000, getChannelData: () => samples }
+    }
+    createBufferSource() {
+      return { buffer: null as AudioBuffer | null, onended: null, playbackRate: { value: 1 },
+        connect() {}, disconnect() {}, start() { played.push(this.buffer!.getChannelData(0)[0] * 32768) }, stop() {} }
+    }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} } }
+  }
+  globalThis.AudioContext = Context as unknown as typeof AudioContext
+  speechOutputApi.start = async text => { started.push(text); return { id: String(started.length) } }
+  const audio = (value: number) => ({ done: false as const, audio: btoa(String.fromCharCode(value, 0)), format: 'pcm' as const, sample_rate: 24000 })
+  let release!: () => void
+  const terminal = new Promise<void>(resolve => { release = resolve })
+  speechOutputApi.next = async id => {
+    const read = (reads.get(id) ?? 0) + 1
+    reads.set(id, read)
+    if (id === '1' && read === 3) {
+      await terminal
+      if (mode === 'remote') throw new TypeError('Connection closed after partial audio')
+      return { done: true }
+    }
+    if (id === '1') return audio(read)
+    return read === 1 ? audio(3) : { done: true }
+  }
+  speechOutputApi.cancel = async () => {}
+  const settings = { ...outputStatus.settings, mode }
+  let recovery: { remaining: string[]; submitted: number } | undefined
+  const player = new SpeechOutputPlayer({ settings, batchStreaming: true,
+    onRecovery: (_, remaining, submitted) => { recovery = { remaining, submitted } },
+  })
+  const resumed = new SpeechOutputPlayer({ settings, batchStreaming: true })
+  try {
+    player.enqueue(['首句。', '后续。'], { final: true })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(started, ['首句。'])
+    assert.equal(reads.get('1'), 3)
+    assert.deepEqual(played, [1, 2], 'opening audio must be scheduled while the terminal frame is pending')
+    release()
+    await new Promise(resolve => setImmediate(resolve))
+    if (mode === 'remote') {
+      assert.deepEqual(recovery, { remaining: ['后续。'], submitted: 0 })
+      assert.deepEqual(played, [1, 2])
+      resumed.enqueue(recovery!.remaining, { final: true, submitted: recovery!.submitted })
+      await new Promise(resolve => setImmediate(resolve))
+    } else assert.equal(recovery, undefined)
+    assert.deepEqual(started, ['首句。', '后续。'])
+    assert.deepEqual(played, [1, 2, 3])
+  } finally {
+    player.stop(); resumed.stop(); release()
+    await new Promise(resolve => setImmediate(resolve))
+    globalThis.AudioContext = previous
+    Object.assign(speechOutputApi, original)
+  }
+})
+
 test('an interrupted merged batch plays once after a complete retry', async context => {
   context.mock.timers.enable({ apis: ['setTimeout'] })
   const original = { ...speechOutputApi }, previous = globalThis.AudioContext

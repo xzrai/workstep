@@ -145,7 +145,7 @@ function joinSpeech(left: string, right: string) {
 }
 
 type QueuedSpeech = { text: string; fixed?: boolean }
-type SpeechBatch = { text: string }
+type SpeechBatch = { text: string; atomic: boolean }
 
 let activeOutputPlayer: SpeechOutputPlayer | null = null
 let nativeWakePlayback: symbol | undefined
@@ -266,7 +266,7 @@ export class SpeechOutputPlayer {
   private takeBatch(wait: boolean): SpeechBatch | undefined {
     const first = this.queue[0]
     if (!first) return
-    const { batchStreaming, coalesce, settings } = this.options
+    const { batchStreaming, coalesce, settings, completeReply, wakeGreeting } = this.options
     const limit = batchStreaming && settings.mode === 'local' && this.submitted === 1
       ? LOCAL_SECOND_BATCH_LIMIT
       : batchStreaming ? streamingSpeechLimit(settings) : 160
@@ -298,8 +298,11 @@ export class SpeechOutputPlayer {
     this.clearBatchTimer()
     this.queue.splice(0, count)
     if (!this.queue.length) this.pendingSince = null
+    // Let the live opening play as audio arrives. Buffer later or retried
+    // batches because a partial stream has no text offset to resume from.
+    const atomic = Boolean(wakeGreeting || completeReply || (batchStreaming && (this.submitted > 0 || first.fixed)))
     this.submitted++
-    return { text }
+    return { text, atomic }
   }
 
   private state(active: boolean) {
@@ -456,11 +459,8 @@ export class SpeechOutputPlayer {
   }
 
   private async synthesize(batch: SpeechBatch, committed: () => void) {
-    const { text } = batch
-    const { projectId = '', cachedAudio, wakeGreeting, batchStreaming, completeReply } = this.options
-    // Audio frames have no text offsets. Commit a queued reply only after the
-    // whole batch is available so a retry cannot skip text or replay audio.
-    const atomic = wakeGreeting || batchStreaming || completeReply
+    const { text, atomic } = batch
+    const { projectId = '', cachedAudio, wakeGreeting } = this.options
     if (cachedAudio?.text === text) {
       this.pcmTail = undefined
       for (const { audio, format, sampleRate } of cachedAudio.chunks) {
