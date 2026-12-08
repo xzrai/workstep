@@ -46,7 +46,7 @@ export default function MessageSpeechButton({ content, projectId = '' }: { conte
       const config = settings ?? await loadSpeechOutputSettings(projectId)
       if (request !== generation.current) return
       setSettings(config)
-      const current = new SpeechOutputPlayer({ settings: config, projectId, completeReply: true,
+      const current = new SpeechOutputPlayer({ settings: config, projectId, completeReply: true, batchStreaming: true,
         onState: value => { if (player.current === current) setPlaying(value) },
         onError: reason => { if (player.current === current) { setPlaying(false); setError(reason.message) } },
       })

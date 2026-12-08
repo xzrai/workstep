@@ -23,6 +23,7 @@ test('explicit reading replaces auto speech, blocks capture during preparation a
   window.addEventListener(DIGITAL_OUTPUT_FRAME,(event:Event)=>frames.push((event as CustomEvent).detail))
   const profile={enabled:true,name:'助手',role:'',personality:'',duties:'',avatar:'robot' as const,greeting:'',auto_speak:true}
   const old:AssistantChatMessage={id:'old',role:'assistant',content:'历史回复。第二句话。\n还有第三句。',status:'succeeded'}
+  const expected=['新回复。','历史回复。','第二句话。','还有第三句。']
   const running:AssistantChatMessage={id:'new',role:'assistant',content:'新回复。',status:'running'}
   const render=(messages:AssistantChatMessage[],active=true,blockNew=false)=>act(async()=>root.render(<I18nProvider><DigitalPersonSpeech ref={controls} profile={profile} projectId="manual-reply" sessionId="s" messages={messages} active={active} blockNew={blockNew} manualEnabled={!blockNew}/></I18nProvider>))
   try{
@@ -33,7 +34,7 @@ test('explicit reading replaces auto speech, blocks capture during preparation a
     assert.equal(frames.at(-1)?.busy,true)
     assert.equal(frames.at(-1)?.readingId,'old')
     await act(async()=>finishUnlock())
-    assert.deepEqual(spoken,['新回复。',old.content])
+    assert.deepEqual(spoken,expected)
     const beforeBlocking=stops
     await render([old,running],true,true)
     await render([old,running],false)
@@ -44,7 +45,7 @@ test('explicit reading replaces auto speech, blocks capture during preparation a
     assert.equal(frames.at(-1)?.busy,false)
     assert.equal(frames.at(-1)?.readingId,undefined)
     await render([old,{...running,content:'新回复。后续文字。',status:'succeeded'}])
-    assert.deepEqual(spoken,['新回复。',old.content],'interrupted auto speech never resumes')
+    assert.deepEqual(spoken,expected,'interrupted auto speech never resumes')
   }finally{
     await act(async()=>root.unmount());await window.happyDOM.close()
     speechOutputApi.status=status;Object.assign(SpeechOutputPlayer.prototype,{unlock,enqueue,stop})
@@ -159,9 +160,9 @@ test('automatic speech merges sentences from separate renders and includes the f
     await render('首句。第二句。她问：“第三句？！”还有尾巴')
     assert.deepEqual(started, ['首句。'])
     await render('首句。第二句。她问：“第三句？！”还有尾巴', 'succeeded')
-    assert.deepEqual(started, ['首句。', '第二句。她问：“第三句？！”还有尾巴'])
+    assert.deepEqual(started, ['首句。'])
     await act(async () => finishOpening({ done: true }))
-    assert.equal(started.length, 2)
+    assert.deepEqual(started, ['首句。', '第二句。她问：“第三句？！”还有尾巴'])
   } finally {
     await act(async () => { root.unmount(); finishOpening?.({ done: true }) })
     Object.assign(speechOutputApi, original)
@@ -217,7 +218,7 @@ test('retry keeps streaming text after a failure and stop clears the retry actio
   const original={...speechOutputApi}, started:string[]=[]
   speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'remote'}})
   speechOutputApi.start=async text=>{started.push(text);return {id:String(started.length)}}
-  speechOutputApi.next=async()=>({done:true,error:'语音服务认证失败',error_code:'authentication'})
+  speechOutputApi.next=async id=>id==='2'?{done:true}:{done:true,error:'语音服务认证失败',error_code:'authentication'}
   speechOutputApi.cancel=async()=>{}
   const profile={enabled:true,name:'助手',role:'',personality:'',duties:'',avatar:'robot' as const,greeting:'',auto_speak:true}
   const reply:AssistantChatMessage={id:'new',role:'assistant',content:'第一句话。',status:'running'}

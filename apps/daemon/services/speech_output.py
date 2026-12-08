@@ -528,7 +528,9 @@ class SpeechOutputService:
                         pass  # A concurrent client may already have cancelled it.
             if not self.sessions and time.monotonic() - self.runtime.last_used > 300:
                 await self.runtime.close()
-                return
+                # A session may start while the idle worker is shutting down.
+                if not self.sessions:
+                    return
 
     async def close(self):
         await finish_cleanup(self._close())

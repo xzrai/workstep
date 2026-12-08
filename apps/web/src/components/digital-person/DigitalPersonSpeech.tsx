@@ -95,7 +95,7 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
 
   const makePlayer = (config:OutputSettings, readingId?: string) => {
     outputFrame.current.metered=config.mode!=='system'&&config.volume>0
-    const result = new SpeechOutputPlayer({ projectId, completeReply: !!readingId, batchStreaming: !readingId, digitalSessionId: sessionId ?? undefined,
+    const result = new SpeechOutputPlayer({ projectId, completeReply: !!readingId, batchStreaming: true, digitalSessionId: sessionId ?? undefined,
       settings: { ...config, rate: profile.voice_rate ?? config.rate }, systemVoice: profile.voice_name,
       onReference: text=>{if(player.current===result){outputFrame.current.text=text;publishOutput()}},
       onPlayback: value=>{if(player.current===result){outputFrame.current.playing=value;publishOutput()}},
@@ -130,23 +130,21 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     if (recovery.current && (recovery.current.readingId ?? tracked.current.id) === id && recovery.current.remaining.length) { void retry(); return }
     const message=messages.find(row=>row.id===id&&row.role==='assistant'&&row.status!=='running')
     if(!message)return
-    const content = speechText(captionContent(message.content)).trim()
-    if(!content)return
+    const text=speechText(captionContent(message.content)).trim()
+    if(!text)return
     primeSpeechOutput()
     stop();tracked.current.suppressed=true;setError('')
     const request={id}
     manual.current=request;outputFrame.current.busy=true;publishOutput()
-    let sentences = completedSpeechBatches(content)
     try{
       const config=await loadSpeechOutputSettings(projectId)
       if(manual.current!==request)return
-      sentences = completedSpeechBatches(content, config)
       const current=makePlayer(config,id)
       await current.unlock()
-      if(manual.current===request)current.enqueue(sentences, { final: true })
+      if(manual.current===request)current.enqueue(completedSpeechBatches(text,config), { final: true })
     }catch(reason){
       if(manual.current!==request)return
-      stop();rememberFailure(reason,sentences,id)
+      stop();rememberFailure(reason,completedSpeechBatches(text),id)
     }
   }}))
 

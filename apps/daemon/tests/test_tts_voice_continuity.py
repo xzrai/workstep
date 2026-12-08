@@ -96,33 +96,26 @@ async def test_remote_complete_reading_keeps_text_and_voice_across_required_part
         assert body.get('speaker', body.get('profile_id', body.get('voice'))) == '101001'
 
 
-def test_local_worker_normalizes_stereo_48k_to_mono_24k_pcm_and_streams_segments():
-    import struct
-    from services.tts_local_worker import emit_audio_events, normalize_pcm24
+def test_local_worker_emits_bounded_pcm_chunks_before_requesting_next_segment(monkeypatch):
+    import io
+    import sys
+    from services.tts_local_worker import PCM_CHUNK_BYTES, pcm_payloads, run_requests
 
-    # 48 kHz 2-channel stereo (0.1s = 4800 frames -> 19200 raw stereo bytes)
-    stereo = [[0.5] * 4800, [0.25] * 4800]
-    pcm = normalize_pcm24(stereo, 48000)
-    # 24 kHz mono 16-bit PCM (0.1s = 2400 samples * 2 bytes = 4800 bytes -> 4x smaller)
-    assert len(pcm) == 4800
-    first_sample = struct.unpack_from('<h', pcm, 0)[0]
-    expected = int(round(0.375 * 32767))
-    assert abs(first_sample - expected) <= 2
+    data = b'\x00\x10' * (PCM_CHUNK_BYTES // 2 + 1)
+    output = io.StringIO()
+    events = lambda: [json.loads(line) for line in output.getvalue().splitlines()]
 
-    # Streaming generator: first event must be yielded BEFORE the second segment is generated.
-    produced = []
+    def generate(_):
+        yield from pcm_payloads(data)
+        first = events()
+        assert [event['format'] for event in first] == ['pcm', 'pcm']
+        assert [len(base64.b64decode(event['audio'])) for event in first] == [PCM_CHUNK_BYTES, 2]
+        assert all(event['sample_rate'] == 24000 for event in first)
+        yield from pcm_payloads(b'\x02\x00')
 
-    def multi_segment():
-        produced.append('seg1')
-        yield dict(audio=base64.b64encode(pcm).decode(), format='pcm', sample_rate=24000)
-        produced.append('seg2')
-        yield dict(audio=base64.b64encode(pcm).decode(), format='pcm', sample_rate=24000)
-
-    stream = emit_audio_events(multi_segment())
-    first = next(stream)
-    assert first['format'] == 'pcm' and first['sample_rate'] == 24000
-    assert produced == ['seg1'], 'first chunk must stream out before later segments synthesize'
-    second = next(stream)
-    assert second['format'] == 'pcm' and produced == ['seg1', 'seg2']
-    with pytest.raises(StopIteration):
-        next(stream)
+    monkeypatch.setattr(sys, 'stdin', io.StringIO('{}\n'))
+    run_requests(generate, output)
+    assert [base64.b64decode(event['audio']) for event in events()[:-1]] == [
+        data[:PCM_CHUNK_BYTES], data[PCM_CHUNK_BYTES:], b'\x02\x00',
+    ]
+    assert events()[-1] == {'done': True}

@@ -72,6 +72,31 @@ test('leaving avatar while output settings load prevents delayed proactive playb
  }
 })
 
+test('long proactive speech sends a short opening and finishes the queue',async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const oldStatus=speechOutputApi.status,oldEnqueue=SpeechOutputPlayer.prototype.enqueue
+ let queue:string[]=[]
+ let final=false
+ const text='好的，我先提示一件事，'+'这是一条比较长的主动消息。'.repeat(20)
+ speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'local',model_id:'cosyvoice3'}})
+ SpeechOutputPlayer.prototype.enqueue=function(sentences,options){queue=sentences;final=!!options?.final}
+ Object.defineProperty(document,'hidden',{configurable:true,value:false})
+ try{
+  setProactiveSpeechContext({projectId:'long-proactive',sessionId:'main',profile:{enabled:true,auto_speak:true} as any,muted:false})
+  await act(async()=>root.render(<Player/>))
+  await act(async()=>{
+   dispatchProactiveMessage({type:'CUSTOM',name:'digital_person.proactive_message',channel:'digital_person',project_id:'long-proactive',session_id:'main',value:{message_id:'long',text}})
+   await new Promise(resolve=>setTimeout(resolve,0))
+  })
+  assert.equal(queue[0],'好的，我先提示一件事，')
+  assert.equal(queue.join(''),text)
+  assert.equal(final,true)
+ }finally{
+  await act(async()=>root.unmount());setProactiveSpeechContext(null)
+  speechOutputApi.status=oldStatus;SpeechOutputPlayer.prototype.enqueue=oldEnqueue;await window.happyDOM.close()
+ }
+})
+
 test('face welcome keeps template identity out of non-local speech',async()=>{
  const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
  const oldStatus=speechOutputApi.status,oldEnqueue=SpeechOutputPlayer.prototype.enqueue
@@ -95,27 +120,26 @@ test('face welcome keeps template identity out of non-local speech',async()=>{
  }
 })
 
-test('long proactive messages split into streaming sentences instead of one unsplit block',async()=>{
+test('a long local face welcome is submitted as one synthesis request',async()=>{
  const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
- const oldStatus=speechOutputApi.status,oldEnqueue=SpeechOutputPlayer.prototype.enqueue
- const batches:string[][]=[]
- speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'local',model_id:'omnivoice'}})
- SpeechOutputPlayer.prototype.enqueue=function(sentences){batches.push([...sentences])}
+ const original={...speechOutputApi}
+ const started:string[]=[]
+ const text='小林，欢迎回来。'+'今天也一起推进手边的工作。'.repeat(8)
+ speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'local',model_id:'cosyvoice3'}})
+ speechOutputApi.start=async text=>{started.push(text);return {id:String(started.length)}}
+ speechOutputApi.next=async()=>({done:true})
+ speechOutputApi.cancel=async()=>{}
  Object.defineProperty(document,'hidden',{configurable:true,value:false})
- const longText='好的，我刚巡检完项目状态，'+'第一项构建测试全部通过了。'.repeat(8)
  try{
-  setProactiveSpeechContext({projectId:'proactive-long',sessionId:'main',profile:{enabled:true,auto_speak:true} as any,muted:false})
+  setProactiveSpeechContext({projectId:'long-welcome',sessionId:'main',profile:{enabled:true,auto_speak:true} as any,muted:false})
   await act(async()=>root.render(<Player/>))
   await act(async()=>{
-   dispatchProactiveMessage({type:'CUSTOM',name:'digital_person.proactive_message',channel:'digital_person',project_id:'proactive-long',session_id:'main',value:{message_id:'long-1',text:longText}})
+   playFaceWelcome({projectId:'long-welcome',sessionId:'main',messageId:'long-welcome',text})
    await new Promise(resolve=>setTimeout(resolve,0))
   })
-  assert.equal(batches.length,1)
-  assert.ok(batches[0].length>2,'proactive long text should be split into multiple sentences')
-  assert.equal(batches[0][0],'好的，我刚巡检完项目状态，第一项构建测试全部通过了。')
-  assert.equal(batches[0].join(''),longText)
+  assert.deepEqual(started,[text])
  }finally{
   await act(async()=>root.unmount());setProactiveSpeechContext(null)
-  speechOutputApi.status=oldStatus;SpeechOutputPlayer.prototype.enqueue=oldEnqueue;await window.happyDOM.close()
+  Object.assign(speechOutputApi,original);await window.happyDOM.close()
  }
 })

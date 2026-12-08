@@ -6,47 +6,20 @@ export type SpeechAudioChunk = { audio: string; format: 'pcm' | 'wav'; sampleRat
 class TemporarySpeechError extends Error {}
 
 const BATCH_WAIT_MS = 350
-const LOCAL_RAMP_LIMIT = 40
-const LOCAL_MIN_IMMEDIATE_CHARS = 15
-const PREFETCH_BUFFER_LIMIT_S = 10
+const PLAYBACK_BUFFER_S = 5
+const COMPLETED_OPENING_LIMIT = 40
+const LOCAL_SECOND_BATCH_LIMIT = 36
 
-/** Completed replies keep short text together; long non-system replies split by whole sentences for fast first sound. */
+/** Start a completed reply with one short sentence or clause. */
 export function completedSpeechBatches(text: string, settings?: OutputSettings) {
-  const trimmed = text.trim()
-  if (!trimmed) return []
-  if (settings && settings.mode !== 'system' && trimmed.length > 48) {
-    const limit = streamingSpeechLimit(settings)
-    const sentences = takeSpeechSentences(trimmed, true, false, limit).sentences
-    if (sentences.length <= 1) return sentences
-    const batches = [sentences[0]]
-    let index = 1
-    while (index < sentences.length) {
-      const batchLimit = settings.mode === 'local' && batches.length === 1 ? Math.min(limit, LOCAL_RAMP_LIMIT) : limit
-      let batch = sentences[index++]
-      while (index < sentences.length) {
-        const combined = joinSpeech(batch, sentences[index])
-        if (combined.length > batchLimit) break
-        batch = combined
-        index++
-      }
-      batches.push(batch)
-    }
-    return batches
-  }
-  const batches: string[] = []
-  let rest = trimmed
-  while (rest.length > 1200) {
-    const end = speechCut(rest, 1200)
-    batches.push(rest.slice(0, end))
-    rest = rest.slice(end)
-  }
-  if (rest) batches.push(rest)
-  return batches
+  return takeSpeechSentences(text.trim(), true, true, settings ? streamingSpeechLimit(settings) : 160,
+    COMPLETED_OPENING_LIMIT).sentences
 }
 
 export function streamingSpeechLimit(settings: OutputSettings) {
   if (settings.mode === 'local' && settings.model_id === 'moss-nano') return 60
-  if (settings.mode === 'local' && (settings.model_id === 'omnivoice' || settings.model_id === 'cosyvoice3')) return 80
+  if (settings.mode === 'local' && settings.model_id === 'omnivoice') return 80
+  if (settings.mode === 'local' && settings.model_id === 'cosyvoice3') return 72
   if (settings.mode !== 'system' && settings.provider === 'tencent') return 120
   return 160
 }
@@ -136,23 +109,25 @@ function speechCut(text: string, limit: number) {
   return end >= prefix.length / 2 ? end : prefix.length
 }
 
-export function takeSpeechSentences(text: string, final: boolean, earlyOpening = false, limit = 120) {
+export function takeSpeechSentences(text: string, final: boolean, earlyOpening = false, limit = 120, openingLimit = limit) {
   const sentences: string[] = []
   let rest = text
   while (rest.length) {
+    const first = earlyOpening && !sentences.length
+    const batchLimit = first ? Math.min(limit, openingLimit) : limit
     const match = rest.match(sentenceEnd)
     let end = match?.index === undefined ? -1 : match.index + match[0].length
     if (!final && match?.[0] === '.' && end === rest.length && (!earlyOpening || /\d\.$/.test(rest))) end = -1
-    if (earlyOpening && !sentences.length && (end < 0 || end > limit)) {
-      // Only fall back to an opening clause when no complete sentence fits within the model budget yet.
+    if (first) {
+      // A short first clause lets synthesis start while the rest of the reply streams in.
       const opening = rest.match(/^.{8,47}?(?:[，；：]|[,;:](?=\s))/u)?.[0]
-        ?? (/^.{48}/u.test(rest)
+        ?? ((end < 0 || end > 48) && /^.{48}/u.test(rest)
           ? rest.match(/^.{23,47}[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u)?.[0]
           : undefined)
-      if (opening && (end < 0 || opening.length < end)) end = opening.length
+      if (opening && opening.length <= batchLimit && (end < 0 || opening.length < end)) end = opening.length
     }
-    if ((end < 0 || end > limit) && rest.length >= limit) end = speechCut(rest, limit)
-    if (end > 0 && end <= limit) {
+    if ((end < 0 || end > batchLimit) && rest.length >= batchLimit) end = speechCut(rest, batchLimit)
+    if (end > 0 && end <= batchLimit) {
       const sentence = rest.slice(0, end).trim()
       if (sentence) sentences.push(sentence)
       rest = rest.slice(end)
@@ -172,7 +147,6 @@ function joinSpeech(left: string, right: string) {
 export type SpeechKind = 'commentary' | 'answer'
 type QueuedSpeech = { text: string; fixed?: boolean; kind: SpeechKind }
 type SpeechBatch = { text: string; atomic: boolean; kind: SpeechKind }
-type PreparedSpeech = SpeechBatch & { created: Promise<{ id: string }> }
 type ActiveBatch = { id: number; kind: SpeechKind; controller: AbortController; discarded: boolean }
 
 let activeOutputPlayer: SpeechOutputPlayer | null = null
@@ -200,8 +174,6 @@ export class SpeechOutputPlayer {
   private sources = new Set<AudioBufferSourceNode>()
   private queue: QueuedSpeech[] = []
   private pumping = false
-  private creatingSession = false
-  private prepared: PreparedSpeech | null = null
   private activeBatch: ActiveBatch | null = null
   private batchSequence = 0
   private submittedCount = 0
@@ -289,7 +261,6 @@ export class SpeechOutputPlayer {
     })
     this.state(true)
     void this.pump()
-    this.prepareNext()
   }
 
   /** Let any currently audible commentary sentence finish, then drop all pending/future commentary so the answer plays next. */
@@ -300,7 +271,6 @@ export class SpeechOutputPlayer {
       this.pendingSince = null
       this.clearBatchTimer()
     }
-    if (this.prepared?.kind === 'commentary') this.cancelPrepared()
     const now = this.context?.currentTime ?? 0
     let removedFuture = false
     for (const [source, frame] of [...this.audioFrames.entries()]) {
@@ -334,7 +304,7 @@ export class SpeechOutputPlayer {
         if (this.options.settings.mode !== 'local') current.controller.abort()
       }
     }
-    if (!this.pumping && !this.sources.size && !this.queue.length && !this.prepared) this.state(false)
+    if (!this.pumping && !this.sources.size && !this.queue.length) this.state(false)
   }
 
   private clearBatchTimer() {
@@ -345,14 +315,19 @@ export class SpeechOutputPlayer {
   private takeBatch(wait: boolean): SpeechBatch | undefined {
     const first = this.queue[0]
     if (!first) return
-    const { batchStreaming, coalesce, settings } = this.options
-    const baseLimit = batchStreaming ? streamingSpeechLimit(settings) : 160
-    const isFirstOfKind = first.kind === 'answer' ? this.answerSubmittedCount === 0 : this.submittedCount === 0
-    const limit = batchStreaming && settings.mode === 'local' && first.kind === 'answer' && this.answerSubmittedCount === 1
-      ? Math.min(baseLimit, LOCAL_RAMP_LIMIT) : baseLimit
-    const merge = !isFirstOfKind && !first.fixed && first.kind !== 'commentary' && (batchStreaming || coalesce)
+    const { batchStreaming, coalesce, settings, completeReply, wakeGreeting } = this.options
+    const submitted = first.kind === 'answer' ? this.answerSubmittedCount : this.submittedCount
+    const limit = batchStreaming && settings.mode === 'local' && submitted === 1
+      ? LOCAL_SECOND_BATCH_LIMIT
+      : batchStreaming ? streamingSpeechLimit(settings) : 160
+    const merge = submitted > 0 && first.kind !== 'commentary' && !first.fixed && (batchStreaming || coalesce)
     let text = first.text, count = 1
-    if (merge) {
+    if (merge && batchStreaming && text.length > limit) {
+      const end = speechCut(text, limit)
+      this.queue[0] = { ...first, text: text.slice(end).trimStart() }
+      text = text.slice(0, end).trimEnd()
+      count = 0
+    } else if (merge) {
       while (count < this.queue.length && !this.queue[count].fixed && this.queue[count].kind === first.kind) {
         const combined = joinSpeech(text, this.queue[count].text)
         if (combined.length > limit) break
@@ -360,16 +335,12 @@ export class SpeechOutputPlayer {
         count++
       }
     }
-    const needsCoalesceWait = settings.mode === 'local'
-      ? text.length < LOCAL_MIN_IMMEDIATE_CHARS
-      : text.length < limit
-    if (wait && batchStreaming && merge && !this.final && count === this.queue.length && needsCoalesceWait && this.pendingSince !== null) {
+    if (wait && batchStreaming && merge && !this.final && count === this.queue.length && text.length < limit && this.pendingSince !== null) {
       const delay = BATCH_WAIT_MS - (Date.now() - this.pendingSince)
       if (delay > 0) {
         this.batchTimer ??= setTimeout(() => {
           this.batchTimer = undefined
           void this.pump()
-          this.prepareNext()
         }, delay)
         return
       }
@@ -377,7 +348,9 @@ export class SpeechOutputPlayer {
     this.clearBatchTimer()
     this.queue.splice(0, count)
     if (!this.queue.length) this.pendingSince = null
-    const atomic = !!batchStreaming && (count > 1 || !!first.fixed) && settings.mode !== 'local'
+    // Let the live opening play as audio arrives. Buffer later or retried
+    // batches because a partial stream has no text offset to resume from.
+    const atomic = Boolean(wakeGreeting || completeReply || (batchStreaming && (submitted > 0 || first.fixed)))
     this.submittedCount++
     if (first.kind === 'answer') this.answerSubmittedCount++
     return { text, atomic, kind: first.kind }
@@ -471,15 +444,18 @@ export class SpeechOutputPlayer {
     if (buffer && !active?.discarded) return this.schedule(buffer, rateFactor, active)
   }
 
+  private bufferFull() {
+    return !!this.context && this.until - this.context.currentTime > PLAYBACK_BUFFER_S
+  }
+
   private async schedule(buffer: AudioBuffer, rateFactor = 1, active?: ActiveBatch) {
     const context = this.context
     if (!context || this.controller.signal.aborted || active?.discarded) return
     // Bound queued sound to five seconds so a fast generator cannot grow memory indefinitely.
-    while (!this.controller.signal.aborted && !active?.discarded && this.until - context.currentTime > 5) {
+    while (!this.controller.signal.aborted && !active?.discarded && this.bufferFull()) {
       await new Promise(resolve => setTimeout(resolve, 30))
     }
     if (this.controller.signal.aborted || active?.discarded) return
-    this.prepareNext()
     const source = context.createBufferSource(), gain = context.createGain()
     const rate = Math.max(.5, Math.min(2, this.options.settings.rate * rateFactor))
     if (!this.until && this.options.leadingSilence) {
@@ -506,7 +482,7 @@ export class SpeechOutputPlayer {
       this.sources.delete(source); this.audioFrames.delete(source); this.outputGains.delete(gain); source.disconnect(); gain.disconnect()
       if(!this.audioFrames.size)this.output(false)
       if (!this.pumping && !this.sources.size) {
-        if (this.queue.length || this.prepared) void this.pump()
+        if (this.queue.length) void this.pump()
         else this.state(false)
       }
     }
@@ -535,22 +511,9 @@ export class SpeechOutputPlayer {
       : speechOutputApi.start(text, projectId, preview ? settings : undefined)
   }
 
-  private prepareNext(){
-    if (!this.pumping || this.creatingSession || this.options.completeReply || this.options.settings.mode === 'system' || this.prepared || this.controller.signal.aborted) return
-    if (this.context && this.until - this.context.currentTime > PREFETCH_BUFFER_LIMIT_S) return
-    if (this.options.cachedAudio && this.options.cachedAudio.text === this.queue[0]?.text) return
-    const batch = this.takeBatch(true)
-    if (!batch) return
-    const created = this.startSession(batch.text)
-    this.prepared = { ...batch, created }
-    // Keep the rejection observable to the pump without an unhandled promise.
-    void created.catch(()=>{})
-  }
-
-  private async synthesize(batch: SpeechBatch, committed: () => void, prepared?: Promise<{ id: string }>, active?: ActiveBatch) {
-    const { text } = batch
+  private async synthesize(batch: SpeechBatch, committed: () => void, active?: ActiveBatch) {
+    const { text, atomic } = batch
     const { projectId = '', cachedAudio, wakeGreeting } = this.options
-    const atomic = batch.atomic || wakeGreeting
     if (cachedAudio?.text === text) {
       this.pcmTail = undefined
       for (const { audio, format, sampleRate } of cachedAudio.chunks) {
@@ -561,16 +524,7 @@ export class SpeechOutputPlayer {
       return
     }
     // Do not abort session creation: always collect its ID for cleanup.
-    // Wait until the current session is registered before prefetching so batch2 cannot race ahead of batch1.
-    this.creatingSession = true
-    let id: string
-    try {
-      const creating = prepared ?? this.startSession(text)
-      ;({ id } = await requestAudio(creating))
-    } finally {
-      this.creatingSession = false
-    }
-    if (!active?.discarded) this.prepareNext()
+    const { id } = await requestAudio(this.startSession(text))
     const readSignal = active ? AbortSignal.any([this.controller.signal, active.controller.signal]) : this.controller.signal
     try {
       this.pcmTail = undefined
@@ -632,15 +586,13 @@ export class SpeechOutputPlayer {
     const markCommitted = () => { committed = true }
     try {
       while (!this.controller.signal.aborted) {
-        // A long complete reply can play for minutes. Do not create its successor
-        // while it would sit unread past the server session's idle timeout.
-        while (this.options.completeReply && !this.controller.signal.aborted && this.context && this.until - this.context.currentTime > 5) {
+        // Open the next session only when it can be read immediately.
+        // A current batch can hold playback back for longer than the server's idle timeout.
+        while (this.queue.length && !this.controller.signal.aborted && this.bufferFull()) {
           await new Promise(resolve => setTimeout(resolve, 30))
         }
-        const prepared = this.prepared
-        this.prepared = null
         const covered = !!this.context && this.sources.size > 0 && this.until - this.context.currentTime > BATCH_WAIT_MS / 1000
-        batch = prepared ?? this.takeBatch(covered)
+        batch = this.takeBatch(covered)
         if (!batch) break
         this.synthesisText = batch.text
         committed = false
@@ -649,12 +601,12 @@ export class SpeechOutputPlayer {
         try {
           if (this.options.settings.mode === 'system') await this.system(batch.text, markCommitted)
           else {
-            try { await this.synthesize(batch, markCommitted, prepared?.created, active) }
+            try { await this.synthesize(batch, markCommitted, active) }
             catch (reason) {
               if (active.discarded || active.controller.signal.aborted) continue
               if (!this.options.onRecovery || committed || !(reason instanceof TemporarySpeechError)) throw reason
               await retryDelay(this.controller.signal)
-              if (!this.controller.signal.aborted && !active.discarded) await this.synthesize(batch, markCommitted, undefined, active)
+              if (!this.controller.signal.aborted && !active.discarded) await this.synthesize(batch, markCommitted, active)
             }
           }
         } finally {
@@ -665,14 +617,13 @@ export class SpeechOutputPlayer {
       if (!this.controller.signal.aborted) {
         const error = reason instanceof Error ? reason : new Error(String(reason))
         if (this.options.onRecovery) {
-          const submitted = [...(!committed && batch ? [batch.text] : []), ...(this.prepared ? [this.prepared.text] : [])]
+          const submitted = !committed && batch ? [batch.text] : []
           const remaining = [...submitted, ...this.queue.map(entry => entry.text)]
           const firstUnsubmitted = this.queue.findIndex(entry => !entry.fixed)
           const fixed = submitted.length + (firstUnsubmitted < 0 ? this.queue.length : firstUnsubmitted)
           this.queue = []
           this.pendingSince = null
           this.clearBatchTimer()
-          this.cancelPrepared()
           if (this.context && this.context.state !== 'running') this.stop()
           this.options.onRecovery(error, remaining, fixed)
         } else {
@@ -682,20 +633,14 @@ export class SpeechOutputPlayer {
       }
     } finally {
       this.pumping = false
-      if (!this.sources.size && !this.queue.length && !this.prepared) this.state(false)
+      if (!this.sources.size && !this.queue.length) this.state(false)
     }
-  }
-
-  private cancelPrepared() {
-    const prepared=this.prepared;this.prepared=null
-    if(prepared)void prepared.created.then(({id})=>speechOutputApi.cancel(id,this.options.projectId??'')).catch(()=>{})
   }
 
   stop() {
     if (activeOutputPlayer === this) activeOutputPlayer = null
     this.controller.abort(); this.queue = []
     this.clearBatchTimer()
-    this.cancelPrepared()
     clearInterval(this.levelTimer);this.levelTimer=undefined;this.audioFrames.clear();this.output(false)
     this.referenceFrames=[];this.publishReference('')
     if (this.utterance) {
