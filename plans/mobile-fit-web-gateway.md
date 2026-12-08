@@ -10,10 +10,10 @@
 
 | 范围 | 已执行的操作 | 证据 |
 | --- | --- | --- |
-| Web 工作台 | 320px、390px 查看首页、长标题会话、任务、流程画布、定时任务、统计、Git 和外观。打开移动导航、进入任务详情。会话和任务在 1023、1024、1440px 检查布局切换。 | [320px 会话](../tmp/mobile-fit-audit/screenshots/web-chat-320.png) · [390px 导航](../tmp/mobile-fit-audit/screenshots/web-drawer-390.png) · [任务详情](../tmp/mobile-fit-audit/screenshots/web-task-detail-390.png) |
-| Gateway | 390px 查看登录、账号、项目邀请、设备门户和 16 个后台栏目的页面。320px 复测用户、供应商、用量、审计、设置等页面。执行测试管理员注册、菜单开关、用户选择、工具栏横滑和日期选择器开启。 | [390px 后台导航](../tmp/mobile-fit-audit/screenshots/gateway-menu-390.png) · [320px 选中用户](../tmp/mobile-fit-audit/screenshots/gateway-users-selected-320.png) · [工具栏滑至末端](../tmp/mobile-fit-audit/screenshots/gateway-users-scroll-320.png) · [日期选择器](../tmp/mobile-fit-audit/screenshots/gateway-usage-date-picker-320.png) |
+| Web 工作台 | 320px、390px 查看首页、长标题会话、任务、流程画布、定时任务、统计、Git 和外观。打开移动导航、进入任务详情。会话和任务在 1023、1024、1440px 检查布局切换。 | 320px 会话（`tmp/mobile-fit-audit/screenshots/web-chat-320.png`） · 390px 导航（`tmp/mobile-fit-audit/screenshots/web-drawer-390.png`） · 任务详情（`tmp/mobile-fit-audit/screenshots/web-task-detail-390.png`） |
+| Gateway | 390px 查看登录、账号、项目邀请、设备门户和 16 个后台栏目的页面。320px 复测用户、供应商、用量、审计、设置等页面。执行测试管理员注册、菜单开关、用户选择、工具栏横滑和日期选择器开启。 | 390px 后台导航（`tmp/mobile-fit-audit/screenshots/gateway-menu-390.png`） · 320px 选中用户（`tmp/mobile-fit-audit/screenshots/gateway-users-selected-320.png`） · 工具栏滑至末端（`tmp/mobile-fit-audit/screenshots/gateway-users-scroll-320.png`） · 日期选择器（`tmp/mobile-fit-audit/screenshots/gateway-usage-date-picker-320.png`） |
 
-Web 移动专项测试 12 项、Gateway 移动专项测试 3 项均通过。Chrome 专项探测记录的 62 个页面和交互状态均未出现文档级横向溢出。按 `$mobile-fit` 的 375、390、768、1440px 再运行会话、登录与客户端下载页，三页 1440px 基线比对均通过。手机端原始提示按三档宽度累计，会话 33 条、登录／注册 3 条、客户端下载 21 条。快速入门会覆盖通用脚本尝试点击的工作台导航，表中交互证据来自先关闭引导再操作的专项实测。32px 普通控件、抽屉内导航和后台表格的局部滚动按 [DESIGN.md](../DESIGN.md#8-响应式与交付验收) 判断。证据见[脚本报告](../tmp/mobile-fit-audit/final-mobile-check/report.md)、[测量记录](../tmp/mobile-fit-audit/measurements.json)和[交互测量](../tmp/mobile-fit-audit/interaction-probes.json)。
+Web 移动专项测试 12 项、Gateway 移动专项测试 3 项均通过。Chrome 专项探测记录的 62 个页面和交互状态均未出现文档级横向溢出。按 `$mobile-fit` 的 375、390、768、1440px 再运行会话、登录与客户端下载页，三页 1440px 基线比对均通过。手机端原始提示按三档宽度累计，会话 33 条、登录／注册 3 条、客户端下载 21 条。快速入门会覆盖通用脚本尝试点击的工作台导航，表中交互证据来自先关闭引导再操作的专项实测。32px 普通控件、抽屉内导航和后台表格的局部滚动按 [DESIGN.md](../DESIGN.md#8-响应式与交付验收) 判断。证据见脚本报告（`tmp/mobile-fit-audit/final-mobile-check/report.md`）、测量记录（`tmp/mobile-fit-audit/measurements.json`）和交互测量（`tmp/mobile-fit-audit/interaction-probes.json`）。
 
 ## 改造顺序
 
@@ -32,4 +32,4 @@ Web 移动专项测试 12 项、Gateway 移动专项测试 3 项均通过。Chro
 3. 编译 Web、Gateway Web，运行现有专项测试和新增回归。截图取自真实服务加载的网页生产构建，为每个确认有问题的页面逐一保留改造前、改造后和关键交互状态原图。
 4. 对涉及横屏、安全区、字号、键盘、附件、外部身份登录、远程工作区、分享详情或断线恢复的网页功能，按逐页清单补对应状态。每项记录浏览器、视口、版本、步骤和截图。桌面 1440px 作为回归基线。
 
-本轮 Gateway 后台主要采用空数据和一位测试管理员。高密度列表、长译文、真实授权设备链路和企业登录仍待验收。原图、交互测量和测试记录保存在 [tmp/mobile-fit-audit](../tmp/mobile-fit-audit/)。
+本轮 Gateway 后台主要采用空数据和一位测试管理员。高密度列表、长译文、真实授权设备链路和企业登录仍待验收。本地验收生成的原图、交互测量和测试记录保存在 `tmp/mobile-fit-audit/`。
