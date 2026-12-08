@@ -92,13 +92,15 @@ test('scoped ducking changes existing and arriving audio without cancelling synt
  }finally{player.stop();globalThis.AudioContext=previous;Object.assign(speechOutputApi,original)}
 })
 
-test('completed reading keeps sentences together and bounds long Unicode text without loss', () => {
+test('completed reading uses a short opening and bounds long Unicode text without loss', () => {
   const text = '第一句话。第二句话！\n第三句还有补充。'
-  assert.deepEqual(completedSpeechBatches(text), [text])
+  assert.deepEqual(completedSpeechBatches(text), ['第一句话。', '第二句话！', '第三句还有补充。'])
+  assert.equal(completedSpeechBatches('好的，我先帮你看一下，' + '长'.repeat(434))[0], '好的，我先帮你看一下，')
+  assert.ok(completedSpeechBatches('无标点'.repeat(100))[0].length <= 40)
   const long = '很长的正文🙂，'.repeat(400)
   const batches = completedSpeechBatches(long)
   assert.equal(batches.join(''), long)
-  assert.ok(batches.every(batch => batch.length <= 1200 && batch.isWellFormed()))
+  assert.ok(batches.every(batch => batch.length <= 160 && batch.isWellFormed()))
 })
 
 test('long complete reading waits for playback before creating another server session', async () => {
@@ -435,9 +437,10 @@ test('streaming sentence segmentation keeps closing marks, decimals and surrogat
   assert.deepEqual([
     streamingSpeechLimit({ ...settings, mode: 'local', model_id: 'moss-nano' }),
     streamingSpeechLimit({ ...settings, mode: 'local', model_id: 'omnivoice' }),
+    streamingSpeechLimit({ ...settings, mode: 'local', model_id: 'cosyvoice3' }),
     streamingSpeechLimit({ ...settings, mode: 'cloud', provider: 'tencent' }),
     streamingSpeechLimit({ ...settings, mode: 'remote' }),
-  ], [60, 80, 120, 160])
+  ], [60, 80, 72, 120, 160])
 })
 
 test('speech removes code and URLs without reading an unfinished streaming code block', () => {
@@ -525,17 +528,24 @@ for (const platform of ['WorkStepAndroid', 'WorkStepIOS']) test(`${platform} sys
 
 test('coalesced playback starts the opening separately when a full reply is already available', async () => {
   const original = { ...speechOutputApi }, started: string[] = []
+  let acceptOpening!: (value: { id: string }) => void
   let release!: (value: { done: boolean }) => void
-  speechOutputApi.start = async text => { started.push(text); return { id: `s${started.length}` } }
+  speechOutputApi.start = async text => {
+    started.push(text)
+    return started.length === 1 ? new Promise(resolve => { acceptOpening = resolve }) : { id: 's2' }
+  }
   speechOutputApi.next = async id => id === 's1' ? new Promise(resolve => { release = resolve }) : { done: true }
   speechOutputApi.cancel = async () => {}
   const player = new SpeechOutputPlayer({ settings: { ...outputStatus.settings, mode: 'remote' }, coalesce: true })
   try {
     player.enqueue(['第一句。', '第二句。', '第三句。'])
     await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(started, ['第一句。'])
+    acceptOpening({ id: 's1' })
+    await new Promise(resolve => setImmediate(resolve))
     assert.deepEqual(started, ['第一句。', '第二句。第三句。'])
   } finally {
-    player.stop(); release?.({ done: true }); await new Promise(resolve => setImmediate(resolve))
+    player.stop(); acceptOpening?.({ id: 's1' }); release?.({ done: true }); await new Promise(resolve => setImmediate(resolve))
     Object.assign(speechOutputApi, original)
   }
 })
@@ -570,46 +580,72 @@ test('streaming playback batches separate updates before prefetch and flushes th
   }
 })
 
-test('streaming prefetch honors the local model budget and stop discards waiting text', async context => {
-  context.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
-  const original = { ...speechOutputApi }, started: string[] = []
-  let finishOpening!: (value: { done: boolean }) => void
-  speechOutputApi.start = async text => { started.push(text); return { id: String(started.length) } }
-  speechOutputApi.next = async () => new Promise(resolve => { finishOpening = resolve })
+test('local streaming waits for opening audio, limits batch two, then restores the model budget', async () => {
+  const original = { ...speechOutputApi }, previous = globalThis.AudioContext
+  const started: string[] = [], digitalSessions: (string | undefined)[] = []
+  let releaseOpening!: () => void
+  const opening = new Promise<void>(resolve => { releaseOpening = resolve })
+  const audio = { done: false, audio: 'AAA=', format: 'pcm' as const, sample_rate: 24000 }
+  const reads = new Set<string>()
+  class Context {
+    state = 'running'; currentTime = 0; destination = {}
+    resume() { return Promise.resolve() }
+    createBuffer() { return { duration: 1, sampleRate: 24000, getChannelData: () => new Float32Array(1) } }
+    createBufferSource() { return { onended: null, playbackRate: { value: 1 }, connect() {}, disconnect() {}, start() {}, stop() {} } }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} } }
+  }
+  globalThis.AudioContext = Context as unknown as typeof AudioContext
+  speechOutputApi.start = async (text, _project, _settings, _prompt, digitalSession) => {
+    started.push(text); digitalSessions.push(digitalSession)
+    return { id: String(started.length) }
+  }
+  speechOutputApi.next = async id => {
+    if (reads.has(id)) return { done: true }
+    reads.add(id)
+    if (id === '1') await opening
+    return audio
+  }
   speechOutputApi.cancel = async () => {}
-  const player = new SpeechOutputPlayer({ settings: { ...outputStatus.settings, mode: 'local', model_id: 'omnivoice' }, batchStreaming: true })
+  const player = new SpeechOutputPlayer({ digitalSessionId: 'session', settings: { ...outputStatus.settings, mode: 'local', model_id: 'omnivoice' }, batchStreaming: true })
   try {
     const full = '字'.repeat(79) + '。'
-    player.enqueue(['首句。'])
+    const tail = '句'.repeat(29) + '。'
+    player.enqueue(['首句。', full, tail], { final: true })
     await new Promise(resolve => setImmediate(resolve))
-    player.enqueue(['较短的一句。'])
     assert.deepEqual(started, ['首句。'])
-    player.enqueue([full, '待取消。'])
-    assert.deepEqual(started, ['首句。', '较短的一句。'])
-    player.stop()
-    context.mock.timers.tick(1000)
-    finishOpening({ done: true })
+    releaseOpening()
     await new Promise(resolve => setImmediate(resolve))
-    assert.equal(started.length, 2)
+    assert.deepEqual(started.map(text => text.length), [3, 36, 74])
+    assert.equal(started.join(''), '首句。' + full + tail)
+    assert.deepEqual(digitalSessions, [undefined, undefined, undefined])
   } finally {
-    player.stop(); finishOpening?.({ done: true })
+    player.stop(); releaseOpening()
     await new Promise(resolve => setImmediate(resolve))
+    globalThis.AudioContext = previous
     Object.assign(speechOutputApi, original)
   }
 })
 
-test('a partial merged stream retries as a unit and keeps the already submitted successor separate', async context => {
+test('a merged stream starts before done and recovers from the first untouched batch', async context => {
   context.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
-  const original = { ...speechOutputApi }, started: string[] = []
+  const original = { ...speechOutputApi }, previous = globalThis.AudioContext, started: string[] = []
   let finishOpening!: (value: { done: boolean }) => void
-  let received = 0, failBatch!: (value: { done: true; error: string; error_code: 'temporary' }) => void
+  let received = false, plays = 0, failBatch!: (value: { done: true; error: string; error_code: 'temporary' }) => void
+  class Context {
+    state = 'running'; currentTime = 0; destination = {}
+    resume() { return Promise.resolve() }
+    createBuffer() { return { duration: 1, sampleRate: 24000, getChannelData: () => new Float32Array(1) } }
+    createBufferSource() { return { onended: null, playbackRate: { value: 1 }, connect() {}, disconnect() {}, start() { plays++ }, stop() {} } }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} } }
+  }
+  globalThis.AudioContext = Context as unknown as typeof AudioContext
   speechOutputApi.start = async text => { started.push(text); return { id: String(started.length) } }
   speechOutputApi.next = async id => {
     if (id === '1') return new Promise(resolve => { finishOpening = resolve })
-    if (id !== '2' && id !== '4') return { done: true }
-    if (++received % 2) return { done: false, audio: 'AAA=', format: 'pcm', sample_rate: 24000 }
-    if (id === '2') return new Promise(resolve => { failBatch = resolve })
-    return { done: true, error: '断流', error_code: 'temporary' }
+    if (id !== '2') return { done: true }
+    if (received) return new Promise(resolve => { failBatch = resolve })
+    received = true
+    return { done: false, audio: 'AAA=', format: 'pcm', sample_rate: 24000 }
   }
   speechOutputApi.cancel = async () => {}
   const settings = { ...outputStatus.settings, mode: 'remote' as const, provider: 'tencent' }
@@ -626,6 +662,7 @@ test('a partial merged stream retries as a unit and keeps the already submitted 
     assert.deepEqual(started, ['首句。', second + third])
     finishOpening({ done: true })
     await new Promise(resolve => setImmediate(resolve))
+    assert.equal(plays, 1, 'the merged batch is audible while its completion is pending')
     context.mock.timers.tick(350)
     assert.deepEqual(started, ['首句。', second + third, '第四句。'])
     player.enqueue(['尾巴。'], { final: true })
@@ -633,16 +670,17 @@ test('a partial merged stream retries as a unit and keeps the already submitted 
     await new Promise(resolve => setImmediate(resolve))
     context.mock.timers.tick(350)
     await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(started, ['首句。', second + third, '第四句。', second + third])
-    assert.deepEqual(recovery, { pending: [second + third, '第四句。', '尾巴。'], submitted: 2 })
+    assert.deepEqual(started, ['首句。', second + third, '第四句。'])
+    assert.deepEqual(recovery, { pending: ['第四句。', '尾巴。'], submitted: 1 })
     resumed.enqueue([...recovery!.pending, '恢复。'], { final: true, submitted: recovery!.submitted })
     await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(started.slice(4), [second + third, '第四句。', '尾巴。恢复。'])
+    assert.deepEqual(started.slice(3), ['第四句。', '尾巴。恢复。'])
   } finally {
     player.stop(); resumed.stop()
     finishOpening?.({ done: true })
     failBatch?.({ done: true, error: '断流', error_code: 'temporary' })
     await new Promise(resolve => setImmediate(resolve))
+    globalThis.AudioContext = previous
     Object.assign(speechOutputApi, original)
   }
 })

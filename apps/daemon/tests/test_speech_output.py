@@ -2,14 +2,17 @@ import asyncio
 import base64
 import io
 import json
+import sys
 import time
 import wave
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi import FastAPI
 
 from api import speech_output
+from services import speech_output as speech_output_service, tts_runtime
 from services.speech_output import SpeechOutputService
 
 
@@ -20,6 +23,13 @@ def output(tmp_path, monkeypatch):
     monkeypatch.setattr(speech_output, 'require_catalog_project', lambda project: None)
     monkeypatch.setattr(speech_output, 'get_current_actor', lambda: None)
     return service
+
+
+@pytest.fixture
+def fast_reaper(monkeypatch):
+    async def tick(seconds):
+        await asyncio.sleep(.001)
+    monkeypatch.setattr(speech_output_service, 'asyncio', SimpleNamespace(**{**vars(asyncio), 'sleep': tick}))
 
 
 def app():
@@ -258,8 +268,8 @@ async def test_invalid_local_voice_and_remote_urls_are_rejected(output):
 
 
 @pytest.mark.asyncio
-async def test_cancel_reaps_active_worker_but_not_worker_owned_by_another_queued_session(output, monkeypatch):
-    import sys
+async def test_cancel_reaps_unresponsive_worker_but_not_worker_owned_by_another_queued_session(output, monkeypatch):
+    monkeypatch.setattr(tts_runtime, 'CANCEL_DRAIN_TIMEOUT', .05)
     await output.configure(dict(mode='local', model_id='kokoro-v1', voice='46'))
     monkeypatch.setattr(output.resources, 'installed', lambda model_id: True)
     async def start(path, design=False):
@@ -281,6 +291,134 @@ async def test_cancel_reaps_active_worker_but_not_worker_owned_by_another_queued
     assert proc.returncode is not None
     assert output.runtime.process is None
     await output.close()
+
+
+@pytest.mark.asyncio
+async def test_cancel_local_stream_discards_pending_segment_and_reuses_worker(output, monkeypatch, tmp_path):
+    await output.configure(dict(mode='local', model_id='moss-nano', voice='Xiaoyu'))
+    monkeypatch.setattr(output.resources, 'installed', lambda model_id: True)
+    monkeypatch.setattr(tts_runtime, 'CANCEL_DRAIN_TIMEOUT', 1)
+    starts = []
+    release_segment = tmp_path / 'release-segment'
+    code = """
+import sys
+import time
+from pathlib import Path
+from services.tts_local_worker import run_requests
+
+def generate(request):
+    if request['text'] == 'first':
+        yield b'\\x01\\x00', 'pcm', 24000
+        while not Path(sys.argv[1]).exists():
+            time.sleep(.01)
+        yield b'\\x02\\x00', 'pcm', 24000
+        time.sleep(60)  # A cancel signal must prevent this final segment.
+        yield b'\\x04\\x00', 'pcm', 24000
+    else:
+        yield b'\\x03\\x00', 'pcm', 24000
+
+run_requests(generate, sys.stdout)
+"""
+
+    async def start(path, design=False):
+        worker = await asyncio.create_subprocess_exec(sys.executable, '-c', code, str(release_segment),
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+        output.runtime.process = worker
+        output.runtime.model = (path, design)
+        starts.append(worker)
+
+    monkeypatch.setattr(output.runtime, '_start', start)
+    try:
+        first = (await output.start('p', 'alice', 'first'))['id']
+        chunk = await asyncio.wait_for(output.next(first, 'p', 'alice'), 2)
+        assert chunk['format'] == 'pcm' and chunk['sample_rate'] == 24000
+        assert base64.b64decode(chunk['audio']) == b'\x01\x00'
+        first_job = output.sessions[first]['task']
+        second = (await output.start('p', 'bob', 'second'))['id']
+        cancelled = asyncio.create_task(output.cancel(first, 'p', 'alice'))
+        await asyncio.sleep(.01)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app()), base_url='http://test') as client:
+            assert (await asyncio.wait_for(client.get('/health'), .10)).json() == {'ok': True}
+        assert not first_job.done()
+        first_job.cancel()  # Repeated cancellation must finish draining before releasing the lock.
+        release_segment.touch()
+        await asyncio.wait_for(cancelled, 2)
+        assert starts == [output.runtime.process] and starts[0].returncode is None
+        chunk = await asyncio.wait_for(output.next(second, 'p', 'bob'), 2)
+        assert base64.b64decode(chunk['audio']) == b'\x03\x00'
+        assert await output.next(second, 'p', 'bob') == {'done': True}
+    finally:
+        release_segment.touch()
+        await output.close()
+    assert starts[0].returncode is not None
+
+
+@pytest.mark.asyncio
+async def test_reaper_keeps_cancelled_local_worker_until_the_idle_deadline(output, monkeypatch, fast_reaper):
+    await output.configure(dict(mode='local', model_id='kokoro-v1', voice='46'))
+    monkeypatch.setattr(output.resources, 'installed', lambda model_id: True)
+    code = """
+import sys
+import time
+for line in sys.stdin:
+    print('{"audio":"AAA=","format":"pcm","sample_rate":24000}', flush=True)
+    time.sleep(.05)
+    print('{"done":true}', flush=True)
+"""
+
+    async def start(path, design=False):
+        output.runtime.process = await asyncio.create_subprocess_exec(sys.executable, '-c', code,
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+        output.runtime.model = (path, design)
+
+    monkeypatch.setattr(output.runtime, '_start', start)
+    sid = (await output.start('p', 'alice', 'hello'))['id']
+    try:
+        assert await output.next(sid, 'p', 'alice') == {
+            'audio': 'AAA=', 'format': 'pcm', 'sample_rate': 24000, 'done': False,
+        }
+        proc = output.runtime.process
+        task = output.sessions[sid]['task']
+        output.sessions[sid]['touched'] -= 40
+        async with asyncio.timeout(2):
+            while output.sessions:
+                await asyncio.sleep(.001)
+            await asyncio.gather(task, return_exceptions=True)
+        assert output.runtime.process is proc and proc.returncode is None
+        output.runtime.last_used -= 301
+        await asyncio.wait_for(output.reaper, 2)
+        assert output.runtime.process is None and proc.returncode is not None
+    finally:
+        await output.close()
+
+
+@pytest.mark.asyncio
+async def test_reaper_watches_session_created_during_idle_shutdown(output, monkeypatch, fast_reaper):
+    closing = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_close():
+        closing.set()
+        await release.wait()
+
+    async def audio(settings, text):
+        yield {'audio': 'AAA=', 'format': 'pcm', 'sample_rate': 24000}
+
+    monkeypatch.setattr(output.runtime, 'close', slow_close)
+    monkeypatch.setattr(output, '_audio', audio)
+    output.runtime.last_used -= 301
+    output.reaper = asyncio.create_task(output._reap())
+    try:
+        await asyncio.wait_for(closing.wait(), 1)
+        sid = (await output.start('p', 'alice', 'hello'))['id']
+        output.sessions[sid]['touched'] -= 31
+        release.set()
+        async with asyncio.timeout(1):
+            while sid in output.sessions:
+                await asyncio.sleep(.001)
+    finally:
+        release.set()
+        await output.close()
 
 
 @pytest.mark.asyncio

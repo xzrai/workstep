@@ -72,6 +72,31 @@ test('leaving avatar while output settings load prevents delayed proactive playb
  }
 })
 
+test('long proactive speech sends a short opening and finishes the queue',async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const oldStatus=speechOutputApi.status,oldEnqueue=SpeechOutputPlayer.prototype.enqueue
+ let queue:string[]=[]
+ let final=false
+ const text='好的，我先提示一件事，'+'这是一条比较长的主动消息。'.repeat(20)
+ speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'local',model_id:'cosyvoice3'}})
+ SpeechOutputPlayer.prototype.enqueue=function(sentences,options){queue=sentences;final=!!options?.final}
+ Object.defineProperty(document,'hidden',{configurable:true,value:false})
+ try{
+  setProactiveSpeechContext({projectId:'long-proactive',sessionId:'main',profile:{enabled:true,auto_speak:true} as any,muted:false})
+  await act(async()=>root.render(<Player/>))
+  await act(async()=>{
+   dispatchProactiveMessage({type:'CUSTOM',name:'digital_person.proactive_message',channel:'digital_person',project_id:'long-proactive',session_id:'main',value:{message_id:'long',text}})
+   await new Promise(resolve=>setTimeout(resolve,0))
+  })
+  assert.equal(queue[0],'好的，我先提示一件事，')
+  assert.equal(queue.join(''),text)
+  assert.equal(final,true)
+ }finally{
+  await act(async()=>root.unmount());setProactiveSpeechContext(null)
+  speechOutputApi.status=oldStatus;SpeechOutputPlayer.prototype.enqueue=oldEnqueue;await window.happyDOM.close()
+ }
+})
+
 test('face welcome keeps template identity out of non-local speech',async()=>{
  const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
  const oldStatus=speechOutputApi.status,oldEnqueue=SpeechOutputPlayer.prototype.enqueue

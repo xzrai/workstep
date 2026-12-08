@@ -153,6 +153,15 @@ def test_sdp_offer_answer_and_direct_candidate_validation():
         verify_direct_candidate_pair(relay_pair)
 
 
+def test_sctp_uses_native_crc32c_with_castagnoli_vector():
+    from inspect import isbuiltin
+    from services.webrtc_p2p.sctp import crc32c
+
+    assert isbuiltin(crc32c)
+    assert crc32c(b"123456789") == 0xE3069283
+    assert crc32c(b"") == 0
+
+
 def test_sctp_header_crc32c_little_endian():
     import struct
     from services.webrtc_p2p.sctp import SctpAssociation, crc32c

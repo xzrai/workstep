@@ -1,6 +1,6 @@
 import {OUTPUT_CHANGED} from '../../api/speechOutput'
 import { useEffect } from 'react'
-import { SpeechOutputPlayer, speechText } from '../../utils/speechOutput'
+import { completedSpeechBatches, SpeechOutputPlayer, speechText } from '../../utils/speechOutput'
 import { loadSpeechOutputSettings } from '../../utils/speechOutputSettings'
 import { DIGITAL_OUTPUT_FRAME, STOP_DIGITAL_SPEECH } from './digitalPersonVoiceEvents'
 import { PROACTIVE_MESSAGE, PROACTIVE_SPEECH_CHANGED, STOP_FACE_WELCOME, getProactiveSpeechContext, type ProactiveMessage } from './digitalPersonProactive'
@@ -30,14 +30,14 @@ export default function DigitalPersonProactiveSpeech(){
     if(!latest||latest.projectId!==value.projectId||latest.sessionId!==value.sessionId||latest.muted||latest.blockNew||!latest.profile.enabled||!latest.profile.auto_speak)return
     const frame={projectId:value.projectId,sessionId:value.sessionId,source:value.welcome?'welcome':'proactive',metered:settings.mode!=='system'&&settings.volume>0,playing:false,busy:false,level:0,text:''}
     const publish=()=>window.dispatchEvent(new window.CustomEvent(DIGITAL_OUTPUT_FRAME,{detail:{...frame}}))
-    player=new SpeechOutputPlayer({projectId:value.projectId,digitalSessionId:value.sessionId,settings:{...settings,rate:profile.voice_rate??settings.rate},systemVoice:profile.voice_name,
+    player=new SpeechOutputPlayer({projectId:value.projectId,digitalSessionId:value.sessionId,settings:{...settings,rate:profile.voice_rate??settings.rate},systemVoice:profile.voice_name,batchStreaming:true,completeReply:true,
      onReference:text=>{frame.text=text;publish()},
      onPlayback:playing=>{frame.playing=playing;publish()},
      onLevel:level=>{frame.level=level;publish()},
      onState:busy=>{frame.busy=busy;publish()},
      onError:()=>{stop()}})
     const text=value.privateSpeechFallback&&settings.mode!=='local'?value.privateSpeechFallback:value.text
-    player.enqueue([value.welcome?text:speechText(text)])
+    player.enqueue(value.welcome?[text]:completedSpeechBatches(speechText(text),settings),{final:true})
    }catch{stop()}
   }
   const preference=()=>{const local=getProactiveSpeechContext();if(!local||local.muted||(local.blockNew&&!player)||!local.profile.enabled||!local.profile.auto_speak||current?.projectId!==local.projectId||current.sessionId!==local.sessionId)stop()}

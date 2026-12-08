@@ -46,13 +46,13 @@ export default function MessageSpeechButton({ content, projectId = '' }: { conte
       const config = settings ?? await loadSpeechOutputSettings(projectId)
       if (request !== generation.current) return
       setSettings(config)
-      const current = new SpeechOutputPlayer({ settings: config, projectId, completeReply: true,
+      const current = new SpeechOutputPlayer({ settings: config, projectId, completeReply: true, batchStreaming: true,
         onState: value => { if (player.current === current) setPlaying(value) },
         onError: reason => { if (player.current === current) { setPlaying(false); setError(reason.message) } },
       })
       player.current = current
       await current.unlock()
-      if (player.current === current) current.enqueue(completedSpeechBatches(text), { final: true })
+      if (player.current === current) current.enqueue(completedSpeechBatches(text, config), { final: true })
     } catch (reason) {
       if (request !== generation.current) return
       stop(); setError(reason instanceof Error ? reason.message : String(reason))
