@@ -7,6 +7,7 @@ from inspect import isawaitable
 from importlib import metadata, util
 import json
 import logging
+import os
 from pathlib import Path
 import uuid
 from typing import Any, AsyncIterator, Awaitable, Callable
@@ -288,11 +289,11 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
     def get_config_secrets(self) -> dict[str, bool]:
         return {}
 
-    def clear_provider_default_model(self) -> None:
+    def set_default_model(self, model: str) -> None:
         current = config_store.get_pydantic_ai_engine_config()
         config_store.set_pydantic_ai_engine_config(
             provider_id=current["provider_id"],
-            model="",
+            model=model,
             mcp_servers=current["mcp_servers"],
             harness="auto",
             sandbox=current["sandbox"],
@@ -1260,7 +1261,9 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
             await asyncio.to_thread(config_store.get_pydantic_ai_engine_config),
             config_overrides,
         )
-        model_name = model or config["model"]
+        model_name = model or (
+            os.environ.get("PYDANTIC_AI_MODEL", "") if self.use_native_test_model else config["model"]
+        )
         try:
             provider_runtime = await asyncio.to_thread(
                 self.resolve_provider_runtime,

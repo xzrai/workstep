@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useLayoutEffect,
   useRef,
@@ -68,7 +69,7 @@ export interface ChatInputTextSegmentProps {
   onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void
 }
 
-export default function ChatInputTextSegment({
+function ChatInputTextSegment({
   markdown,
   placeholder,
   disabled = false,
@@ -215,3 +216,5 @@ export default function ChatInputTextSegment({
     />
   )
 }
+
+export default memo(ChatInputTextSegment)

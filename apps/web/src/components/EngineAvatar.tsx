@@ -3,7 +3,7 @@ import Icon from './Icon'
 const brands = new Map<string, string>([
   ['claude', 'claude'], ['claude_agent_sdk', 'claude'],
   ['codex', 'codex'], ['codex_sdk', 'codex'],
-  ['cursor', 'cursor'], ['qoder_sdk', 'qoder'], ['tau', 'tau'],
+  ['cursor', 'cursor'], ['grok_build', 'cursor'], ['qoder_sdk', 'qoder'], ['tau', 'tau'],
   ['hermes', 'hermes'], ['opencode', 'opencode'], ['openclaw', 'openclaw'],
   ['deepseek_harness', 'deepseek'], ['antigravity', 'antigravity'], ['codebuddy', 'codebuddy'],
 ])
@@ -12,7 +12,7 @@ export default function EngineAvatar({ id, mode }: { id: string; mode?: string |
   const brand = brands.get(id)
   const image = brand
     ? new URL(`../assets/engine-icons/${brand}.png`, import.meta.url).href
-    : id === 'pydantic_ai' ? new URL('../../public/favicon.svg', import.meta.url).href : null
+    : id === 'pydantic_ai' ? new URL('../assets/engine-icons/pydantic-ai.svg', import.meta.url).href : null
 
   return (
     <span className="engine-settings-icon">

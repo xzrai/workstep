@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { PrototypeState } from '../../api/prototype'
 import { useI18n } from '../../i18n'
 import { useProjectStore } from '../../stores/projectStore'
@@ -10,7 +10,6 @@ export default function PrototypeFiles({projectId, work, originalEntry, path, di
   projectId: string; work: PrototypeState; originalEntry?: string; path: string; disabled: boolean; onSelect: (path:string)=>void; onClose: ()=>void
 }) {
   const {t}=useI18n()
-  const [notice,setNotice]=useState('')
   const project=useProjectStore(state=>state.projects.find(item=>item.id===projectId)??(state.activeProject?.id===projectId?state.activeProject:null))
   useEffect(()=>{if(!project)void useProjectStore.getState().fetchProjects()},[projectId,Boolean(project)])
   let sourceRoot=work.source_root
@@ -31,8 +30,8 @@ export default function PrototypeFiles({projectId, work, originalEntry, path, di
   return <ResizablePanel className="prototype-tree" minWidth={300} minHeight={180} dragHandleSelector=".git-diff-tree-toolbar">
     <GitDiffFileTree key={directory} files={files} path={path.slice(directory.length)} disabled={disabled}
       isFileDisabled={file=>!documents.has(directory+file)} draggableHeader
-      headerActions={<OpenLocationButton activeProject={sourceDirectory?project:null} directoryPath={sourceDirectory} showInlineNotice={false} onNoticeChange={setNotice} t={t}/>}
+      headerActions={<OpenLocationButton activeProject={sourceDirectory?project:null} directoryPath={sourceDirectory} t={t}/>}
       onSelect={file=>{onSelect(directory+file);onClose()}}/>
-    {(notice||(project&&!sourceDirectory))&&<span className="prototype-files-notice" role="status">{notice||t('prototype.directoryUnavailable')}</span>}
+    {project&&!sourceDirectory&&<span className="prototype-files-notice" role="status">{t('prototype.directoryUnavailable')}</span>}
   </ResizablePanel>
 }

@@ -61,7 +61,8 @@ export const settingsNamespaces = new Set([
   'enginePermission',
 ])
 const source = flatten(zhCN)
-const keys = Object.keys(source).filter(key => settingsNamespaces.has(key.split('.')[0]))
+const keys = Object.keys(source).filter(key => settingsNamespaces.has(key.split('.')[0])
+  || key === 'chatSession.systemPromptPlaceholder')
 const dictionaries = { 'en-US': enUS, 'zh-TW': zhTW, 'ja-JP': jaJP, 'fr-FR': frFR, 'de-DE': deDE, ar }
 
 for (const [locale, dictionary] of Object.entries(dictionaries)) {

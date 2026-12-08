@@ -70,6 +70,7 @@ test('archived selection restores selected tasks with permissions, execution loc
 
 test('mobile selection toggles, selects actionable tasks, prunes invisible tasks and resets on scope change', async () => {
   const { window } = installDomEnvironment()
+  Object.assign(globalThis, { history: window.history })
   useLocaleStore.setState({ locale: 'zh-CN' })
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   let opens = 0
@@ -94,6 +95,7 @@ test('mobile selection toggles, selects actionable tasks, prunes invisible tasks
       await new Promise(resolve => setTimeout(resolve, 520))
       row('one').dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true })); row('one').click()
     })
+    await act(async () => button('选择任务').click())
     assert.match(document.querySelector('[role="status"]')!.textContent!, /1/)
     await act(async () => row('two').click())
     assert.match(document.querySelector('[role="status"]')!.textContent!, /2/)
@@ -181,7 +183,7 @@ test('archive/delete permissions, confirmation cancellation, failures and in-fli
 })
 
 
-test('board has no row more buttons, preserves context menus and long-press selection', async () => {
+test('board long press exposes start and preserves selection through the action menu', async () => {
   const { window } = installDomEnvironment()
   Object.assign(globalThis, { history: window.history })
   useLocaleStore.setState({ locale: 'zh-CN' })
@@ -234,7 +236,11 @@ test('board has no row more buttons, preserves context menus and long-press sele
       row.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true })); row.click()
     })
     assert.equal(Boolean(document.querySelector('.mobile-task-row-more')), false)
-    assert.equal(Boolean(document.querySelector('[role="dialog"]')), false)
+    assert.equal(Boolean(document.querySelector('[role="dialog"]')), true)
+    await menuAction('开始任务')
+    assert.equal(calls.at(-1), 'start')
+    await act(async () => row.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+    await menuAction('选择任务')
     assert.equal(row.getAttribute('aria-pressed'), 'true')
     await click('.mobile-task-selection-header [data-selection-action="cancel"]')
     await act(async () => row.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true })))

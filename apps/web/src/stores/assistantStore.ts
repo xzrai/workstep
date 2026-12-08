@@ -99,6 +99,7 @@ export interface AssistantChatMessage {
   target_user_name?: string | null
   round_id?: string | null
   assignments?: Array<{ name: string; task: string; agent_id?: string }>
+  replacement_message_id?: string
   dispatch?: { agent_id: string | null; name: string; message_id?: string | null; task: string }
   references?: Array<{ agent_id: string | null; name: string; message_id: string }>
   author_username?: string
@@ -743,7 +744,7 @@ export function createAssistantStore(
               } : {}),
             }
           }
-          running = true
+          if (!isUserEvent) running = true
         } else if (event.type === 'TEXT_MESSAGE_CHUNK' && mid) {
           const index = findIndex(mid)
           if (index === -1) {

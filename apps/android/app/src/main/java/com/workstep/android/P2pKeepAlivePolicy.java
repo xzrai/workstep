@@ -5,6 +5,7 @@ final class P2pKeepAlivePolicy {
     static final long DEFAULT_TIMEOUT_MS = 180_000L;
     static final long MIN_TIMEOUT_MS = 10_000L;
     static final long MAX_TIMEOUT_MS = 300_000L;
+    static final long WAKE_LOCK_BUFFER_MS = 5_000L;
 
     static boolean shouldStartOnPause(
             boolean hasActiveP2p,
@@ -38,6 +39,10 @@ final class P2pKeepAlivePolicy {
     static long resolveTimeoutMs(long requestedMs) {
         if (requestedMs <= 0L) return DEFAULT_TIMEOUT_MS;
         return Math.max(MIN_TIMEOUT_MS, Math.min(MAX_TIMEOUT_MS, requestedMs));
+    }
+
+    static long wakeLockTimeoutMs(long requestedMs) {
+        return resolveTimeoutMs(requestedMs) + WAKE_LOCK_BUFFER_MS;
     }
 
     /**

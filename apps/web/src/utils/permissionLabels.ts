@@ -1,7 +1,7 @@
 import type { TFunction, TKey } from '../i18n'
 import type { PermissionConfigOption } from './enginePermissions'
 
-const localizedEngines = new Set(['codex', 'codex_sdk', 'claude', 'claude_agent_sdk', 'qoder_sdk', 'pydantic_ai', 'opencode', 'antigravity'])
+const localizedEngines = new Set(['codex', 'codex_sdk', 'claude', 'claude_agent_sdk', 'qoder_sdk', 'pydantic_ai', 'opencode', 'antigravity', 'codebuddy'])
 
 // Presentation only. Native values and execution policy remain engine-owned.
 function choiceKey(engine: string, field: string, value: string): string | undefined {
@@ -13,7 +13,7 @@ function choiceKey(engine: string, field: string, value: string): string | undef
   }
   if (field !== 'permission_mode') return undefined
   if (engine === 'pydantic_ai') return ({ full: 'direct', auto: 'riskAsk', 'read-only': 'writeAsk' } as Record<string, string>)[value]
-  if (engine === 'claude' || engine === 'claude_agent_sdk' || engine === 'qoder_sdk') return ({ manual: 'standard', default: 'standard', acceptEdits: 'autoEdit', plan: 'plan', auto: 'autoReview', dontAsk: 'noAsk', bypassPermissions: 'bypass' } as Record<string, string>)[value]
+  if (['claude', 'claude_agent_sdk', 'qoder_sdk', 'codebuddy'].includes(engine)) return ({ manual: 'standard', default: 'standard', acceptEdits: 'autoEdit', plan: 'plan', auto: 'autoReview', dontAsk: 'noAsk', bypassPermissions: 'bypass' } as Record<string, string>)[value]
   if (engine === 'opencode') return ({ allow: 'allow', ask: 'ask', deny: 'deny' } as Record<string, string>)[value]
   if (engine === 'antigravity') return ({ default: 'engineDefault', auto: 'autoReview', 'accept-edits': 'autoEdit', bypassPermissions: 'bypass' } as Record<string, string>)[value]
   return undefined

@@ -694,3 +694,221 @@ test('voice gesture unlocks one output context reused after a turn stops',async(
   assert.equal(created,1);assert.equal(closed,0);assert.ok(resumed>=3)
  }finally{globalThis.AudioContext=previous}
 })
+
+test('local streaming waits for opening session creation before prefetching and ramps up batch two', async () => {
+  const original = { ...speechOutputApi }, previous = globalThis.AudioContext
+  const started: string[] = []
+  const digitalIds: Array<string | undefined> = []
+  let resolveFirst!: (value: { id: string }) => void
+  let releaseFirstNext!: (value: { done: boolean }) => void
+  class Context {
+    state = 'running'; currentTime = 0; destination = {}
+    resume() { return Promise.resolve() }
+    createBuffer() { return { duration: 1, sampleRate: 24000, getChannelData: () => new Float32Array(1) } }
+    createBufferSource() { return { onended: null, playbackRate: { value: 1 }, connect() {}, disconnect() {}, start() {}, stop() {} } }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} } }
+  }
+  globalThis.AudioContext = Context as unknown as typeof AudioContext
+  speechOutputApi.start = (text, _p, _s, _pp, digitalSessionId) => {
+    started.push(text)
+    digitalIds.push(digitalSessionId)
+    if (started.length === 1) return new Promise(resolve => { resolveFirst = resolve })
+    return Promise.resolve({ id: `s${started.length}` })
+  }
+  speechOutputApi.next = async id => id === 's1' ? new Promise(resolve => { releaseFirstNext = resolve }) : { done: true }
+  speechOutputApi.cancel = async () => {}
+  assert.equal(streamingSpeechLimit({ ...outputStatus.settings, mode: 'local', model_id: 'cosyvoice3' }), 80)
+  const player = new SpeechOutputPlayer({
+    projectId: 'p', digitalSessionId: 'chat-1',
+    settings: { ...outputStatus.settings, mode: 'local', model_id: 'omnivoice' },
+    batchStreaming: true,
+  })
+  try {
+    player.enqueue([
+      '好的，我来整理一下，',
+      '第一点检查推理延迟。',
+      '第二点检查分句合批。',
+      '第三点检查本地锁。',
+      '第四点检查直连传输。',
+      '第五点检查缓冲窗口。',
+      '第六点核对完整结论。',
+      '第七点确认流式分片。',
+      '第八点验证静音消除。',
+      '第九点复核长句衔接。',
+    ], { final: true })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(started, ['好的，我来整理一下，'], 'prefetch must not race ahead of opening session creation')
+    resolveFirst({ id: 's1' })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(started.length, 2, 'batch two starts once opening session is registered')
+    assert.ok(started[1].length <= 40, `local batch two should ramp up <= 40 chars, got ${started[1].length}`)
+    assert.deepEqual(digitalIds, [undefined, undefined], 'omnivoice skips unused digital_session_id lookups')
+    releaseFirstNext({ done: true })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.ok(started.slice(2).some(batch => batch.length > 40 && batch.length <= 80), 'later batches ramp up to full model limit')
+  } finally {
+    player.stop(); releaseFirstNext?.({ done: true })
+    globalThis.AudioContext = previous; Object.assign(speechOutputApi, original)
+  }
+})
+
+test('local multi-chunk batches play before done and defer prefetch when audio buffer exceeds ten seconds', async () => {
+  const original = { ...speechOutputApi }, previous = globalThis.AudioContext
+  const started: string[] = []
+  let scheduled = 0, clock = 0
+  let finishBatch2!: (value: { done: boolean }) => void
+  class Context {
+    state = 'running'; destination = {}
+    get currentTime() { return clock }
+    resume() { return Promise.resolve() }
+    createBuffer() { return { duration: 12, sampleRate: 24000, getChannelData: () => new Float32Array(1) } }
+    createBufferSource() { return { onended: null, playbackRate: { value: 1 }, connect() {}, disconnect() {}, start() { scheduled++ }, stop() {} } }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} } }
+  }
+  globalThis.AudioContext = Context as unknown as typeof AudioContext
+  const calls = new Map<string, number>()
+  speechOutputApi.start = async text => { started.push(text); return { id: `s${started.length}` } }
+  speechOutputApi.next = async id => {
+    const n = (calls.get(id) ?? 0) + 1
+    calls.set(id, n)
+    if (id === 's1') return n === 1 ? { done: false, audio: 'AAA=', format: 'pcm', sample_rate: 24000 } : { done: true }
+    if (id === 's2') {
+      if (n === 1) return { done: false, audio: 'AAA=', format: 'pcm', sample_rate: 24000 }
+      return new Promise(resolve => { finishBatch2 = resolve })
+    }
+    return { done: true }
+  }
+  speechOutputApi.cancel = async () => {}
+  const player = new SpeechOutputPlayer({
+    settings: { ...outputStatus.settings, mode: 'local', model_id: 'omnivoice' },
+    batchStreaming: true,
+  })
+  try {
+    player.enqueue([
+      '首句。',
+      '第二批第一句先凑够一定长度。',
+      '第二批第二句正好接近四十字。',
+      '第三批等待缓冲回落再创建，避免后台超时清理。',
+    ], { final: true })
+    await new Promise(resolve => setTimeout(resolve, 40))
+    assert.deepEqual(started, ['首句。', '第二批第一句先凑够一定长度。第二批第二句正好接近四十字。'], 'must not create s3 while >10s of audio is already buffered')
+    assert.equal(scheduled, 1)
+    // Drain buffer below 5s so s2 can schedule its chunk even while s2 is not yet done.
+    clock = 8
+    await new Promise(resolve => setTimeout(resolve, 60))
+    assert.equal(scheduled, 2, 'local batch2 schedules arriving audio chunk immediately without waiting for done')
+    finishBatch2({ done: true })
+    await new Promise(resolve => setTimeout(resolve, 40))
+  } finally {
+    player.stop(); finishBatch2?.({ done: true })
+    globalThis.AudioContext = previous; Object.assign(speechOutputApi, original)
+  }
+})
+
+test('completedSpeechBatches splits long non-system replies for fast first sound while keeping system replies intact', () => {
+  const longReply = '好的，我先帮你看一下，' + '这是需要分段快速播报的一句完整内容。'.repeat(12)
+  assert.deepEqual(completedSpeechBatches(longReply, outputStatus.settings), [longReply])
+  const localBatches = completedSpeechBatches(longReply, { ...outputStatus.settings, mode: 'local', model_id: 'omnivoice' })
+  assert.ok(localBatches.length > 3)
+  assert.equal(localBatches[0], '好的，我先帮你看一下，这是需要分段快速播报的一句完整内容。')
+  assert.ok(localBatches.every(batch => batch.length <= 80 && batch.isWellFormed()))
+  assert.equal(localBatches.join(''), longReply)
+})
+
+test('takeSpeechSentences keeps complete sentences whole instead of splitting at an early comma', () => {
+  const paragraph = '好的，我先帮你看一下，目前各项测试都已经通过。接下来我把结果整理给你。'
+  assert.deepEqual(
+    takeSpeechSentences(paragraph, true, true, 80),
+    {
+      sentences: ['好的，我先帮你看一下，目前各项测试都已经通过。', '接下来我把结果整理给你。'],
+      rest: '',
+    },
+  )
+  // When streaming an incomplete sentence with no terminator yet, earlyOpening still allows comma start.
+  assert.deepEqual(
+    takeSpeechSentences('我已经核对了构建结果，接下来', false, true, 80),
+    { sentences: ['我已经核对了构建结果，'], rest: '接下来' },
+  )
+})
+
+test('local playback immediately prefetches the next complete sentence without waiting 350ms', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const original = { ...speechOutputApi }, started: string[] = []
+  let finishFirst!: (value: { done: boolean }) => void
+  speechOutputApi.start = async text => { started.push(text); return { id: String(started.length) } }
+  speechOutputApi.next = async id => id === '1' ? new Promise(resolve => { finishFirst = resolve }) : { done: true }
+  speechOutputApi.cancel = async () => {}
+  const player = new SpeechOutputPlayer({
+    settings: { ...outputStatus.settings, mode: 'local', model_id: 'omnivoice' },
+    batchStreaming: true,
+  })
+  try {
+    player.enqueue(['第一句已经完整到达并且开始播放。'])
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(started, ['第一句已经完整到达并且开始播放。'])
+    // A normal complete sentence (>=15 chars) arrives while first is playing: prefetch immediately without 350ms wait!
+    player.enqueue(['第二句也是完整的句子，应该立刻开始解析。'])
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(started, [
+      '第一句已经完整到达并且开始播放。',
+      '第二句也是完整的句子，应该立刻开始解析。',
+    ])
+  } finally {
+    player.stop(); finishFirst?.({ done: true })
+    await new Promise(resolve => setImmediate(resolve))
+    Object.assign(speechOutputApi, original)
+  }
+})
+
+test('dropCommentary finishes the audible commentary sentence, drops future commentary, and starts answer immediately', async () => {
+  const original = { ...speechOutputApi }, previous = globalThis.AudioContext
+  const started: string[] = [], stopped: string[] = [], scheduled: Array<{ text: string; start: number }> = []
+  let clock = 0, currentDecodedText = ''
+  class Context {
+    state = 'running'; destination = {}
+    get currentTime() { return clock }
+    resume() { return Promise.resolve() }
+    createBuffer() { return { duration: 4, sampleRate: 24000, getChannelData: () => new Float32Array(1) } }
+    createBufferSource() {
+      const label = currentDecodedText
+      const src = {
+        onended: null as (() => void) | null, playbackRate: { value: 1 }, connect() {}, disconnect() {},
+        start(when: number) { scheduled.push({ text: label, start: when }) },
+        stop() { stopped.push(label) },
+      }
+      return src
+    }
+    createGain() { return { gain: { value: 1, cancelScheduledValues() {}, setTargetAtTime() {} }, connect() {}, disconnect() {} } }
+  }
+  globalThis.AudioContext = Context as unknown as typeof AudioContext
+  const reads = new Set<string>(), texts = new Map<string, string>()
+  speechOutputApi.start = async text => { started.push(text); const id = `${started.length}`; texts.set(id, text); return { id } }
+  speechOutputApi.next = async id => {
+    if (reads.has(id)) return { done: true }
+    reads.add(id)
+    currentDecodedText = texts.get(id) ?? ''
+    return { done: false, audio: 'AAA=', format: 'pcm', sample_rate: 24000 }
+  }
+  speechOutputApi.cancel = async () => {}
+  const player = new SpeechOutputPlayer({
+    settings: { ...outputStatus.settings, mode: 'local', model_id: 'omnivoice' },
+    batchStreaming: true,
+  })
+  try {
+    player.enqueue(['小正文第一句。', '小正文第二句。', '小正文第三句。'], { kind: 'commentary' })
+    await new Promise(resolve => setTimeout(resolve, 25))
+    // C1 is playing at [0.03s..4.03s], C2 was pre-scheduled at [4.03s..8.03s].
+    clock = 1.0
+    player.dropCommentary()
+    player.enqueue(['大正文第一句立刻接上。'], { final: true, kind: 'answer' })
+    await new Promise(resolve => setTimeout(resolve, 25))
+    assert.ok(!stopped.includes('小正文第一句。'), 'currently audible commentary sentence must keep playing')
+    assert.ok(stopped.includes('小正文第二句。'), 'unplayed future commentary audio must be cancelled')
+    assert.ok(!scheduled.some(row => row.text === '小正文第三句。'), 'queued commentary must never play after answer arrives')
+    const answerSpan = scheduled.find(row => row.text === '大正文第一句立刻接上。')
+    assert.ok(answerSpan, 'answer sentence must be synthesized and scheduled immediately')
+    assert.ok(Math.abs(answerSpan!.start - 4.03) < 0.1, `answer should follow right after C1 ends (~4.03s), got ${answerSpan!.start}`)
+  } finally {
+    player.stop(); globalThis.AudioContext = previous; Object.assign(speechOutputApi, original)
+  }
+})

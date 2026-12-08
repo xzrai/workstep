@@ -62,14 +62,20 @@ class RuntimeFakeEngine(AcpEngineBase):
 @pytest.mark.anyio
 @pytest.mark.parametrize("has_parent", [False, True])
 @pytest.mark.parametrize("configured_provider", ["provider-selected", ""])
-async def test_explicit_reset_rebinds_nondefault_provider_and_reinjects_context(tmp_path, monkeypatch, has_parent, configured_provider):
+@pytest.mark.parametrize("transport", ["system", "developer", "body"])
+async def test_explicit_reset_rebinds_nondefault_provider_and_reinjects_context(
+    tmp_path, monkeypatch, has_parent, configured_provider, transport, record_property,
+):
     import main
     import api.task as task_api
+    from services.prompt import SYSTEM_PROMPT, step_worktrees_prompt_path
+
     calls = []
     resolving = threading.Event()
 
     class Engine(RuntimeFakeEngine):
         ENGINE_ID = "reset-provider-test"
+        SYSTEM_PROMPT_MODE = transport
         supports_resume = True
 
         def resolve_provider_id(self, provider_id=None):
@@ -78,7 +84,7 @@ async def test_explicit_reset_rebinds_nondefault_provider_and_reinjects_context(
             return provider_id or "provider-default"
 
         async def spawn(self, prompt, cwd, **kwargs):
-            calls.append((prompt, kwargs.get("session_id")))
+            calls.append((prompt, kwargs.get("session_id"), kwargs.get("system_prompt")))
             yield InternalEvent(type="session_started", data={"session_id": "new-reset-session"})
             yield InternalEvent(type="agent_message_chunk", data={"content": {"text": "reset-complete"}})
 
@@ -148,10 +154,28 @@ async def test_explicit_reset_rebinds_nondefault_provider_and_reinjects_context(
                 assert state.status == "passed", state.error
                 assert state.session_id == "new-reset-session"
                 assert state.session_provider == (configured_provider or "provider-default")
-                assert calls[0][1] is None
-                assert "StageToken=stage-value" in calls[0][0]
-                assert "TaskToken=task-value" in calls[0][0]
-                assert "workstep_context_handoff" not in calls[0][0]
+                [(body, session_id, system_prompt)] = calls
+                workspace_path = step_worktrees_prompt_path(task, project.workstep_dir / "artifacts")
+                expected_instruction = (
+                    f"{SYSTEM_PROMPT}\n\n<task_git_workspace>\n"
+                    f"Workspace directory: {workspace_path}.\n</task_git_workspace>\n"
+                )
+                record_property("engine_transport", transport)
+                record_property("engine_session_id", str(session_id))
+                if transport == "body":
+                    record_property("engine_prompt_prefix", body[:len(expected_instruction)])
+                    assert system_prompt is None
+                    assert body.startswith(expected_instruction)
+                else:
+                    record_property("engine_system_prompt", system_prompt or "")
+                    assert system_prompt == expected_instruction
+                    assert SYSTEM_PROMPT not in body
+                assert session_id is None
+                assert "StageToken=stage-value" in body
+                assert "TaskToken=task-value" in body
+                assert "Reset the conversation" in body
+                assert "workstep_context_handoff" not in body
+
                 def later_handoff(_project):
                     from services.step_execution_config import prepare_execution_handoff
                     current_task = Task.get_by_id(task.id)

@@ -8,6 +8,16 @@ Antigravity（`antigravity`）通过同一“安装与版本”面板安装官�
 
 原生版本来源是[官方安装器](https://antigravity.google/docs/getting-started/)使用的平台发布清单，平台覆盖 macOS／Windows／Linux 的 x64 与 arm64（Linux 含 musl）。官方下载仅提供当前版本清单，因此版本列表显示当前官方版本和 WorkStep 已记录的同平台确切版本，不虚构完整历史目录。操作记录保存不可变下载地址、大小和 SHA-512，供重试与回退；接管前的外部安装若没有相应清单，不声明可回退。下载复用 `ResourceDownload` 断点续传和真实字节进度；校验通过后只提取已知普通可执行文件，在托管目录内暂存并验证版本，再原子替换。失败保留原程序，不随桌面包或镜像预装。
 
+## Grok Build 本机接入
+
+按 [Grok Build 官方说明](https://docs.grok.com/build/overview)安装 CLI，在运行 WorkStep daemon 的同一系统账号下执行 `grok login`。进入 WorkStep 的「设置 → 执行引擎」，重新扫描并测试 Grok Build。如果后台找不到命令，在引擎设置指定完整可执行文件路径。解析顺序为 WorkStep 指定路径、`GROK_BIN`、PATH、`$GROK_HOME/bin`（默认 `~/.grok/bin`）、`~/.local/bin`。
+
+CLI 自行保存登录凭据。WorkStep 对统一版沿用 CLI 登录，对在 ACP 握手中声明 `cached_token` 的旧版使用该方式认证。安装与更新由官方 CLI 管理。容器环境需在容器内安装和登录。
+
+展开 Grok Build 可以设置默认权限模式和沙箱。配置留空时使用 CLI 默认值。聊天和步骤可覆盖权限模式，沙箱由引擎设置统一管理。
+
+兼容版 CLI `1.0.106` 已用 Google 账号授权，在 WorkStep 中验证连接、真实回复、手动放行与取消，以及 macOS 只读沙箱拦截写入。原生 ACP 接受 `--deny` 参数后仍执行了匹配命令。WorkStep 会拒绝保存或使用非空工具规则，已有值可在设置中清空。统一版 `2.0.15` 的认证与工具规则效果仍待验证。
+
 ## Tau 的内置适配与按需安装
 
 Tau 的适配代码随 WorkStep 提供，但官方 `tau-ai` SDK 及其依赖不随 daemon／桌面包预装，也不加入应用的 `pyproject.toml` 或 `uv.lock`。未安装时仍可在设置 → 执行引擎看到 Tau；由用户打开“安装与版本”、选择版本并确认后才下载到可写的 Python 引擎运行时目录。列表扫描和应用启动不触发安装。需要 Python 3.12 或更新版本；当前适配已验证 SDK 0.4.12。包仓库的可选版本不等于全部经过兼容性验证。

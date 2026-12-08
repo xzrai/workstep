@@ -642,6 +642,10 @@ export function isTaskNotStarted(steps: TaskStepStartState[]): boolean {
   )
 }
 
+export function canStartUnstartedTask(task: { status: string; archived?: boolean; steps?: TaskStepStartState[] }): boolean {
+  return !task.archived && !['running', 'queued'].includes(task.status) && isTaskNotStarted(task.steps ?? [])
+}
+
 export function resolveStepDisplayStatus(
   status: string,
   previousStatus?: string | null,

@@ -60,6 +60,54 @@ async def test_builtin_configuration_can_be_saved_without_custom_proxy(monkeypat
         await engine.save_config_values({'read_timeout': 0})
 
 
+@pytest.mark.parametrize("change_after_test", [False, True])
+async def test_tau_settings_replace_a_disabled_legacy_provider_and_save_model(monkeypatch, change_after_test):
+    from api import engine as api
+    from engines.core.base import EngineTestResult
+    from engines.tau import TauEngine
+    from services import engine_actions
+    from services.config import config_store
+
+    config_store.set("providers", [
+        {"id": "legacy", "name": "Old", "enabled": False},
+        {"id": "local-ai", "name": "LOCAL AI"},
+    ])
+    config_store.set("custom_engine_config", {"tau": {"provider_id": "legacy"}})
+    config_store.set_engine_default_model("tau", "old-model")
+    config_store.set_engine_verified("tau", True)
+    monkeypatch.setattr(api, "list_all_engines", lambda: {"tau": TauEngine})
+    monkeypatch.setattr(api, "require_catalog_project", lambda _: None)
+    monkeypatch.setattr(api, "refresh_registry", lambda: None)
+    monkeypatch.setattr(api, "_engine_info", lambda _: {})
+    monkeypatch.setattr(engine_actions, "refresh_registry", lambda: None)
+    monkeypatch.setattr(engine_actions, "create_engine", lambda _: TauEngine())
+
+    async def connect(self, *, model, config_overrides, **kwargs):
+        assert self.resolve_provider_id() == "local-ai"
+        assert model == "local-model"
+        assert config_overrides["read_timeout"] == "120"
+        return EngineTestResult(True, "ok", 1)
+
+    monkeypatch.setattr(TauEngine, "test_connection", connect)
+    values = {"provider_id": "local-ai", "read_timeout": "120"}
+    tested = await api.test_engine(api.EngineTestRequest(engine_id="tau", values=values, model="local-model"))
+    assert tested["success"]
+    assert TauEngine().resolve_provider_id() == "legacy"
+    assert config_store.get_engine_default_model("tau") == "old-model"
+
+    if change_after_test:
+        values["read_timeout"] = "180"
+    response = await api.set_engine_config("tau", api.EngineConfigSaveRequest(
+        values=values, model="local-model",
+    ))
+    assert response["saved"]
+    assert response["values"]["provider_id"] == "local-ai"
+    assert config_store.get_engine_default_model("tau") == "local-model"
+    config_store.invalidate()
+    assert TauEngine().resolve_provider_id() == "local-ai"
+    assert config_store.is_engine_verified("tau") is not change_after_test
+
+
 def test_tau_is_not_a_shipped_python_dependency():
     import tomllib
     daemon = Path(__file__).parents[1]

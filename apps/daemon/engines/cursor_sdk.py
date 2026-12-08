@@ -100,10 +100,15 @@ class CursorSdkEngine(AcpEngineBase):
     def _api_key(self) -> str:
         return str(config_store.get("cursor_sdk_api_key", "") or os.environ.get("CURSOR_API_KEY", ""))
 
-    def _account_key(self, provider_id=None, provider=None):
+    def _account_key(self, provider_id=None, provider=None, config_overrides=None):
         if provider is None:
             provider = self._resolve_provider_config(provider_id)
-        return str(provider.get('api_key') or '') if provider is not None else self._api_key()
+        if provider is not None:
+            return str(provider.get("api_key") or "")
+        overrides = config_overrides or {}
+        if "api_key" in (overrides.get("__workstep_clear_keys__") or ()):
+            return os.environ.get("CURSOR_API_KEY", "")
+        return str(overrides.get("api_key") or "").strip() or self._api_key()
 
     def get_config_values(self) -> dict:
         return {"api_key": ""}
@@ -209,7 +214,9 @@ class CursorSdkEngine(AcpEngineBase):
     ) -> AsyncIterator[InternalEvent]:
         self.require_native_credentials_allowed()
         prompt = await asyncio.to_thread(render_image_prompt, prompt, images)
-        api_key = await asyncio.to_thread(self._account_key, (config_overrides or {}).get('provider_id'))
+        api_key = await asyncio.to_thread(
+            self._account_key, (config_overrides or {}).get("provider_id"), config_overrides=config_overrides,
+        )
         if not api_key:
             yield InternalEvent(
                 "done",
@@ -383,6 +390,8 @@ class CursorSdkEngine(AcpEngineBase):
     async def test_connection(self, cwd="", timeout_seconds=30, config_overrides=None, model=None):
         from engines.core.base import EngineTestResult
 
+        if model is not None:
+            return await super().test_connection(cwd, timeout_seconds, config_overrides, model)
         started = time.monotonic()
         if not await asyncio.to_thread(self.is_installed):
             return EngineTestResult(False, "cursor-sdk is not installed", 0)

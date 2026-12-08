@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { chatSessionApi, type WorkflowGenHistoryMessage } from '../../api/client'
 import { roundtableApi, type RoundtableMessage, type RoundtableSnapshot } from '../../api/roundtable'
 import { createAssistantStore, type AssistantChatEvent, type AssistantChatMessage } from '../../stores/assistantStore'
+import { getMessageHistoryPageSize, loadMessageHistoryPageSize } from '../../stores/userSettingsStore'
 
 export const ROUNDTABLE_CHANNEL = 'roundtable'
 export const ROUNDTABLE_CHANGED = 'roundtable.changed'
@@ -23,9 +24,6 @@ export function handleRoundtableEvent(event: AssistantChatEvent & { project_id?:
     useRoundtableMessages.getState().handleWsEvent(event)
   }
 }
-
-const SNAPSHOT_HISTORY_SIZE = 300
-const HISTORY_PAGE_SIZE = 50
 
 const statuses: Record<string, AssistantChatMessage['status']> = {
   running: 'running', failed: 'error', error: 'error', stopped: 'stopped', interrupted: 'stopped',
@@ -71,12 +69,13 @@ export function useRoundtable(projectId: string, sessionId: string, refreshSideb
     }
     history.current = {
       older: async (beforePrepend) => {
-        if (!active || !latest || contiguous.size < SNAPSHOT_HISTORY_SIZE || paging || !hasOlder) return
+        if (!active || !latest || paging || !hasOlder) return
         paging = true
         try {
-          const detail = await chatSessionApi.get(sessionId, projectId, HISTORY_PAGE_SIZE, contiguous.size)
+          const pageSize = getMessageHistoryPageSize()
+          const detail = await chatSessionApi.get(sessionId, projectId, pageSize, contiguous.size)
           if (!active) return
-          hasOlder = detail.messages.length === HISTORY_PAGE_SIZE
+          hasOlder = detail.messages.length === pageSize
           const next = detail.messages.filter(message => !contiguous.has(message.id))
           next.forEach(message => contiguous.add(message.id))
           if (next.length) {
@@ -111,9 +110,12 @@ export function useRoundtable(projectId: string, sessionId: string, refreshSideb
           requested = false
           try {
             const unchanged = useRoundtableMessages.getState().sessions[sessionId]?.messages
+            await loadMessageHistoryPageSize()
+            if (!active) return
             const current = await roundtableApi.get(sessionId, projectId)
             if (!active || requested) continue
             const messages = current.messages.map(normalizeRoundtableMessage)
+            if (!latest) hasOlder = current.has_older_messages ?? current.messages.length === getMessageHistoryPageSize()
             for (const message of messages) contiguous.add(message.id)
             const persisted = new Set(messages.map(message => message.id))
             for (const live of current.active_messages ?? (current.active_message ? [current.active_message] : [])) {

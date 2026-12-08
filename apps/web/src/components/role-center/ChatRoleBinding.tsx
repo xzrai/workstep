@@ -41,13 +41,13 @@ export default function ChatRoleBinding({ projectId, sessionId, running, enabled
       return false
     } finally { if (mounted.current) setSaving(false) }
   }
-  if (!enabled || state.supported === false) return children(undefined)
+  const active = enabled && state.supported !== false
   return <>
-    {children({ name: state.name, missing: state.missing, loading: loading || saving,
+    {children(active ? { name: state.name, missing: state.missing, loading: loading || saving,
       disabled: running || loading || saving, error: open ? '' : error,
       onOpen: () => { if (!running && !loading && !saving) setOpen(true) },
-      onRemove: () => { void save(null) }, onRetry: () => setRetry(value => value + 1) })}
-    {open && <RoleAssetPicker binding={state.binding} busy={saving || running} error={error}
+      onRemove: () => { void save(null) }, onRetry: () => setRetry(value => value + 1) } : undefined)}
+    {active && open && <RoleAssetPicker binding={state.binding} busy={saving || running} error={error}
       onSelect={save} onClose={() => { if (!saving) { setOpen(false); setError('') } }} />}
   </>
 }

@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 
 /**
  * Lightweight main-process foreground service that keeps the active WebView + native UDP P2P
@@ -30,11 +31,13 @@ public final class P2pKeepAliveService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable autoStop = () -> {
         if (coordinator.onStopRequested()) {
+            releaseWakeLock();
             CrashReports.log(P2pKeepAliveService.this, "网页主进程", "短时后台保活到期自动停止", null);
             stopSelf();
         }
     };
     private boolean foregroundReady;
+    private PowerManager.WakeLock wakeLock;
 
     static void requestStart(Context context, long timeoutMs) {
         Intent intent = new Intent(context, P2pKeepAliveService.class);
@@ -59,7 +62,31 @@ public final class P2pKeepAliveService extends Service {
 
     private void stopNow() {
         handler.removeCallbacks(autoStop);
+        releaseWakeLock();
         stopSelf();
+    }
+
+    private void acquireWakeLock(long timeoutMs) {
+        try {
+            if (wakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm == null) return;
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WorkStep:P2pKeepAlive");
+                wakeLock.setReferenceCounted(false);
+            }
+            wakeLock.acquire(P2pKeepAlivePolicy.wakeLockTimeoutMs(timeoutMs));
+        } catch (RuntimeException error) {
+            android.util.Log.w("WorkStep", "Cannot acquire P2P keepalive wake lock", error);
+        }
+    }
+
+    private void releaseWakeLock() {
+        PowerManager.WakeLock lock = wakeLock;
+        if (lock == null) return;
+        try {
+            if (lock.isHeld()) lock.release();
+        } catch (RuntimeException ignored) {
+        }
     }
 
     private boolean ensureForeground() {
@@ -111,6 +138,7 @@ public final class P2pKeepAliveService extends Service {
         }
         long timeoutMs = P2pKeepAlivePolicy.resolveTimeoutMs(
                 intent.getLongExtra(EXTRA_TIMEOUT_MS, P2pKeepAlivePolicy.DEFAULT_TIMEOUT_MS));
+        acquireWakeLock(timeoutMs);
         handler.removeCallbacks(autoStop);
         handler.postDelayed(autoStop, timeoutMs);
         CrashReports.log(this, "网页主进程", "短时后台保活已启动；时长=" + (timeoutMs / 1000L) + "秒", null);
@@ -120,6 +148,7 @@ public final class P2pKeepAliveService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(autoStop);
+        releaseWakeLock();
         if (activeInstance == this) {
             activeInstance = null;
         }

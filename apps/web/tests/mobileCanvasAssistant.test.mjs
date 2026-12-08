@@ -117,16 +117,17 @@ test('mobile task and chat menus open the project directory browser', () => {
   assert.match(taskSheet, /<MobileOpenLocationButton/)
   assert.match(taskSheet, /setShowMobileDirectoryBrowser\(true\)/)
   assert.match(taskListSource, /<ProjectDirectoryBrowserDialog[\s\S]*?projectId=\{activeProject\.id\}/)
+  assert.match(taskListSource, /<ProjectDirectoryBrowserDialog[^>]*displayPath=\{activeProject\.path\}/)
 
   const sheetStart = chatPageSource.indexOf('<MobileSheet\n        open={mobileMenuOpen}')
   const sheet = chatPageSource.slice(sheetStart, chatPageSource.indexOf('</MobileSheet>', sheetStart))
   assert.ok(sheetStart >= 0)
   assert.match(sheet, /<MobileOpenLocationButton/)
   assert.match(sheet, /setShowMobileDirectoryBrowser\(true\)/)
-  assert.match(chatPageSource, /<ProjectDirectoryBrowserDialog[\s\S]*?projectId=\{activeProject\.id\}/)
+  assert.match(chatPageSource, /<ConversationDirectoryDialog\s+project=\{activeProject\}/)
   assert.match(mobileOpenLocationSource, /t\('taskList\.openLocation'\)/)
-  assert.match(sheet, /<ProjectGitButton project=\{activeProject\}/)
-  assert.ok(sheet.indexOf('<ProjectGitButton') < sheet.indexOf("t('taskList.settings')"))
+  assert.match(sheet, /<ConversationWorktreeActions key=\{sessionId\} project=\{activeProject\}/)
+  assert.ok(sheet.indexOf('<ConversationWorktreeActions') < sheet.indexOf("t('taskList.settings')"))
 })
 
 test('mobile workflow toolbar wraps controls without horizontal scrolling', () => {

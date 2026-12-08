@@ -11,18 +11,20 @@ import { useManagedMode } from '../hooks/useManagedMode'
 import MobileSheet from '../components/MobileSheet'
 import MobileTaskRow from '../components/MobileTaskRow'
 import MobileTaskSelection from '../components/MobileTaskSelection'
-import { isTaskNotStarted } from './taskDetailChat'
+import { canStartUnstartedTask } from './taskDetailChat'
 import StatusBadge from '../components/StatusBadge'
 import Icon from '../components/Icon'
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTaskStore, selectWorkflowTasks } from '../stores/taskStore'
+import { useShallow } from 'zustand/react/shallow'
 import { useProjectStore } from '../stores/projectStore'
 import { setDetailTaskIds } from '../hooks/useWebSocket'
 import { scheduleApi } from '../api/client'
 import TaskDetail from './TaskDetail'
+import TaskDetailFirstFrame from '../components/TaskDetailFirstFrame'
 import Button from '../components/Button'
-import ConfirmDialog from '../components/ConfirmDialog'
+import { TaskStartConfirmation } from '../components/TaskStartControls'
 import DeleteTaskConfirmation from '../components/DeleteTaskConfirmation'
 import EmptyState from '../components/EmptyState'
 import OpenLocationButton from '../components/OpenLocationButton'
@@ -93,7 +95,13 @@ export default function TaskList() {
   const {
     tasks, loading, listError, listQuery, fetchTasks, runTask, deleteTask, archiveTask,
     unarchiveTask, setActiveTask,
-  } = useTaskStore()
+  } = useTaskStore(useShallow(({
+    tasks, loading, listError, listQuery, fetchTasks, runTask, deleteTask, archiveTask,
+    unarchiveTask, setActiveTask,
+  }) => ({
+    tasks, loading, listError, listQuery, fetchTasks, runTask, deleteTask, archiveTask,
+    unarchiveTask, setActiveTask,
+  })))
   const activeProject = useProjectStore((s) => s.activeProject)
   const { can, bound, canEdit, canCreateTask, canOpenSettings } = useGatewayProjectPermissions(activeProject?.id)
   const activeWorkflowId = useProjectStore((s) => s.activeWorkflowId)
@@ -106,8 +114,8 @@ export default function TaskList() {
     if (!canCreateTask) return
     setCreateRequest({ stepKey, id: ++createRequestId.current })
   }
-  const { taskId: selectedTaskId, openTask, closeTask } = useTaskRoute()
   const compact = useCompactLayout()
+  const { taskId: selectedTaskId, openTask, closeTask } = useTaskRoute(compact)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [showMobileDirectoryBrowser, setShowMobileDirectoryBrowser] = useState(false)
   const [mobileStep, setMobileStep] = useState('')
@@ -137,7 +145,7 @@ export default function TaskList() {
   const [dragId, setDragId] = useState<string | null>(null)
   const [copiedWorkflowId, setCopiedWorkflowId] = useState(false)
   const [showSettingsPanel, setShowSettingsPanel] = useState(false)
-  const [directoryNotice, setDirectoryNotice] = useState('')
+  const [taskActionError, setTaskActionError] = useState('')
   // Local lane override for unstarted cards moved manually in the board.
   const [cardLanes, setCardLanes] = useState<Record<string, string>>({})
   // Preserve existing preferences while adding the aggregate status view.
@@ -289,10 +297,10 @@ export default function TaskList() {
       await runTask(taskId, '', activeProject.id)
       await fetchTasks(activeProject.id, activeWorkflowId)
     } catch (error) {
-      setDirectoryNotice(
+      setTaskActionError(
         t('taskList.startFailed', { error: error instanceof Error ? error.message : t('common.unknownError') })
       )
-      setTimeout(() => setDirectoryNotice(''), 3000)
+      setTimeout(() => setTaskActionError(''), 3000)
     } finally {
       setStartingTaskId(null)
     }
@@ -306,7 +314,7 @@ export default function TaskList() {
       setCardLanes((prev) => { const next = { ...prev }; delete next[confirmDeleteTaskId]; return next })
       setConfirmDeleteTaskId(null)
     } catch (error) {
-      setDirectoryNotice(t('taskList.bulkDeleteFailed', { error: error instanceof Error ? error.message : t('common.unknownError') }))
+      setTaskActionError(t('taskList.bulkDeleteFailed', { error: error instanceof Error ? error.message : t('common.unknownError') }))
     } finally { setDeletingTask(false) }
   }
 
@@ -315,10 +323,10 @@ export default function TaskList() {
     try {
       await unarchiveTask(taskId, activeProject.id)
     } catch (error) {
-      setDirectoryNotice(
+      setTaskActionError(
         t('taskList.restoreFailed', { error: error instanceof Error ? error.message : t('common.unknownError') })
       )
-      setTimeout(() => setDirectoryNotice(''), 3000)
+      setTimeout(() => setTaskActionError(''), 3000)
     }
   }
 
@@ -410,7 +418,7 @@ export default function TaskList() {
         <ProjectDirectoryBrowserDialog
           projectId={activeProject.id}
           title={activeProject.name}
-          displayPath={t('browser.projectRoot')}
+          displayPath={activeProject.path}
           onClose={() => setShowMobileDirectoryBrowser(false)}
         />
       )}
@@ -461,18 +469,6 @@ export default function TaskList() {
           </button>
         )}
         <div style={{ flex: 1 }} />
-        {directoryNotice && (
-          <span
-            role="status"
-            style={{
-              maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap', color: 'var(--meta)', fontSize: 'calc(13px * var(--font-scale))',
-            }}
-            title={directoryNotice}
-          >
-            {directoryNotice}
-          </span>
-        )}
         {managedMode !== true && activeProject && activeProject.type !== 'remote' && (
           <Button
             variant="ghost"
@@ -530,8 +526,6 @@ export default function TaskList() {
         {can('file.read') && <OpenLocationButton
           activeProject={activeProject}
           t={t}
-          showInlineNotice={false}
-          onNoticeChange={setDirectoryNotice}
         />}
         <ProjectGitButton project={activeProject} />
         {canOpenSettings && <Button
@@ -571,19 +565,20 @@ export default function TaskList() {
         onArchiveTask={(id, clean) => archiveTask(id, activeProject!.id, clean)}
         onRestoreTask={id => unarchiveTask(id, activeProject!.id)}
         onDeleteTask={(id, clean) => deleteTask(id, activeProject!.id, clean)}
-        onError={setDirectoryNotice}>
+        onError={setTaskActionError}>
         {selection => <TaskBoardMotion className="mobile-task-list"
         scope={motionScope && JSON.stringify([motionScope, mobileStep])}
         layout={JSON.stringify([mobileTasks.map(task => task.id)])}>
-        {directoryNotice && <p className="mobile-task-notice" role="status">{directoryNotice}</p>}
+        {taskActionError && <p className="mobile-task-notice" role="status">{taskActionError}</p>}
         {loading && <div role="status">{t('common.loading')}</div>}
         {!loading && mobileTasks.length === 0 && <p className="mobile-empty">{t('mobile.emptyTasks')}</p>}
         {mobileTasks.map(task => <MobileTaskRow key={task.id} title={task.title} status={task.status} archived={showArchived}
           projectId={activeProject?.id} taskId={task.id} readOnly={!canEdit}
           selectionMode={selection.active} selected={selection.selectedIds.includes(task.id)}
+          current={task.id === selectedTaskId}
           selectionDisabled={selection.disabled || hasActiveTaskExecution(task)}
           onSelect={() => selection.select(task.id)}
-          canStart={can('task.run') && isTaskNotStarted(task.steps || [])}
+          canStart={can('task.run') && canStartUnstartedTask(task)}
           starting={startingTaskId === task.id} onStart={() => setConfirmStartTaskId(task.id)}
           canArchive={can('task.archive') && !hasActiveTaskExecution(task)} canDelete={can('task.delete') && !hasActiveTaskExecution(task)}
           onOpen={() => handleSelectTask(task.id)}
@@ -595,8 +590,9 @@ export default function TaskList() {
         </MobileTaskRow>)}
       </TaskBoardMotion>}
       </MobileTaskSelection>}
-      <TaskBoardMotion className={`desktop-task-board ${boardView === 'table' ? 'task-board-table' : 'task-board-lanes'}`}
-        scope={!compact && boardView !== 'table' && motionScope ? JSON.stringify([motionScope, boardView, boardLanes.map(lane => lane.key)]) : null}
+      {!compact && taskActionError && <p role="alert" className="task-board-load-error">{taskActionError}</p>}
+      {!compact && <TaskBoardMotion className={`desktop-task-board ${boardView === 'table' ? 'task-board-table' : 'task-board-lanes'}`}
+        scope={boardView !== 'table' && motionScope ? JSON.stringify([motionScope, boardView, boardLanes.map(lane => lane.key)]) : null}
         layout={JSON.stringify(boardLanes.map(lane => (boardTasksByLane[lane.key] || []).map(task => task.id)))}>
         {loading && (
           <div className="task-board-loading">
@@ -687,12 +683,12 @@ export default function TaskList() {
             onArchiveTask={(taskId, deleteWorkspace) => archiveTask(taskId, activeProject.id, deleteWorkspace)}
             onDeleteTask={(taskId, deleteWorkspace) => deleteTask(taskId, activeProject.id, deleteWorkspace)}
             onError={(message) => {
-              setDirectoryNotice(message)
-              setTimeout(() => setDirectoryNotice(''), 3000)
+              setTaskActionError(message)
+              setTimeout(() => setTaskActionError(''), 3000)
             }}
           />
         )}
-      </TaskBoardMotion>
+      </TaskBoardMotion>}
 
       {canCreateTask && createRequest && activeProject && (
         <TaskCreatePanel
@@ -759,21 +755,17 @@ export default function TaskList() {
             onClick={closeTask}
             style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.2)', zIndex: 999 }}
           />
-          <TaskDetail
-            taskId={selectedTaskId}
-            onClose={closeTask}
-          />
+          <TaskDetailFirstFrame key={compact ? JSON.stringify([searchParams.get('project') || activeProject?.name, selectedTaskId]) : undefined}
+            enabled={compact} waitingForRoute={searchParams.get('task') !== selectedTaskId}
+            title={tasks.find(task => task.id === selectedTaskId)?.title} onClose={closeTask}>
+            <TaskDetail taskId={selectedTaskId} onClose={closeTask} prioritizeHistory={compact} />
+          </TaskDetailFirstFrame>
         </>
       )}
 
-      {/* ── Delete confirm dialog ── */}
-      <ConfirmDialog
+      <TaskStartConfirmation
         open={confirmStartTaskId !== null}
-        title={t('taskList.startTask')}
-        message={t('taskList.startTaskMessage', {
-          title: tasks.find((task) => task.id === confirmStartTaskId)?.title || t('taskList.thatTask'),
-        })}
-        confirmText={t('taskList.start')}
+        title={tasks.find((task) => task.id === confirmStartTaskId)?.title}
         onConfirm={handleStartConfirm}
         onCancel={() => setConfirmStartTaskId(null)}
       />

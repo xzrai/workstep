@@ -136,9 +136,11 @@ class TauEngine(AcpEngineBase):
             current = self.get_config_values()
             fields = {field.key: field for field in self.config_schema()}
             for key, value in values.items():
-                if key not in fields or key == 'provider_id':
-                    continue  # Provider selection is persisted by the shared configuration API.
-                if key == 'permission_mode':
+                if key not in fields:
+                    continue
+                if key == 'provider_id':
+                    value = str(value or '').strip()
+                elif key == 'permission_mode':
                     if value not in {'ask', 'allow', 'deny'}:
                         raise ValueError('Invalid permission mode')
                 else:

@@ -1,11 +1,14 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
+import { useUserSettingsStore } from '../src/stores/userSettingsStore'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import ArchivedChatPreview, { loadArchivedExchange } from '../src/components/ArchivedChatPreview'
 import { chatSessionApi, type WorkflowGenHistoryMessage } from '../src/api/client'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
+
+beforeEach(() => useUserSettingsStore.setState({ loaded: true, loading: false, messageHistoryPageSize: 20 }))
 
 const message = (id: string, role: 'user' | 'assistant'): WorkflowGenHistoryMessage => ({
   id, role, content: id, status: 'succeeded',
@@ -14,22 +17,26 @@ const detail = (messages: WorkflowGenHistoryMessage[]) => ({
   id: 's', title: 's', project_id: 'p', workflow_id: '', engine: 'codex', message_count: 52, messages,
 })
 
-test('archive preview finds the last question across history pages and cancels further reads', async () => {
+for (const size of [20, 40]) test(`archive preview pages by shared size ${size} and respects changes and cancellation`, async () => {
+  useUserSettingsStore.setState({ messageHistoryPageSize: size })
   const original = chatSessionApi.get
   const offsets: number[] = []
+  const limits: number[] = []
   let cancelled = false
   chatSessionApi.get = async (_id, _project, limit, offset) => {
-    assert.equal(limit, 50)
+    limits.push(limit!)
     offsets.push(offset!)
+    if (offset === 0) useUserSettingsStore.setState({ messageHistoryPageSize: 3 })
     return detail(offset === 0
-      ? Array.from({ length: 50 }, (_, i) => message(`reply-${i}`, 'assistant'))
+      ? Array.from({ length: size }, (_, i) => message(`reply-${i}`, 'assistant'))
       : [message('previous-reply', 'assistant'), message('question', 'user')])
   }
   try {
     const result = await loadArchivedExchange('p', 's', () => cancelled)
-    assert.deepEqual(offsets, [0, 50])
+    assert.deepEqual(offsets, [0, size])
+    assert.deepEqual(limits, [size, 3])
     assert.equal(result[0].content, 'question')
-    assert.equal(result.length, 51)
+    assert.equal(result.length, size + 1)
     chatSessionApi.get = async () => { cancelled = true; return detail([message('late', 'user')]) }
     assert.deepEqual(await loadArchivedExchange('p', 's', () => cancelled), [])
     cancelled = false

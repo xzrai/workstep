@@ -7,6 +7,7 @@ import { isLocalMarkdownImage, resolveMarkdownImageSrc } from '../utils/markdown
 import { convertVisualizeMarkers } from '../utils/markdownVisualize'
 import { convertFileCitations } from '../utils/markdownFileCitation'
 import { classifyProjectFileLink, resolveMarkdownReference, type ProjectFileLink } from '../utils/markdownFilePreview'
+import { resolveConversationFilePath, useConversationWorktreePath } from '../contexts/ConversationFileContext'
 import { useI18n } from '../i18n'
 import MermaidBlock, { MarkdownStreamingContext } from './MermaidBlock'
 import { useMarkdownUrlResolver, useTaskFilePreview } from '../contexts/MarkdownAssetUrlContext'
@@ -161,6 +162,7 @@ function MarkdownContent({
   )))
   const markdownUrlResolver = useMarkdownUrlResolver()
   const taskFilePreview = useTaskFilePreview()
+  const worktreePath = useConversationWorktreePath(projectId)
   // Structured results are literal data. Parsing their source-id arrays and
   // punctuation as GFM links/emphasis is expensive and changes string values.
   const structured = !editableText && !plainText && /^\s*(?:<json>\s*)?(?:\{\s*"|\[\s*\{)/.test(content)
@@ -182,6 +184,13 @@ function MarkdownContent({
   const renderImage = useCallback((src: string | undefined, alt: string) => {
     if (!src) return null
     src = resolveMarkdownReference(src, documentPath)
+    if (worktreePath && !documentPath && !markdownUrlResolver) {
+      const file = classifyProjectFileLink(src, projectId)
+      if (file) {
+        const path = resolveConversationFilePath(file.path, worktreePath)
+        if (path !== file.path) src = path.split('/').map(encodeURIComponent).join('/')
+      }
+    }
     if (isLocalMarkdownImage(src) && !projectId) {
       return <span className="markdown-local-image">{alt && `${alt}：`}<code>{src}</code>（{t('md.localImageHint')}）</span>
     }
@@ -201,7 +210,7 @@ function MarkdownContent({
         <DirectImage src={resolved} alt={alt} />
       </button>
     )
-  }, [documentPath, markdownUrlResolver, onImageClick, projectId, t])
+  }, [documentPath, markdownUrlResolver, onImageClick, projectId, t, worktreePath])
 
   const renderLink = useCallback((href: string | undefined, label: React.ReactNode, title?: string) => {
     const task = parseTaskDetailLink(href)

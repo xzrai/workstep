@@ -126,6 +126,10 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
         """Return the command to spawn the ACP agent process."""
         return self.COMMAND
 
+    def get_turn_command(self, config_overrides: dict | None, plan_mode: bool | None) -> list[str]:
+        """Resolve startup arguments for this turn before leasing a process."""
+        return self.get_command()
+
     def get_permission_mode(self) -> str | None:
         return None
 
@@ -908,7 +912,7 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             return (
                 provider_runtime,
                 self.project_skill_env(cwd),
-                self.get_command(),
+                self.get_turn_command(config_overrides, plan_mode),
                 self.get_permission_mode(),
             )
 
@@ -1094,10 +1098,10 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             ):
                 if event.type == "agent_message_chunk":
                     content = event.data.get("content") or {}
-                    text_parts.append(str(content.get("text", "")))
+                    text_parts.append(str(content.get("text", event.data.get("text", ""))))
                 elif event.type == "status" and event.data.get("status") == "done":
                     completed = True
-                elif event.type == "error":
+                elif event.type == "error" or (event.type == "done" and event.data.get("error")):
                     errors.append(
                         str(
                             event.data.get("message")

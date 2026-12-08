@@ -1,5 +1,6 @@
 import ArchivedChatPreview from './ArchivedChatPreview'
 import RoundtableChat from './roundtable/RoundtableChat'
+import { ConversationFileProvider } from '../contexts/ConversationFileContext'
 import { supportsRoundtable } from '../api/roundtable'
 import ChatSessionSourceBadge from './ChatSessionSourceBadge'
 import { useEffect, useMemo, useState } from 'react'
@@ -173,10 +174,12 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
       </div>
       </div>
 
-      {previewId === session.id && (session.kind === 'roundtable'
+      {previewId === session.id && <ConversationFileProvider projectId={projectId} worktreePath={session.worktree_path}>
+        {session.kind === 'roundtable'
         ? <div className="archived-roundtable-preview"><RoundtableChat key={`${projectId}:${session.id}`} readOnly
           projectId={projectId} sessionId={session.id} title={session.title} /></div>
-        : <ArchivedChatPreview key={`${projectId}:${session.id}`} projectId={projectId} sessionId={session.id} />)}
+        : <ArchivedChatPreview key={`${projectId}:${session.id}`} projectId={projectId} sessionId={session.id} />}
+      </ConversationFileProvider>}
     </div>)}
     <ConfirmDialog open={deleteIds.length > 0 && !singleWorktree?.worktree} title={t('chatSession.deleteTitle')}
       message={t('chatSession.archiveDeleteMessage', { count: deleteIds.length })}
@@ -185,6 +188,7 @@ export default function ArchivedChatSessions({ projectId }: { projectId: string 
       {bulkConfirmed && worktreeCount > 0 && <p>{t('git.sessionWorktreeForceWarning', { count: worktreeCount })}</p>}
     </ConfirmDialog>
     {singleWorktree?.worktree && <ConversationWorktreeDeleteDialog status={singleWorktree} title={t('chatSession.deleteTitle')}
+      message={t('chatSession.archiveDeleteMessage', { count: 1 })} allowForce
       saving={busy} error={error} onCancel={() => { if (!busy) setDeleteIds([]) }} onDelete={options => void remove(options)} />}
   </div>
 }

@@ -62,11 +62,21 @@ export interface RoundtableSnapshot {
   active_round_ids?: string[]
   active_message?: RoundtableMessage | null
   active_messages?: RoundtableMessage[]
+  live_assignments?: Array<{
+    round_id: string
+    work_key: string
+    agent_id: string
+    task: string
+    status: 'ready' | 'waiting' | 'running' | 'delivered' | 'interrupted' | 'blocked'
+    waiting_for: string[]
+  }>
   active_stage?: 'host' | 'member' | 'summary' | 'intervention' | null
   active_agent_id?: string | null
   members: RoundtableMember[]
   latest_message_by_member?: Record<string, string>
   messages: RoundtableMessage[]
+  history_page_size?: number
+  has_older_messages?: boolean
   topic: {
     id: string
     title: string

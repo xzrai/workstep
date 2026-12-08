@@ -37,6 +37,41 @@ def filesystem_app(tmp_path, monkeypatch, preview_directory):
 
 
 @pytest.mark.asyncio
+async def test_conversation_worktree_preview_and_raw_files_with_external_project_data(filesystem_app, monkeypatch):
+    import main
+
+    app, data = filesystem_app
+    project = main.project_manager.get_project_by_id("p1")
+    external = project.path.parent / "external"
+    external.mkdir()
+    (data / "uploads").rename(external / "uploads")
+    monkeypatch.setattr(project, "workstep_dir", external)
+    tree = ".workstep/conversation-worktrees/session"
+    relative = "tmp/report.txt"
+    path = project.path / tree / relative
+    path.parent.mkdir(parents=True)
+    path.write_text("worktree")
+    original = project.path / relative
+    original.parent.mkdir()
+    original.write_text("project")
+    (original.parent / "root-only.txt").write_text("root only")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://local") as client:
+        async def preview(path):
+            return await client.get("/api/fs/preview", params={"path": path, "project_id": "p1"})
+
+        worktree_preview = await preview(f"{tree}/{relative}")
+        assert worktree_preview.json()["content"] == "worktree"
+        assert worktree_preview.json()["relative_path"] == f"{tree}/{relative}"
+        assert (await preview(relative)).json()["content"] == "project"
+        assert (await preview(f"{tree}/tmp/root-only.txt")).status_code == 404
+        assert (await preview(".workstep/uploads/known.txt")).json()["content"] == "private attachment"
+        raw = await client.get(f"/api/fs/project-raw/p1/{tree}/{relative}")
+        assert raw.status_code == 200
+        assert raw.text == "worktree"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["image", "file"])
 async def test_upload_retry_keeps_the_original_file(filesystem_app, kind):
     import base64

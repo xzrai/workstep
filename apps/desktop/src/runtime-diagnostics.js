@@ -25,7 +25,7 @@
   const known = (names, value) => typeof value === 'string' && Object.prototype.hasOwnProperty.call(names, value)
 
   function pageFor(path) {
-    const route = path.replace(/^\/workspace\/[^/]+(?=\/|$)/, '').replace(/\/$/, '')
+    const route = path.replace(/^\/(?:workspace|p2p)\/[^/]+(?=\/|$)/, '').replace(/\/$/, '')
     if (!route) return 'home'
     if (route.startsWith('/share/')) return 'share'
     if (route === '/devices/empty') return 'devices'

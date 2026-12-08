@@ -57,6 +57,22 @@ class RoundtableAcceptance:
                 raise RuntimeError(f"Engine probe did not verify {self.engine} ({probe.get('message', '')})")
         adapter = create_engine(self.engine)
         verified = await verify(self.project, adapter, self.model, self.provider or "", timeout=100)
+        # The isolated host has no saved catalog on a fresh install. Register
+        # the model just exercised by the live probe with its scoped note.
+        def register_verified_model():
+            scope, owner = ("provider_id", self.provider) if self.provider else ("engine_id", self.engine)
+            pricing = config_store.get_model_pricing()
+            notes = pricing.get("notes", [])
+            if not any(item.get("model") == self.model and item.get(scope) == owner
+                       for item in notes):
+                config_store.set_model_pricing({"notes": [*notes, {scope: owner, "model": self.model,
+                    "selection_note": "Verified for this isolated acceptance run."}]})
+            if not self.provider:
+                models = config_store.get_engine_models(self.engine).get("models") or []
+                if not any(item["id"] == self.model for item in models):
+                    config_store.set_engine_models(self.engine, [*models, {"id": self.model}],
+                                                   datetime.now(timezone.utc).isoformat())
+        await asyncio.to_thread(register_verified_model)
         options = await asyncio.to_thread(list_options, self.project)
         assert any((item["engine"], item["model"], item["provider_id"]) ==
                    (self.engine, self.model, self.provider or "") for item in options), (

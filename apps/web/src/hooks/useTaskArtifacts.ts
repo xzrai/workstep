@@ -10,10 +10,11 @@ interface Options {
   projectId: string
   steps?: readonly unknown[]
   remote: boolean
+  enabled?: boolean
 }
 
 /** Owns a task's artifact snapshot, preview selection, refresh, and directory feedback. */
-export function useTaskArtifacts({ taskId, projectId, steps, remote, snapshot }: Options) {
+export function useTaskArtifacts({ taskId, projectId, steps, remote, snapshot, enabled = true }: Options) {
   const { t } = useI18n()
   const [artifacts, setArtifacts] = useState<TaskArtifact[]>([])
   const [artifactDirectory, setArtifactDirectory] = useState('')
@@ -73,6 +74,7 @@ export function useTaskArtifacts({ taskId, projectId, steps, remote, snapshot }:
       setInputSnapshots(snapshot.inputSnapshots)
       return
     }
+    if (!enabled) return
     if (!taskId || !projectId) {
       setArtifacts([])
       setArtifactDirectory('')
@@ -86,7 +88,7 @@ export function useTaskArtifacts({ taskId, projectId, steps, remote, snapshot }:
       if (active) setLoading(false)
     })
     return () => { active = false }
-  }, [taskId, projectId, steps, refreshArtifacts, snapshot?.artifacts, snapshot?.inputSnapshots])
+  }, [taskId, projectId, steps, refreshArtifacts, snapshot?.artifacts, snapshot?.inputSnapshots, enabled])
 
   const openArtifact = useCallback(async (
     name: string, preferredStepKey?: string, round?: number, path?: string,

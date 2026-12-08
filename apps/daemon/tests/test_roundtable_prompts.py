@@ -53,6 +53,20 @@ async def _send_and_wait(client, project, session, content: str, key: str, *, ta
             await asyncio.sleep(0.01)
 
 
+def test_file_handoff_rules_for_author_coordinator_and_recipient():
+    from agent_assistants.roundtable_model import RoundtableModelRuntime
+
+    make_prompt = RoundtableModelRuntime._system_prompt
+    member = make_prompt({"role": "tester", "prompt": ""}, "member")
+    host = make_prompt({"role": "host", "prompt": ""}, "coordinator")
+    assert "handoff_directory" in member and "verify the file" in member
+    assert "copy" in member and "temporary" in member
+    assert "ask its author" in host
+    for prompt in (member, host):
+        assert "open the referenced file" in prompt
+        assert "project-relative path" in prompt
+
+
 def test_roundtable_prompts_preserve_requested_recipient_timing_without_automatic_synthesis():
     from agent_assistants.roundtable_model import RoundtableModelRuntime
 
@@ -254,11 +268,10 @@ async def test_coordinator_keeps_single_system_prompt_and_reuses_session_across_
     assert host_calls[1]["materials"] is None
     assert host_calls[1]["prompt"] == "第二个问题"
 
-    # Summary turn reuses host-native-1, switches mode to summary, and includes only new member delta.
+    # Summary turn reuses host-native-1, switches mode to summary, and refreshes the available roster.
     summary_call = host_calls[3]
     assert summary_call["materials"]["mode"] == "summary"
-    assert "available_members" not in summary_call["materials"]
-    assert any(item["name"] == "架构" for item in summary_call["materials"]["member_changes"]["added"])
+    assert any(item["name"] == "架构" for item in summary_call["materials"]["available_members"])
     assert "<roundtable_materials>" not in summary_call["prompt"]
 
     # Turn 4 switches back from summary to host, still reusing host-native-1.
@@ -320,6 +333,7 @@ async def test_member_prompt_order_incremental_roster_and_compacted_recovery(
     assert "<result_schema>" in c1["system"]
     assert c1["system"].index("</member_prompt>") < c1["system"].index("<roundtable_rules>") < c1["system"].index("<result_schema>")
     assert c1["system"].index("<roundtable_materials>") < c1["system"].index("<roundtable_board>")
+    assert _extract_section(c1["system"], "handoff_directory") == str(project.workstep_dir / "artifacts" / "roundtable" / session)
     assert c1["prompt"] == "\n    先看接口\n  "
     assert c1["materials"]["coordinator_id"] == "host"
     assert [m["name"] for m in c1["materials"]["available_members"]] == ["开发"]
@@ -332,7 +346,7 @@ async def test_member_prompt_order_incremental_roster_and_compacted_recovery(
     assert c2["board"] is None
     assert c2["prompt"] == "  再看超时\n "
 
-    # 3. Add QA, disable Dev, rename QA -> arch receives ONLY member_changes delta on next resumed turn.
+    # 3. Add QA, disable Dev, rename QA -> arch receives the updated available roster.
     qa = successful(await client.post(f"{route(session)}/members", json={
         "project_id": project.id, "name": "测试",
     }))["members"][-1]
@@ -347,10 +361,8 @@ async def test_member_prompt_order_incremental_roster_and_compacted_recovery(
     await _send_and_wait(client, project, session, "确认名单变更", "m-3", target_agent_id=arch["id"])
     c3 = calls[-1]
     assert c3["session_id"] == "arch-native-1"
-    assert "available_members" not in c3["materials"]
-    changes = c3["materials"]["member_changes"]
-    assert any(item["id"] == qa["id"] and item["name"] == "质量" for item in changes["added"])
-    assert any(item["id"] == dev["id"] and item["name"] == "开发" for item in changes["disabled"])
+    assert c3["materials"]["available_members"] == [{"id": qa["id"], "name": "质量"}]
+    assert dev["id"] not in c3["system"]
 
     # 4. Because turn 3 emitted a `compacted` event, turn 4 keeps native session id but re-sends full snapshot!
     trigger_compact = False
@@ -358,8 +370,14 @@ async def test_member_prompt_order_incremental_roster_and_compacted_recovery(
     c4 = calls[-1]
     assert c4["session_id"] == "arch-native-1"
     assert [m["name"] for m in c4["materials"]["available_members"]] == ["质量"]
-    assert [m["name"] for m in c4["materials"]["disabled_members"]] == ["开发"]
+    assert "disabled_members" not in c4["materials"]
+    assert dev["id"] not in c4["system"]
     assert c4["board"] is not None
+
+    successful(await client.delete(f"{route(session)}/members/{qa['id']}", params={"project_id": project.id}))
+    await _send_and_wait(client, project, session, "名单还有谁", "m-5", target_agent_id=arch["id"])
+    assert calls[-1]["materials"]["available_members"] == []
+    assert qa["id"] not in calls[-1]["system"]
 
 
 @pytest.mark.anyio
@@ -935,6 +953,8 @@ async def test_roundtable_exposes_original_coordinator_error(
 @pytest.mark.parametrize(("event_payload", "expected"), [
     ({"message": "Process exited with code 1", "stderr": "connection refused\nupstream closed"},
      "connection refused\nupstream closed"),
+    ({"message": "Process exited with code 1", "stderr": "thread already has an active writer"},
+     "HTTP 500 from [redacted]\nthread already has an active writer"),
     ({"message": "Process exited with code 1", "stderr": ""}, "Process exited with code 1"),
     ({"message": {"message": "upstream error"}, "stderr": "unrelated diagnostic"}, "upstream error"),
     ({"message": "Process exited with code 1", "stderr": "Rejected credential sample-roundtable-key"},
@@ -946,10 +966,11 @@ async def test_roundtable_uses_the_engine_error_detail(roundtable_api, monkeypat
 
     client, project, _ = roundtable_api
     session = successful(await client.post(CHAT, json={
-        "project_id": project.id, "kind": "roundtable", "engine": "tau",
+        "project_id": project.id, "kind": "roundtable", "engine": "codex",
     }))["id"]
 
     async def fake_invoke(engine_id, model, cwd, prompt, session_id, on_event, **kwargs):
+        await on_event(InternalEvent(type="status", data={"status": "retrying", "message": "HTTP 500 from sample-roundtable-key"}))
         event = InternalEvent(type="error", data=dict(event_payload))
         await on_event(event)
         raise RuntimeError(event.data["message"])
@@ -1387,3 +1408,112 @@ async def test_existing_native_context_gets_the_prose_protocol_once_without_rese
     await _send_and_wait(client, project, session, "第三轮", "protocol-resume", target_agent_id=target)
     assert calls[-1]["session_id"] == "preserved-context"
     assert calls[-1]["system_prompt_each_turn"] is False
+
+
+@pytest.mark.parametrize("length", [501, 4096])
+def test_long_assignment_and_follow_up_preserve_instruction(length):
+    from agent_assistants.roundtable_model import ModelResult
+
+    task = "核" * (length - 4) + "\n  验"
+    result = ModelResult.model_validate({
+        "assignments": [{"name": "验证", "role": "测试", "task": task}],
+        "follow_ups": [{"target_agent_id": "member-b", "task": task}],
+    })
+    assert result.assignments[0].task == result.follow_ups[0].task == task
+
+
+def test_historical_handoff_errors_keep_other_member_failure():
+    from agent_assistants.roundtable_store import round_data
+
+    issue = ("测试 · 1 validation error for ModelResult\nfollow_ups.0.task\n"
+             "  String should have at most 500 characters [type=string_too_long, input_value='PRIVATE', input_type=str]\n"
+             "    For further information visit https://errors.pydantic.dev/2.13/v/string_too_long")
+    row = SimpleNamespace(id="r", status="partial", target_agent_id=None, message_id="m", topic_id=None,
+                          error="\n".join([issue, issue, "安卓 · Connection reset by peer"]))
+    error = round_data(row)["error"]
+    assert error.count("测试") == 1 and "500" in error and "安卓 · Connection reset by peer" in error
+    assert "PRIVATE" not in error and "pydantic" not in error
+
+
+@pytest.mark.anyio
+async def test_oversize_member_handoff_preserves_progress_and_can_resume(roundtable_api, monkeypatch):
+    from agent_assistants import roundtable_model
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    members = {}
+    for name in ("测试", "客户端"):
+        state = successful(await client.post(f"{route(session)}/members", json={
+            "project_id": project.id, "name": name,
+        }))
+        members[name] = next(m["id"] for m in state["members"] if m["name"] == name)
+    instruction = "核" * 4093 + "\n  验"  # Deliberately exceeds the limit by one on the first attempt.
+    corrected = instruction[1:]
+    calls = []
+
+    async def invoke(_engine, _model, _cwd, prompt, *_args, **_kwargs):
+        calls.append(prompt)
+        if prompt == "开始验收":
+            body, control = "安排测试。", {"action": "discuss", "topic": "验收", "assignments": [
+                {"name": "测试", "role": "验收", "task": "核实设备。"}]}
+        elif prompt == "核实设备。":
+            body, control = "设备已核实。", {"follow_ups": [{"target_agent_id": members["客户端"],
+                "task": instruction if calls.count(prompt) == 1 else corrected}]}
+        else:
+            assert prompt == corrected
+            body, control = "交付完成。", {}
+        return body + "\n<json>\n" + json.dumps(control, ensure_ascii=False) + "\n</json>", [], None
+
+    monkeypatch.setattr(roundtable_model, "invoke_engine", invoke)
+    await send(client, project, session, "开始验收", "long-handoff")
+    failed = await wait_for_round(client, project, session, "partial")
+    assert failed["rounds"][-1]["error"] == "测试 · 交接任务过长（最多 4096 字），请让成员把详细说明写入共享文件，再用路径交接。"
+    assert calls == ["开始验收", "核实设备。"]
+    successful(await client.post(f"{route(session)}/resume", json={
+        "project_id": project.id, "from_round_id": failed["resume_from_round_id"],
+    }))
+    final = await wait_for_round(client, project, session, "succeeded")
+    assert calls == ["开始验收", "核实设备。", "核实设备。", corrected]
+    assert sum(row["content"] == "交付完成。" for row in final["messages"]) == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("metadata", [
+    {"finding_kind": "blocker"},
+    {"summary": "核验结果" * 150},
+    {"finding_kind": "blocker", "summary": "核验结果" * 150},
+])
+async def test_invalid_optional_metadata_preserves_report_and_dispatches_follow_up_once(
+    roundtable_api, monkeypatch, metadata,
+):
+    from agent_assistants import roundtable_model
+
+    client, project, _ = roundtable_api
+    session = await create(client, project, kind="roundtable")
+    members = {}
+    for name in ("测试", "复核"):
+        state = successful(await client.post(f"{route(session)}/members", json={
+            "project_id": project.id, "name": name,
+        }))
+        members[name] = next(m["id"] for m in state["members"] if m["name"] == name)
+
+    calls = []
+    report = "## 核验报告\n\n详细结果见 reports/mobile.md。"
+    follow_up_task = "复核 reports/mobile.md。"
+
+    async def invoke(_engine, _model, _cwd, prompt, *_args, **_kwargs):
+        calls.append(prompt)
+        if prompt == follow_up_task:
+            return "复核完成。", [], None
+        control = {
+            **metadata,
+            "follow_ups": [{"target_agent_id": members["复核"], "task": follow_up_task}],
+        }
+        return f"{report}\n\n<json>\n{json.dumps(control, ensure_ascii=False)}\n</json>", [], None
+
+    monkeypatch.setattr(roundtable_model, "invoke_engine", invoke)
+    final = await _send_and_wait(client, project, session, "开始核验", "invalid-optional-metadata",
+                                 target_agent_id=members["测试"])
+    assert calls == ["开始核验", follow_up_task]
+    assert sum(row["content"] == report for row in final["messages"]) == 1
+    assert sum(row["content"] == "复核完成。" for row in final["messages"]) == 1

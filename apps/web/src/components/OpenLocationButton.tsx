@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import Button from './Button'
+import ConfirmDialog from './ConfirmDialog'
 import Icon from './Icon'
 import { fsApi, type DirectoryBrowseResult, type DirectoryOpener, type Project } from '../api/client'
 import { type TFunction } from '../i18n'
@@ -12,7 +14,7 @@ import { usesWebDirectoryBrowser } from '../utils/openLocation'
  *
  * This is the single source of truth for the directory-opener UI. It is used by
  * the task board, chat page, and Git workspaces. All state (available openers,
- * selected opener, dropdown open, transient notice) and logic (fetch openers,
+ * selected opener, dropdown open, error feedback) and logic (fetch openers,
  * open directory) live here so the placements stay in sync.
  */
 
@@ -57,17 +59,6 @@ export interface OpenLocationButtonProps {
   forceWebBrowser?: boolean
   browseDirectory?: (path: string, includeHidden: boolean) => Promise<DirectoryBrowseResult>
   readOnlyBrowser?: boolean
-  /**
-   * Render the transient success/failure notice inline (just before the
-   * buttons). Defaults to true. Set false when the parent renders the notice
-   * elsewhere via `onNoticeChange`.
-   */
-  showInlineNotice?: boolean
-  /**
-   * Optional callback receiving the transient notice text (empty string clears
-   * it). Lets a parent surface the notice at a custom position.
-   */
-  onNoticeChange?: (notice: string) => void
   /** Extra styles merged onto the main button. */
   mainButtonStyle?: CSSProperties
   /** Extra styles merged onto the chevron (opener-picker) button. */
@@ -81,11 +72,6 @@ const MAIN_BUTTON_BASE: CSSProperties = {
 const CHEVRON_BUTTON_BASE: CSSProperties = {
   width: 30, padding: 0, justifyContent: 'center',
   borderLeft: 0, borderTopLeftRadius: 0, borderBottomLeftRadius: 0,
-}
-const NOTICE_BASE: CSSProperties = {
-  maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap', color: 'var(--meta)',
-  fontSize: 'calc(13px * var(--font-scale))',
 }
 const MENU_BASE: CSSProperties = {
   position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 1200,
@@ -109,12 +95,10 @@ export default function OpenLocationButton({
   forceWebBrowser = false,
   browseDirectory,
   readOnlyBrowser = false,
-  showInlineNotice = true,
-  onNoticeChange,
   mainButtonStyle,
   chevronButtonStyle,
 }: OpenLocationButtonProps) {
-  const [directoryNotice, setDirectoryNotice] = useState('')
+  const [directoryError, setDirectoryError] = useState('')
   const [directoryOpeners, setDirectoryOpeners] = useState<DirectoryOpener[]>(FALLBACK_OPENERS)
   const [selectedOpener, setSelectedOpener] = useState(
     () => (typeof localStorage !== 'undefined'
@@ -124,9 +108,7 @@ export default function OpenLocationButton({
   const [showOpenerMenu, setShowOpenerMenu] = useState(false)
   const [showWebBrowser, setShowWebBrowser] = useState(false)
   const openerMenuRef = useRef<HTMLDivElement>(null)
-  const noticeTimerRef = useRef<number | null>(null)
-  const onNoticeChangeRef = useRef(onNoticeChange)
-  onNoticeChangeRef.current = onNoticeChange
+  const dismissError = () => setDirectoryError('')
 
   const openerDisplayLabel = (opener: DirectoryOpener) =>
     opener.id === 'file_manager' ? t('taskList.openLocation') : opener.label
@@ -171,23 +153,6 @@ export default function OpenLocationButton({
     }
   }, [showOpenerMenu])
 
-  // Mirror the transient notice to the parent callback.
-  useEffect(() => {
-    onNoticeChangeRef.current?.(directoryNotice)
-  }, [directoryNotice])
-
-  useEffect(() => () => {
-    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current)
-  }, [])
-
-  const setNotice = (notice: string) => {
-    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current)
-    setDirectoryNotice(notice)
-    if (notice) {
-      noticeTimerRef.current = window.setTimeout(() => setDirectoryNotice(''), 3000)
-    }
-  }
-
   const openProjectDirectory = async (openerId = selectedOpener) => {
     if (!activeProject || !targetPath) return
     if (webDirectoryMode) {
@@ -195,10 +160,9 @@ export default function OpenLocationButton({
       return
     }
     try {
-      const result = await (window.workstepDesktop?.directories?.open(targetPath, openerId) ?? fsApi.openDirectory(targetPath, openerId))
-      setNotice(t('taskList.opened', { path: result.path }))
+      await (window.workstepDesktop?.directories?.open(targetPath, openerId) ?? fsApi.openDirectory(targetPath, openerId))
     } catch (error) {
-      setNotice(t('taskList.openFailed', {
+      setDirectoryError(t('taskList.openFailed', {
         error: error instanceof Error ? error.message : t('common.unknownError'),
       }))
     }
@@ -217,10 +181,10 @@ export default function OpenLocationButton({
 
   return (
     <>
-      {showInlineNotice && directoryNotice && (
-        <span role="status" style={NOTICE_BASE} title={directoryNotice}>
-          {directoryNotice}
-        </span>
+      {directoryError && createPortal(
+        <ConfirmDialog open title={t('taskList.openLocation')} message={directoryError}
+          noConfirm cancelText={t('common.close')} onConfirm={dismissError} onCancel={dismissError} />,
+        document.body,
       )}
       <div ref={openerMenuRef} style={{ display: 'flex', position: 'relative' }}>
         <Button
@@ -285,7 +249,7 @@ export default function OpenLocationButton({
           projectId={browserProjectId ?? activeProject.id}
           title={activeProject.name}
           rootPath={directoryPath}
-          displayPath={directoryPath || t('browser.projectRoot')}
+          displayPath={targetPath}
           browseDirectory={browseDirectory}
           readOnly={readOnlyBrowser}
           onClose={() => setShowWebBrowser(false)}

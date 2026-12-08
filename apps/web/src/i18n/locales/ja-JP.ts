@@ -97,6 +97,16 @@ export const jaJP: Messages = {
     "localAuth": "{engine} のローカル認証"
   },
   roundtable: {
+    reassignedMessage: "停止済み · 新しい割り当てを表示",
+    memberSeparator: "、",
+    jobStatus: {
+      ready: "開始待ち",
+      waiting: "{members}の完了待ち",
+      running: "実行中",
+      delivered: "提出済み",
+      interrupted: "中断",
+      blocked: "先行作業で停止 · {members}",
+    },
     randomAvatar: "ランダム",
     changeAvatar: "アバターを変更",
     avatarShape: "アバターの形",
@@ -2339,7 +2349,7 @@ export const jaJP: Messages = {
   git: {
     sessionWorktreeMenu: "Git menu",
     sessionWorktreeCreate: "Create Worktree",
-    sessionWorktreeCreated: "Created",
+    sessionWorktreeCreated: "WorkTree",
     sessionWorktreeBranch: "Branch name",
     sessionWorktreeBase: "Base branch",
     sessionWorktreeMergeTarget: "Merge into",
@@ -2347,6 +2357,7 @@ export const jaJP: Messages = {
     sessionWorktreeMergeDelete: "Merge and delete",
     sessionWorktreeKeepBranch: "Delete without merging",
     sessionWorktreeDirty: "Resolve uncommitted Worktree changes before deleting.",
+    sessionWorktreeForceDelete: "強制削除",
     sessionWorktreeForceWarning: "Force-delete {count} Worktrees and their local branches, discarding uncommitted changes and unmerged commits.",
     sessionWorktreeBound: "Has Worktree",
     sessionWorktreeDeleteFailed: "{count} conversations were not deleted.",
@@ -2928,6 +2939,7 @@ export const jaJP: Messages = {
       "codex_sdk": "Codex",
       "deepseek_harness": "DeepSeek Harness",
       "antigravity": "Antigravity",
+      "grok_build": "Grok Build",
       "tau": "Tau"
     },
     "description": {
@@ -2944,6 +2956,7 @@ export const jaJP: Messages = {
       "codex_sdk": "OpenAI 公式 Codex SDK（Codex を内蔵駆動）",
       "deepseek_harness": "DeepSeek 公式 Harness SDK（完全なコーディング Agent をローカル実行）",
       "antigravity": "Antigravityのローカルサインインとアカウントで利用可能なモデルの設定を使用します",
+      "grok_build": "ローカルの Grok Build ログインを使用",
       "tau": "Face Tauコーディングエージェントのハグ;ランタイム依存関係を手動でインストールする"
     },
     "defaultDescription": "WorkStep 実行エンジン",
@@ -3356,6 +3369,7 @@ export const jaJP: Messages = {
     statusDisabled: '無効',
   },
   engineForm: {
+    providerUnavailable: '利用できないプロバイダーです。再選択してください',
     saveFailed: '保存に失敗しました',
     saved: '設定を保存しました',
     revealFailed: 'Key の読み取りに失敗しました',
@@ -4954,6 +4968,7 @@ export const jaJP: Messages = {
       "settingsTabs": "会話アシスタント設定",
       "systemPrompt": "グローバルプロンプト",
       "systemPromptHint": "すべてのセッションの既定システムプロンプト。セッション内で上書きできます。",
+      reviewPrompt: "既定のレビュープロンプト",
       "quickButtons": "クイックボタン",
       "quickButtonsHint": "入力ボックス上部に表示されるクイックボタン。表示内容は安全な HTML に対応します。",
       "buttonEnabled": "有効にする",
@@ -5006,7 +5021,7 @@ export const jaJP: Messages = {
       "generateHint": "共有リンクを生成すると、他のデバイスがこのプロジェクトをインポートできます。"
     }
   },
-  chatResponseReview: {"roundLabel": "レビュー第{round}ラウンド", "engineRequired": "エンジンを選択してください", "roundsInvalid": "0～{max} の整数を入力してください", "title": "自動レビュー", "short": "レビュー", "enable": "自動レビューを有効化", "requirements": "レビュー要件", "rounds": "レビュー回数", "unlimited": "無制限", "resultPassed": "合格", "resultRejected": "不合格", "failed": "レビューに失敗", "stopped": "レビューを停止しました", "running": "レビュー中", "revising": "修正中", "revisionFailed": "修正に失敗", "defaultRequirements": "回答が正確かつ完全で、ユーザーの要件を満たしているか確認してください。"},
+  chatResponseReview: {"roundLabel": "レビュー第{round}ラウンド", "engineRequired": "エンジンを選択してください", "roundsInvalid": "0～{max} の整数を入力してください", "title": "自動レビュー", "short": "レビュー", "enable": "自動レビューを有効化", "requirements": "レビュー要件", "rounds": "レビュー回数", "unlimited": "無制限", "resultPassed": "合格", "resultRejected": "不合格", "failed": "レビューに失敗", "stopped": "レビューを停止しました", "running": "レビュー中", "revising": "修正中", "revisionFailed": "修正に失敗", "defaultRequirements": "ユーザーの要件と成果物を一つずつ確認してください。完了、修正済み、テスト合格と述べる場合は、対応する実際の検証結果を示す必要があります。成果物が不足している、実施可能な検証を省略している、根拠のない結論を出している、または曖昧な留保で検証を済ませている場合は、不合格とし、追加で必要な検証や成果物を示してください。検証が実際にできない場合は、未検証の項目、具体的な障害、影響を受ける結論を明記する必要があります。"},
   chatSession: {
     welcome: '{project} で何を実現したいですか？',
     ordinaryTabShort: '普通',

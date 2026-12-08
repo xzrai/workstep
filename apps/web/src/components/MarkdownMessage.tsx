@@ -7,6 +7,7 @@ import MarkdownContent from './MarkdownContent'
 import useStreamReveal from '../hooks/useStreamReveal'
 import { REVEAL_SETTLE_MS } from './StreamRevealText'
 import { useTaskFilePreview } from '../contexts/MarkdownAssetUrlContext'
+import { resolveConversationFilePath, useConversationWorktreePath } from '../contexts/ConversationFileContext'
 import { useActiveSkin } from '../skins/runtime'
 
 interface MarkdownMessageProps {
@@ -63,6 +64,7 @@ function MarkdownMessage({
   const content = rawContent ?? ''
   const [previewFile, setPreviewFile] = useState<ProjectFileLink | null>(null)
   const taskFilePreview = useTaskFilePreview()
+  const worktreePath = useConversationWorktreePath(projectId)
   const [imageGallery, setImageGallery] = useState<ImagePreviewGallery | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const animateInitialReveal = useRef(revealInitial || content.length === 0)
@@ -163,7 +165,8 @@ function MarkdownMessage({
       </SmoothMessageHeight>
       {previewFile && (projectId || taskFilePreview) && (
         <FilePreviewDialog
-          path={previewFile.path}
+          path={documentPath || taskFilePreview ? previewFile.path : resolveConversationFilePath(previewFile.path, worktreePath)}
+          displayPath={previewFile.path}
           name={previewFile.name}
           line={previewFile.line}
           projectId={projectId}

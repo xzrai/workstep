@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { gzipSync } from 'node:zlib'
 
 import {
   decodeBinaryFrame,
@@ -578,4 +579,137 @@ test('installGlobalWebRtcTransport awaits active resume gate and routes to recon
     restore()
     await window.happyDOM.close()
   }
+})
+
+test('WebRtcTransportClient negotiates and transparently decompresses gzipped GET responses', async () => {
+  const channel = new MockDataChannel()
+  const transport = new WebRtcTransportClient(channel)
+  const originalText = 'export const bundle = "' + 'workstep-fast-load-'.repeat(400) + '";\n'
+  const compressed = new Uint8Array(gzipSync(Buffer.from(originalText, 'utf8')))
+  assert.ok(compressed.byteLength < originalText.length / 4)
+
+  const seenRequests: Array<{ method: string; path: string; headers: [string, string][] }> = []
+  channel.onSend = (raw) => {
+    if (typeof raw !== 'string') return
+    const msg = JSON.parse(raw) as { stream_id: string; type: string; payload: Record<string, unknown> }
+    if (msg.type !== 'http.request' || msg.payload.phase !== 'start') return
+    const reqHeaders = (msg.payload.headers as [string, string][]) ?? []
+    seenRequests.push({
+      method: String(msg.payload.method),
+      path: String(msg.payload.path),
+      headers: reqHeaders,
+    })
+
+    queueMicrotask(() => {
+      if (msg.payload.path === '/assets/web-bundle.js') {
+        const acceptsGzip = reqHeaders.some(
+          ([k, v]) => k.toLowerCase() === 'accept-encoding' && v.toLowerCase().includes('gzip'),
+        )
+        const payloadBytes = acceptsGzip ? compressed : new TextEncoder().encode(originalText)
+        const responseHeaders: [string, string][] = [
+          ['content-type', 'application/javascript'],
+          ['content-length', String(payloadBytes.byteLength)],
+        ]
+        if (acceptsGzip) responseHeaders.push(['content-encoding', 'gzip'])
+        channel.emitMessage(JSON.stringify({
+          stream_id: msg.stream_id,
+          type: 'http.response',
+          payload: {
+            phase: 'start',
+            status: 200,
+            headers: responseHeaders,
+          },
+        }))
+        const mid = Math.floor(payloadBytes.byteLength / 2)
+        channel.emitMessage(encodeBinaryFrame(WebRtcBinaryKind.httpResponseBody, msg.stream_id, payloadBytes.subarray(0, mid), false))
+        channel.emitMessage(encodeBinaryFrame(WebRtcBinaryKind.httpResponseBody, msg.stream_id, payloadBytes.subarray(mid), true))
+        channel.emitMessage(JSON.stringify({
+          stream_id: msg.stream_id,
+          type: 'http.response',
+          payload: { phase: 'end' },
+        }))
+        return
+      }
+
+      if (msg.payload.method === 'HEAD') {
+        channel.emitMessage(JSON.stringify({
+          stream_id: msg.stream_id,
+          type: 'http.response',
+          payload: {
+            phase: 'start',
+            status: 200,
+            headers: [
+              ['content-type', 'application/javascript'],
+              ['content-encoding', 'gzip'],
+              ['content-length', String(compressed.byteLength)],
+            ],
+          },
+        }))
+        channel.emitMessage(JSON.stringify({
+          stream_id: msg.stream_id,
+          type: 'http.response',
+          payload: { phase: 'end' },
+        }))
+        return
+      }
+
+      channel.emitMessage(JSON.stringify({
+        stream_id: msg.stream_id,
+        type: 'http.response',
+        payload: { phase: 'start', status: 200, headers: [['content-type', 'text/plain']] },
+      }))
+      channel.emitMessage(encodeBinaryFrame(
+        WebRtcBinaryKind.httpResponseBody,
+        msg.stream_id,
+        new TextEncoder().encode('plain-ok'),
+        true,
+      ))
+      channel.emitMessage(JSON.stringify({
+        stream_id: msg.stream_id,
+        type: 'http.response',
+        payload: { phase: 'end' },
+      }))
+    })
+  }
+
+  // 1) Plain GET advertises gzip, transparently gunzips streamed chunks, and strips content-encoding/content-length.
+  const bundleRes = await transport.fetch('https://signal.example.com/assets/web-bundle.js')
+  const bundleReq = seenRequests.find(r => r.path === '/assets/web-bundle.js')!
+  assert.equal(
+    bundleReq.headers.some(([k, v]) => k.toLowerCase() === 'accept-encoding' && v.toLowerCase().includes('gzip')),
+    true,
+  )
+  assert.equal(bundleRes.status, 200)
+  assert.equal(bundleRes.headers.get('content-encoding'), null)
+  assert.equal(bundleRes.headers.get('content-length'), null)
+  assert.equal(bundleRes.headers.get('content-type'), 'application/javascript')
+  assert.equal(await bundleRes.text(), originalText)
+
+  // 2) Range GET does not inject Accept-Encoding: gzip.
+  const rangeRes = await transport.fetch('https://signal.example.com/api/video.mp4', {
+    headers: { Range: 'bytes=0-100' },
+  })
+  assert.equal(await rangeRes.text(), 'plain-ok')
+  const rangeReq = seenRequests.find(r => r.path === '/api/video.mp4')!
+  assert.equal(rangeReq.headers.some(([k]) => k.toLowerCase() === 'accept-encoding'), false)
+
+  // 3) POST does not inject Accept-Encoding: gzip.
+  const postRes = await transport.fetch('https://signal.example.com/api/submit', {
+    method: 'POST',
+    body: '{}',
+  })
+  assert.equal(await postRes.text(), 'plain-ok')
+  const postReq = seenRequests.find(r => r.path === '/api/submit')!
+  assert.equal(postReq.headers.some(([k]) => k.toLowerCase() === 'accept-encoding'), false)
+
+  // 4) HEAD does not inject Accept-Encoding: gzip and tolerates content-encoding: gzip with empty body.
+  const headRes = await transport.fetch('https://signal.example.com/assets/head-check.js', {
+    method: 'HEAD',
+  })
+  assert.equal(headRes.status, 200)
+  assert.equal(await headRes.text(), '')
+  const headReq = seenRequests.find(r => r.path === '/assets/head-check.js')!
+  assert.equal(headReq.headers.some(([k]) => k.toLowerCase() === 'accept-encoding'), false)
+
+  transport.close()
 })

@@ -4,7 +4,7 @@ import Button from './Button'
 import Input from './Input'
 import Select from './Select'
 import Icon from './Icon'
-import EngineConfigForm, { type EngineConfigFormHandle } from './EngineConfigForm'
+import EngineConfigForm, { type EngineConfigFormHandle, type EngineConfigFormState } from './EngineConfigForm'
 import ExecutionDefaultSettings from './ExecutionDefaultSettings'
 import CustomEngineOnboardingButton from './CustomEngineOnboardingButton'
 import CustomEngineControls from './CustomEngineControls'
@@ -45,11 +45,11 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
   const modelRequestSequence = useRef(0)
   const [savingModel, setSavingModel] = useState<string | null>(null)
   const [customModelMode, setCustomModelMode] = useState<Record<string, boolean>>({})
-  const [customModelDrafts, setCustomModelDrafts] = useState<Record<string, string>>({})
+  const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({})
   const [editingEngine, setEditingEngine] = useState<string | null>(null)
   const [expandedConfigs, setExpandedConfigs] = useState<Record<string, boolean>>({})
   const engineFormRefs = useRef<Record<string, EngineConfigFormHandle | null>>({})
-  const [engineFormState, setEngineFormState] = useState<Record<string, { saving: boolean; canSave: boolean }>>({})
+  const [engineFormState, setEngineFormState] = useState<Record<string, EngineConfigFormState>>({})
   const [pathDraft, setPathDraft] = useState('')
   const [pathSaving, setPathSaving] = useState(false)
   const [pathError, setPathError] = useState('')
@@ -83,8 +83,12 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
     if (changed && expandedConfigs[engineId]) void loadEngineModels(engineId, Boolean(next), next)
   }
 
+  const selectedModel = (engineId: string) => (modelDrafts[engineId] ?? defaultModels[engineId] ?? '').trim()
+
   const loadEngineModels = async (engineId: string, force = false, providerId?: string) => {
     const effectiveProvider = providerId ?? resolveEngineProvider(engineId)
+    const engine = engines.find((item) => item.id === engineId)
+    const nativeProvider = !effectiveProvider && Boolean(engine?.config?.fields.some((field) => field.key === 'provider_id'))
     if (modelRequests.current[engineId]?.providerId === effectiveProvider && !force) return
     const sequence = ++modelRequestSequence.current
     modelRequests.current[engineId] = { providerId: effectiveProvider, sequence }
@@ -92,7 +96,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
     setModels((current) => ({ ...current, [engineId]: [] }))
     let result
     try {
-      result = await fetchEngineModels(engineId, force, effectiveProvider)
+      result = await fetchEngineModels(engineId, force, effectiveProvider, '', nativeProvider)
     } catch (modelError) {
       result = {
         engine_id: engineId,
@@ -104,17 +108,6 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
     if (modelRequests.current[engineId]?.sequence !== sequence) return
     setModels((current) => ({ ...current, [result.engine_id]: result.models }))
     setDefaultModels((current) => ({
-      ...current,
-      [result.engine_id]: result.default_model,
-    }))
-    setCustomModelMode((current) => ({
-      ...current,
-      [result.engine_id]: Boolean(
-        result.default_model
-        && !result.models.some((model) => model.id === result.default_model)
-      ),
-    }))
-    setCustomModelDrafts((current) => ({
       ...current,
       [result.engine_id]: result.default_model,
     }))
@@ -131,21 +124,6 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
     delete modelRequests.current[engineId]
     invalidateEngineModels(engineId)
     setModels((current) => {
-      const next = { ...current }
-      delete next[engineId]
-      return next
-    })
-    setDefaultModels((current) => {
-      const next = { ...current }
-      delete next[engineId]
-      return next
-    })
-    setCustomModelMode((current) => {
-      const next = { ...current }
-      delete next[engineId]
-      return next
-    })
-    setCustomModelDrafts((current) => {
       const next = { ...current }
       delete next[engineId]
       return next
@@ -207,12 +185,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
     })
     try {
       const testInput = engineFormRefs.current[engineId]?.getTestInput()
-      const selectedModel = (
-        customModelMode[engineId]
-          ? customModelDrafts[engineId]
-          : defaultModels[engineId]
-      ) || ''
-      const result = await engineApi.test(engineId, testInput, selectedModel)
+      const result = await engineApi.test(engineId, testInput, selectedModel(engineId))
       setTestResults((current) => ({ ...current, [engineId]: result }))
       if (result.engine) {
         setEngines((current) => current.map((engine) =>
@@ -235,29 +208,45 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
   }
 
   const saveDefaultModel = async (engineId: string, model: string) => {
-    const previous = defaultModels[engineId] || ''
-    setDefaultModels((current) => ({ ...current, [engineId]: model }))
     setSavingModel(engineId)
+    setError('')
     try {
       const result = await engineApi.setDefaultModel(engineId, model)
+      if (!result.saved) throw new Error(t('settings.saveFailed'))
       setDefaultModels((current) => ({
         ...current,
         [engineId]: result.default_model,
       }))
-    } catch {
-      setDefaultModels((current) => ({ ...current, [engineId]: previous }))
+      clearModelDraft(engineId)
+      const { verified } = result
+      if (typeof verified === 'boolean') {
+        setEngines((current) => current.map((engine) =>
+          engine.id === engineId ? { ...engine, verified } : engine
+        ))
+      }
+      onConfigurationChanged?.()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('settings.saveFailed'))
     } finally {
       setSavingModel(null)
     }
   }
 
+  const clearModelDraft = (engineId: string) => {
+    setModelDrafts((current) => {
+      const next = { ...current }
+      delete next[engineId]
+      return next
+    })
+  }
+
   const selectDefaultModel = (engineId: string, value: string) => {
     if (value === '__custom__') {
-      const currentModel = defaultModels[engineId] || ''
+      const currentModel = selectedModel(engineId)
       const isBuiltIn = (models[engineId] || []).some(
         (model) => model.id === currentModel
       )
-      setCustomModelDrafts((current) => ({
+      setModelDrafts((current) => ({
         ...current,
         [engineId]: isBuiltIn ? '' : currentModel,
       }))
@@ -265,14 +254,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
       return
     }
     setCustomModelMode((current) => ({ ...current, [engineId]: false }))
-    void saveDefaultModel(engineId, value)
-  }
-
-  const saveCustomModel = (engineId: string) => {
-    const model = (customModelDrafts[engineId] || '').trim()
-    if (model !== (defaultModels[engineId] || '')) {
-      void saveDefaultModel(engineId, model)
-    }
+    setModelDrafts((current) => ({ ...current, [engineId]: value }))
   }
 
   const toggleConfig = (engineId: string) => {
@@ -374,13 +356,16 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                 const testResult = testResults[engine.id]
                 const isTesting = testingEngine === engine.id
                 const engineModels = models[engine.id] || []
-                const savedDefaultModel = defaultModels[engine.id] || ''
+                const modelValue = modelDrafts[engine.id] ?? defaultModels[engine.id] ?? ''
+                const formState = engineFormState[engine.id]
+                const modelSaving = savingModel === engine.id || Boolean(formState?.saving)
+                const verified = engine.verified && !formState?.dirty && formState?.canTest !== false
+                  && selectedModel(engine.id) === (defaultModels[engine.id] || '')
                 const usesCustomModel = Boolean(
                   customModelMode[engine.id]
                   || (
-                    models[engine.id] !== undefined
-                    && savedDefaultModel
-                    && !engineModels.some((model) => model.id === savedDefaultModel)
+                    modelValue
+                    && !engineModels.some((model) => model.id === modelValue)
                   )
                 )
                 const modelSelectRow = (
@@ -392,17 +377,14 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                       id={`default-model-${engine.id}`}
                       aria-label={t('settings.defaultModelAria', { name: engineLabel(engine.id, t) })}
                       title={t('settings.defaultModelTitle')}
-                      value={usesCustomModel ? '__custom__' : savedDefaultModel}
-                      disabled={Boolean(modelsLoading[engine.id]) || savingModel === engine.id}
+                      value={usesCustomModel ? '__custom__' : modelValue}
+                      disabled={Boolean(modelsLoading[engine.id]) || modelSaving}
                       onChange={(event) => selectDefaultModel(engine.id, event.target.value)}
                       className="engine-settings-model-select"
                     >
                       <option value="">
                         {modelsLoading[engine.id] ? t('settings.readingModels') : t('settings.followEngineDefault')}
                       </option>
-                      {savedDefaultModel && !engineModels.some((model) => model.id === savedDefaultModel) && !usesCustomModel && (
-                        <option value={savedDefaultModel}>{savedDefaultModel}</option>
-                      )}
                       {engineModels.map((model) => (
                         <option key={model.id} value={model.id}>{model.label?.trim() || model.id}</option>
                       ))}
@@ -420,19 +402,13 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                         </span>
                         <Input
                           id={`custom-model-${engine.id}`}
-                          value={customModelDrafts[engine.id] ?? savedDefaultModel}
+                          value={modelValue}
                           placeholder={t('settings.customModelPlaceholder')}
-                          disabled={savingModel === engine.id}
-                          onChange={(event) => setCustomModelDrafts((current) => ({
+                          disabled={modelSaving}
+                          onChange={(event) => setModelDrafts((current) => ({
                             ...current,
                             [engine.id]: event.target.value,
                           }))}
-                          onBlur={() => saveCustomModel(engine.id)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
-                              event.currentTarget.blur()
-                            }
-                          }}
                           className="engine-settings-custom-input"
                         />
                       </>
@@ -534,7 +510,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                     <Button
                       variant="ghost"
                       className="engine-settings-test-button"
-                      disabled={testingEngine !== null}
+                      disabled={testingEngine !== null || modelSaving || formState?.canTest === false}
                       loading={isTesting}
                       onClick={() => void testEngine(engine.id)}
                     >
@@ -553,8 +529,8 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                     <span>{t(engine.enabled !== false ? 'engine.visibilityOn' : 'engine.visibilityOff')}</span>
                     {visibilitySaving === engine.id && <Icon name="loader-circle" className="engine-settings-visibility-spinner" />}
                   </div>
-                  <span className="engine-settings-status" data-state={engine.verified ? 'verified' : engine.installed ? 'needs-test' : 'not-installed'}>
-                    {engine.verified ? t('settings.verified') : engine.installed ? t('engine.needsTest') : t('engine.notInstalled')}
+                  <span className="engine-settings-status" data-state={verified ? 'verified' : engine.installed ? 'needs-test' : 'not-installed'}>
+                    {verified ? t('settings.verified') : engine.installed ? t('engine.needsTest') : t('engine.notInstalled')}
                   </span>
                   </div>
                   </div>
@@ -601,6 +577,8 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                           setEngines((current) => current.map((item) =>
                             item.id === engine.id ? savedEngine : item
                           ))
+                          setDefaultModels((current) => ({ ...current, [engine.id]: savedEngine.default_model || '' }))
+                          clearModelDraft(engine.id)
                         }
                         clearEngineModelCache(engine.id)
                         const savedValues = savedEngine?.config?.values as Record<string, string> | undefined
@@ -685,13 +663,15 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                     </div>
                   )}
                   <div className="engine-settings-config-actions">
-                  {engine.config && (
+                  {(engine.config || engine.installed) && (
                     <Button
                       variant="primary"
                       className="engine-settings-save-button"
-                      disabled={!engineFormState[engine.id]?.canSave}
-                      loading={engineFormState[engine.id]?.saving}
-                      onClick={() => engineFormRefs.current[engine.id]?.save()}
+                      disabled={isTesting || modelSaving || (engine.config ? !formState?.canSave : modelValue === (defaultModels[engine.id] || ''))}
+                      loading={modelSaving}
+                      onClick={() => engine.config
+                        ? engineFormRefs.current[engine.id]?.save(engine.installed ? selectedModel(engine.id) : undefined)
+                        : void saveDefaultModel(engine.id, selectedModel(engine.id))}
                     >
                       {t('engineForm.saveConfig')}
                     </Button>

@@ -515,6 +515,7 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
     if (!active || !deviceId) return
     const triggerRecover = (isNetworkEvent: boolean) => {
       if (manualDisconnectedRef.current) return
+      if (isNetworkEvent && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       const saved = loadSessionPairKey(deviceId)
       if (!saved) return
       if (!isNetworkEvent && (pendingBackgroundReconnectRef.current || reconnectTimerRef.current !== null)) {
@@ -593,13 +594,25 @@ export default function WebRtcRemoteFrame({ children }: { children: ReactNode })
       if (document.visibilityState === 'visible') onResume()
     }
     const connection = (navigator as NetworkConnectionEventTarget).connection
-    let lastConnectionType = typeof connection?.type === 'string' ? connection.type : ''
+    const normalizeConnectionType = (raw: unknown): string => {
+      if (typeof raw !== 'string') return ''
+      const value = raw.trim().toLowerCase()
+      return value === 'unknown' ? '' : value
+    }
+    let lastConnectionType = normalizeConnectionType(connection?.type)
     const onConnectionChange = () => {
-      const nextType = typeof connection?.type === 'string' ? connection.type : ''
-      // Android WebView fires connection 'change' whenever downlink/rtt estimates fluctuate
-      // without changing the actual network interface; ignore same-type jitter to avoid false probes.
-      if (lastConnectionType && nextType && nextType === lastConnectionType) return
-      lastConnectionType = nextType
+      if (connection && 'type' in connection) {
+        const nextType = normalizeConnectionType(connection.type)
+        // Android WebView fires connection 'change' whenever downlink/rtt estimates fluctuate
+        // without changing the actual network interface; ignore missing/unknown/none/same-type jitter.
+        if (!nextType) return
+        if (nextType === 'none') {
+          lastConnectionType = nextType
+          return
+        }
+        if (lastConnectionType && nextType === lastConnectionType) return
+        lastConnectionType = nextType
+      }
       onNetworkChange()
     }
     window.addEventListener('online', onNetworkChange)

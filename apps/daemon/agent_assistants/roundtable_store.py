@@ -15,6 +15,7 @@ from agent_assistants.roundtable_continuation import resume_source
 from engines.core.events import is_commentary
 from models import ChatMessage, ChatSession, RoundtableRound, RoundtableState, db_proxy
 from services.business_ids import new_id
+from services.config import config_store
 from models.fields import utc_now
 
 HOST = "host"
@@ -106,11 +107,11 @@ def member_in_use(state, agent_id):
 
 
 def relations(details):
-    return {key: details[key] for key in ("dispatch", "references") if key in details}
+    return {key: details[key] for key in ("dispatch", "references", "replacement_message_id") if key in details}
 
 
 def message_metadata(context):
-    keys = ("round_id", "agent_id", "target_agent_id", "target_user_name", "started_at", "assignments", "dispatch", "references")
+    keys = ("round_id", "agent_id", "target_agent_id", "target_user_name", "started_at", "assignments", "dispatch", "references", "replacement_message_id")
     return {key: context[key] for key in keys if key in context}
 
 
@@ -266,10 +267,35 @@ def initialize(session_id):
     add_message(session, "assistant", OPENING_MESSAGE, actor=host)
 
 
+# Older rounds persisted the full Pydantic diagnostic once per failed handoff.
+_LEGACY_HANDOFF_ERROR = re.compile(
+    r"^(?P<member>[^\n]*? · )?\d+ validation errors? for ModelResult\n"
+    r"(?:(?:follow_ups\.\d+|follow_up|assignments\.\d+)\.task\n"
+    r"  String should have at most (?P<limit>\d+) characters \[type=string_too_long,[^\n]*\]\n"
+    r"    For further information visit https://errors\.pydantic\.dev/[^\s]+(?:\n|$))+",
+    re.MULTILINE,
+)
+
+
+def _public_round_error(error):
+    if not error or "validation error" not in error:
+        return error
+    seen = set()
+
+    def describe(match):
+        message = f"{match['member'] or ''}上次交接超过当时的 {match['limit']} 字上限，可点继续重试。"
+        if message in seen:
+            return ""
+        seen.add(message)
+        return message + "\n"
+
+    return _LEGACY_HANDOFF_ERROR.sub(describe, error).rstrip("\n")
+
+
 def round_data(turn):
     return {
         "id": turn.id, "status": turn.status, "target_agent_id": turn.target_agent_id,
-        "message_id": turn.message_id, "error": turn.error, "topic_id": turn.topic_id,
+        "message_id": turn.message_id, "error": _public_round_error(turn.error), "topic_id": turn.topic_id,
     }
 
 
@@ -325,12 +351,20 @@ def record_adjusted_reply(topic, round_id, work_key, reply):
 
 def snapshot(project_id, session_id):
     session, row, state = load(project_id, session_id)
+    page_size = config_store.get_message_history_page_size()
     turns = [
         round_data(turn) for turn in RoundtableRound.select()
         .where(RoundtableRound.session == session_id)
         .order_by(RoundtableRound.id.desc()).limit(MAX_MESSAGES)
     ][::-1]
     latest_by_message = {turn["message_id"]: turn for turn in turns}
+    rows = list(ChatMessage.select(
+        ChatMessage.id, ChatMessage.role, ChatMessage.content, ChatMessage.author_name,
+        ChatMessage.created_at, ChatMessage.ended_at, ChatMessage.engine, ChatMessage.model, ChatMessage.prompt,
+        ChatMessage.status, ChatMessage.context_json, ChatMessage.event_count, ChatMessage.event_summary_json,
+    ).where(ChatMessage.session == session_id)
+        .order_by(ChatMessage.id.desc()).limit(page_size + 1))
+    has_older = len(rows) > page_size
     messages = [
         {
             "id": message.id, "role": message.role, "content": message.content,
@@ -339,13 +373,8 @@ def snapshot(project_id, session_id):
             "engine": message.engine, "model": message.model, "prompt": message.prompt,
             "status": message.status, **process_metadata(message, project_id=project_id, session_id=session_id), **message_metadata(json.loads(message.context_json or "{}")),
         }
-        for message in ChatMessage.select(
-            ChatMessage.id, ChatMessage.role, ChatMessage.content, ChatMessage.author_name,
-            ChatMessage.created_at, ChatMessage.ended_at, ChatMessage.engine, ChatMessage.model, ChatMessage.prompt,
-            ChatMessage.status, ChatMessage.context_json, ChatMessage.event_count, ChatMessage.event_summary_json,
-        ).where(ChatMessage.session == session_id)
-        .order_by(ChatMessage.id.desc()).limit(MAX_MESSAGES)
-    ][::-1]
+        for message in reversed(rows[:page_size])
+    ]
     restore_legacy_assignments(session_id, messages, state)
     from .roundtable_references import restore_legacy_relations
     restore_legacy_relations(session_id, messages, state)
@@ -360,7 +389,7 @@ def snapshot(project_id, session_id):
         and not (message["agent_id"] == HOST and not message.get("round_id") and message["content"] == OPENING_MESSAGE)
     }
     missing_members = state["members"].keys() - latest_message_by_member.keys()
-    if len(messages) == MAX_MESSAGES and missing_members:
+    if has_older and missing_members:
         opening_message = ((ChatMessage.author_id == HOST) & (ChatMessage.content == OPENING_MESSAGE)
                            & fn.json_extract(ChatMessage.context_json, "$.round_id").is_null())
         older = (ChatMessage.select(ChatMessage.author_id, fn.MAX(ChatMessage.id))
@@ -401,6 +430,7 @@ def snapshot(project_id, session_id):
         ],
         "latest_message_by_member": latest_message_by_member,
         "topic": topic, "rounds": turns, "messages": messages,
+        "history_page_size": page_size, "has_older_messages": has_older,
         "drafts": [{**{key: value for key, value in item.items()
                        if key not in {"batch_content", "batch_key", "live_group_id", "live_round_id",
                                       "side_delivery_round_id", "source"}},

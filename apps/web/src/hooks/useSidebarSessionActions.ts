@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { chatSessionApi, type ChatSessionKind, type Project } from '../api/client'
+import type { SessionWorktreeDelete } from '../api/conversations'
 import { useI18n } from '../i18n'
 import { useChatListStore, useChatSessionStore } from '../stores/chatSessionStore'
 import { useProjectStore } from '../stores/projectStore'
@@ -84,11 +85,11 @@ export function useSidebarSessionActions() {
     }
   }
 
-  const deleteSession = async (sessionId: string, projectId: string): Promise<boolean> => {
+  const deleteSession = async (sessionId: string, projectId: string, worktree?: SessionWorktreeDelete): Promise<boolean> => {
     setSessionError('')
     try {
       const deletedSession = useChatListStore.getState().sessionsByProject[projectId]?.find((session) => session.id === sessionId)
-      await chatSessionApi.remove(sessionId, projectId)
+      await chatSessionApi.remove(sessionId, projectId, worktree)
       useRecentVisitsStore.getState().removeSessions(projectId, [sessionId])
       useChatListStore.getState().removeSession(sessionId)
       useChatSessionStore.getState().resetSession(sessionId)

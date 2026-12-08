@@ -3,7 +3,11 @@ package com.workstep.android;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import java.io.File;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.Test;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 public class P2pKeepAlivePolicyTest {
     @Test
@@ -80,5 +84,31 @@ public class P2pKeepAlivePolicyTest {
         state.onStartDispatchFailed();
         assertFalse(state.isDesiredRunning());
         assertFalse(state.onStopRequested());
+    }
+
+    @Test
+    public void wakeLockTimeoutAddsSafetyBufferOverClampedKeepAliveDuration() {
+        assertEquals(185_000L, P2pKeepAlivePolicy.wakeLockTimeoutMs(0L));
+        assertEquals(15_000L, P2pKeepAlivePolicy.wakeLockTimeoutMs(1000L));
+        assertEquals(305_000L, P2pKeepAlivePolicy.wakeLockTimeoutMs(900_000L));
+    }
+
+    @Test
+    public void manifestDeclaresWakeLockPermissionForKeepAliveService() throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        NodeList entries = factory.newDocumentBuilder()
+                .parse(new File("src/main/AndroidManifest.xml"))
+                .getElementsByTagName("uses-permission");
+        String android = "http://schemas.android.com/apk/res/android";
+        boolean found = false;
+        for (int i = 0; i < entries.getLength(); i++) {
+            Element entry = (Element) entries.item(i);
+            if ("android.permission.WAKE_LOCK".equals(entry.getAttributeNS(android, "name"))) {
+                found = true;
+                assertFalse(entry.hasAttributeNS(android, "maxSdkVersion"));
+            }
+        }
+        assertTrue("P2pKeepAliveService requires WAKE_LOCK permission", found);
     }
 }

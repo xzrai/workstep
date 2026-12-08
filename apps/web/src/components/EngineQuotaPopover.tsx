@@ -150,6 +150,11 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
       ? <><span className="task-status-spinner" />{t('chatInput.quotaLoading')}</> : t('chatInput.quotaEmpty')}</span>}
     {visible.map(entry => {
       const updated = entry.collected_at ? new Date(entry.collected_at * 1000) : null
+      const credits = entry.quota?.credits
+      const rawBalance = credits?.balance
+      const numericBalance = Number(rawBalance)
+      const balance = entry.engine_id === 'codebuddy' && rawBalance?.trim() && Number.isFinite(numericBalance)
+        ? numericBalance.toFixed(2) : rawBalance
       const title = entry.name || (onShowAll
         ? `${engineLabel(entry.engine_id, t)} · ${t('chatInput.quotaDefault')}`
         : engineLabel(entry.engine_id, t))
@@ -168,8 +173,8 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
           ].filter((window): window is EngineQuotaWindow => Boolean(window))}]).map((group, index) => <span className="chat-input-quota-group" key={index}>
             {group.name && <strong>{group.name}</strong>}{group.windows.map(windowRow)}
           </span>)}
-          {entry.quota.credits && <span className="engine-quota-balance">{entry.quota.credits.unlimited ? t('chatInput.quotaCreditsUnlimited')
-            : t('chatInput.quotaCredits', {balance: [entry.quota.credits.balance, entry.quota.credits.unit].filter(Boolean).join(' ')})}</span>}
+          {credits && <span className="engine-quota-balance">{credits.unlimited ? t('chatInput.quotaCreditsUnlimited')
+            : t('chatInput.quotaCredits', {balance: [balance, credits.unit].filter(Boolean).join(' ')})}</span>}
           {entry.quota.individual_limit && <span className="engine-quota-balance">{resetCountdown(entry.quota.individual_limit.resets_at)}
             {t('chatInput.quotaIndividual', {
             used: entry.quota.individual_limit.used, limit: entry.quota.individual_limit.limit,

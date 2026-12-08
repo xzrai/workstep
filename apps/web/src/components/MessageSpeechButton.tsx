@@ -52,7 +52,7 @@ export default function MessageSpeechButton({ content, projectId = '' }: { conte
       })
       player.current = current
       await current.unlock()
-      if (player.current === current) current.enqueue(completedSpeechBatches(text), { final: true })
+      if (player.current === current) current.enqueue(completedSpeechBatches(text, config), { final: true })
     } catch (reason) {
       if (request !== generation.current) return
       stop(); setError(reason instanceof Error ? reason.message : String(reason))

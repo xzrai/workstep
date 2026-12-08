@@ -22,6 +22,7 @@ export interface TaskHistoryState {
   historyMessages: any[]
   setHistoryMessages: Dispatch<SetStateAction<any[]>>
   historyLoading: boolean
+  initialAttemptPending: boolean
   loadOlderHistory: () => Promise<void>
   loadMessageEvents: (messageId: string, query?: FileChangesQuery) => Promise<unknown>
 }
@@ -31,7 +32,8 @@ export function useTaskHistory({ taskId, projectId, userMessageEvents,
   reviewEventSignal, chatScrollRef, shouldFollowMessagesRef,
   lastProgrammaticScrollTopRef, snapshot }: TaskHistoryOptions): TaskHistoryState {
   const [historyMessages, setHistoryMessages] = useState<any[]>([])
-  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(() => Boolean(taskId && projectId && !snapshot))
+  const [initialAttemptPending, setInitialAttemptPending] = useState(historyLoading)
   const offsetRef = useRef(0)
   const hasOlderRef = useRef(true)
   const olderLoadingRef = useRef(false)
@@ -52,6 +54,7 @@ export function useTaskHistory({ taskId, projectId, userMessageEvents,
     let refreshPending = false
     let timer: number | undefined
     setHistoryLoading(true)
+    setInitialAttemptPending(true)
     offsetRef.current = 0
     hasOlderRef.current = true
     olderLoadingRef.current = false
@@ -68,7 +71,14 @@ export function useTaskHistory({ taskId, projectId, userMessageEvents,
         const pageSize = initial ? await loadMessageHistoryPageSize() : getMessageHistoryPageSize()
         if (controller.signal.aborted) return
         const response = await loadTaskHistoryWithRetry(
-          () => taskApi.history(taskId, projectId, pageSize, 0), controller.signal,
+          async () => {
+            try {
+              return await taskApi.history(taskId, projectId, pageSize, 0, controller.signal)
+            } catch (error) {
+              if (initial && !controller.signal.aborted) setInitialAttemptPending(false)
+              throw error
+            }
+          }, controller.signal,
         )
         if (controller.signal.aborted || !response) return
         const messages = response.messages || []
@@ -82,7 +92,10 @@ export function useTaskHistory({ taskId, projectId, userMessageEvents,
       } finally {
         inFlight = false
         if (!controller.signal.aborted) {
-          if (initial) setHistoryLoading(false)
+          if (initial) {
+            setHistoryLoading(false)
+            setInitialAttemptPending(false)
+          }
           if (refreshPending) { refreshPending = false; refresh() }
         }
       }
@@ -183,5 +196,5 @@ export function useTaskHistory({ taskId, projectId, userMessageEvents,
     refreshHistoryRef.current?.()
   }, [projectId, taskId, userMessageEvents, reviewEventSignal])
 
-  return { historyMessages, setHistoryMessages, historyLoading, loadOlderHistory, loadMessageEvents }
+  return { historyMessages, setHistoryMessages, historyLoading, initialAttemptPending, loadOlderHistory, loadMessageEvents }
 }

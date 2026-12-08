@@ -15,6 +15,7 @@ import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissi
 import { useChatSessionRead, type ChatReadTarget } from '../hooks/useChatSessionRead'
 import { useChatListTurnRefresh } from '../hooks/useChatListTurnRefresh'
 import ConversationWorktreeActions from '../components/git/ConversationWorktreeActions'
+import { ConversationFileProvider } from '../contexts/ConversationFileContext'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import MobileHeaderActions from '../components/MobileHeaderActions'
 import { useNavigate, useSearchParams, type NavigateFunction } from 'react-router-dom'
@@ -35,7 +36,7 @@ import MobileSheet from '../components/MobileSheet'
 import ConversationTitleActions from '../components/ConversationTitleActions'
 import { ChatResponseReviewDialog, useChatResponseReview } from '../components/ChatResponseReview'
 import MobileOpenLocationButton from '../components/MobileOpenLocationButton'
-import ProjectDirectoryBrowserDialog from '../components/ProjectDirectoryBrowserDialog'
+import ConversationDirectoryDialog from '../components/ConversationDirectoryDialog'
 import ProjectSettingsPanel from '../components/ProjectSettingsPanel'
 import { ArchivedChatSessionsDialog } from '../components/ArchivedChatSessions'
 import {
@@ -248,7 +249,8 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
     errorMessage: t('chatSession.enhanceFailed'),
   })
   const {
-    openFork, requestEngineHandoff, requestProviderHandoff, requestResetHandoff, handingOff, dialogs: transitionDialogs,
+    openFork, requestEngineHandoff, requestProviderHandoff, requestResetHandoff,
+    renderProviderHandoffRecovery, handingOff, dialogs: transitionDialogs,
   } = useChatSessionTransitions({
     project: activeProject ? {
       id: activeProject.id,
@@ -354,6 +356,11 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
   }, [sessionParam, activeProject?.id, resetEnhance, setSendError])
 
   const deferAuxiliaryReads = compact && !isEmbedded && Boolean(sessionParam)
+  const listedWorktreePath = useChatListStore(s => s.sessionsByProject[routeProjectId]?.find(row => row.id === sessionId)?.worktree_path)
+  const [historyWorktree, setHistoryWorktree] = useState<{ projectId: string; sessionId: string; path?: string | null }>()
+  const historyWorktreePath = historyWorktree?.projectId === routeProjectId && historyWorktree.sessionId === sessionId
+    ? historyWorktree.path : undefined
+  const worktreePath = listedWorktreePath === undefined ? historyWorktreePath : listedWorktreePath
   const { loadMessageEvents, loadOlderHistory, historyError, historyLoading, historyReady, historyPainted, retryHistory } = useChatSessionHistory({
     sessionId: sessionParam,
     messageSessionId: sessionId,
@@ -368,6 +375,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         })
       }
       setSessionTitle(detail.title || '')
+      setHistoryWorktree({ projectId: routeProjectId, sessionId: detail.id, path: detail.worktree_path })
       restoreSession(detail)
       responseReview.loaded(detail)
     },
@@ -582,13 +590,15 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
   }
 
   const conversation = (
-    <>
+    <ConversationFileProvider projectId={activeProject.id} worktreePath={worktreePath}>
       {sessionTypeDialog}
       <DigitalPersonCamera floating key={`${routeProjectId}/${sessionId}`} projectId={routeProjectId} active={pane?.active !== false}>
       <ChatRoleBinding key={`${activeProject.id}/${sessionId}`} projectId={activeProject.id} sessionId={sessionId} running={running}
         enabled={(!sessionParam || historyReady) && !isEmbedded && activeProject.type !== 'remote' && !projectScopedAccess && can('session.config')}>
       {roleBinding => <AssistantChatPanel
         renderMessageActions={digitalPerson ? renderDigitalFeedback : undefined}
+        renderMessageContent={historyReady && !engineConfigSaving && can('session.config')
+          ? renderProviderHandoffRecovery : undefined}
         connectorsEnabled={activeProject.type !== 'remote' && (!deferAuxiliaryReads || (sessionId === sessionParam && historyReady))}
         roleBinding={roleBinding}
         workflowSkill={!isEmbedded && activeProject.type !== 'remote' && !projectScopedAccess && can('workflow.create') && can('task.create') ? workflowSkill : undefined}
@@ -792,14 +802,12 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         </Button>}
       </MobileSheet>
       {can('file.read') && showMobileDirectoryBrowser && activeProject && (
-        <ProjectDirectoryBrowserDialog
-          projectId={activeProject.id}
-          title={activeProject.name}
-          displayPath={t('browser.projectRoot')}
+        <ConversationDirectoryDialog
+          project={activeProject}
           onClose={() => setShowMobileDirectoryBrowser(false)}
         />
       )}
-    </>
+    </ConversationFileProvider>
   )
   return companionProfile ? <DigitalPersonHome profile={companionProfile} activity={digitalActivity}
     projectId={activeProject.id} projectName={activeProject.name} sessionId={sessionId}

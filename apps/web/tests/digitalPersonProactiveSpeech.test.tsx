@@ -94,3 +94,28 @@ test('face welcome keeps template identity out of non-local speech',async()=>{
   speechOutputApi.status=oldStatus;SpeechOutputPlayer.prototype.enqueue=oldEnqueue;await window.happyDOM.close()
  }
 })
+
+test('long proactive messages split into streaming sentences instead of one unsplit block',async()=>{
+ const {window}=installDomEnvironment(),root=createRoot(document.body.appendChild(document.createElement('div')))
+ const oldStatus=speechOutputApi.status,oldEnqueue=SpeechOutputPlayer.prototype.enqueue
+ const batches:string[][]=[]
+ speechOutputApi.status=async()=>({...outputStatus,settings:{...outputStatus.settings,mode:'local',model_id:'omnivoice'}})
+ SpeechOutputPlayer.prototype.enqueue=function(sentences){batches.push([...sentences])}
+ Object.defineProperty(document,'hidden',{configurable:true,value:false})
+ const longText='好的，我刚巡检完项目状态，'+'第一项构建测试全部通过了。'.repeat(8)
+ try{
+  setProactiveSpeechContext({projectId:'proactive-long',sessionId:'main',profile:{enabled:true,auto_speak:true} as any,muted:false})
+  await act(async()=>root.render(<Player/>))
+  await act(async()=>{
+   dispatchProactiveMessage({type:'CUSTOM',name:'digital_person.proactive_message',channel:'digital_person',project_id:'proactive-long',session_id:'main',value:{message_id:'long-1',text:longText}})
+   await new Promise(resolve=>setTimeout(resolve,0))
+  })
+  assert.equal(batches.length,1)
+  assert.ok(batches[0].length>2,'proactive long text should be split into multiple sentences')
+  assert.equal(batches[0][0],'好的，我刚巡检完项目状态，第一项构建测试全部通过了。')
+  assert.equal(batches[0].join(''),longText)
+ }finally{
+  await act(async()=>root.unmount());setProactiveSpeechContext(null)
+  speechOutputApi.status=oldStatus;SpeechOutputPlayer.prototype.enqueue=oldEnqueue;await window.happyDOM.close()
+ }
+})

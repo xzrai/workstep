@@ -95,6 +95,7 @@ class ChatResponseReviewRequest(BaseSchema):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = Field(strict=True)
     requirements: str = Field(max_length=20000)
+    fallback_requirements: str = Field(default="", max_length=20000)
     engine: str = Field(max_length=128)
     provider_id: str = Field(max_length=128)
     model: str = Field(max_length=256)
@@ -122,7 +123,8 @@ class ChatLiveMessageRequest(BaseSchema):
 
 class SystemPromptRequest(BaseSchema):
     project_id: str
-    prompt: str
+    prompt: str | None = None
+    review_prompt: str | None = None
 
 
 class EnhancePromptRequest(BaseSchema):
@@ -259,26 +261,43 @@ async def get_system_prompt(project_id: str = Query(..., alias="project_id")):
     """Return the configured chat system prompt ("" if none) and the built-in default."""
     from agent_assistants.chat_session import SYSTEM_PROMPT
 
+    def load():
+        module = _module()
+        return {
+            "prompt": module.get_system_prompt(project_id),
+            "review_prompt": module.get_review_prompt(project_id),
+        }
+
     return {
-        "prompt": await _run_db(
-            project_id, lambda: _module().get_system_prompt(project_id)
-        ),
+        **await _run_db(project_id, load),
         "default_prompt": SYSTEM_PROMPT,
+        "review_prompt_inherits": True,
     }
 
 
 @router.put("/system-prompt")
 async def set_system_prompt(req: SystemPromptRequest):
-    """Persist the project's chat system prompt; empty clears it (no system prompt)."""
+    """Update supplied project prompts; an empty string clears that prompt."""
+    from models.chat_session import ProjectSetting
+
     _enforce_project_scope(req.project_id)
+    if req.prompt is None and req.review_prompt is None:
+        raise HTTPException(status_code=422, detail="At least one prompt is required")
+
+    def save():
+        module = _module()
+        saved = {}
+        with ProjectSetting._meta.database.atomic():
+            if req.prompt is not None:
+                saved["prompt"] = module.set_system_prompt(req.project_id, req.prompt)
+            if req.review_prompt is not None:
+                saved["review_prompt"] = module.set_review_prompt(req.project_id, req.review_prompt)
+        return saved
+
     try:
-        prompt = await _run_db(
-            req.project_id,
-            lambda: _module().set_system_prompt(req.project_id, req.prompt),
-        )
+        return await _run_db(req.project_id, save)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"prompt": prompt}
 
 
 @router.post("/enhance-prompt")
@@ -568,6 +587,10 @@ class WorktreeDeleteRequest(BaseSchema):
     target_branch: str | None = None
 
 
+class SessionWorktreeDeleteRequest(WorktreeDeleteRequest):
+    mode: Literal["keep", "merge", "force"]
+
+
 def _worktree_manager(project_id, *, edit=False):
     from main import project_manager
     from services.remote_access import has_project_edit_scope
@@ -616,7 +639,7 @@ async def remove_session_worktree(session_id: str, body: WorktreeDeleteRequest, 
 async def delete_session(
     session_id: str,
     project_id: str = Query(..., alias="project_id"),
-    worktree: WorktreeDeleteRequest | None = Body(None),
+    worktree: SessionWorktreeDeleteRequest | None = Body(None),
 ):
     """Delete one chat session and all of its messages."""
     _enforce_project_scope(project_id)

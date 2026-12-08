@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import socket
 import struct
+import subprocess
 import sys
 from collections.abc import Awaitable, Callable
 from ipaddress import IPv4Network, IPv6Network, ip_address
@@ -88,19 +90,77 @@ def _is_physical_interface(name: str) -> bool:
     return bool(lower) and not any(lower.startswith(prefix) for prefix in _NON_PHYSICAL_IFACE_PREFIXES)
 
 
+_IFCONFIG_IFACE_RE = re.compile(r"^([A-Za-z0-9._-]+):\s+flags=")
+_IFCONFIG_INET6_RE = re.compile(r"^\s+inet6\s+([0-9a-fA-F:]+)(?:%\S+)?\s+prefixlen\s+\d+\s+(.*)$")
+
+
+def _parse_darwin_deprecated_ipv6(ifconfig_output: str) -> set[str]:
+    """Return deprecated global IPv6 addresses on interfaces that also have an active global IPv6."""
+    by_iface: dict[str, tuple[set[str], set[str]]] = {}
+    current_iface = ""
+    for line in ifconfig_output.splitlines():
+        iface_match = _IFCONFIG_IFACE_RE.match(line)
+        if iface_match:
+            current_iface = iface_match.group(1)
+            continue
+        if not current_iface:
+            continue
+        inet6_match = _IFCONFIG_INET6_RE.match(line)
+        if not inet6_match:
+            continue
+        raw_addr, flags_text = inet6_match.group(1), inet6_match.group(2)
+        try:
+            addr = ip_address(raw_addr)
+        except ValueError:
+            continue
+        if addr.version != 6 or addr.is_loopback or addr.is_link_local or is_fake_ip_tun_address(addr.compressed):
+            continue
+        active_set, deprecated_set = by_iface.setdefault(current_iface, (set(), set()))
+        flags = set(flags_text.split())
+        if "deprecated" in flags:
+            deprecated_set.add(addr.compressed)
+        else:
+            active_set.add(addr.compressed)
+    droppable: set[str] = set()
+    for active_set, deprecated_set in by_iface.values():
+        if active_set and deprecated_set:
+            droppable.update(deprecated_set)
+    return droppable
+
+
+def _darwin_deprecated_ipv6_addresses() -> set[str]:
+    if sys.platform != "darwin":
+        return set()
+    try:
+        out = subprocess.check_output(["ifconfig"], text=True, timeout=1.0, stderr=subprocess.DEVNULL)
+    except Exception:
+        return set()
+    return _parse_darwin_deprecated_ipv6(out)
+
+
+def _collect_interface_metadata(platform: str = sys.platform) -> tuple[dict[str, str], set[str]]:
+    iface_map = _local_ip_to_interface()
+    deprecated_v6 = _darwin_deprecated_ipv6_addresses() if platform == "darwin" else set()
+    return iface_map, deprecated_v6
+
+
 def _configure_physical_ice_sockets(
     ice: Any,
     *,
     ip_to_iface: dict[str, str] | None = None,
+    deprecated_ipv6: set[str] | None = None,
     platform: str = sys.platform,
 ) -> int | None:
-    """Drop proxy Fake-IP TUN addresses and bind macOS physical ICE sockets to their own interface.
+    """Drop proxy Fake-IP TUN and deprecated IPv6 addresses, and bind macOS physical ICE sockets.
 
     Preserves legitimate PPPoE (ppp0) and mesh/corporate VPN (Tailscale/WireGuard utun) candidates
     while allowing physical IPv4/IPv6 UDP sockets (e.g. en7 global IPv6) to bypass proxy TUN hijacks.
     Returns the first bound macOS physical IPv4 interface index, if any.
     """
     iface_map = _local_ip_to_interface() if ip_to_iface is None else ip_to_iface
+    deprecated_set = (
+        _darwin_deprecated_ipv6_addresses() if (deprecated_ipv6 is None and platform == "darwin") else (deprecated_ipv6 or set())
+    )
     protocols = list(getattr(ice, "_protocols", []) or [])
     dropped_hosts: set[str] = set()
     kept_protocols: list[Any] = []
@@ -110,7 +170,12 @@ def _configure_physical_ice_sockets(
         candidate = getattr(protocol, "local_candidate", None)
         host = str(getattr(candidate, "host", "") or "").split("%", 1)[0]
         ifname = iface_map.get(host, "")
-        if is_fake_ip_tun_address(host):
+        canonical_host = host
+        try:
+            canonical_host = ip_address(host).compressed
+        except ValueError:
+            pass
+        if is_fake_ip_tun_address(host) or canonical_host in deprecated_set:
             dropped_hosts.add(host)
             transport = getattr(protocol, "transport", None)
             if transport is not None:
@@ -351,6 +416,7 @@ class WebRtcPeerSession:
         self._local_trickle_task: asyncio.Task | None = None
         self._local_trickle_done = True
         self._remote_end_received = False
+        self._remote_candidate_tasks: set[asyncio.Task] = set()
         self._port_map_lease: PortMappingLease | None = None
         self._port_map_renew_task: asyncio.Task | None = None
         self._physical_ipv4_ifindex: int | None = None
@@ -362,8 +428,13 @@ class WebRtcPeerSession:
         offer = parse_datachannel_offer_sdp(offer_sdp)
         if any(is_relay_candidate_line(candidate) for candidate in offer.candidates):
             raise RelayCandidateRejected("Relay candidate rejected in direct-only mode")
-        self._local_trickle_done = not trickle_answer
-        stun_server = None if trickle_answer else await select_reachable_stun_server(self.stun_urls)
+        needs_trickle_stun = trickle_answer and self.address_family != "ipv6"
+        self._local_trickle_done = not needs_trickle_stun
+        stun_server = (
+            None
+            if (trickle_answer or self.address_family == "ipv6")
+            else await select_reachable_stun_server(self.stun_urls)
+        )
         self.ice = aioice.Connection(
             ice_controlling=False,
             components=1,
@@ -375,8 +446,14 @@ class WebRtcPeerSession:
         self.ice.remote_username = offer.ice_ufrag
         self.ice.remote_password = offer.ice_pwd
 
+        iface_meta_task = asyncio.create_task(asyncio.to_thread(_collect_interface_metadata))
         await self.ice.gather_candidates()
-        self._physical_ipv4_ifindex = _configure_physical_ice_sockets(self.ice)
+        iface_map, deprecated_v6 = await iface_meta_task
+        self._physical_ipv4_ifindex = _configure_physical_ice_sockets(
+            self.ice,
+            ip_to_iface=iface_map,
+            deprecated_ipv6=deprecated_v6,
+        )
         if self.multi_port_probe:
             from .ice_port_probe import IcePortProbe
             self._port_probe = IcePortProbe(self.ice)
@@ -399,7 +476,7 @@ class WebRtcPeerSession:
             sctp_port=offer.sctp_port,
             max_message_size=min(offer.max_message_size, 262144),
             session_id=self.session_id[:12] or "1",
-            end_of_candidates=not trickle_answer,
+            end_of_candidates=not needs_trickle_stun,
         )
         self._runner_task = asyncio.create_task(self._run_transport(offer, dtls_role))
         self._diagnostic_task = asyncio.create_task(self._report_ice_traffic())
@@ -427,6 +504,8 @@ class WebRtcPeerSession:
             logger.debug("ICE diagnostic reporting unavailable")
 
     def start_trickle_answer(self) -> None:
+        if self._local_trickle_done or self.address_family == "ipv6":
+            return
         self._local_trickle_task = asyncio.create_task(self._trickle_local_candidates())
 
     async def _run_port_probe(self) -> None:
@@ -442,6 +521,15 @@ class WebRtcPeerSession:
         assert ice is not None
         tasks: list[asyncio.Task] = []
         try:
+            ipv4_protocols = [
+                protocol
+                for protocol in getattr(ice, "_protocols", [])
+                if ip_address(protocol.local_candidate.host).version == 4
+                and not is_fake_ip_tun_address(protocol.local_candidate.host)
+            ]
+            if not ipv4_protocols:
+                await self._send_local_candidate(None)
+                return
             server = await select_reachable_stun_server(
                 self.stun_urls,
                 timeout=3.0,
@@ -449,12 +537,6 @@ class WebRtcPeerSession:
             )
             if server is not None:
                 # Query STUN on the same sockets that are already handling ICE checks.
-                ipv4_protocols = [
-                    protocol
-                    for protocol in ice._protocols
-                    if ip_address(protocol.local_candidate.host).version == 4
-                    and not is_fake_ip_tun_address(protocol.local_candidate.host)
-                ]
                 tasks = [
                     asyncio.create_task(server_reflexive_candidate(protocol, server))
                     for protocol in ipv4_protocols
@@ -514,6 +596,32 @@ class WebRtcPeerSession:
             "type": "ice_candidate", "session_id": self.session_id, "candidate": candidate,
         })
 
+    async def _maybe_finish_remote_candidates(self) -> None:
+        if (
+            self.ice is None
+            or self._closed
+            or getattr(self.ice, "_remote_candidates_end", False)
+            or not self._remote_end_received
+            or not self._local_trickle_done
+            or not self._port_probe_done
+            or self._remote_candidate_tasks
+        ):
+            return
+        await self.ice.add_remote_candidate(None)
+
+    async def _add_mdns_remote_candidate(self, parsed: aioice.Candidate) -> None:
+        try:
+            if self.ice is None or self._closed or getattr(self.ice, "_remote_candidates_end", False):
+                return
+            await self.ice.add_remote_candidate(parsed)
+        except (ValueError, OSError):
+            pass
+        finally:
+            current = asyncio.current_task()
+            if current is not None:
+                self._remote_candidate_tasks.discard(current)
+            await self._maybe_finish_remote_candidates()
+
     async def add_remote_candidate(self, candidate: str | None) -> None:
         if self.ice is None or self._closed:
             return
@@ -521,13 +629,19 @@ class WebRtcPeerSession:
             return
         if candidate is None or not candidate.strip():
             self._remote_end_received = True
-            if self._local_trickle_done and self._port_probe_done:
-                await self.ice.add_remote_candidate(None)
+            await self._maybe_finish_remote_candidates()
             return
         if is_relay_candidate_line(candidate):
             raise RelayCandidateRejected("Relay candidate rejected in direct-only mode")
         raw = _strip_candidate_prefix(candidate)
         parsed = aioice.Candidate.from_sdp(raw)
+        if parsed.host.endswith(".local"):
+            # aioice mDNS only queries IPv4 A records; never block signaling or resolve in IPv6-only mode.
+            if self.address_family == "ipv6":
+                return
+            task = asyncio.create_task(self._add_mdns_remote_candidate(parsed))
+            self._remote_candidate_tasks.add(task)
+            return
         if self._port_probe is not None:
             self._port_probe.add_candidate(parsed)
         await self.ice.add_remote_candidate(parsed)
@@ -538,11 +652,13 @@ class WebRtcPeerSession:
         try:
             for cand_str in offer.candidates:
                 parsed = aioice.Candidate.from_sdp(_strip_candidate_prefix(cand_str))
-                if self._port_probe is not None:
-                    self._port_probe.add_candidate(parsed)
                 if parsed.host.endswith(".local"):
+                    if self.address_family == "ipv6":
+                        continue
                     candidate_tasks.append(asyncio.create_task(self.ice.add_remote_candidate(parsed)))
                 else:
+                    if self._port_probe is not None:
+                        self._port_probe.add_candidate(parsed)
                     await self.ice.add_remote_candidate(parsed)
 
             await asyncio.wait_for(self.ice.connect(), timeout=40.0 if self.multi_port_probe else 20.0)
@@ -693,6 +809,12 @@ class WebRtcPeerSession:
             await asyncio.gather(self._diagnostic_task, return_exceptions=True)
         if self._local_trickle_task is not None:
             self._local_trickle_task.cancel()
+        if self._remote_candidate_tasks:
+            pending_mdns = list(self._remote_candidate_tasks)
+            self._remote_candidate_tasks.clear()
+            for task in pending_mdns:
+                task.cancel()
+            await asyncio.gather(*pending_mdns, return_exceptions=True)
         if self._recv_task is not None and self._recv_task is not asyncio.current_task():
             self._recv_task.cancel()
         if self._dispatch_task is not None and self._dispatch_task is not asyncio.current_task():

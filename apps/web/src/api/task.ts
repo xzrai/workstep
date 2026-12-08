@@ -400,9 +400,10 @@ export const taskApi = {
       method: 'PATCH',
       body: JSON.stringify({ description, review_overrides: reviewOverrides }),
     }),
-  history: (taskId: string, projectId: string, limit = getMessageHistoryPageSize(), offset = 0) =>
+  history: (taskId: string, projectId: string, limit = getMessageHistoryPageSize(), offset = 0, signal?: AbortSignal) =>
     request<{ messages: any[]; limit: number; offset: number }>(
-      `/task/${taskId}/history?project_id=${encodeURIComponent(projectId)}&limit=${limit}&offset=${offset}`
+      `/task/${taskId}/history?project_id=${encodeURIComponent(projectId)}&limit=${limit}&offset=${offset}`,
+      { signal },
     ),
   messageEvents: (
     taskId: string,

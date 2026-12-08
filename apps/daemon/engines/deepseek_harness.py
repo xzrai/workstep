@@ -328,6 +328,11 @@ class DeepSeekHarnessEngine(AcpEngineBase):
             "preset": config.get("preset") or self.DEFAULT_PRESET,
         }
 
+    def set_default_model(self, model: str) -> None:
+        config = config_store.get("deepseek_harness_engine", {})
+        config_store.set("deepseek_harness_engine", {**config, "model": model})
+        super().set_default_model(model)
+
     async def save_config_values(
         self,
         values: dict,
@@ -773,14 +778,13 @@ class DeepSeekHarnessEngine(AcpEngineBase):
             await asyncio.to_thread(config_store.get_deepseek_harness_config),
             kwargs.get("config_overrides"),
         )
-        selected_model = str(
-            model
-            or await asyncio.to_thread(
-                config_store.get_engine_default_model, self.ENGINE_ID
+        selected_model = model
+        if not selected_model and not self.use_native_test_model:
+            selected_model = (
+                await asyncio.to_thread(config_store.get_engine_default_model, self.ENGINE_ID)
+                or config.get("model")
             )
-            or config.get("model")
-            or "deepseek-v4-flash"
-        )
+        selected_model = str(selected_model or "deepseek-v4-flash")
         try:
             provider_runtime = self.resolve_provider_runtime(
                 provider_id=str(config.get("provider_id") or ""),

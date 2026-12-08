@@ -885,3 +885,79 @@ async def test_sctp_concurrent_bulk_sends_preserve_tsn_order_without_retransmit_
             await asyncio.gather(*pending_deliveries, return_exceptions=True)
         await client.close()
         await server.close()
+
+
+@pytest.mark.asyncio
+async def test_sctp_lossy_wan_fast_retransmit_does_not_amplify_retransmits():
+    """Loss + jitter over WAN/5G IPv6 must not trigger repeated fast-retransmit storms within a single RTT."""
+    import random
+    import struct
+    from services.webrtc_p2p.sctp import ChunkType, SctpAssociation
+
+    rng = random.Random(2026)
+    loop = asyncio.get_running_loop()
+    pending_deliveries: list[asyncio.Task] = []
+    tx_data_packets = 0
+
+    async def deliver(target: SctpAssociation, pkt: bytes, delay: float) -> None:
+        await asyncio.sleep(delay)
+        await target.handle_incoming_packet(pkt)
+
+    async def s2c(pkt: bytes) -> None:
+        nonlocal tx_data_packets
+        is_data = len(pkt) >= 20 and struct.unpack("!B", pkt[12:13])[0] == ChunkType.DATA
+        if is_data:
+            tx_data_packets += 1
+            if rng.random() < 0.03:
+                return
+        delay = 0.015 * rng.uniform(0.9, 1.15)
+        pending_deliveries.append(loop.create_task(deliver(client, pkt, delay)))
+
+    async def c2s(pkt: bytes) -> None:
+        if rng.random() < 0.01:
+            return
+        delay = 0.015 * rng.uniform(0.9, 1.15)
+        pending_deliveries.append(loop.create_task(deliver(server, pkt, delay)))
+
+    server = SctpAssociation(send_packet=s2c, heartbeat_interval=0)
+    client = SctpAssociation(send_packet=c2s, heartbeat_interval=0)
+
+    chunk_bytes = 32768
+    num_messages = 32  # 1 MiB
+    expected_total = num_messages * chunk_bytes
+    received_bytes = 0
+    done = asyncio.Event()
+
+    def on_msg(_sid: int, _ppid: int, payload: bytes) -> None:
+        nonlocal received_bytes
+        received_bytes += len(payload)
+        if received_bytes >= expected_total:
+            done.set()
+
+    client.on_datachannel_message = on_msg
+
+    try:
+        await asyncio.gather(
+            asyncio.wait_for(client.connect(), timeout=2.0),
+            asyncio.wait_for(server.accept(), timeout=2.0),
+        )
+        tx_data_packets = 0
+        payload = b"w" * chunk_bytes
+        for _ in range(num_messages):
+            await server.send_datachannel_bytes(stream_id=0, data=payload)
+        await asyncio.wait_for(done.wait(), timeout=4.0)
+
+        assert received_bytes == expected_total
+        expected_chunks = num_messages * 30
+        assert tx_data_packets <= int(expected_chunks * 1.35), (
+            f"SCTP fast-retransmit storm: sent {tx_data_packets} DATA packets for {expected_chunks} chunks "
+            f"({tx_data_packets / expected_chunks:.2f}x)"
+        )
+    finally:
+        for task in pending_deliveries:
+            if not task.done():
+                task.cancel()
+        if pending_deliveries:
+            await asyncio.gather(*pending_deliveries, return_exceptions=True)
+        await client.close()
+        await server.close()

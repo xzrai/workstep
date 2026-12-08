@@ -249,7 +249,7 @@ async def isolated_host(suite, engine_ids, models, providers, protocols):
     config.CONFIG_DIR = suite.output / "config"
     config.CONFIG_FILE = config.CONFIG_DIR / "config.json"
     config.config_store._cache = {key: value for key, value in source.items()
-        if key.endswith("_engine") or key.startswith("engine_") or key in {"providers", "claude_permission_mode"}}
+        if key.endswith("_engine") or key.startswith("engine_") or key in {"providers", "provider_models", "model_pricing", "claude_permission_mode"}}
     config.config_store._cache.update({"execution_default_engine": engine_ids[0],
         "projects": {}, "user": {"name": "WorkflowAcceptance"},
         "device": {"device_id": "workflow-acceptance", "device_name": "WorkflowAcceptance"},

@@ -119,3 +119,44 @@ test('binding save failure retains selection, team preview includes member dutie
     await window.happyDOM.close()
   }
 })
+
+test('toggling enabled or receiving unsupported keeps the mounted chat textarea and focus', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.setState({ locale: 'zh-CN', language: null })
+  const oldChat = { ...chatRoleApi }
+  let resolveRole!: (value: { binding: null; name: string; missing: boolean; supported?: boolean }) => void
+  chatRoleApi.get = () => new Promise(resolve => { resolveRole = resolve })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const render = async (enabled: boolean) => act(async () => root.render(
+    <I18nProvider>
+      <ChatRoleBinding enabled={enabled} sessionId="one" projectId="project" running={false}>
+        {roleBinding => <ChatInput value="正在输入" onChange={() => {}} onSend={() => {}} roleBinding={roleBinding} />}
+      </ChatRoleBinding>
+    </I18nProvider>,
+  ))
+  try {
+    await render(false)
+    const before = container.querySelector('textarea') as HTMLTextAreaElement
+    assert.ok(before)
+    await act(async () => before.focus())
+    assert.equal(document.activeElement === before, true)
+
+    await render(true)
+    const afterEnable = container.querySelector('textarea') as HTMLTextAreaElement
+    assert.equal(afterEnable === before, true, 'enabling role binding must not remount the composer')
+    assert.equal(document.activeElement === before, true, 'focus must survive enabling role binding')
+
+    await act(async () => {
+      resolveRole({ binding: null, name: '', missing: false, supported: false })
+      await Promise.resolve()
+    })
+    const afterUnsupported = container.querySelector('textarea') as HTMLTextAreaElement
+    assert.equal(afterUnsupported === before, true, 'unsupported role response must not remount the composer')
+    assert.equal(document.activeElement === before, true, 'focus must survive unsupported role response')
+  } finally {
+    await act(async () => root.unmount())
+    Object.assign(chatRoleApi, oldChat)
+    await window.happyDOM.close()
+  }
+})

@@ -43,7 +43,7 @@ test('separate quota sign-in uses the quota session from settings', async () => 
   engineApi.quotaLoginStatus = async () => state
   engineApi.startQuotaLogin = async engine => {
     calls.push(['start', engine])
-    return state = {id:'credits', phase:'waiting_browser', authorization_url:null, error:null}
+    return state = {id:'credits', phase:'waiting_browser', authorization_url:'https://copilot.tencent.com/login?state=test', error:null}
   }
   engineApi.cancelQuotaLogin = async (engine, id) => {
     calls.push(['cancel', engine, id])
@@ -54,6 +54,7 @@ test('separate quota sign-in uses the quota session from settings', async () => 
     assert.equal(container.querySelector('button')?.textContent, '登录积分账号')
     await act(async () => container.querySelector<HTMLButtonElement>('button')!.click())
     assert.match(container.textContent || '', /等待网页授权/)
+    assert.equal(container.querySelector('a')?.getAttribute('href'), 'https://copilot.tencent.com/login?state=test')
     assert.equal(container.querySelector('input') === null, true)
     await act(async () => container.querySelector<HTMLButtonElement>('button')!.click())
     assert.deepEqual(calls, [['start', 'codebuddy'], ['cancel', 'codebuddy', 'credits']])

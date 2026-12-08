@@ -19,6 +19,45 @@ function installDom() {
   return window
 }
 
+test('one confirmation acknowledges all selected Grok Build permission changes', async () => {
+  const window = installDom()
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const ref = createRef<EngineConfigFormHandle>()
+  const original = engineApi.saveConfig
+  const confirmations: unknown[] = []
+  const config: EngineConfigPayload = {
+    fields: [
+      { key: 'permission_mode', label: '权限模式', type: 'select', value: 'bypassPermissions' },
+      { key: 'sandbox', label: '沙箱', type: 'select', value: 'off' },
+    ].map(({value, ...field}) => ({
+      ...field, options: [{value, label: value}], confirm_values: [value], placeholder: '',
+      required: false, help: '', default: '', sensitive: false, step_hidden: false,
+    })),
+    step_fields: [], values: { permission_mode: 'bypassPermissions', sandbox: 'off' }, secrets: {},
+  }
+  engineApi.saveConfig = async (_engine, input) => {
+    confirmations.push(input.confirmed)
+    return { saved: false, message: '' } as Awaited<ReturnType<typeof original>>
+  }
+  try {
+    await act(async () => root.render(<I18nProvider>
+      <EngineConfigForm ref={ref} engineId="grok_build" config={config} />
+    </I18nProvider>))
+    await act(async () => ref.current?.save())
+    assert.deepEqual(confirmations, [])
+    const dialog = document.querySelector('[role="alertdialog"], [role="dialog"]')!
+    assert.match(dialog.textContent ?? '', /权限模式 \/ 沙箱/)
+    const confirm = [...dialog.querySelectorAll('button')].find(button => button.textContent === '确认保存')
+    assert.ok(confirm)
+    await act(async () => confirm.click())
+    assert.deepEqual(confirmations, [{ permission_mode: true, sandbox: true }])
+  } finally {
+    engineApi.saveConfig = original
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
 test('engine forms display schema labels and keep native values for built-in and custom engines', async () => {
   const window = installDom()
   const container = document.body.appendChild(document.createElement('div'))

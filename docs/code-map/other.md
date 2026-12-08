@@ -794,7 +794,7 @@ Git 合并、拉取与推送表单共用 `src/components/git/GitActionPanel.tsx`
 
 
 
-Android 页面性能从悬浮球长按菜单的「运行诊断」进入。由本地 `RuntimeDiagnostics` 控制共享采集器，只允许在配置服务同源且已加载的页面运行。采集为 15 秒，支持提前停止及关联本地日志；切入后台结束，在离开文档时释放。脚本通过 Android 最低版本支持的流式接口读取。回归见 `RuntimeDiagnosticsTest` 与 `apps/android/tests/performance-capture.test.cjs`。
+Android 页面性能从悬浮球长按菜单的「运行诊断」进入。由本地 `RuntimeDiagnostics` 控制共享采集器，只允许在配置服务同源且已加载的页面运行。采集为 15 秒，支持提前停止及关联本地日志；切入后台结束，在离开文档时释放。共享采集器 `apps/desktop/src/runtime-diagnostics.js` 识别 Gateway 的 `/workspace/<设备>` 和直连的 `/p2p/<设备>` 前缀，导出固定页面标签。脚本通过 Android 最低版本支持的流式接口读取。回归见 `RuntimeDiagnosticsTest` 与 `apps/android/tests/performance-capture.test.cjs`。
 
 Android 屏幕常亮由 `apps/android/app/src/main/java/com/workstep/android/MainActivity.java::updateKeepScreenOn` 管理窗口标志，默认开启，悬浮球长按菜单可即时切换并保存偏好；进入后台清除，返回前台按偏好恢复，不申请系统权限。构建入口为 `apps/android` 的 `testDebugUnitTest assembleDebug lintDebug`；真机前后台亮屏行为需设备验收。
 

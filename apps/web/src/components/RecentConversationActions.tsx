@@ -8,7 +8,7 @@ import type { RecentVisit } from '../stores/recentVisitsStore'
 import SessionRowActions from './SessionRowActions'
 import { SidebarActionItem, SidebarActionMenu } from './SidebarActionMenu'
 import ChatSessionRenameDialog from './ChatSessionRenameDialog'
-import ConfirmDialog from './ConfirmDialog'
+import ConversationDeleteDialog from './ConversationDeleteDialog'
 import Spinner from './Spinner'
 import Button from './Button'
 import Icon from './Icon'
@@ -16,7 +16,7 @@ import Icon from './Icon'
 /** The recent list uses the same conversation controls and mutation paths as the project list. */
 export default function RecentConversationActions({ entry, session, hovered, now }: {
   entry: RecentVisit
-  session: Pick<ChatSessionSummary, 'id' | 'title' | 'created_at' | 'updated_at' | 'lifecycle_protected'>
+  session: Pick<ChatSessionSummary, 'id' | 'title' | 'created_at' | 'updated_at' | 'lifecycle_protected' | 'has_worktree'>
   hovered: boolean
   now: number
 }) {
@@ -42,11 +42,6 @@ export default function RecentConversationActions({ entry, session, hovered, now
     setBusy(true)
     try { await archiveSession(entry.id, entry.projectId) } finally { setBusy(false) }
   }
-  const remove = async () => {
-    if (busy) return
-    setBusy(true)
-    try { if (await deleteSession(entry.id, entry.projectId)) setMode(null) } finally { setBusy(false) }
-  }
   return <>
     {busy ? <Spinner size={13} /> : <SessionRowActions session={session} hovered={hovered} now={now} showMore
       onArchive={() => { void archive() }}
@@ -66,10 +61,10 @@ export default function RecentConversationActions({ entry, session, hovered, now
         onClose={() => setMode(null)} onRenamed={() => {
           setMode(null)
         }} />}
-      <ConfirmDialog open={mode === 'delete'} title={t('chatSession.deleteTitle')}
-        message={t('chatSession.deleteMessage', { title: session.title })} confirmText={t('chatSession.deleteConfirm')}
-        danger loading={busy} onConfirm={() => { void remove() }}
-        onCancel={() => { if (!busy) { setMode(null); clearSessionError() } }} />
+      {mode === 'delete' && <ConversationDeleteDialog projectId={entry.projectId} sessionId={entry.id} title={session.title}
+        hasWorktree={session.has_worktree}
+        onDelete={async options => { if (await deleteSession(entry.id, entry.projectId, options)) setMode(null) }}
+        onCancel={() => { setMode(null); clearSessionError() }} />}
       {sessionError && <div role="alert" className="layout-session-delete-error">
         <span>{localizeErrorDisplay(sessionError)}</span><Button variant="icon" aria-label={t('common.close')}
           className="layout-session-delete-error-close" onClick={clearSessionError}><Icon name="x" size={13} /></Button>

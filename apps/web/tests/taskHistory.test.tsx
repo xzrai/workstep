@@ -6,6 +6,41 @@ import { createRoot } from 'react-dom/client'
 import { taskApi } from '../src/api/client'
 import { useTaskHistory } from '../src/hooks/useTaskHistory'
 import { buildTaskConversationTimeline } from '../src/components/taskConversationFeed'
+import { useUserSettingsStore } from '../src/stores/userSettingsStore'
+
+for (const pageSize of [1, 40, 300]) test(`task history follows the shared setting ${pageSize} and uses changed size on the next page`, async () => {
+  const { window } = installDomEnvironment()
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const settings = useUserSettingsStore.getState()
+  const original = taskApi.history
+  const requests: number[][] = []
+  let current: ReturnType<typeof useTaskHistory>
+  function Harness() {
+    current = useTaskHistory({ taskId: 'configured-task', projectId: 'project', userMessageEvents: 0,
+      reviewEventSignal: '', chatScrollRef: useRef(null), shouldFollowMessagesRef: useRef(true),
+      lastProgrammaticScrollTopRef: useRef(0) })
+    return null
+  }
+  taskApi.history = async (_task, _project, limit = 50, offset = 0) => {
+    requests.push([limit, offset])
+    return { messages: Array.from({ length: limit }, (_, i) => ({ id: `m${offset + i}`, role: 'user', content: `Message ${offset + i}` })) } as Awaited<ReturnType<typeof taskApi.history>>
+  }
+  try {
+    useUserSettingsStore.setState({ loaded: true, loading: false, messageHistoryPageSize: pageSize })
+    await act(async () => root.render(<Harness />))
+    assert.deepEqual(requests, [[pageSize, 0]])
+    await act(async () => useUserSettingsStore.setState({ messageHistoryPageSize: 3 }))
+    assert.equal(requests.length, 1)
+    await act(async () => current.loadOlderHistory())
+    assert.deepEqual(requests, [[pageSize, 0], [3, pageSize]])
+    assert.equal(current!.historyMessages.length, pageSize + 3)
+  } finally {
+    await act(async () => root.unmount())
+    taskApi.history = original
+    useUserSettingsStore.setState(settings)
+    await window.happyDOM.close()
+  }
+})
 
 test('a failed remote history refresh retries without another message or reconnect', async () => {
   const { window } = installDomEnvironment()
@@ -35,6 +70,38 @@ test('a failed remote history refresh retries without another message or reconne
     taskApi.history = original
     await act(async () => root.unmount())
     container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+test('the first history failure releases secondary loading and switching aborts the previous request', async () => {
+  const { window } = installDomEnvironment()
+  const original = taskApi.history
+  const signals = new Map<string, AbortSignal>()
+  taskApi.history = async (taskId, _projectId, _limit, _offset, signal) => {
+    signals.set(taskId, signal!)
+    if (taskId === 'first') throw new Error('Remote connection interrupted')
+    return new Promise(() => {})
+  }
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  let history!: ReturnType<typeof useTaskHistory>
+  function Harness({ taskId }: { taskId: string }) {
+    history = useTaskHistory({ taskId, projectId: 'project', userMessageEvents: 0,
+      reviewEventSignal: '', chatScrollRef: useRef(null), shouldFollowMessagesRef: useRef(true),
+      lastProgrammaticScrollTopRef: useRef(0) })
+    return null
+  }
+  try {
+    await act(async () => root.render(<Harness taskId="first" />))
+    assert.equal(history.initialAttemptPending, false)
+    assert.equal(history.historyLoading, true)
+    await act(async () => root.render(<Harness taskId="second" />))
+    assert.equal(signals.get('first')?.aborted, true)
+    assert.equal(signals.get('second')?.aborted, false)
+    assert.equal(history.initialAttemptPending, true)
+  } finally {
+    await act(async () => root.unmount())
+    taskApi.history = original
     await window.happyDOM.close()
   }
 })

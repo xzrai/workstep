@@ -6,6 +6,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.StandardProtocolFamily;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedChannelException;
 import java.nio.channels.DatagramChannel;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
@@ -98,6 +99,7 @@ final class UdpDirectTunnel implements AutoCloseable {
 
     private volatile boolean closed;
     private volatile boolean running;
+    private volatile Thread ioThread;
     String host = "";
     int port;
 
@@ -309,12 +311,13 @@ final class UdpDirectTunnel implements AutoCloseable {
         recvCipher = Cipher.getInstance("AES/GCM/NoPadding");
 
         // Send initial encrypted PING to confirm decryption on server and measure RTT.
+        ioThread = Thread.currentThread();
         long pingSentAt = System.nanoTime();
+        running = true;
         emitWire(KIND_PING, 0, new byte[0]);
         boolean opened = false;
         long lastRx = System.nanoTime();
         long lastPing = lastRx;
-        running = true;
         String closeReason = "closed";
 
         try {
@@ -329,7 +332,13 @@ final class UdpDirectTunnel implements AutoCloseable {
                     if (!key.isValid()) continue;
                     while (true) {
                         rxBuf.clear();
-                        InetSocketAddress src = (InetSocketAddress) activeChannel.receive(rxBuf);
+                        InetSocketAddress src;
+                        try {
+                            src = (InetSocketAddress) activeChannel.receive(rxBuf);
+                        } catch (IOException error) {
+                            if (!closed && isTransientSocketError(error)) break;
+                            throw error;
+                        }
                         if (src == null) break;
                         if (!src.equals(remoteTarget)) continue;
                         rxBuf.flip();
@@ -381,9 +390,12 @@ final class UdpDirectTunnel implements AutoCloseable {
                 }
             }
         } finally {
-            running = false;
             if (opened) {
                 try { emitWire(KIND_CLOSE, 0, new byte[0]); } catch (Exception ignored) {}
+            }
+            running = false;
+            ioThread = null;
+            if (opened) {
                 listener.onClosed(closeReason);
             }
         }
@@ -427,6 +439,10 @@ final class UdpDirectTunnel implements AutoCloseable {
         return mask;
     }
 
+    static boolean isTransientSocketError(IOException error) {
+        return !(error instanceof ClosedChannelException);
+    }
+
     private void emitWire(int kind, long msgSeq, byte[] payload) throws Exception {
         if (activeChannel == null) return;
         ackDirty = false;
@@ -449,7 +465,14 @@ final class UdpDirectTunnel implements AutoCloseable {
 
         ByteBuffer wire = ByteBuffer.allocate(HEADER_LEN + encrypted.length);
         wire.put(headerBytes).put(encrypted).flip();
-        activeChannel.send(wire, remoteTarget);
+        try {
+            activeChannel.send(wire, remoteTarget);
+        } catch (IOException error) {
+            if (!closed && running && isTransientSocketError(error)) {
+                return;
+            }
+            throw error;
+        }
     }
 
     private boolean isReplaySeen(long diff) {
@@ -595,13 +618,26 @@ final class UdpDirectTunnel implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
+    public void close() {
         closed = true;
         selector.wakeup();
-        for (DatagramChannel c : punchChannels) {
-            try { c.close(); } catch (IOException ignored) {}
+        if (running && Thread.currentThread() != ioThread) {
+            long waitUntil = System.nanoTime() + 80_000_000L;
+            while (running && System.nanoTime() < waitUntil) {
+                try {
+                    Thread.sleep(5);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
         }
-        punchChannels.clear();
-        try { selector.close(); } catch (IOException ignored) {}
+        synchronized (this) {
+            for (DatagramChannel c : punchChannels) {
+                try { c.close(); } catch (IOException ignored) {}
+            }
+            punchChannels.clear();
+            try { selector.close(); } catch (IOException ignored) {}
+        }
     }
 }

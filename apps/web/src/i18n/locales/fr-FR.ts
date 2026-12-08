@@ -100,6 +100,16 @@ export const frFR: Messages = {
   },
   roundtable: {
     ...zhCN.roundtable,
+    reassignedMessage: "Arrêté · Voir la nouvelle mission",
+    memberSeparator: ", ",
+    jobStatus: {
+      ready: "Prêt à démarrer",
+      waiting: "En attente de {members}",
+      running: "En cours",
+      delivered: "Livré",
+      interrupted: "Interrompu",
+      blocked: "Prérequis bloqués · {members}",
+    },
     randomAvatar: "Aléatoire",
     changeAvatar: "Changer d’avatar",
     avatarShape: "Forme de l’avatar",
@@ -1926,9 +1936,10 @@ export const frFR: Messages = {
     restartImpactNoSteps: "Aucun",
     shareButtonTitle: "Partager cette tâche",
   },
-  chatResponseReview: {"roundLabel": "Relecture {round}", "engineRequired": "Sélectionnez un moteur", "roundsInvalid": "Saisissez un nombre entier entre 0 et {max}", "title": "Vérification automatique", "short": "Vérifier", "enable": "Activer la vérification automatique", "requirements": "Critères de vérification", "rounds": "Nombre de tentatives", "unlimited": "Illimité", "resultPassed": "Validé", "resultRejected": "Refusé", "failed": "Échec de la vérification", "stopped": "Vérification arrêtée", "running": "Vérification en cours", "revising": "Révision en cours", "revisionFailed": "Échec de la révision", "defaultRequirements": "Vérifiez que la réponse est exacte, complète et répond aux exigences de l’utilisateur."},
+  chatResponseReview: {"roundLabel": "Relecture {round}", "engineRequired": "Sélectionnez un moteur", "roundsInvalid": "Saisissez un nombre entier entre 0 et {max}", "title": "Vérification automatique", "short": "Vérifier", "enable": "Activer la vérification automatique", "requirements": "Critères de vérification", "rounds": "Nombre de tentatives", "unlimited": "Illimité", "resultPassed": "Validé", "resultRejected": "Refusé", "failed": "Échec de la vérification", "stopped": "Vérification arrêtée", "running": "Vérification en cours", "revising": "Révision en cours", "revisionFailed": "Échec de la révision", "defaultRequirements": "Vérifiez chaque exigence et chaque livrable demandé. Toute affirmation de travail terminé, de correction réussie ou de test réussi doit être étayée par des résultats de vérification réels. Refusez la réponse si un livrable manque, si une vérification réalisable a été omise, si une conclusion manque de preuves ou si une réserve vague remplace la vérification. Indiquez quoi vérifier ou livrer. Si la vérification est réellement bloquée, la réponse doit préciser le point non vérifié, le blocage concret et la conclusion concernée."},
   chatSession: {
     ...zhCN.chatSession,
+    systemPromptPlaceholder: "Collez ou modifiez le prompt système. Enregistrez le champ vide pour effacer le prompt personnalisé.",
     welcome: 'Que souhaitez-vous réaliser dans {project} ?',
     title: "Conversation",
     flowSection: "Workflows",
@@ -2741,7 +2752,7 @@ export const frFR: Messages = {
     ...zhCN.git,
     sessionWorktreeMenu: "Git menu",
     sessionWorktreeCreate: "Create Worktree",
-    sessionWorktreeCreated: "Created",
+    sessionWorktreeCreated: "WorkTree",
     sessionWorktreeBranch: "Branch name",
     sessionWorktreeBase: "Base branch",
     sessionWorktreeMergeTarget: "Merge into",
@@ -2749,6 +2760,7 @@ export const frFR: Messages = {
     sessionWorktreeMergeDelete: "Merge and delete",
     sessionWorktreeKeepBranch: "Delete without merging",
     sessionWorktreeDirty: "Resolve uncommitted Worktree changes before deleting.",
+    sessionWorktreeForceDelete: "Forcer la suppression",
     sessionWorktreeForceWarning: "Force-delete {count} Worktrees and their local branches, discarding uncommitted changes and unmerged commits.",
     sessionWorktreeBound: "Has Worktree",
     sessionWorktreeDeleteFailed: "{count} conversations were not deleted.",
@@ -2860,6 +2872,7 @@ export const frFR: Messages = {
       "codex_sdk": "Codex",
       "deepseek_harness": "DeepSeek Harness",
       "antigravity": "Antigravity",
+      "grok_build": "Grok Build",
       "tau": "Tau"
     },
     "description": {
@@ -2876,6 +2889,7 @@ export const frFR: Messages = {
       "codex_sdk": "Codex SDK officiel d'OpenAI, conduit Codex en interne",
       "deepseek_harness": "Harness SDK officiel de DeepSeek exécutant l'agent de codage local complet",
       "antigravity": "Utilisations Antigravity=S signe-in local et paramètres avec des modèles disponibles sur votre compte",
+      "grok_build": "Utilise la connexion locale à Grok Build",
       "tau": "Hugging Face Tau agent de codage; installer les dépendances d'exécution manuellement"
     },
     "defaultDescription": "Moteur d'exécution WorkStep",
@@ -2955,6 +2969,7 @@ export const frFR: Messages = {
     }
   },
   engineForm: {
+    providerUnavailable: 'Fournisseur indisponible. Sélectionnez-en un autre.',
     "saveFailed": "Échec de l’enregistrement",
     "saved": "Configuration enregistrée",
     "revealFailed": "Impossible de lire la clé",
@@ -3265,6 +3280,7 @@ export const frFR: Messages = {
       "settingsTabs": "Paramètres de l'assistant de conversation",
       "systemPrompt": "Accélération mondiale",
       "systemPromptHint": "Invitation système par défaut pour toutes les sessions; peut être dépassée par session.",
+      reviewPrompt: "Consigne de vérification par défaut",
       "quickButtons": "Boutons rapides",
       "quickButtonsHint": "Boutons rapides affichés au-dessus de la boîte d'entrée. Le contenu d'affichage prend en charge le HTML sécurisé.",
       "buttonEnabled": "Activé",

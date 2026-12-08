@@ -102,3 +102,38 @@ test('archived conversations can be searched, selected and restored', async () =
     await window.happyDOM.close()
   }
 })
+
+test('dirty archived Worktree can be permanently deleted after explicit force confirmation', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.setState({ locale: 'zh-CN' })
+  const originalApi = { list: chatSessionApi.list, worktree: chatSessionApi.worktree, remove: chatSessionApi.remove }
+  const requests: unknown[] = []
+  chatSessionApi.list = async () => ({ sessions: [{ ...row('dirty', '已有改动'), has_worktree: true }] })
+  chatSessionApi.worktree = async () => ({ branches: ['main', 'feature'], base_branch: 'main', worktree: {
+    id: 'tree', branch: 'feature', base_branch: 'main', relative_path: 'tree', dirty: true, snapshot: 'reviewed',
+  } })
+  chatSessionApi.remove = async (id, projectId, options) => {
+    requests.push([id, projectId, options])
+    return { deleted: true }
+  }
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const button = (text: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.trim() === text)
+  try {
+    await act(async () => root.render(<I18nProvider><ArchivedChatSessions projectId="p1" /></I18nProvider>))
+    await act(async () => button('删除')!.click())
+    assert.equal(Boolean(button('合并并删除')), false)
+    assert.match(container.textContent ?? '', /未提交改动和未合并提交将被丢弃/)
+    await act(async () => button('取消')!.click())
+    assert.deepEqual(requests, [])
+    await act(async () => button('删除')!.click())
+    await act(async () => button('强制删除')!.click())
+    assert.deepEqual(requests, [['dirty', 'p1', { mode: 'force', snapshot: 'reviewed', target_branch: undefined }]])
+    assert.equal(Boolean(container.querySelector('.archived-session-item')), false)
+  } finally {
+    Object.assign(chatSessionApi, originalApi)
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})

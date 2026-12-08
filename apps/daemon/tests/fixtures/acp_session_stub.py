@@ -6,6 +6,9 @@ import sys
 import uuid
 
 root = Path(sys.argv[1])
+requires_login = (root / 'require-login').exists()
+native_login = (root / 'native-login').exists()
+authenticated = native_login and not (root / 'reject-login').exists()
 pending = {}
 waiting = {}
 
@@ -27,7 +30,7 @@ def answer(request, sid, text):
 for line in sys.stdin:
     message = json.loads(line)
     with (root / 'wire.jsonl').open('a') as log:
-        log.write(json.dumps({'pid': os.getpid(), **message}) + '\n')
+        log.write(json.dumps({'pid': os.getpid(), 'argv': sys.argv[2:], **message}) + '\n')
     method = message.get('method')
     params = message.get('params') or {}
     if method is None:
@@ -51,10 +54,20 @@ for line in sys.stdin:
                     send({'method': 'elicitation/complete', 'params': {'elicitationId': tool_call_id}})
                     answer(request, sid, json.dumps(res, sort_keys=True))
     elif method == 'initialize':
+        auth_method = 'grok.com' if native_login else 'cached_token'
         result(message, {'protocolVersion': 1, 'agentCapabilities': {
             'loadSession': True, 'sessionCapabilities': {'resume': {}},
             'promptCapabilities': {'image': True}},
-            'agentInfo': {'name': 'offline-peer', 'version': '1.0'}})
+            'agentInfo': {'name': 'offline-peer', 'version': '1.0'},
+            'authMethods': [{'id': auth_method, 'name': 'CLI login'}] if requires_login else []})
+    elif method == 'authenticate':
+        if params == {'methodId': 'cached_token', '_meta': {'headless': True}} and not (root / 'reject-login').exists():
+            authenticated = True
+            result(message, {})
+        else:
+            send({'id': message['id'], 'error': {'code': -32000, 'message': 'Login failed'}})
+    elif method in {'session/new', 'session/load', 'session/resume'} and requires_login and not authenticated:
+        send({'id': message['id'], 'error': {'code': -32000, 'message': 'Authentication required'}})
     elif method == 'session/new':
         result(message, {'sessionId': str(uuid.uuid4())})
     elif method == 'session/set_config_option' and (root / 'reject-mode').exists():

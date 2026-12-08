@@ -6,7 +6,46 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { taskListPath, useTaskRoute } from '../src/hooks/useTaskRoute'
 import TaskDetailHeader from '../src/components/TaskDetailHeader'
+import TaskDetailFirstFrame from '../src/components/TaskDetailFirstFrame'
 import { I18nProvider } from '../src/i18n'
+
+test('mobile task selection paints the new title before mounting details and drops superseded frames', async () => {
+  const window = new Window({ width: 390 })
+  const frames = new Map<number, FrameRequestCallback>()
+  let nextId = 0
+  Object.assign(globalThis, {
+    window, document: window.document, sessionStorage: window.sessionStorage, IS_REACT_ACT_ENVIRONMENT: true,
+    requestAnimationFrame: (callback: FrameRequestCallback) => { frames.set(++nextId, callback); return nextId },
+    cancelAnimationFrame: (id: number) => frames.delete(id),
+  })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const render = (title: string) => root.render(<I18nProvider>
+    <TaskDetailFirstFrame key={title} enabled title={title} onClose={() => undefined}>
+      <output>{title}</output>
+    </TaskDetailFirstFrame>
+  </I18nProvider>)
+  const paint = () => {
+    const pending = [...frames.values()]
+    frames.clear()
+    pending.forEach(callback => callback(0))
+  }
+  try {
+    await act(async () => render('任务 A'))
+    assert.equal(container.querySelector('.task-detail-title')?.textContent, '任务 A')
+    await act(async () => paint())
+    assert.equal(Boolean(container.querySelector('output')), false)
+    await act(async () => render('任务 B'))
+    assert.equal(container.querySelector('.task-detail-title')?.textContent, '任务 B')
+    await act(async () => paint())
+    assert.equal(Boolean(container.querySelector('output')), false)
+    await act(async () => paint())
+    assert.equal(container.querySelector('output')?.textContent, '任务 B')
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
 
 test('close dismisses the detail while the list route is still rendering', async () => {
   const window = new Window({ width: 390 })
@@ -48,6 +87,40 @@ test('close dismisses the detail while the list route is still rendering', async
     resolveList()
     await act(async () => root.unmount())
     container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+test('mobile route selection updates before a suspended navigation commits', async () => {
+  const window = new Window({ width: 390 })
+  Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true })
+  let ready = false
+  let unblock!: () => void
+  const pending = new Promise<void>(resolve => { unblock = resolve })
+  function Route() {
+    const location = useLocation()
+    if (location.search.includes('task=two') && !ready) throw pending
+    return <output>{location.search}</output>
+  }
+  function Surface() {
+    const { taskId, openTask } = useTaskRoute(true)
+    return <><p>{taskId}</p><button onClick={() => openTask('two')}>打开</button><Route /></>
+  }
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={['/tasks?task=one']}>
+      <Suspense fallback={null}><Surface /></Suspense>
+    </MemoryRouter>))
+    await act(async () => document.querySelector('button')!.click())
+    assert.equal(document.querySelector('p')?.textContent, 'two')
+    assert.equal(document.querySelector('output')?.textContent, '?task=one')
+    ready = true
+    await act(async () => unblock())
+    assert.equal(document.querySelector('output')?.textContent, '?task=two')
+  } finally {
+    ready = true
+    unblock()
+    await act(async () => root.unmount())
     await window.happyDOM.close()
   }
 })

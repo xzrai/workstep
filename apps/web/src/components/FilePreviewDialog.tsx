@@ -12,6 +12,7 @@ import { useI18n } from '../i18n'
 
 interface FilePreviewDialogProps {
   path: string
+  displayPath?: string
   name: string
   line?: number
   projectId?: string
@@ -20,6 +21,7 @@ interface FilePreviewDialogProps {
 
 export default function FilePreviewDialog({
   path,
+  displayPath = path,
   name,
   line,
   projectId,
@@ -57,7 +59,7 @@ export default function FilePreviewDialog({
           </span>
           <div className="file-preview-dialog-heading">
             <strong id="file-preview-title" data-dialog-selectable-text>{name}</strong>
-            <CopyablePath path={path} />
+            <CopyablePath path={displayPath} />
           </div>
           <Button
             ref={closeRef}

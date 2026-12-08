@@ -804,6 +804,22 @@ async def test_immediate_roundtable_delivery_and_coordinator_cancellation(roundt
     assert [(item["task"], item.get("cancelled", False)) for item in state["topic"]["assignments"]
             if item["agent_id"] == members["B"]] == [("Inspect B", True), ("Verify the login flow", False)]
     assert next(item for item in state["topic"]["assignments"] if item["task"] == "Inspect B")["resolved_by_reassignment"]
+    stopped_b = next(m for m in state["messages"] if m.get("agent_id") == members["B"] and m["status"] == "stopped")
+    replacement = next(m for m in state["messages"] if m["id"] == stopped_b["replacement_message_id"])
+    assert any(item["task"] == "Verify the login flow" for item in replacement["assignments"])
+    # A pre-link message from an existing session uses its recorded replacement.
+    from agent_assistants import roundtable_store as store
+    from agent_assistants.roundtable_references import restore_legacy_relations
+    legacy = dict(stopped_b)
+    legacy.pop("replacement_message_id")
+
+    def restore(_project):
+        _, _, saved = store.load(project.id, session)
+        restore_legacy_relations(session, [legacy], saved)
+
+    await module._projects.run_db(project.id, restore)
+    assert legacy["replacement_message_id"] == replacement["id"]
+
     assert any(item["task"] == "Inspect B" for message in state["messages"] for item in message.get("assignments", []))
     release_a.set()
     async with asyncio.timeout(3):
@@ -2347,7 +2363,7 @@ async def test_model_results_drive_dependencies_evidence_and_board_handoff(round
     from agent_assistants import roundtable_store
 
     with monkeypatch.context() as limited:
-        limited.setattr(roundtable_store, "MAX_MESSAGES", 1)
+        limited.setattr(config_store, "get_message_history_page_size", lambda: 1)
         window = await snapshot(client, project, session)
         assert len(window["messages"]) == 1
         assert window["latest_message_by_member"] == directed["latest_message_by_member"]
@@ -3514,6 +3530,29 @@ async def test_codex_roundtable_passes_member_reports_and_routes_questions(round
     assert qa["kind"] == "assumption" and not qa["sources"]
 
 
+def test_live_assignments_only_list_unfinished_prerequisites():
+    from agent_assistants.roundtable import LiveAssignments
+
+    work = LiveAssignments("topic", [
+        ("iOS build", "ios", "Build", []),
+        ("Android build", "android", "Build", []),
+        ("verify", "qa", "Verify both builds", ["iOS build", "Android build"]),
+    ], {}, {})
+
+    def verifier():
+        return work.snapshot("round")[-1]
+
+    assert verifier()["waiting_for"] == ["ios", "android"]
+    work.replies["iOS build"] = {"content": "built"}
+    assert verifier()["waiting_for"] == ["android"]
+    work.issues["Android build"] = "timeout"
+    assert verifier()["status"] == "blocked"
+    work.issues.clear()
+    work.replies["Android build"] = {"content": "built"}
+    assert verifier()["status"] == "ready"
+    assert verifier()["waiting_for"] == []
+
+
 @pytest.mark.anyio
 async def test_independent_members_start_together_and_dependencies_wait(roundtable_api, monkeypatch):
     import main
@@ -3544,10 +3583,20 @@ async def test_independent_members_start_together_and_dependencies_wait(roundtab
         await asyncio.gather(started["Build"].wait(), started["Docs"].wait())
         state = await snapshot(client, project, session)
         assert {m["author_name"] for m in state["active_messages"]} == {"Build", "Docs"}
+        member_ids = {member["name"]: member["id"] for member in state["members"]}
+        jobs = {job["agent_id"]: job for job in state["live_assignments"]}
+        assert jobs[member_ids["Build"]]["status"] == jobs[member_ids["Docs"]]["status"] == "running"
+        assert jobs[member_ids["QA"]]["waiting_for"] == [member_ids["Build"]]
+        assert jobs[member_ids["QA"]]["status"] == "waiting"
         assert not started["QA"].is_set()
         gates["Build"].set()
         await started["QA"].wait()
+        current = await snapshot(client, project, session)
+        assert {job["agent_id"]: job["status"] for job in current["live_assignments"]} == {
+            member_ids["Build"]: "delivered", member_ids["Docs"]: "running", member_ids["QA"]: "running",
+        }
         assert not gates["Docs"].is_set()
         gates["QA"].set()
         gates["Docs"].set()
     await wait_for_round(client, project, session, "succeeded")
+    assert not (await snapshot(client, project, session))["live_assignments"]

@@ -1,4 +1,10 @@
-CodeBuddy（腾讯 WorkBuddy Code）：`engines/codebuddy.py::CodeBuddyEngine` 自动注册 `codebuddy`，通过官方 npm CLI 的 `codebuddy --acp` 复用 `AcpEngineBase` 会话池、原生恢复、流式与审批。模型目录用非持久化 ACP 会话探测。`api/engine_login.py` 的通用引擎登录走 CLI 原生认证，独立的 `/api/engine/{id}/quota/login` 仅本机可用，由同一个 `EngineLoginManager` 管理。`engines/core/codebuddy_quota.py` 与同名 `.cjs` 驱动在独立浏览器配置内登录 WorkBuddy 国内官网，读取只读积分摘要，并把余额交给统一 `/api/engine/quota`。设置使用 `EngineLoginControl`，聊天使用 `ChatInputUsage` 和 `EngineQuotaPopover`。回归见 daemon `tests/test_codebuddy_engine.py`、Web `tests/engineLoginControl.test.tsx` 和 `tests/chatInputUsage.test.tsx`。
+Grok Build：`apps/daemon/engines/grok_build.py::GrokBuildEngine` 使用官方 `grok agent stdio` 和 CLI 本机登录。公共 `AcpEngineBase` 和 `core/acp_reuse.py` 负责模型目录、流式事件、会话恢复、审批与停止。设置使用通用引擎目录和测试接口，展示元数据在 `apps/web/src/engineMeta.ts`。安装与登录见[引擎运行时管理](../engine-runtime-management.md#grok-build-本机接入)。行为测试见 `apps/daemon/tests/test_grok_build_engine.py`、`test_engine_base_hierarchy.py`。
+
+Grok Build 权限由 `GrokBuildEngine.config_schema` 通过通用引擎设置表单公开，`get_turn_command` 将权限模式和沙箱转为 `agent stdio` 前的原生参数；`core/acp_base.py` 在领取连接前构建本轮命令，参数变化后公共会话池重新启动进程并恢复原生会话。跳过权限检查和关闭沙箱通过设置表单确认。ACP 实测有规则未拦住匹配命令，`_validate_field` 拒绝保存或使用非空工具规则，避免带着失效规则运行。回归见 daemon `test_grok_build_engine.py` 和 Web `engineConfigFormModelMap.test.tsx`。
+
+CodeBuddy（腾讯 WorkBuddy Code）：`engines/codebuddy.py::CodeBuddyEngine` 通过官方 `codebuddy --acp` 复用 ACP 会话、流式和审批。设置页沿用仅本机可访问的 `/api/engine/{id}/quota/login` 授权入口。`engines/core/codebuddy_quota.py` 完成 WorkBuddy 国内版设备授权并持久化账号令牌。CodeBuddy 适配器把同一令牌放入本轮 ACP 子进程环境，余额查询独立使用该账号的令牌和用户 ID；已有 CLI 用户在未授予共享凭据时可继续用原生登录。令牌按需续期；积分接口故障独立报告，不阻止账号登录或聊天。模型目录与真实对话使用相同认证；诊断字段仅包含阶段和原因。回归见 daemon `tests/test_codebuddy_engine.py` 与 Web `tests/engineLoginControl.test.tsx`。
+
+CodeBuddy 权限由 `engines/codebuddy.py::CodeBuddyEngine` 声明。设置默认值与会话／步骤覆盖共用 `permission_mode`，由 `EngineConfigForm` 和 `ChatInput` 自动展示。ACP 新建、恢复及复用后的每轮运行先设置原生 `mode`，收到成功结果后才发送 prompt。回归见 `tests/test_codebuddy_engine.py` 的权限设置和 ACP 测试。
 
 圆桌成员已测试模型目录：`services/roundtable_model_options.py::list_options` 从设置中已启用且连接测试通过的引擎、供应商及缓存模型目录筛选圆桌候选，仅返回在模型设置中保存了非空选型备注的组合；不要求额外的项目级委派双轮探测记录。`api/engine.py` 的 `GET /api/engine/tested-models?project_id=` 和 `cli.py engine tested-models --project` 共用该服务；`tool_registry.py` 提供只读工具，Gateway 项目范围由 `project_scope.py` 限制。回归见 `test_roundtable_model_options.py`、`test_cli.py` 及 `test_roundtable_integration.py::test_coordinator_creates_and_runs_new_member_from_settings_tested_catalog`，协议边界见 `test_workspace_scope.py`。
 
@@ -231,7 +237,7 @@ OpenCode 缓存用量口径：`apps/daemon/engines/opencode.py::OpencodeEngine._
 
 自定义引擎缓存用量验收：`apps/daemon/engines/core/custom_validation.py::check_event` 校验规范 Token／缓存字段的有限非负值；有缓存时要求输入及显式布尔 `cache_input_included`，拒绝缓存超过含缓存输入或总量不足的矛盾数据。对话、能力、MCP 及连接复用的各轮事件复用该校验，失败报告沿既有签名验收阻止注册。原生统计语义仍须由包内样本证明，要求归 `data/skills/workstep-cli/references/custom-engine-contract.md` 与 `custom-engine-testing.md`。回归：`tests/test_custom_usage_validation.py`（两种口径、读写缓存、零输入、非法字段及数值关系）、`tests/test_custom_engines.py::test_worker_validation_enforces_cache_accounting`（独立 worker 验收及拒绝注册）。
 
-执行引擎草稿测试：`EngineSettingsPanel.testEngine` 经 `EngineConfigForm.getTestInput()` 提交当前表单，测试响应只更新引擎元数据，保留草稿 config。`api/engine.py::test_engine` → `services/engine_actions.py::probe_engine` 按字段 schema 将非敏感空值转为显式清空；provider_id 字段存在时固定本轮供应商，包括空值代表本机配置；密码遮盖空值仍保留原密钥，除非显式 clear。测试不保存表单配置。回归：Web `engineSettingsPanel.test.tsx`，daemon `test_engine_probe_drafts.py`（供应商草稿、本机切换、清空覆盖与遮盖密钥）。
+执行引擎配置与测试：`EngineSettingsPanel` 持有模型草稿，`EngineConfigForm` 持有供应商及其他字段；测试和保存提交同一个模型与表单值。模型列表按当前供应商刷新，显式选本机时读取原生目录。测试经 `POST /api/engine/test` → `services/engine_actions.py::probe_engine` 发起最小对话，显式空的供应商和模型按本机配置处理，未填写的脱敏密码沿用原密钥。测试结果先作用于当前草稿，成功结果只在保存值、凭据及运行路径与探测一致时同步到已验证状态。保存走 `PUT /api/engine/{id}/config`，仅模型的卡片用 `/default-model`。`TauEngine.save_config_values` 持久化自己的供应商，旧自定义 Tau 配置继续可读。回归见 Web `engineSettingsPanel.test.tsx`、daemon `test_engine_probe_drafts.py` 和 `test_tau_engine.py`。
 
 Codex SDK 的 MCP 确认由 `engines/codex_sdk.py::_ask_user_input` 处理。默认自动审批（空值）和显式 `auto_review` 复用 `engines/core/interaction_policy.py` 的空表单判定，直接同意 Chrome 等工具授权，任务、步骤或会话传入通用 `ask` 时也遵循该规则。回归入口为 `tests/test_codex_user_input.py`。
 
@@ -239,6 +245,8 @@ Codex SDK 的 MCP 确认由 `engines/codex_sdk.py::_ask_user_input` 处理。默
 
 跨引擎工作流验收入口为 `apps/daemon/scripts/check_engine_live.py`。在 `apps/daemon` 执行 `uv run python scripts/check_engine_live.py --engine ENGINE_ID` 可查看能力对应的场景，加 `--live` 走隔离 daemon、选定引擎和真实模型。加 `--extended` 可测调度、分支、产物和故障恢复。场景实现与报告复用 `check_workflow_live.py`；计划回归见 `tests/test_engine_live_plan.py`。
 
+
+普通聊天跟随引擎默认供应商时，若最新回复因供应商变更失败，`ChatPage.tsx` 在有配置权限的会话中接入 `useChatSessionTransitions.tsx` 的消息恢复入口。用户通过现有交接弹框确认后，调用 `POST /api/chat-sessions/{id}/handoff` 为当前选择准备交接。回归见 Web 的 `chatHandoffBoundaries.test.tsx` 和 Daemon 的 `test_chat_session.py::test_chat_requires_confirmed_handoff_when_engine_default_provider_changes`。
 
 ## 原生 ACP 接入
 

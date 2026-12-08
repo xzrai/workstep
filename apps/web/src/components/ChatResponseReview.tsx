@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { chatSessionApi, type ChatResponseReviewConfig, type ChatSessionDetail, type CoordinatorEngineSummary, type ProviderInfo } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { chatExecutionConfigKey, useChatExecutionConfigStore } from '../stores/chatExecutionConfigStore'
@@ -57,14 +57,26 @@ export function ChatResponseReviewDialog({
   projectId, sessionId, saved, engines, providers, defaultEngine, defaultProviderId, defaultFastModel, onClose,
 }: DialogProps) {
   const { t } = useI18n()
+  const builtInRequirements = t('chatResponseReview.defaultRequirements')
   const [applied, setApplied] = useState(() => ({
-    enabled: false, requirements: '', provider_id: defaultProviderId, model: defaultFastModel, thinking_effort: '', revision: 0,
+    enabled: false, provider_id: defaultProviderId, model: defaultFastModel, thinking_effort: '', revision: 0,
     ...saved, engine: saved?.engine || defaultEngine, rounds: String(saved?.rounds ?? 0),
+    requirements: saved?.requirements.trim() ? saved.requirements : null,
   }))
   const [draft, setDraft] = useState(applied)
+  const [projectReviewPrompt, setProjectReviewPrompt] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [validation, setValidation] = useState<'enable' | 'disable' | null>(null)
+  useEffect(() => {
+    let active = true
+    void chatSessionApi.getSystemPrompt(projectId).then(({ review_prompt }) => {
+      if (active) setProjectReviewPrompt(review_prompt || '')
+    }).catch(() => {
+      // Saving retries the read if the requirements are still blank.
+    })
+    return () => { active = false }
+  }, [projectId])
   const unlimited = draft.rounds === '0'
   const count = Number(draft.rounds)
   const roundsValid = /^\d+$/.test(draft.rounds) && Number.isSafeInteger(count)
@@ -88,17 +100,21 @@ export function ChatResponseReviewDialog({
     setSaving(true)
     setError('')
     try {
+      const defaults = draft.requirements?.trim() ? undefined : await chatSessionApi.getSystemPrompt(projectId)
+      if (defaults) setProjectReviewPrompt(defaults.review_prompt || '')
+      const requirements = defaults
+        ? defaults.review_prompt?.trim() || builtInRequirements
+        : draft.requirements ?? ''
+      const { engine, provider_id, model, thinking_effort, revision } = draft
       const response = await chatSessionApi.updateExecutionConfig(sessionId, projectId, {
-        response_review: {
-          ...draft, enabled, rounds: count,
-          requirements: draft.requirements.trim() ? draft.requirements : t('chatResponseReview.defaultRequirements'),
-        },
+        response_review: { enabled, requirements, engine, provider_id, model, thinking_effort, rounds: count, revision },
       })
       useChatExecutionConfigStore.getState().receive(projectId, response)
       if (close) {
         onClose()
       } else if (response.response_review) {
-        const next = { ...draft, ...response.response_review, rounds: String(response.response_review.rounds) }
+        const { requirements, rounds } = response.response_review
+        const next = { ...draft, ...response.response_review, requirements: requirements || null, rounds: String(rounds) }
         setApplied(next)
         setDraft(next)
         setValidation(null)
@@ -123,7 +139,9 @@ export function ChatResponseReviewDialog({
     <div className="chat-response-review-form">
       <Field label={t('chatResponseReview.requirements')} htmlFor="chat-response-review-requirements">
         <MarkdownEditor id="chat-response-review-requirements" ariaLabel={t('chatResponseReview.requirements')}
-          value={draft.requirements} onChange={requirements => update({ requirements })}
+          value={draft.requirements ?? (projectReviewPrompt || builtInRequirements)}
+          onChange={requirements => update({ requirements })}
+          placeholder=""
           minHeight="var(--chat-response-review-editor-min)"
           maxLength={20000} disabled={saving} allowAttachments={false}/>
       </Field>

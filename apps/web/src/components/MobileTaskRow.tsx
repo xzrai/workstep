@@ -5,9 +5,10 @@ import Button from './Button'
 import Icon from './Icon'
 import TaskCopyButton from './TaskCopyButton'
 
-export default function MobileTaskRow({ title, status, archived, canArchive, canDelete, onOpen, onArchive, onRestore, onDelete, projectId, taskId, canStart = false, starting = false, readOnly = false, onStart, selectionMode = false, selected = false, selectionDisabled = false, onSelect, children }: {
+export default function MobileTaskRow({ title, status, archived, canArchive, canDelete, onOpen, onArchive, onRestore, onDelete, projectId, taskId, canStart = false, starting = false, readOnly = false, onStart, selectionMode = false, selected = false, current = false, selectionDisabled = false, onSelect, children }: {
   selectionMode?: boolean
   selected?: boolean
+  current?: boolean
   selectionDisabled?: boolean
   onSelect?: () => void
   projectId?: string
@@ -42,18 +43,20 @@ export default function MobileTaskRow({ title, status, archived, canArchive, can
     window.addEventListener('scroll', cancel, true)
     return () => { cancel(); window.removeEventListener('scroll', cancel, true) }
   }, [])
+  const openMenu = () => {
+    suppressClick.current = true
+    setMenuOpen(true)
+  }
   const start = (event: PointerEvent<HTMLButtonElement>) => {
     cancel()
     suppressClick.current = false
-    if (selectionMode || selectionDisabled) return
+    if (selectionMode) return
     if (event.button !== 0 || event.pointerType === 'mouse') return
     pending.current = {
       x: event.clientX, y: event.clientY,
       timer: setTimeout(() => {
         pending.current = null
-        suppressClick.current = true
-        if (onSelect) onSelect()
-        else setMenuOpen(true)
+        openMenu()
       }, 500),
     }
   }
@@ -66,8 +69,9 @@ export default function MobileTaskRow({ title, status, archived, canArchive, can
     callback()
   }
   return <>
-    <button type="button" className="mobile-task-row" aria-haspopup={onSelect ? undefined : 'dialog'}
+    <button type="button" className="mobile-task-row" aria-haspopup={selectionMode ? undefined : 'dialog'}
       aria-pressed={selectionMode ? selected : undefined}
+      aria-current={!selectionMode && current ? true : undefined}
       aria-disabled={selectionMode && selectionDisabled || undefined}
       data-selecting={selectionMode || undefined}
       data-selected={selected || undefined} data-board-task-id={taskId}
@@ -75,7 +79,7 @@ export default function MobileTaskRow({ title, status, archived, canArchive, can
         if (!selectionMode && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
           event.preventDefault()
           cancel()
-          setMenuOpen(true)
+          openMenu()
         }
       }}
       onPointerDown={start}
@@ -87,15 +91,8 @@ export default function MobileTaskRow({ title, status, archived, canArchive, can
         event.preventDefault()
         const heldTouch = Boolean(pending.current)
         cancel()
-        if (onSelect && heldTouch && !selectionMode && !selectionDisabled) {
-          suppressClick.current = true
-          onSelect()
-        }
         const pointerType = (event.nativeEvent as MouseEvent & { pointerType?: string }).pointerType
-        if (!onSelect || (!selectionMode && !heldTouch && !suppressClick.current && pointerType !== 'touch')) {
-          suppressClick.current = true
-          setMenuOpen(true)
-        }
+        if (!selectionMode && (heldTouch || pointerType !== 'touch')) openMenu()
       }}
       onClick={() => {
         if (suppressClick.current) { suppressClick.current = false; return }
@@ -108,7 +105,7 @@ export default function MobileTaskRow({ title, status, archived, canArchive, can
       {children}
     </button>
     <MobileSheet open={menuOpen} title={title} onClose={closeMenu}>
-      <div className="mobile-task-menu">
+      <div className="mobile-task-menu mobile-task-row-menu">
         {allowStart && <Button data-task-action="start" disabled={starting} loading={starting} onClick={() => action(onStart!)}>
           <Icon name="play" size={16} />{t('taskList.startTask')}
         </Button>}
@@ -116,6 +113,9 @@ export default function MobileTaskRow({ title, status, archived, canArchive, can
           <Icon name={readOnly ? 'eye' : 'pencil'} size={16} />{t(readOnly ? 'common.view' : 'common.edit')}
         </Button>
         {projectId && taskId && <TaskCopyButton taskId={taskId} projectId={projectId} title={title} presentation="menu" onCopied={closeMenu} />}
+        {onSelect && !selectionDisabled && <Button data-task-action="select" onClick={() => action(onSelect)}>
+          <Icon name="list-checks" size={16} />{t('taskList.selectTasks')}
+        </Button>}
         {allowArchive && <Button onClick={() => action(archived ? onRestore : onArchive)}>
           <Icon name={archived ? 'rotate-ccw' : 'archive'} size={16} />{t(archived ? 'taskList.restoreToBoard' : 'taskList.archiveTask')}
         </Button>}

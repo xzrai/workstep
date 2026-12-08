@@ -90,7 +90,10 @@ def _resolve_project_file(
 
     project = _project(project_id)
     project_root = project.path.resolve()
-    if candidate.as_posix() == f"{settings.workstep_dir}/project.json":
+    # Conversation checkouts live next to the portable identity marker even
+    # when uploads and the database are stored in the external data directory.
+    if (candidate.as_posix() == f"{settings.workstep_dir}/project.json"
+            or candidate.parts[:2] == (settings.workstep_dir, "conversation-worktrees")):
         target = (project_root / candidate).resolve()
     elif not candidate.is_absolute() and candidate.parts and candidate.parts[0] == settings.workstep_dir:
         target = (project.workstep_dir / Path(*candidate.parts[1:])).resolve()

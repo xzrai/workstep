@@ -330,13 +330,20 @@ class UdpReliableChannel:
                 raise ConnectionError("UDP direct channel closed")
             await self._emit_chunks_atomically(chunks, part_kind=part_kind, end_kind=end_kind, is_control=False)
 
-    def handle_datagram(self, packet: bytes) -> bool:
+    def handle_datagram(
+        self,
+        packet: bytes,
+        *,
+        on_authenticated: Callable[[], None] | None = None,
+    ) -> bool:
         """Process one inbound WSD2 packet. Returns True if authenticated."""
         if self._closed:
             return False
         unpacked = self._cipher.open(packet)
         if unpacked is None:
             return False
+        if on_authenticated is not None:
+            on_authenticated()
         kind, _pkt_seq, msg_seq, ack_seq, sack_mask, payload = unpacked
         self._last_rx = time.monotonic()
 
@@ -415,14 +422,17 @@ class UdpReliableChannel:
         try:
             while not self._closed:
                 is_binary, item = await self._delivery_queue.get()
-                if is_binary:
-                    await self._on_bytes(item)  # type: ignore[arg-type]
-                else:
-                    await self._on_text(item)  # type: ignore[arg-type]
+                try:
+                    if is_binary:
+                        await self._on_bytes(item)  # type: ignore[arg-type]
+                    else:
+                        await self._on_text(item)  # type: ignore[arg-type]
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.debug("UDP direct delivery error: %s", type(exc).__name__)
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
-            logger.debug("UDP direct delivery error: %s", type(exc).__name__)
 
     async def _retransmit_loop(self) -> None:
         last_ping = time.monotonic()
@@ -773,9 +783,11 @@ class UdpDirectSession:
             if not self._closed:
                 asyncio.create_task(self.close())
 
+        active_peer: list[tuple[str, int]] = [peer_addr]
+
         def send_datagram(raw: bytes) -> None:
             if self.transport is not None and not self._closed:
-                self.transport.sendto(raw, peer_addr)
+                self.transport.sendto(raw, active_peer[0])
 
         self.channel = UdpReliableChannel(
             send_key=s2c_key,
@@ -797,9 +809,24 @@ class UdpDirectSession:
         self.channel.start()
 
         def on_data_packet(data: bytes, addr: tuple[str, int]) -> None:
-            if addr != peer_addr or self.channel is None:
+            if self.channel is None:
                 return
-            if self.channel.handle_datagram(data) and not data_confirmed.is_set():
+
+            def on_authenticated() -> None:
+                if addr != active_peer[0]:
+                    logger.info(
+                        "UDP direct peer migrated session=%s from=%s:%d to=%s:%d",
+                        self.session_id,
+                        active_peer[0][0],
+                        active_peer[0][1],
+                        addr[0],
+                        addr[1],
+                    )
+                    active_peer[0] = addr
+                    if self.candidate_info is not None:
+                        self.candidate_info["remote_address"] = f"{addr[0]}:{addr[1]}"
+
+            if self.channel.handle_datagram(data, on_authenticated=on_authenticated) and not data_confirmed.is_set():
                 data_confirmed.set()
 
         self._proto.on_data_packet = on_data_packet

@@ -171,16 +171,17 @@ const CREDIT_FLUSH_BATCH = 8
 interface PendingHttpStream {
   resolveResponse?: (response: Response) => void
   rejectResponse?: (err: Error) => void
-  controller?: ReadableStreamDefaultController<Uint8Array>
+  controller?: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>
   detachAbort?: () => void
   closed: boolean
   uploadCredits?: number
   wakeUpload?: () => void
-  bufferedChunks?: Uint8Array[]
+  bufferedChunks?: Uint8Array<ArrayBuffer>[]
   deliveredCredits?: number
   consumedCredits?: number
   waitingPull?: boolean
   endPending?: boolean
+  allowGzipDecode?: boolean
 }
 
 export class DataChannelWebSocket extends EventTarget {
@@ -582,7 +583,7 @@ export class WebRtcTransportClient {
           stream.consumedCredits = 0
           this.channel.send(JSON.stringify({ stream_id: streamId, type: 'window.update', payload: { credits } }))
         }
-        const bodyStream = new ReadableStream<Uint8Array>({
+        const bodyStream = new ReadableStream<Uint8Array<ArrayBuffer>>({
           start: (controller) => {
             stream.controller = controller
           },
@@ -612,10 +613,22 @@ export class WebRtcTransportClient {
             }
           },
         })
+        const noBody = status === 204 || status === 205 || status === 304
+        const shouldGunzip = !noBody
+          && Boolean(stream.allowGzipDecode)
+          && typeof DecompressionStream === 'function'
+          && headers.get('content-encoding')?.trim().toLowerCase() === 'gzip'
+          && headers.get('content-length')?.trim() !== '0'
+        let responseBody: ReadableStream<Uint8Array<ArrayBuffer>> | null = noBody ? null : bodyStream
+        if (shouldGunzip) {
+          headers.delete('content-encoding')
+          headers.delete('content-length')
+          responseBody = bodyStream.pipeThrough(new DecompressionStream('gzip'))
+        }
         const resolve = stream.resolveResponse
         stream.resolveResponse = undefined
         stream.rejectResponse = undefined
-        resolve?.(new Response(status === 204 || status === 304 ? null : bodyStream, { status, headers }))
+        resolve?.(new Response(responseBody, { status, headers }))
       } else if (phase === 'end') {
         if (stream.bufferedChunks && stream.bufferedChunks.length > 0) {
           stream.endPending = true
@@ -660,7 +673,17 @@ export class WebRtcTransportClient {
     const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase()
     const baseHeaders = normalizeHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined))
     const rawBody = init?.body ?? (input instanceof Request && method !== 'GET' && method !== 'HEAD' ? await input.clone().arrayBuffer() : null)
-    const { bytes, headers } = await serializeRequestBody(parsed.href, method, rawBody, baseHeaders)
+    const { bytes, headers: serializedHeaders } = await serializeRequestBody(parsed.href, method, rawBody, baseHeaders)
+    const canDecompressGzip = typeof DecompressionStream === 'function'
+    const shouldAdvertiseGzip = canDecompressGzip
+      && method === 'GET'
+      && !serializedHeaders.some(([k]) => {
+        const lower = k.toLowerCase()
+        return lower === 'accept-encoding' || lower === 'range'
+      })
+    const headers: [string, string][] = shouldAdvertiseGzip
+      ? [...serializedHeaders, ['accept-encoding', 'gzip']]
+      : serializedHeaders
 
     const streamId = this._nextStreamId()
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
@@ -671,6 +694,7 @@ export class WebRtcTransportClient {
         rejectResponse: reject,
         closed: false,
         uploadCredits: this._uploadFlowControl && bytes?.byteLength ? 0 : undefined,
+        allowGzipDecode: canDecompressGzip && method !== 'HEAD',
       }
       this._httpStreams.set(streamId, pending)
 

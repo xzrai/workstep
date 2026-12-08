@@ -834,6 +834,10 @@ class MemoryConfigStore:
     def get_model_pricing(self):
         return self.values.get("model_pricing", {})
 
+    def get_provider(self, provider_id):
+        return next((provider for provider in self.values.get("providers", [])
+                     if provider["id"] == provider_id), None)
+
     def is_engine_verified(self, engine_id):
         return self.values.get("verified_engines", {}).get(engine_id) is True
 
@@ -3576,6 +3580,12 @@ async def test_engine_test_runs_a_minimal_prompt(api_context, monkeypatch):
     class FakeEngine:
         tested = False
 
+        def full_config_schema(self):
+            return []
+
+        def get_full_config_values(self):
+            return {}
+
         async def test_connection(self, cwd, timeout_seconds):
             self.tested = True
             return EngineTestResult(True, "连接和对话测试通过", 12)
@@ -3606,11 +3616,15 @@ async def test_engine_test_uses_unsaved_form_values(api_context, monkeypatch):
     class FakeEngine:
         received_overrides = None
 
+        def get_full_config_values(self):
+            return {}
+
         def full_config_schema(self):
             return []
 
         def pin_provider_id(self, provider_id):
-            self.provider_id = provider_id
+            if provider_id is not None:
+                self.provider_id = provider_id
 
         async def test_connection(
             self,
@@ -3657,6 +3671,12 @@ async def test_engine_test_uses_selected_model(api_context, monkeypatch):
     class FakeEngine:
         received_model = object()
 
+        def full_config_schema(self):
+            return []
+
+        def get_full_config_values(self):
+            return {}
+
         async def test_connection(
             self,
             cwd,
@@ -3685,9 +3705,7 @@ async def test_engine_test_uses_selected_model(api_context, monkeypatch):
     assert fake.received_model == "claude-opus-4-6"
 
     # 未传模型时不应向引擎透传 model 参数
-    class BareEngine:
-        received_model = object()
-
+    class BareEngine(FakeEngine):
         async def test_connection(self, cwd, timeout_seconds):
             self.received_model = None
             return EngineTestResult(True, "连接和对话测试通过", 12)

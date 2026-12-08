@@ -19,12 +19,16 @@ def guard_worktree_change(project_id: str, session_id: str):
         raise ValueError("The session Worktree is changing in another window.")
 
 
+def relative_path_for(session_id: str) -> Path:
+    return identity_file(Path()).parent / "conversation-worktrees" / session_id
+
+
 def path_for(root: Path, session_id: str) -> Path:
     if not WORKSPACE_ID.fullmatch(session_id):
         raise GitError("Invalid session ID.")
-    metadata = identity_file(root).parent
-    parent = metadata / "conversation-worktrees"
-    path = parent / session_id
+    path = root / relative_path_for(session_id)
+    parent = path.parent
+    metadata = parent.parent
     if any(item.is_symlink() for item in (metadata, parent, path)):
         raise GitError("The Worktree path contains a symbolic link.", 409)
     return path

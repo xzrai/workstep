@@ -27,7 +27,7 @@ from services.config import (
 from services import providers as provider_service
 from services.model_settings_catalog import ModelSettingsCatalog, UNKNOWN_DESCRIPTION
 from services import engine_runtime
-from services.engine_actions import probe_engine
+from services.engine_actions import apply_draft_verification, probe_engine
 from services.project import project_manager
 
 router = APIRouter(prefix="/api/engine")
@@ -41,7 +41,7 @@ class EngineTestRequest(BaseModel):
     timeout_seconds: float = Field(default=300, ge=3, le=300)
     values: dict = Field(default_factory=dict)
     clear: dict[str, bool] = Field(default_factory=dict)
-    model: str = Field(default="", max_length=200)
+    model: str | None = Field(default=None, max_length=200)
 
 
 class DefaultModelRequest(BaseModel):
@@ -68,6 +68,7 @@ class EngineConfigSaveRequest(BaseModel):
     values: dict = Field(default_factory=dict)
     clear: dict[str, bool] = Field(default_factory=dict)
     confirmed: dict[str, bool] = Field(default_factory=dict)
+    model: str | None = Field(default=None, max_length=200)
 
 
 class EngineConfigRevealRequest(BaseModel):
@@ -118,7 +119,10 @@ def _refresh_and_summaries(*, invalidate_scan: bool = True) -> list[dict]:
 
 def _engine_info(engine_id: str) -> dict | None:
     return next(
-        (item for item in get_available_engines() if item["id"] == engine_id),
+        (
+            {**item, "default_model": config_store.get_engine_default_model(engine_id)}
+            for item in get_available_engines() if item["id"] == engine_id
+        ),
         None,
     )
 
@@ -563,7 +567,7 @@ async def get_engine_quota(engine_id: str, project_id: str = ""):
 @router.get("/{engine_id}/models")
 async def list_engine_models(
     engine_id: str,
-    provider_id: str = "",
+    provider_id: str | None = None,
     refresh: bool = False,
     project_id: str = "",
 ):
@@ -587,9 +591,11 @@ async def list_engine_models(
         project = project_manager.get_project_by_id(project_id.strip()) if project_id.strip() else None
         models_kwargs: dict = {"cwd": str(project.path) if project else str(Path.cwd())}
         resolve_provider = getattr(engine, "resolve_provider_catalog", None)
+        if provider_id == "" and not scoped and callable(resolve_provider):
+            engine.pin_provider_id("")
         provider_catalog = (
             await asyncio.to_thread(
-                resolve_provider, provider_id=provider_id.strip()
+                resolve_provider, provider_id=(provider_id or "").strip()
             )
             if callable(resolve_provider)
             else None
@@ -717,11 +723,18 @@ async def set_default_model(engine_id: str, req: DefaultModelRequest):
             "message": "Engine not installed or currently unavailable",
         }
     model = req.model.strip()
-    await asyncio.to_thread(config_store.set_engine_default_model, engine_id, model)
+
+    def save_model() -> bool:
+        config_store.set_engine_default_model(engine_id, model)
+        apply_draft_verification(engine_id, engine, config_store)
+        return config_store.is_engine_verified(engine_id)
+
+    verified = await asyncio.to_thread(save_model)
     return {
         "engine_id": engine_id,
         "default_model": model,
         "saved": True,
+        "verified": verified,
     }
 
 
@@ -805,6 +818,7 @@ async def set_engine_config(engine_id: str, req: EngineConfigSaveRequest):
             dict(req.values),
             clear=dict(req.clear),
             confirmed=dict(req.confirmed),
+            default_model=req.model.strip() if req.model is not None else None,
         )
     except ValueError as exc:
         return {"engine_id": engine_id, "saved": False, "message": str(exc)}
@@ -816,13 +830,13 @@ async def set_engine_config(engine_id: str, req: EngineConfigSaveRequest):
         }
     def finish_save() -> tuple[dict, dict | None]:
         current_config = _engine_config_snapshot(engine)
+        if current_config != previous_config:
+            config_store.clear_engine_models(engine_id)
         provider_changed = (
             str(previous_config.get("provider_id") or "").strip()
             != str(current_config.get("provider_id") or "").strip()
         )
-        if current_config != previous_config:
-            config_store.clear_engine_models(engine_id)
-        if provider_changed:
+        if not apply_draft_verification(engine_id, engine, config_store) and provider_changed:
             config_store.set_engine_verified(engine_id, False)
         refresh_registry()
         return _engine_config_response(engine_id, engine), _engine_info(engine_id)

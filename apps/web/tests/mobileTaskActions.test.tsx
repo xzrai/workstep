@@ -37,6 +37,7 @@ test('mobile archived board restores selected tasks through the current project 
       await new Promise(resolve => setTimeout(resolve, 520))
       row.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true })); row.click()
     })
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-task-action="select"]')!.click())
     await act(async () => container.querySelector<HTMLButtonElement>('[data-task-action="restore"]')!.click())
     assert.deepEqual(calls, [['archived-task', 'demo']])
     assert.equal(container.querySelectorAll('.mobile-task-row').length, 0)

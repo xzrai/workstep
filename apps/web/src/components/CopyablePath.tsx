@@ -5,7 +5,7 @@ import { copyText } from '../utils/clipboard'
 import MarqueeText from './MarqueeText'
 import './CopyablePath.css'
 
-export default function CopyablePath({ path }: { path: string }) {
+export default function CopyablePath({ path, autoScroll = false }: { path: string; autoScroll?: boolean }) {
   const { t } = useI18n()
   const compact = useCompactLayout()
   const [result, setResult] = useState<{ path: string; ok: boolean } | null>(null)
@@ -21,7 +21,7 @@ export default function CopyablePath({ path }: { path: string }) {
       aria-label={`${t('fileMenu.copyPath')}: ${path}`}
       onClick={async () => setResult({ path, ok: await copyText(path) })}
     >
-      {compact ? (
+      {compact || autoScroll ? (
         <MarqueeText key={path} className="copyable-path-text" text={path} dir="ltr" forceActive />
       ) : (
         <span className="copyable-path-text" dir="ltr">{path}</span>

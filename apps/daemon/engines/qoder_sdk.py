@@ -285,6 +285,11 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
         config = config_store.get_qoder_sdk_config()
         return {"personal_access_token": bool(config["personal_access_token"])}
 
+    def set_default_model(self, model: str) -> None:
+        config = config_store.get("qoder_sdk_engine", {})
+        config_store.set("qoder_sdk_engine", {**config, "model": model})
+        super().set_default_model(model)
+
     def reveal_config_value(self, key: str) -> str | None:
         if key == "personal_access_token":
             return config_store.get_qoder_sdk_config().get(
@@ -458,7 +463,7 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             auth=auth,
             cwd=cwd,
             cli_path=binary,
-            model=model or config["model"] or None,
+            model=model or (None if self.use_native_test_model else config["model"] or None),
             permission_mode=config["permission_mode"] or "default",
             include_partial_messages=bool(config["include_partial_messages"]),
             can_use_tool=can_use_tool,

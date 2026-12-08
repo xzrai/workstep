@@ -56,7 +56,7 @@ for (const action of ['archive', 'rename', 'delete'] as const) test(`recent conv
   const { window } = installDomEnvironment()
   useLocaleStore.setState({ locale: 'zh-CN' })
   const originalProject = useProjectStore.getState(), originalList = useChatListStore.getState()
-  const originalApi = { rename: chatSessionApi.rename, setArchived: chatSessionApi.setArchived, remove: chatSessionApi.remove }
+  const originalApi = { rename: chatSessionApi.rename, setArchived: chatSessionApi.setArchived, remove: chatSessionApi.remove, worktree: chatSessionApi.worktree }
   const project = { id: 'p', name: '演示', path: '/tmp/demo', workflows: [], steps: {} }
   useProjectStore.setState({ projects: [project], activeProject: project })
   useChatListStore.setState({ sessionsByProject: {} })
@@ -67,6 +67,7 @@ for (const action of ['archive', 'rename', 'delete'] as const) test(`recent conv
   const called = (id: string, projectId: string) => { assert.equal(id, 'one'); assert.equal(projectId, 'p'); calls++; if (fail) throw new Error('操作失败') }
   chatSessionApi.setArchived = async (id, projectId, archived) => { called(id, projectId); assert.equal(archived, true); return {} as never }
   chatSessionApi.remove = async (id, projectId) => { called(id, projectId); return {} as never }
+  chatSessionApi.worktree = async () => ({ branches: [], base_branch: null, worktree: null })
   chatSessionApi.rename = async (id, projectId, title) => { called(id, projectId); return { title } as never }
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)

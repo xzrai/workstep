@@ -27,11 +27,13 @@ test('task artifacts load their directory and input snapshots, then preview a se
   const root = createRoot(container)
   const steps = [{ step_key: 'build', status: 'passed' }]
   let artifacts!: ReturnType<typeof useTaskArtifacts>
-  function Harness({ remote = false }: { remote?: boolean }) {
-    artifacts = useTaskArtifacts({ taskId: 'task-1', projectId: 'project-1', steps, remote })
+  function Harness({ remote = false, enabled = true }: { remote?: boolean; enabled?: boolean }) {
+    artifacts = useTaskArtifacts({ taskId: 'task-1', projectId: 'project-1', steps, remote, enabled })
     return <div>{artifacts.artifactDirectory}</div>
   }
   try {
+    await act(async () => root.render(<I18nProvider><Harness enabled={false} /></I18nProvider>))
+    assert.deepEqual(requests, [])
     await act(async () => root.render(<I18nProvider><Harness /></I18nProvider>))
     assert.deepEqual(requests, ['task-1:project-1'])
     assert.equal(artifacts.artifactDirectory, '/artifacts')

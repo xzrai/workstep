@@ -39,6 +39,30 @@ test('unknown upstream errors remain readable and embedded text does not match',
   assert.equal(translateErrorText(upstream, 'zh-CN'), upstream)
 })
 
+test('automatic review errors are translated in every built-in language', () => {
+  const errors = [
+    'Missing review verdict',
+    'Invalid review verdict',
+    'Invalid review report',
+    'Invalid review reason',
+    'Revision is empty or repeats an earlier draft',
+    'Review settings changed in another window. Reopen settings to reload them.',
+    'Review requirements and engine are required',
+    'The review engine is unavailable.',
+    'Response review is disabled for this chat',
+    'Latest failed response review not found',
+    'Reviewed reply not found',
+    'Extra inputs are not permitted',
+  ]
+  for (const error of errors) {
+    assert.equal(translateErrorText(error, 'en-US'), error)
+    for (const locale of ['zh-CN', 'zh-TW', 'ja-JP', 'fr-FR', 'de-DE', 'ar']) {
+      assert.notEqual(translateErrorText(error, locale), error, `${locale}: ${error}`)
+    }
+  }
+  assert.equal(translateErrorText('Missing review verdict', 'zh-CN'), '复核回复缺少判定结果')
+})
+
 test('REST failure shapes translate known errors and preserve ordinary response content', async (t) => {
   const previous = useLocaleStore.getState().locale
   useLocaleStore.getState().setLocale('zh-CN')

@@ -1262,6 +1262,12 @@ async def test_compatible_engine_models_use_provider_cache(engine_client, monkey
     ]
     assert result["fetched_at"] == "2026-08-20T00:00:00+00:00"
 
+    store.set_engine_provider("codex", provider["id"])
+    store.set_engine_models("codex", [{"id": "native-model", "label": "Native Model"}], "saved")
+    native = (await client.get("/api/engine/codex/models?provider_id=")).json()
+    assert native["error"] is None
+    assert [model["id"] for model in native["models"]] == ["native-model"]
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("engine_id", ["codex", "codex_sdk", "pydantic_ai"])

@@ -945,3 +945,114 @@ async def test_port_mapping_renewal_loop_renews_before_expiry_and_stops_on_close
         timeout=1.0,
     )
     assert renewals == [41234, 41234]
+
+
+@pytest.mark.asyncio
+async def test_udp_reliable_channel_delivery_loop_survives_handler_exception():
+    from services.webrtc_p2p.udp_direct import UdpReliableChannel, derive_session_keys
+
+    c2s, s2c = derive_session_keys(b"m" * 32, b"c" * 16, b"s" * 16)
+    delivered: list[str] = []
+    client_ch: UdpReliableChannel | None = None
+    server_ch: UdpReliableChannel | None = None
+
+    async def on_server_text(text: str) -> None:
+        if text == "boom":
+            raise ValueError("malformed frame")
+        delivered.append(text)
+
+    async def noop_bytes(_data: bytes) -> None:
+        return None
+
+    async def noop_text(_text: str) -> None:
+        return None
+
+    client_ch = UdpReliableChannel(
+        send_key=c2s,
+        recv_key=s2c,
+        send_datagram=lambda pkt: server_ch.handle_datagram(pkt) if server_ch else None,
+        on_text=noop_text,
+        on_bytes=noop_bytes,
+    )
+    server_ch = UdpReliableChannel(
+        send_key=s2c,
+        recv_key=c2s,
+        send_datagram=lambda pkt: client_ch.handle_datagram(pkt) if client_ch else None,
+        on_text=on_server_text,
+        on_bytes=noop_bytes,
+    )
+    client_ch.start()
+    server_ch.start()
+    try:
+        await client_ch.send_text("boom")
+        await client_ch.send_text("alive-after-error")
+        async with asyncio.timeout(1.0):
+            while "alive-after-error" not in delivered:
+                await asyncio.sleep(0.01)
+        assert delivered == ["alive-after-error"]
+    finally:
+        await client_ch.close()
+        await server_ch.close()
+
+
+@pytest.mark.asyncio
+async def test_udp_direct_session_migrates_peer_address_only_after_aead_auth():
+    from services.webrtc_p2p.udp_direct import (
+        UdpDirectSession,
+        Wsd2Cipher,
+        Wsd2Kind,
+        derive_direct_master_key,
+        derive_session_keys,
+    )
+
+    sent_packets: list[tuple[bytes, tuple[str, int]]] = []
+
+    class FakeTransport:
+        def sendto(self, data: bytes, addr: tuple[str, int]) -> None:
+            sent_packets.append((data, addr))
+
+        def close(self) -> None:
+            pass
+
+    session = UdpDirectSession(
+        session_id="sid-migrate",
+        device_id="dev-1",
+        pair_key="k" * 32,
+        expected_ticket="ticket-migrate",
+        verify_pair_key=AsyncMock(return_value=True),
+        asgi_app=FastAPI(),
+        send_signal=AsyncMock(),
+    )
+    session.transport = FakeTransport()  # type: ignore[assignment]
+    session.local_endpoint = {"host": "198.51.100.2", "port": 50000}
+
+    client_nonce = b"\x11" * 16
+    server_nonce = b"\x22" * 16
+    data_confirmed = asyncio.Event()
+    old_addr = ("203.0.113.10", 40001)
+    new_addr = ("203.0.113.10", 49999)
+    session._setup_encrypted_bridge(old_addr, client_nonce, server_nonce, data_confirmed)
+
+    master = derive_direct_master_key("k" * 32, "ticket-migrate")
+    c2s, s2c = derive_session_keys(master, client_nonce, server_nonce)
+    client_cipher = Wsd2Cipher(send_key=c2s, recv_key=s2c)
+    forged_cipher = Wsd2Cipher(send_key=b"\x99" * 32, recv_key=s2c)
+
+    try:
+        # 1. Forged packet from new_addr must be ignored and must not migrate peer_addr.
+        forged_ping = forged_cipher.seal(Wsd2Kind.PING, msg_seq=0, ack_seq=0, sack_mask=0)
+        session._proto.datagram_received(forged_ping, new_addr)
+        assert session.candidate_info["remote_address"] == "203.0.113.10:40001"
+        assert sent_packets == []
+
+        # 2. Authentic AEAD packet from new_addr migrates peer_addr and receives PONG at new_addr.
+        valid_ping = client_cipher.seal(Wsd2Kind.PING, msg_seq=0, ack_seq=0, sack_mask=0)
+        session._proto.datagram_received(valid_ping, new_addr)
+        assert session.candidate_info["remote_address"] == "203.0.113.10:49999"
+        assert len(sent_packets) == 1
+        pong_wire, pong_target = sent_packets[0]
+        assert pong_target == new_addr
+        unpacked = client_cipher.open(pong_wire)
+        assert unpacked is not None and unpacked[0] == Wsd2Kind.PONG
+    finally:
+        await session.close()

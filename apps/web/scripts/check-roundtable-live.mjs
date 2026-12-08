@@ -23,6 +23,10 @@ try {
       hasTouch: mobile, isMobile: mobile,
       extraHTTPHeaders: { 'x-workstep-desktop-token': process.env.WORKSTEP_DESKTOP_TOKEN },
     })
+    const quickStart = page.locator('dialog.quick-start-shell[open]')
+    await page.addLocatorHandler(quickStart, async () => {
+      await quickStart.getByRole('button', { name: '关闭', exact: true }).click()
+    })
     await page.route('**/*', async route => {
       const url = new URL(route.request().url())
       if (url.origin !== base.origin) return route.abort()
@@ -93,16 +97,19 @@ try {
         const page = pages[1][1]
         const workspace = page.url() === sessionUrl(session) ? page.locator('.roundtable-chat') : await open(page, session)
         if (send.recipient) await selectRecipient(workspace, send.recipient)
-        await workspace.locator('textarea').first().fill(send.content)
-        const responsePromise = page.waitForResponse(response =>
-          response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/${session}/roundtable/messages`))
-        await workspace.locator('.chat-input-send').click()
-        const response = await responsePromise
+        await workspace.locator('.chat-input-frame textarea:visible').fill(send.content)
+        const [response] = await Promise.all([
+          page.waitForResponse(response => response.request().method() === 'POST'
+            && new URL(response.url()).pathname.endsWith(`/${session}/roundtable/messages/text`)),
+          workspace.locator('.chat-input-send[data-state="active"]').click(),
+        ]).catch(async error => {
+          await page.screenshot({ path: path.join(output, 'screenshots', 'send-failed.png') })
+          throw error
+        })
         const request = response.request()
-        const payload = request.postDataJSON()
-        assert.equal(payload.immediate, true)
-        assert.equal(payload.target_agent_id, send.recipientId ?? undefined)
-        assert.equal(payload.content, send.content)
+        assert.match(request.headers()['content-type'], /^text\/plain/)
+        assert.equal(new URL(request.url()).searchParams.get('target_agent_id'), send.recipientId ?? null)
+        assert.equal(request.postData(), send.content)
         assert.equal(response.ok(), true, `Roundtable message returned ${response.status()}`)
         console.log(JSON.stringify({ ok: true, delivery: { response: await response.json(), key: request.headers()['idempotency-key'] } }))
         continue
@@ -165,7 +172,7 @@ try {
       }
       console.log(JSON.stringify({ ok: true }))
     } catch (error) {
-      console.log(JSON.stringify({ ok: false, error: error instanceof Error ? error.message.split('\n')[0] : String(error) }))
+      console.log(JSON.stringify({ ok: false, error: error instanceof Error ? error.message.slice(0, 1500) : String(error) }))
     }
   }
 } finally {

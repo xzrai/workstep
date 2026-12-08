@@ -1,7 +1,7 @@
 """Tencent CodeBuddy's native stdio ACP adapter."""
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 import os
 from pathlib import Path
 import shutil
@@ -13,23 +13,45 @@ from engines.core import codebuddy_quota
 from engines.core.acp_base import AcpEngineBase
 from engines.core.acp_reuse import pooled_acp_process
 from engines.core.acp_streaming_client import ACPStreamingClient
-from engines.core.base import EngineInstallResult, EngineModel, RuntimePackage, install_with_command
+from engines.core.base import (
+    EngineConfigField, EngineConfigOption, EngineInstallResult, EngineModel,
+    RuntimePackage, install_with_command,
+)
+from engines.core.events import InternalEvent
 from engines.core.login import EngineLoginSession
+from engines.core.permissions import EnginePermissionPolicy
+from engines.core.quota import QuotaUnavailable
+from services.config import config_store
 from settings import settings
 
 
 class CodeBuddyEngine(AcpEngineBase):
     ENGINE_ID = 'codebuddy'
     COMMAND = ['codebuddy', '--acp', '--permission-mode', 'default']
+    PERMISSION_MODES = {
+        'default': '操作需审批',
+        'acceptEdits': '自动批准编辑',
+        'plan': '计划模式',
+        'auto': '自动审核',
+        'dontAsk': '拒绝待审批操作',
+        'bypassPermissions': '跳过权限检查',
+    }
+    PERMISSION_POLICY = EnginePermissionPolicy(
+        overrides={'ask': {'permission_mode': 'default'}, 'auto': {'permission_mode': 'auto'}},
+        plan_overrides={'permission_mode': 'plan'},
+        consent_key='permission_mode',
+        consent_values={'plan': False, 'dontAsk': False},
+    )
     RUNTIME_PACKAGE = RuntimePackage('@tencent-ai/codebuddy-code', 'npm')
     ACP_RESTORE_METHODS = ('resume', 'load')
     DROP_REPLAYED_HISTORY_ON_RESUME = True
-    SUPPORTS_LOGIN = True
     SUPPORTS_QUOTA = True
     SUPPORTS_QUOTA_LOGIN = True
     supports_mcp = True
     supports_vision = True
-    _login_revision = 0
+    supports_plan_mode = True
+    _workbuddy_env: dict[str, str] | None = None
+    _permission_overrides: dict | None = None
 
     @staticmethod
     def resolve_binary() -> str | None:
@@ -71,13 +93,71 @@ class CodeBuddyEngine(AcpEngineBase):
     def get_permission_mode(self) -> str:
         return 'ask'
 
+    @classmethod
+    def config_schema(cls) -> list[EngineConfigField]:
+        return [EngineConfigField(
+            key='permission_mode', category='mode', label='权限模式', type='select',
+            options=tuple(EngineConfigOption(value, label) for value, label in cls.PERMISSION_MODES.items()),
+            default='default', required=True, confirm_values=('bypassPermissions',),
+        )]
+
+    def get_config_values(self) -> dict:
+        mode = config_store.get('codebuddy_permission_mode', 'default')
+        return {'permission_mode': mode if isinstance(mode, str) and mode in self.PERMISSION_MODES else 'default'}
+
+    async def save_config_values(self, values, clear=None, confirmed=None) -> None:
+        reset = (clear or {}).get('permission_mode')
+        if not reset and 'permission_mode' not in values:
+            return
+        mode = 'default' if reset else values['permission_mode']
+        if not isinstance(mode, str) or mode not in self.PERMISSION_MODES:
+            raise ValueError('Unsupported CodeBuddy permission mode')
+        if mode == 'bypassPermissions' and not (confirmed or {}).get('permission_mode'):
+            raise ValueError('Bypass permissions requires explicit risk confirmation')
+        await asyncio.to_thread(config_store.set, 'codebuddy_permission_mode', mode)
+
+    async def _open_acp_turn_session(self, client, cwd, session_id, add_dirs, config_overrides):
+        self._permission_overrides = config_overrides
+        return await super()._open_acp_turn_session(client, cwd, session_id, add_dirs, config_overrides)
+
+    async def _configure_session_mode(self, client, session_id, plan_mode):
+        saved = await asyncio.to_thread(self.get_config_values)
+        selected = self.permission_config_overrides(self.runtime_permission_mode() or '')
+        effective = self.merge_config_overrides({**saved, **selected}, self._permission_overrides)
+        mode = 'plan' if plan_mode else effective['permission_mode'] or 'default'
+        if not isinstance(mode, str) or mode not in self.PERMISSION_MODES:
+            raise ValueError('Unsupported CodeBuddy permission mode')
+        # CodeBuddy owns its mode rules. Requests it still sends require consent,
+        # except in modes that explicitly reject operations requiring approval.
+        decision = self.configured_permission_decision({'permission_mode': mode})
+        self._handler.permission_decision = lambda: decision
+        await client.set_config_option(config_id='mode', session_id=session_id, value=mode)
+
     def project_skill_env(self, cwd: str) -> dict[str, str]:
         # WorkStep routes updates by the active turn. Keep detached turns out of this connection.
         return {
             'CODEBUDDY_CODE_DISABLE_BACKGROUND_TASKS': '1',
             'CODEBUDDY_CODE_EXPERIMENTAL_AGENT_TEAMS': '0',
-            'WORKSTEP_CODEBUDDY_LOGIN_REVISION': str(self._login_revision),
+            **(self._workbuddy_env or {}),
         }
+
+    async def spawn(self, *args, **kwargs):
+        if self._workbuddy_env is not None:
+            raise RuntimeError('A same engine instance is already running')
+        self._workbuddy_env = {}
+        try:
+            try:
+                self._workbuddy_env = await codebuddy_quota.execution_env()
+            except (RuntimeError, QuotaUnavailable, OSError) as exc:
+                message = str(exc) if isinstance(exc, RuntimeError) else 'WorkBuddy authentication unavailable'
+                yield InternalEvent(type='error', data={'message': message})
+                return
+            async with aclosing(super().spawn(*args, **kwargs)) as stream:
+                async for event in stream:
+                    yield event
+        finally:
+            self._permission_overrides = None
+            self._workbuddy_env = None
 
     @property
     def supports_session_fork(self) -> bool:
@@ -90,6 +170,7 @@ class CodeBuddyEngine(AcpEngineBase):
         if not command:
             raise RuntimeError('CodeBuddy CLI is not installed')
         env = {**os.environ, **self.project_skill_env(cwd)}
+        env.update(await codebuddy_quota.execution_env())
         async with pooled_acp_process(
             self, ACPStreamingClient('ask'), [*command, '--no-session-persistence'],
             cwd=cwd, env=env, session_id=None, settings=(),
@@ -108,54 +189,8 @@ class CodeBuddyEngine(AcpEngineBase):
                             for group in option.options for choice in getattr(group, 'options', [group])]
             return []
 
-    def create_login_session(self) -> EngineLoginSession:
-        return _CodeBuddyLogin(self)
-
     def create_quota_login_session(self) -> EngineLoginSession:
-        return codebuddy_quota.CodeBuddyQuotaLogin()
+        return codebuddy_quota.WorkBuddyLogin()
 
     async def get_quota(self, cwd: str = '') -> dict:
         return await codebuddy_quota.read_quota()
-
-
-class _CodeBuddyLogin(EngineLoginSession):
-    def __init__(self, engine: CodeBuddyEngine):
-        super().__init__()
-        self.engine = engine
-        self.task: asyncio.Task | None = None
-
-    async def start(self):
-        CodeBuddyEngine._login_revision += 1
-        self.state.phase = 'waiting_browser'
-        self.task = asyncio.create_task(self._authenticate())
-
-    async def _authenticate(self):
-        from services.config import config_store
-
-        try:
-            cwd = await asyncio.to_thread(Path.home)
-            async with asyncio.timeout(180), self.engine._probe(str(cwd)) as client:
-                response = await client.authenticate(method_id='internal')
-                if response is None or not (response.field_meta or {}).get('codebuddy.ai/userinfo'):
-                    raise RuntimeError('CodeBuddy did not confirm native login')
-            await asyncio.to_thread(self._clear_verification, config_store)
-            self.state.phase = 'succeeded'
-        except TimeoutError:
-            self.state.phase, self.state.error = 'failed', 'login_timeout'
-        except Exception:
-            self.state.phase, self.state.error = 'failed', 'login_failed'
-        finally:
-            CodeBuddyEngine._login_revision += 1
-
-    def _clear_verification(self, store):
-        store.clear_engine_models(self.engine.ENGINE_ID)
-        store.set_engine_verified(self.engine.ENGINE_ID, False)
-
-    async def submit(self, code: str):
-        raise ValueError('Complete CodeBuddy sign-in in the browser')
-
-    async def cancel(self):
-        if self.task is not None and not self.task.done():
-            self.task.cancel()
-            await asyncio.gather(self.task, return_exceptions=True)
-            self.state.phase = 'cancelled'

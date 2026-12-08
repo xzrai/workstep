@@ -19,6 +19,7 @@ import { useUserSettingsStore } from '../src/stores/userSettingsStore'
 import type { RoundtableSnapshot } from '../src/api/roundtable'
 import { handleRoundtableEvent, refreshRoundtable, useRoundtableMessages } from '../src/components/roundtable/useRoundtable'
 import { useSidebarSessionActions } from '../src/hooks/useSidebarSessionActions'
+import { formatConversationDateTime } from '../src/utils/datetime'
 
 test('roundtable starters sample six distinct entries from the built-in catalog', () => {
   const seen = new Set<string>()
@@ -28,6 +29,31 @@ test('roundtable starters sample six distinct entries from the built-in catalog'
     seen.add(picks[0].title)
   }
   assert.ok(seen.size > 30)
+})
+
+test('roundtable timestamps follow completion while execution duration keeps the original start', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  useLocaleStore.getState().setLocale('zh-CN')
+  const started = '2026-12-08T16:36:39+08:00'
+  const ended = '2026-12-08T16:45:01+08:00'
+  try {
+    for (const status of ['running', 'succeeded', 'error'] as const) {
+      await act(async () => root.render(<I18nProvider><RoundtableMessageRow
+        message={{ id: 'qa', role: 'assistant', status, content: '核验完成。',
+          created_at: started, started_at: started, ended_at: status === 'running' ? undefined : ended }}
+        sender="测试" coordinatorTarget={false} locale="zh-CN" projectId="fixture" sessionId="fixture"
+        compact stale={false} onViewPrompt={() => {}} loadMessageEvents={async () => {}} onLocate={() => {}}
+      /></I18nProvider>))
+      const date = formatConversationDateTime(status === 'running' ? started : ended, Date.now(), 'zh-CN')
+      assert.equal([...container.querySelectorAll('[title]')].some(element => element.getAttribute('title') === date), true)
+      if (status !== 'running') assert.equal(container.textContent.includes('8分22秒'), true)
+    }
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
 })
 
 test('roundtable shows one reference per source and opens the most recent linked message', async () => {
@@ -342,7 +368,7 @@ test('roundtable history renders completed replies below their dispatches', asyn
       <RoundtableChat sessionId={sessionId} projectId="fixture" readOnly />
     </I18nProvider></MemoryRouter>))
     assert.deepEqual([...container.querySelectorAll('[data-roundtable-message]')].map(row => row.getAttribute('data-message-id')),
-      ['m01', 'm02', 'm06', 'm03', 'm04', 'm05', 'm07'])
+      ['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07'])
     await act(async () => container.querySelector<HTMLButtonElement>('.roundtable-member-row[aria-label="原生架构"]')!.click())
     assert.equal(document.activeElement?.getAttribute('data-message-id'), 'm07')
   } finally {
@@ -534,6 +560,20 @@ test('mobile history shows dispatches once and keeps their reply links while mem
     assert.match(panel.textContent ?? '', /验收清单/)
     assert.doesNotMatch(panel.textContent ?? '', /尚待核实的功能|旧任务/)
     assert.equal(panel.querySelector('.roundtable-board-result') === null, true)
+    snapshot.live_assignments = [
+      { round_id: 'live', work_key: 'review', agent_id: 'product', task: '复核', status: 'waiting', waiting_for: ['host'] },
+    ]
+    await refresh()
+    assert.match(panel.querySelector('.roundtable-job-status')?.textContent ?? '', /等待/)
+    assert.ok(!panel.querySelector('.roundtable-job-status .task-status-spinner'))
+    snapshot.live_assignments[0].status = 'running'
+    snapshot.live_assignments[0].waiting_for = []
+    await refresh()
+    assert.match(panel.querySelector('.roundtable-job-status')?.textContent ?? '', /执行中/)
+    assert.ok(panel.querySelector('.roundtable-job-status .task-status-spinner'))
+    snapshot.live_assignments = []
+    await refresh()
+    assert.ok(!panel.querySelector('.roundtable-job-status'))
     snapshot.members.unshift({ id: 'disabled', name: '接口核验', role: 'review', prompt: '', version: 1, enabled: false })
     snapshot.topic!.assignments!.push(
       { agent_id: 'disabled', task: '核对接口', cancelled: true },

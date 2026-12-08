@@ -193,6 +193,7 @@ async def test_project_proxy_chat_creation_and_message_are_project_scoped(chat_m
     for path, body in (
         ("/api/chat-sessions/quick-buttons", {"buttons": []}),
         ("/api/chat-sessions/system-prompt", {"prompt": "Work here"}),
+        ("/api/chat-sessions/system-prompt", {"review_prompt": "Check the evidence"}),
     ):
         assert (await request(path, {"project_id": private, **body}, method="PUT"))[0] == 403
         assert (await request(path, {"project_id": visible, **body},

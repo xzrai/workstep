@@ -97,6 +97,16 @@ export const enUS: Messages = {
     "localAuth": "Local {engine} credentials"
   },
   roundtable: {
+    reassignedMessage: "Stopped · View new assignment",
+    memberSeparator: ", ",
+    jobStatus: {
+      ready: "Ready to start",
+      waiting: "Waiting for {members}",
+      running: "Running",
+      delivered: "Delivered",
+      interrupted: "Interrupted",
+      blocked: "Blocked by prerequisites · {members}",
+    },
     randomAvatar: "Random",
     changeAvatar: "Change avatar",
     avatarShape: "Avatar shape",
@@ -2255,7 +2265,7 @@ export const enUS: Messages = {
   git: {
     sessionWorktreeMenu: "Git menu",
     sessionWorktreeCreate: "Create Worktree",
-    sessionWorktreeCreated: "Created",
+    sessionWorktreeCreated: "WorkTree",
     sessionWorktreeBranch: "Branch name",
     sessionWorktreeBase: "Base branch",
     sessionWorktreeMergeTarget: "Merge into",
@@ -2263,6 +2273,7 @@ export const enUS: Messages = {
     sessionWorktreeMergeDelete: "Merge and delete",
     sessionWorktreeKeepBranch: "Delete without merging",
     sessionWorktreeDirty: "Resolve uncommitted Worktree changes before deleting.",
+    sessionWorktreeForceDelete: "Force delete",
     sessionWorktreeForceWarning: "Force-delete {count} Worktrees and their local branches, discarding uncommitted changes and unmerged commits.",
     sessionWorktreeBound: "Has Worktree",
     sessionWorktreeDeleteFailed: "{count} conversations were not deleted.",
@@ -2860,6 +2871,7 @@ export const enUS: Messages = {
       "codex_sdk": "Codex",
       "deepseek_harness": "DeepSeek Harness",
       "antigravity": "Antigravity",
+      "grok_build": "Grok Build",
       "tau": "Tau"
     },
     "description": {
@@ -2876,6 +2888,7 @@ export const enUS: Messages = {
       "codex_sdk": "OpenAI's official Codex SDK, drives Codex internally",
       "deepseek_harness": "DeepSeek's official Harness SDK running the full local coding agent",
       "antigravity": "Uses Antigravity’s local sign-in and settings with models available to your account",
+      "grok_build": "Uses your local Grok Build sign-in",
       "tau": "Hugging Face Tau coding agent; install runtime dependencies manually"
     },
     "defaultDescription": "WorkStep execution engine",
@@ -3288,6 +3301,7 @@ export const enUS: Messages = {
     statusDisabled: 'Disabled',
   },
   engineForm: {
+    providerUnavailable: 'Provider unavailable — choose another',
     saveFailed: 'Failed to save',
     saved: 'Configuration saved',
     revealFailed: 'Failed to read key',
@@ -4886,6 +4900,7 @@ export const enUS: Messages = {
       "settingsTabs": "Conversation assistant settings",
       "systemPrompt": "Global prompt",
       "systemPromptHint": "Default system prompt for all sessions; can be overridden per session.",
+      reviewPrompt: "Default review prompt",
       "quickButtons": "Quick buttons",
       "quickButtonsHint": "Quick buttons shown above the input box. Display content supports safe HTML.",
       "buttonEnabled": "Enable",
@@ -4938,7 +4953,7 @@ export const enUS: Messages = {
       "generateHint": "Generate a share link so other devices can import this project."
     }
   },
-  chatResponseReview: {"roundLabel": "Review round {round}", "engineRequired": "Select an engine", "roundsInvalid": "Enter a whole number from 0 to {max}", "title": "Automatic review", "short": "Review", "enable": "Enable automatic review", "requirements": "Review requirements", "rounds": "Review attempts", "unlimited": "Unlimited", "resultPassed": "Passed", "resultRejected": "Rejected", "failed": "Review failed", "stopped": "Review stopped", "running": "Reviewing", "revising": "Revising", "revisionFailed": "Revision failed", "defaultRequirements": "Check that the response is accurate, complete, and meets the user’s requirements."},
+  chatResponseReview: {"roundLabel": "Review round {round}", "engineRequired": "Select an engine", "roundsInvalid": "Enter a whole number from 0 to {max}", "title": "Automatic review", "short": "Review", "enable": "Enable automatic review", "requirements": "Review requirements", "rounds": "Review attempts", "unlimited": "Unlimited", "resultPassed": "Passed", "resultRejected": "Rejected", "failed": "Review failed", "stopped": "Review stopped", "running": "Reviewing", "revising": "Revising", "revisionFailed": "Revision failed", "defaultRequirements": "Check each user requirement and deliverable. Require actual verification results for claims that work is complete, a fix works, or a test passed. Fail the review if a deliverable is missing, a feasible check was skipped, a conclusion lacks evidence, or vague caveats replace verification. State what to verify or deliver. If verification is genuinely blocked, the reply must identify what remains unverified, the specific blocker, and which conclusion it affects."},
   chatSession: {
     welcome: 'What would you like to accomplish in {project}?',
     ordinaryTabShort: '普通',

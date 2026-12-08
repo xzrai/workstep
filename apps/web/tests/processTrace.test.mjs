@@ -73,7 +73,7 @@ test('task message metadata shows its artifact round immediately before the time
   assert.match(messageMetaBarSource, /artifactRound\?:\s*number\s*\|\s*null/)
   assert.match(
     messageMetaBarSource,
-    /taskDetail\.artifactRound[\s\S]*formatConversationDateTime\(displayStartedAt/,
+    /taskDetail\.artifactRound[\s\S]*formatConversationDateTime\(displayTimestamp/,
   )
   assert.match(taskDetailSource, /artifactRound=\{isCoordinator \? undefined : messageArtifactRound\}/)
 })
@@ -82,7 +82,7 @@ test('task and review message metadata keep the artifact round directly beside t
   assert.doesNotMatch(messageMetaBarSource, /MESSAGE_TIMESTAMP_MIN_WIDTH/)
   assert.doesNotMatch(
     messageMetaBarSource,
-    /title=\{formatConversationDateTime\(displayStartedAt[\s\S]{0,240}minWidth/,
+    /title=\{formatConversationDateTime\(displayTimestamp[\s\S]{0,240}minWidth/,
   )
 })
 

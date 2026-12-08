@@ -11,6 +11,7 @@ import { useProjectStore } from '../stores/projectStore'
 import ChatPage from './ChatPage'
 import RoundtableChat from '../components/roundtable/RoundtableChat'
 import RoundtableTitleActions from '../components/roundtable/RoundtableTitleActions'
+import { ConversationFileProvider } from '../contexts/ConversationFileContext'
 import Spinner from '../components/Spinner'
 import { supportsRoundtable } from '../api/roundtable'
 import { randomUuid } from '../utils/uuid'
@@ -273,11 +274,13 @@ function WorkspaceSessionPane({ pane }: { pane: NonNullable<NonNullable<Paramete
   </div>
   const session = sessions?.find(row => row.id === sessionId)
   if (sessionId && supports && session?.kind === 'roundtable') {
-    return <RoundtableChat key={JSON.stringify([projectId, sessionId])}
+    return <ConversationFileProvider projectId={projectId} worktreePath={session.worktree_path}>
+      <RoundtableChat key={JSON.stringify([projectId, sessionId])}
       projectId={projectId} sessionId={sessionId} title={session.title}
       headerActions={<RoundtableTitleActions project={pane.project} sessionId={sessionId} title={session.title} active={pane.active !== false}
         onSessionChange={id => pane.onSessionChange?.(id)} windowActions={pane.headerActions} closeAction={pane.closeAction} />}
       headerDrag={pane.headerDrag} />
+    </ConversationFileProvider>
   }
   return <ChatPage pane={pane} />
 }

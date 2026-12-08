@@ -203,13 +203,14 @@ export interface SessionWorktreeStatus {
 }
 
 export interface SessionWorktreeDelete {
-  mode: 'keep' | 'merge'
+  mode: 'keep' | 'merge' | 'force'
   snapshot: string
   target_branch?: string
 }
 
 export interface ChatSessionSummary {
   has_worktree?: boolean
+  worktree_path?: string | null
   response_review?: ChatResponseReviewConfig
   kind?: ChatSessionKind
   id: string
@@ -497,6 +498,19 @@ export interface ChatMessageOptions {
   goal_mode?: boolean
 }
 
+function bulkDeleteChatSessions(projectId: string, sessionIds: string[], worktreeSnapshots?: Record<string, string>) {
+  return request<{ deleted: string[]; skipped: string[]; failures?: Record<string, string> }>(
+    `/chat-sessions/bulk-delete?project_id=${encodeURIComponent(projectId)}`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        session_ids: sessionIds,
+        ...(worktreeSnapshots ? { worktree_mode: 'force', worktree_snapshots: worktreeSnapshots } : {}),
+      }),
+    },
+  )
+}
+
 export const chatSessionApi = {
   markRead: (sessionId: string, projectId: string, messageId: string) => request<{read:boolean}>(
     `/chat-sessions/${encodeURIComponent(sessionId)}/read?project_id=${encodeURIComponent(projectId)}`,
@@ -579,11 +593,19 @@ export const chatSessionApi = {
       `/chat-sessions/${encodeURIComponent(sessionId)}/worktree/remove?project_id=${encodeURIComponent(projectId)}`,
       { method: 'POST', body: JSON.stringify(worktree) },
     ),
-  remove: (sessionId: string, projectId: string, worktree?: SessionWorktreeDelete) =>
-    request<{ deleted: boolean }>(
+  remove: async (sessionId: string, projectId: string, worktree?: SessionWorktreeDelete) => {
+    if (worktree?.mode === 'force') {
+      const result = await bulkDeleteChatSessions(projectId, [sessionId], { [sessionId]: worktree.snapshot })
+      if (!result.deleted.includes(sessionId)) {
+        throw new Error(result.failures?.[sessionId] || 'Chat session was not deleted.')
+      }
+      return { deleted: true }
+    }
+    return request<{ deleted: boolean }>(
       `/chat-sessions/${encodeURIComponent(sessionId)}?project_id=${encodeURIComponent(projectId)}`,
       { method: 'DELETE', ...(worktree ? { body: JSON.stringify(worktree) } : {}) },
-    ),
+    )
+  },
   fork: (sessionId: string, input: ChatSessionForkInput) =>
     request<ChatSessionDetail>(
       `/chat-sessions/${encodeURIComponent(sessionId)}/fork?project_id=${encodeURIComponent(input.project_id)}`,
@@ -657,17 +679,7 @@ export const chatSessionApi = {
         body: JSON.stringify({ ordered_ids: orderedIds }),
       },
     ),
-  bulkDelete: (projectId: string, sessionIds: string[], worktreeSnapshots?: Record<string, string>) =>
-    request<{ deleted: string[]; skipped: string[]; failures?: Record<string, string> }>(
-      `/chat-sessions/bulk-delete?project_id=${encodeURIComponent(projectId)}`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          session_ids: sessionIds,
-          ...(worktreeSnapshots ? { worktree_mode: 'force', worktree_snapshots: worktreeSnapshots } : {}),
-        }),
-      },
-    ),
+  bulkDelete: bulkDeleteChatSessions,
   quickButtons: (projectId: string) =>
     request<{ buttons: ChatQuickButton[] }>(
       `/chat-sessions/quick-buttons?project_id=${encodeURIComponent(projectId)}`,
@@ -678,13 +690,13 @@ export const chatSessionApi = {
       body: JSON.stringify({ project_id: projectId, buttons }),
     }),
   getSystemPrompt: (projectId: string) =>
-    request<{ prompt: string; default_prompt: string }>(
+    request<{ prompt: string; default_prompt: string; review_prompt?: string }>(
       `/chat-sessions/system-prompt?project_id=${encodeURIComponent(projectId)}`,
     ),
-  saveSystemPrompt: (projectId: string, prompt: string) =>
-    request<{ prompt: string }>(`/chat-sessions/system-prompt?project_id=${encodeURIComponent(projectId)}`, {
+  saveProjectPrompts: (projectId: string, changes: { prompt?: string; review_prompt?: string }) =>
+    request<typeof changes>(`/chat-sessions/system-prompt?project_id=${encodeURIComponent(projectId)}`, {
       method: 'PUT',
-      body: JSON.stringify({ project_id: projectId, prompt }),
+      body: JSON.stringify({ project_id: projectId, ...changes }),
     }),
   enhancePrompt: (projectId: string, prompt: string) =>
     request<{ prompt: string }>(`/chat-sessions/enhance-prompt?project_id=${encodeURIComponent(projectId)}`, {

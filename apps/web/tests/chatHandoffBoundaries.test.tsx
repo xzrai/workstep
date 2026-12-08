@@ -10,6 +10,59 @@ import { I18nProvider } from '../src/i18n'
 import { encodePermissionSelection } from '../src/utils/enginePermissions'
 import { useChatListStore } from '../src/stores/chatSessionStore'
 
+test('provider handoff error offers confirmation for the current selection', async () => {
+  const { window } = installDomEnvironment()
+  const originalApi = chatSessionApi.handoff
+  const originalFetch = useChatListStore.getState().fetchSessions
+  const detail = { id: 's', engine: 'pydantic_ai', provider_id: '', model: 'local-model' } as ChatSessionDetail
+  const error = '供应商已变更。请确认智能交接后继续，或开启新会话。'
+  const failed = { id: 'failed', role: 'assistant', status: 'error', content: '', error } as const
+  const requests: ChatSessionHandoffInput[] = []
+  const root = createRoot(window.document.body.appendChild(window.document.createElement('div')))
+  function Harness({ latest = true, canEdit = true, running = false }) {
+    const controls = useChatSessionTransitions({
+      project: { id: 'p', routeName: 'P' }, sessionId: 's', sessionTitle: 'S',
+      messageIds: latest ? ['failed'] : ['failed', 'later'], running,
+      current: { engine: 'pydantic_ai', providerId: '', model: 'local-model', fastModel: '', visionModel: '', thinkingEffort: '' },
+      defaultEngine: 'pydantic_ai', engines: [], providers: [], permissionMode: '',
+      onHandoffApplied: () => {}, navigate: () => {},
+    })
+    return <>{controls.renderProviderHandoffRecovery?.(failed, canEdit)}{controls.dialogs}</>
+  }
+  const render = (props = {}) => act(async () => root.render(<I18nProvider><Harness {...props} /></I18nProvider>))
+  const recovery = () => window.document.querySelector<HTMLButtonElement>('.chat-message-action')
+  try {
+    chatSessionApi.handoff = async (_id, input) => {
+      requests.push(input)
+      return detail
+    }
+    useChatListStore.setState({ fetchSessions: (async () => {}) as never })
+    await render({ latest: false })
+    assert.equal(Boolean(recovery()), false)
+    await render({ canEdit: false })
+    assert.equal(Boolean(recovery()), false)
+    await render({ running: true })
+    assert.equal(recovery()?.disabled, true)
+    await render()
+    assert.equal(Boolean(recovery()), true)
+    await act(async () => recovery()?.click())
+    assert.equal(requests.length, 0)
+    assert.equal(window.document.querySelector<HTMLInputElement>('input[value="smart"]')?.checked, true)
+    await act(async () => window.document.querySelector<HTMLButtonElement>('[role="dialog"] .btn-primary')?.click())
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].engine, 'pydantic_ai')
+    assert.equal(requests[0].provider_id, '')
+    assert.equal(requests[0].context_mode, 'smart')
+    assert.equal(requests[0].model, undefined)
+    assert.equal(Boolean(recovery()), false)
+  } finally {
+    await act(async () => root.unmount())
+    chatSessionApi.handoff = originalApi
+    useChatListStore.setState({ fetchSessions: originalFetch })
+    await window.happyDOM.close()
+  }
+})
+
 for (const scenario of ['return', 'older-history', 'reload', 'provider-cycle', 'cancel', 'silent-failure', 'silent-none-failure', 'busy', 'double-submit', 'reset']) {
   test(`handoff boundary: ${scenario}`, async () => {
     const { window } = installDomEnvironment()

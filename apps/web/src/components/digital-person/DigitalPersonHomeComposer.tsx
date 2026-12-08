@@ -64,7 +64,7 @@ export default function DigitalPersonHomeComposer(props:Props){
   {panel}
   {(error||queueError)&&<p className="digital-home-composer-error" role="alert">{queueError||t('chatSession.sendFailed')}</p>}
   {props.shown&&<ChatInput inputRef={inputRef} value={props.value} onChange={props.onChange} onSend={(content,ids,recent)=>{void send(content,ids,recent)}}
-   projectId={props.projectId} sessionId={props.sessionId} imageAttach={{projectId:props.projectId}} running={props.running} allowSendWhileRunning={queueEnabled} onStop={props.onStop} disabled={!props.active||(props.running&&!queueEnabled)} externalVoiceActive={props.voiceDisabled}/>}
+   projectId={props.projectId} sessionId={props.sessionId} imageAttach={{projectId:props.projectId}} running={props.running} allowSendWhileRunning={queueEnabled} onStop={props.onStop} disabled={!props.active} externalVoiceActive={props.voiceDisabled}/>}
  </div>
  if(!props.shown)return content
  return createPortal(<div ref={backdrop} className="digital-home-composer-backdrop" onClick={props.onClose}>

@@ -20,6 +20,9 @@ test('mobile task long press opens actions without navigating; movement cancels 
     await act(async () => { row.dispatchEvent(pointer('pointerdown')); await new Promise(resolve => setTimeout(resolve, 550)) })
     assert.ok(document.querySelector('[role="dialog"]'))
     await act(async () => { row.dispatchEvent(pointer('pointerup')); row.click() })
+    const backdrop = document.querySelector('.mobile-sheet-backdrop')!
+    await act(async () => backdrop.dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 })))
+    assert.ok(document.querySelector('[role="dialog"]'))
     assert.equal(opened, 0)
     const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('.mobile-task-menu button')]
     await act(async () => buttons().find(button => button.textContent?.includes('Archive'))!.click())
@@ -103,7 +106,7 @@ test('mobile start action respects task state and closes the menu before request
   }
 })
 
-test('selection long press selects once and suppresses navigation and context menu', async () => {
+test('selection mode starts from the long-press menu and only toggles selection on row taps', async () => {
   const { window } = installDomEnvironment()
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   let selected = 0
@@ -131,12 +134,16 @@ test('selection long press selects once and suppresses navigation and context me
     await act(async () => {
       row.dispatchEvent(pointer('pointerdown'))
       await new Promise(resolve => setTimeout(resolve, 520))
+      row.dispatchEvent(pointer('pointerup'))
+      row.click()
     })
+    assert.equal(selected, 0)
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-task-action="select"]')!.click())
     assert.equal(selected, 1)
     await render(true)
     await act(async () => {
       row.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-      row.dispatchEvent(pointer('pointerup')); row.click()
+      row.dispatchEvent(pointer('pointerup'))
     })
     assert.equal(selected, 1)
     assert.equal(opened, 0)
@@ -153,7 +160,7 @@ test('selection long press selects once and suppresses navigation and context me
   }
 })
 
-test('native context menu during a held touch enters selection without cancelling the long press', async () => {
+test('native context menu during a held touch opens the action menu without navigating', async () => {
   const { window } = installDomEnvironment()
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   let selected = 0
@@ -170,9 +177,9 @@ test('native context menu during a held touch enters selection without cancellin
       row.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true }))
       row.click()
     })
-    assert.equal(selected, 1)
+    assert.equal(selected, 0)
     assert.equal(opened, 0)
-    assert.equal(Boolean(document.querySelector('[role="dialog"]')), false)
+    assert.equal(Boolean(document.querySelector('[role="dialog"]')), true)
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()

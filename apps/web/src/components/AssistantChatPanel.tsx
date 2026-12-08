@@ -810,7 +810,7 @@ export default function AssistantChatPanel({
             onChange={onInputChange}
             onSend={sendFromComposer}
             onStop={onStop}
-            disabled={composerDisabled || (composerRunning && !effectiveAllowSendWhileRunning)}
+            disabled={composerDisabled}
             running={composerRunning}
             allowSendWhileRunning={effectiveAllowSendWhileRunning}
             stopping={stopping}

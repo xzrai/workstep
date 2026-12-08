@@ -250,6 +250,7 @@ export interface EngineConfigSaveInput {
   values: Record<string, string>
   clear?: Record<string, boolean>
   confirmed?: Record<string, boolean>
+  model?: string
 }
 
 // --- Provider (供应商) API ---
@@ -469,13 +470,14 @@ export async function fetchEngineModels(
   force = false,
   providerId = '',
   projectId = '',
+  nativeProvider = false,
 ): Promise<EngineModelsResult> {
-  const cacheKey = modelsCacheKey(engineId, providerId, projectId)
+  const cacheKey = modelsCacheKey(engineId, providerId, projectId) + (nativeProvider ? '::native' : '')
   const cached = engineModelsCache.get(cacheKey)
   if (cached && !force) return cached
   const pending = engineModelRequests.get(cacheKey)
   if (pending && (!force || pending.force)) return pending.promise
-  const request = engineApi.models(engineId, providerId, force, projectId).then(result => {
+  const request = engineApi.models(engineId, providerId, force, projectId, nativeProvider).then(result => {
     if (engineModelRequests.get(cacheKey)?.promise === request) engineModelsCache.set(cacheKey, result)
     return result
   }).finally(() => {
@@ -573,7 +575,7 @@ export const engineApi = {
         engine_id: engineId,
         values: config?.values ?? {},
         clear: config?.clear ?? {},
-        model: model ?? '',
+        model,
       }),
     }),
   runtime: (engineId: string) => request<EngineRuntimeCatalog>(`/engine/${encodeURIComponent(engineId)}/runtime`),
@@ -622,18 +624,18 @@ export const engineApi = {
       return result
     })
   },
-  models: async (engineId: string, providerId = '', refresh = false, projectId = '') =>
+  models: async (engineId: string, providerId = '', refresh = false, projectId = '', nativeProvider = false) =>
     request<EngineModelsResult>(
       await workspaceCatalogPath(`/engine/${encodeURIComponent(engineId)}/models${
-        providerId || refresh || projectId ? '?' : ''
+        providerId || refresh || projectId || nativeProvider ? '?' : ''
       }${[
-        providerId ? `provider_id=${encodeURIComponent(providerId)}` : '',
+        providerId || nativeProvider ? `provider_id=${encodeURIComponent(providerId)}` : '',
         refresh ? 'refresh=1' : '',
         projectId ? `project_id=${encodeURIComponent(projectId)}` : '',
       ].filter(Boolean).join('&')}`, projectId),
     ),
   setDefaultModel: (engineId: string, model: string) =>
-    request<{ engine_id: string; default_model: string; saved: boolean }>(
+    request<{ engine_id: string; default_model: string; saved: boolean; verified?: boolean }>(
       `/engine/${encodeURIComponent(engineId)}/default-model`,
       {
         method: 'PUT',

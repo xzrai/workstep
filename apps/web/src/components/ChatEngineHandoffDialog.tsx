@@ -23,6 +23,7 @@ interface Props {
   loading?: boolean
   error?: string
   initialMode?: ChatSessionHandoffInput['context_mode']
+  recoveringProvider?: boolean
   onConfirm: (input: ChatSessionHandoffInput) => void
   onCancel: () => void
 }
@@ -41,6 +42,7 @@ export default function ChatEngineHandoffDialog({
   loading = false,
   error = '',
   initialMode = 'smart',
+  recoveringProvider = false,
   onConfirm,
   onCancel,
 }: Props) {
@@ -56,10 +58,10 @@ export default function ChatEngineHandoffDialog({
     if (open) setMode(initialMode)
   }, [open, target.engine, target.providerId, initialMode])
 
-  const title = providerOnly
+  const title = providerOnly || recoveringProvider
     ? t('chatSession.handoffProviderTitle')
     : t('chatSession.handoffTitle')
-  const message = providerOnly
+  const message = recoveringProvider ? targetProviderLabel : providerOnly
     ? t('chatSession.handoffProviderMessage', {
       engine: source.engine,
       source: sourceProviderLabel || source.providerId || t('chatSession.providerDefaultLabel'),

@@ -38,10 +38,29 @@ def _prompt_section(prompt, tag):
 def restore_legacy_relations(session_id, messages, state=None):
     old = [m for m in messages if m.get("role") == "assistant" and m.get("round_id")
            and "references" not in m and m.get("prompt")]
-    if not old:
+    stopped = [m for m in messages if m.get("status") == "stopped" and m.get("dispatch") and not m.get("replacement_message_id")]
+    if not old and not stopped:
         return
     if state is None:
         state = json.loads(RoundtableState.get_by_id(session_id).state_json)
+    if stopped:
+        replacements = {}
+        for topic in state["topics"].values():
+            adjusted = topic.get("adjusted_assignments", [])
+            links = {tuple(a["replacement_for"]): a["dispatch_message_id"] for a in adjusted
+                     if a.get("replacement_for") and a.get("dispatch_message_id")}
+            for a in (*topic.get("assignments", []), *adjusted):
+                member = state["members"].get(a["agent_id"], {})
+                source = links.get((a.get("round_id"), a.get("work_key") or member.get("name")))
+                if source and a.get("cancelled"):
+                    replacements[a.get("round_id"), a["agent_id"], a.get("dispatch_message_id"), a["task"]] = source
+        for m in stopped:
+            dispatch = m["dispatch"]
+            key = (m.get("round_id"), m.get("agent_id"), dispatch.get("message_id"), dispatch.get("task"))
+            if key in replacements:
+                m["replacement_message_id"] = replacements[key]
+    if not old:
+        return
     rounds = {r.id: r for r in RoundtableRound.select(
         RoundtableRound.id, RoundtableRound.topic_id, RoundtableRound.message_id, RoundtableRound.target_agent_id
     ).where(RoundtableRound.session == session_id, RoundtableRound.id.in_({m["round_id"] for m in old}))}

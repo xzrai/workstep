@@ -167,6 +167,13 @@ test('balance-only engines display actual credit balance without inventing a per
     assert.ok(quota)
     assert.match(quota.textContent || '', /12.50 USD/)
     assert.doesNotMatch(quota.textContent || '', /%/)
+    for (const [balance, displayed] of [['875.93000004', '875.93'], ['900', '900.00']]) {
+      await act(async () => root.render(<I18nProvider><ChatInputUsage compact quota={{
+        engine_id: 'codebuddy', credits: { balance, unlimited: false },
+      }} /></I18nProvider>))
+      const rendered = container.querySelector('.engine-quota-balance')?.textContent
+      assert.equal(rendered?.trim().split(' ').at(-1), displayed)
+    }
     await act(async () => root.render(<I18nProvider><ChatInputUsage compact quota={null} /></I18nProvider>))
     assert.ok(container.querySelector('.chat-input-quota') === null)
   } finally {

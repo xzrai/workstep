@@ -73,6 +73,7 @@ interface ChatListState {
   refreshSessions: (projectId: string) => void
   reorderSessions: (projectId: string, orderedIds: string[]) => Promise<void>
   addSession: (session: ChatSessionSummary) => void
+  setSessionWorktreePath: (projectId: string, sessionId: string, path: string | null) => void
   removeSession: (sessionId: string) => void
   renameSession: (sessionId: string, title: string, projectId?: string) => void
 
@@ -185,6 +186,16 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
         },
       }
     }),
+
+  setSessionWorktreePath: (projectId, sessionId, path) => set(state => {
+    const sessions = state.sessionsByProject[projectId]
+    if (!sessions?.some(session => session.id === sessionId)) return state
+    return { sessionsByProject: {
+      ...state.sessionsByProject,
+      [projectId]: sessions.map(session => session.id === sessionId
+        ? { ...session, has_worktree: path !== null, worktree_path: path } : session),
+    } }
+  }),
 
   removeSession: (sessionId) =>
     set((state) => {

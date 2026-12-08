@@ -7,12 +7,18 @@ import {
   type CoordinatorEngineSummary,
   type ProviderInfo,
 } from '../api/client'
+import Button from '../components/Button'
 import ChatEngineHandoffDialog, { type HandoffEndpoint } from '../components/ChatEngineHandoffDialog'
 import ChatSessionForkDialog from '../components/ChatSessionForkDialog'
 import { useI18n } from '../i18n'
+import { resolveMessageError } from '../pages/taskDetailChat'
+import type { AssistantChatMessage } from '../stores/assistantStore'
 import { useChatListStore, useChatSessionStore } from '../stores/chatSessionStore'
 import type { ChatEngineConfigState } from '../utils/chatEngineConfig'
 import { requiresEngineHandoff } from '../utils/chatSessionFork'
+
+// Existing daemon errors are also replayed from persisted message history.
+const PROVIDER_HANDOFF_REQUIRED = '供应商已变更。请确认智能交接后继续，或开启新会话。'
 
 interface TransitionOptions {
   project: { id: string; routeName: string } | null
@@ -48,7 +54,7 @@ export function useChatSessionTransitions({
   const [handingOff, setHandingOff] = useState(false)
   const [handoffError, setHandoffError] = useState('')
   const [handoffMode, setHandoffMode] = useState<ChatSessionHandoffInput['context_mode']>('smart')
-  const [handoffTarget, setHandoffTarget] = useState<HandoffEndpoint | null>(null)
+  const [handoffTarget, setHandoffTarget] = useState<(HandoffEndpoint & { recovery?: boolean }) | null>(null)
   const scopeKey = JSON.stringify([project?.id, sessionId])
   const scopeRef = useRef({ key: scopeKey })
   if (scopeRef.current.key !== scopeKey) scopeRef.current = { key: scopeKey }
@@ -61,6 +67,7 @@ export function useChatSessionTransitions({
     scope: typeof scopeRef.current; endpointKey: string; engine: string; mode: ChatSessionHandoffInput['context_mode']
   } | null>(null)
   const requestScope = useRef<typeof scopeRef.current | null>(null)
+  const recoveredEndpoint = useRef<{ scope: typeof scopeRef.current; key: string } | null>(null)
   const [conversationEndpoint, setConversationEndpoint] = useState({
     key: endpointKey, engine: loadedEndpoint?.engine || sourceEngine,
     providerId: loadedEndpoint?.providerId ?? current.providerId, loadedEndpoint,
@@ -98,12 +105,26 @@ export function useChatSessionTransitions({
     setForkOpen(true)
   }, [current.engine, running, sessionId])
 
-  const openHandoff = (target: HandoffEndpoint) => {
+  const openHandoff = useCallback((target: HandoffEndpoint & { recovery?: boolean }) => {
     setHandoffTarget(target)
     setHandoffError('')
     setHandoffMode('smart')
     setHandoffOpen(true)
-  }
+  }, [])
+
+  const renderProviderHandoffRecovery = useCallback((message: AssistantChatMessage, canEdit: boolean) => {
+    if (!canEdit || !sessionId || current.providerId || message.id !== tailMessageId
+      || message.role !== 'assistant' || message.status !== 'error'
+      || (message.error || resolveMessageError(message.events)) !== PROVIDER_HANDOFF_REQUIRED) return
+    const recovered = recoveredEndpoint.current
+    if (recovered?.scope === scopeRef.current && recovered.key === endpointKey) return
+    return <div><Button size="sm" variant="primary" className="chat-message-action chat-message-action--recovery"
+      aria-haspopup="dialog"
+      disabled={running || handingOff}
+      onClick={() => openHandoff({ engine: sourceEngine, providerId: '', recovery: true })}>
+      {t('chatSession.handoffConfirm')}
+    </Button></div>
+  }, [sessionId, current.providerId, tailMessageId, endpointKey, running, handingOff, openHandoff, sourceEngine, t])
 
   const requestEngineHandoff = (targetEngine: string, providerOverride?: string) => {
     if (running || requestScope.current === scopeRef.current) return true
@@ -183,6 +204,7 @@ export function useChatSessionTransitions({
     try {
       const detail = await chatSessionApi.handoff(sessionId, input)
       if (scopeRef.current !== scope) return
+      recoveredEndpoint.current = { scope, key: endpointKey }
       confirmedHandoff.current = detail.engine === source.engine && (detail.provider_id || '') === source.providerId
         ? null : { scope, endpointKey, engine: detail.engine, mode: input.context_mode }
       onHandoffApplied(detail)
@@ -244,11 +266,17 @@ export function useChatSessionTransitions({
       loading={handingOff}
       error={handoffError}
       initialMode={handoffMode}
-      onConfirm={(input) => { void handoffSession(input) }}
+      recoveringProvider={handoffTarget?.recovery}
+      onConfirm={(input) => {
+        void handoffSession(handoffTarget?.recovery ? {
+          ...input,
+          permission_mode: permissionMode || undefined,
+        } : input)
+      }}
       onCancel={() => { if (!handingOff) { setHandoffOpen(false); onHandoffSettled?.() } }}
     />
   </> : null
 
   return { openFork, requestEngineHandoff, requestProviderHandoff,
-    requestResetHandoff: () => requestEngineHandoff(defaultEngine, ''), handingOff, dialogs }
+    requestResetHandoff: () => requestEngineHandoff(defaultEngine, ''), renderProviderHandoffRecovery, handingOff, dialogs }
 }

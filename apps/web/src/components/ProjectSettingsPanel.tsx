@@ -72,6 +72,8 @@ function LocalProjectSettingsPanel({
 
   // ── assistant tab ─────────────────────────────────────────────────
   const [promptDraft, setPromptDraft] = useState('')
+  const [reviewPromptDraft, setReviewPromptDraft] = useState<string | null>(null)
+  const reviewPromptValue = reviewPromptDraft ?? ''
   const [promptSaving, setPromptSaving] = useState(false)
   const [promptError, setPromptError] = useState('')
   const [promptSaved, setPromptSaved] = useState(false)
@@ -93,7 +95,7 @@ function LocalProjectSettingsPanel({
   const [concurrencySaved, setConcurrencySaved] = useState(false)
 
   const { hasLoaded, markLoaded, markSaved, requestClose, confirmation } = useProjectSettingsDraftGuard(projectId,
-    { name: nameDraft.trim(), prompt: promptDraft, buttons: buttonsDraft, concurrency: concurrencyDraft },
+    { name: nameDraft.trim(), prompt: promptDraft, reviewPrompt: reviewPromptValue, buttons: buttonsDraft, concurrency: concurrencyDraft },
     nameSaving || promptSaving || buttonsSaving || concurrencySaving, onClose)
 
   const tabs = useMemo(() => ([
@@ -127,6 +129,7 @@ function LocalProjectSettingsPanel({
       setSettings(result)
       setNameDraft(result.name)
       setPromptDraft(result.chat_system_prompt || '')
+      setReviewPromptDraft(result.chat_review_prompt || null)
       const quickButtons = (result.quick_buttons || []).map((button: any) => quickButtonToDraft({ ...button, id: button.id || randomId() }))
       setButtonsDraft(quickButtons)
       setSelectedQuickButtonId(quickButtons[0]?.id || '')
@@ -138,7 +141,7 @@ function LocalProjectSettingsPanel({
         scheduleExempt: override?.schedule_exempt ?? effective?.schedule_exempt ?? false,
       }
       setConcurrencyDraft(concurrency)
-      markLoaded(projectId, { name: result.name.trim(), prompt: result.chat_system_prompt || '', buttons: quickButtons, concurrency })
+      markLoaded(projectId, { name: result.name.trim(), prompt: result.chat_system_prompt || '', reviewPrompt: result.chat_review_prompt || '', buttons: quickButtons, concurrency })
     } catch (reason) {
       if (currentProject.current === projectId) setLoadError(reason instanceof Error ? reason.message : t('projectSettings.loadFailed'))
     } finally {
@@ -177,14 +180,26 @@ function LocalProjectSettingsPanel({
     }
   }
 
-  const saveSystemPrompt = async () => {
+  const promptChanged = promptDraft !== (settings?.chat_system_prompt || '')
+  const reviewPromptChanged = reviewPromptValue !== (settings?.chat_review_prompt || '')
+  const savePrompts = async () => {
     if (!can('session.config') || !projectId || promptSaving) return
     setPromptSaving(true)
     setPromptError('')
     setPromptSaved(false)
     try {
-      await chatSessionApi.saveSystemPrompt(projectId, promptDraft)
-      markSaved('prompt', promptDraft)
+      const saved = await chatSessionApi.saveProjectPrompts(projectId, {
+        prompt: promptChanged ? promptDraft : undefined,
+        review_prompt: reviewPromptChanged ? reviewPromptValue : undefined,
+      })
+      if (currentProject.current !== projectId) return
+      const prompt = saved.prompt ?? promptDraft
+      const reviewPrompt = saved.review_prompt ?? reviewPromptValue
+      setPromptDraft(prompt)
+      setReviewPromptDraft(reviewPrompt || null)
+      setSettings(current => current && { ...current, chat_system_prompt: prompt, chat_review_prompt: reviewPrompt })
+      markSaved('prompt', prompt)
+      markSaved('reviewPrompt', reviewPrompt)
       setPromptSaved(true)
     } catch (reason) {
       setPromptError(reason instanceof Error ? reason.message : t('projectSettings.saveFailed'))
@@ -381,9 +396,10 @@ function LocalProjectSettingsPanel({
                 <Field
                   label={t('projectSettings.assistant.systemPrompt')}
                   help={t('projectSettings.assistant.systemPromptHint')}
-                  error={promptError || undefined}
+                  htmlFor="project-chat-system-prompt"
                 >
                   <MarkdownEditor
+                    id="project-chat-system-prompt"
                     value={promptDraft}
                     onChange={(value) => { setPromptDraft(value); setPromptError(''); setPromptSaved(false) }}
                     projectId={projectId}
@@ -391,18 +407,28 @@ function LocalProjectSettingsPanel({
                     placeholder={t('chatSession.systemPromptPlaceholder')}
                     minHeight={180}
                     maxHeight={300}
+                    disabled={promptSaving}
                   />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
-                    <Button variant="primary" loading={promptSaving} onClick={() => void saveSystemPrompt()}>
-                      {t('common.save')}
-                    </Button>
-                    {promptSaved && (
-                      <span role="status" style={{ color: 'var(--success)', fontSize: 'calc(12px * var(--font-scale))' }}>
-                        {t('projectSettings.assistant.promptSaved')}
-                      </span>
-                    )}
-                  </div>
                 </Field>
+                <Field label={t('projectSettings.assistant.reviewPrompt')} htmlFor="project-chat-review-prompt"
+                  error={promptError || undefined}>
+                  <MarkdownEditor
+                    id="project-chat-review-prompt"
+                    value={reviewPromptDraft ?? t('chatResponseReview.defaultRequirements')}
+                    onChange={(value) => { setReviewPromptDraft(value); setPromptError(''); setPromptSaved(false) }}
+                    placeholder=""
+                    allowAttachments={false}
+                    maxLength={20000}
+                    disabled={promptSaving}
+                  />
+                </Field>
+                <div className="settings-prompt-actions">
+                  <Button variant="primary" loading={promptSaving} disabled={!promptChanged && !reviewPromptChanged}
+                    onClick={() => void savePrompts()}>
+                    {t('common.save')}
+                  </Button>
+                  {promptSaved && <span className="settings-prompt-saved" role="status">{t('projectSettings.assistant.promptSaved')}</span>}
+                </div>
               </div>
             ) : visibleTab === 'quickButtons' ? (
               <QuickButtonEditor

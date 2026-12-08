@@ -306,6 +306,18 @@
     justify-content: flex-start;
     gap: var(--mobile-control-gap) !important;
   }
+  .mobile-task-row-menu > button {
+    height: var(--mobile-control-menu) !important;
+    min-height: var(--mobile-control-menu) !important;
+  }
+  .mobile-task-row-menu > [data-task-action="start"] { color: var(--text-accent); }
+  .task-detail-start { flex: 0 0 100%; min-width: 0; }
+  .task-detail-start > .btn {
+    width: 100%;
+    min-height: var(--mobile-control-touch);
+    padding-block: 0;
+    justify-content: center;
+  }
   .mobile-task-menu > button svg {
     width: var(--mobile-control-icon-size) !important;
     height: var(--mobile-control-icon-size) !important;
@@ -412,10 +424,12 @@
   .mobile-task-menu > button.mobile-task-delete { color: var(--danger); }
   .mobile-task-row { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: pan-y; width: 100%; padding: 18px 0; display: flex; align-items: stretch; flex-direction: column; gap: 10px; border-radius: 0; border-bottom: 1px solid var(--border-soft); text-align: left; white-space: normal; }
   .mobile-task-row-title { font-size: calc(16px * var(--font-scale)); line-height: 1.5; overflow-wrap: anywhere; color: var(--fg); font-weight: 600; }
+  .mobile-task-row[aria-current="true"] .mobile-task-row-title { color: var(--text-accent); }
   .mobile-task-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: calc(12px * var(--font-scale)); color: var(--meta); }
   .mobile-task-row-meta time { margin-left: auto; font-variant-numeric: tabular-nums; }
   .mobile-empty { padding-block: 48px; color: var(--meta); text-align: center; }
   .task-detail-window, .task-create-panel { inset: 0 !important; width: 100% !important; min-width: 0 !important; height: var(--app-viewport-height, 100dvh) !important; max-height: var(--app-viewport-height, 100dvh); padding-top: env(safe-area-inset-top); box-shadow: none !important; border: 0 !important; }
+  .task-detail-window { animation: none; }
   .task-detail-header { --task-detail-badge-height: 22px; padding: 8px 12px !important; gap: 8px !important; }
   .task-detail-header-badge { min-height: var(--task-detail-badge-height); }
   .task-detail-header > div { min-width: 0; }
@@ -1187,12 +1201,15 @@
   }
 
   /* 消息操作按钮（编辑/发送/复制）：统一紧凑规格 */
-  .chat-message-action {
+  .chat-message-action:not(.chat-message-action--recovery) {
     width: var(--mobile-control-message) !important;
     height: var(--mobile-control-message) !important;
     min-height: var(--mobile-control-message) !important;
     min-width: var(--mobile-control-message) !important;
     padding: 0 !important;
+  }
+  .chat-message-action--recovery {
+    min-height: var(--mobile-control-regular);
   }
   .roundtable-reference-links .chat-message-action--reference {
     width: auto !important;

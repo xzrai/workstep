@@ -14,6 +14,7 @@ import Icon from '../Icon'
 import MessageMetaBar from '../MessageMetaBar'
 import MessageResponseFooter, { usageFromEvents } from '../MessageResponseFooter'
 import { roundtableRole } from './RoundtableAvatar'
+import { roundtableMessageTimestamp } from './roundtableMessageOrder'
 
 const EMPTY_EVENTS: NonNullable<AssistantChatMessage['events']> = []
 
@@ -49,6 +50,7 @@ export default memo(function RoundtableMessageRow({
   const submitReply = onMemberReply ? (content: string) => onMemberReply(content, message.author_id) : undefined
   const recover = onRecover ? () => onRecover(message.id, message.round_id) : undefined
   const status = message.status === 'error' ? 'failed' : message.status === 'stopped' ? 'stopped' : undefined
+  const replacementId = status === 'stopped' && message.replacement_message_id
   const running = message.status === 'running'
   const initials = compact ? compactAvatarText(sender, user ? message.author_name : null)
     : memberRole === 'host' && !user ? t('aiFlow.agentInitials') : sender.slice(0, 2)
@@ -105,6 +107,7 @@ export default memo(function RoundtableMessageRow({
         createdAt={message.created_at}
         startedAt={message.started_at}
         endedAt={message.ended_at}
+        timestamp={roundtableMessageTimestamp(message)}
         running={running}
         status={status}
         onRetryFailedMessage={status === 'failed' ? recover : undefined}
@@ -121,6 +124,10 @@ export default memo(function RoundtableMessageRow({
         messageId={message.id}
         projectId={projectId}
       />
+        {replacementId && <div className="roundtable-reference-links">
+          <button type="button" className="chat-message-action chat-message-action--reference roundtable-reference-link"
+            onClick={() => onLocate(replacementId)}>{t('roundtable.reassignedMessage')}<Icon name="arrow-right" size={12} /></button>
+        </div>}
         {!!(replies.size || mention) && <div className="roundtable-message-relations">
           {!!replies.size && <div className="roundtable-reference-links">
             {[...replies.entries()].map(([key, ref]) => {

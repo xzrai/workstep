@@ -563,8 +563,10 @@ WorkStep 因此定义一个 SDK 可独立启动的 `standard` preset，基于官
 | Codex SDK | sandbox、approval_mode | auto_review 由原生审查决定，deny_all 禁止提权审批，不表示禁止所有工具 |
 | Claude CLI／Claude Agent SDK | permission_mode | manual（SDK 转 default）、acceptEdits、plan、auto、dontAsk、bypassPermissions，按适配器 schema 展示 |
 | Qoder SDK | permission_mode | 使用其 SDK 自身枚举 |
+| CodeBuddy | permission_mode | 使用 CLI 声明的六种模式，每轮通过 ACP `session/set_config_option` 设置 `mode`。计划开关优先，设置模式失败时结束本轮。 |
 | OpenCode | permission_mode | allow／ask／deny，控制已接入的工具审批，不提供宿主目录沙箱 |
 | Pydantic AI | permission_mode | 仅官方 full／auto／read-only，不展示兼容模式 |
+| Grok Build | permission_mode、sandbox | 启动 `agent stdio` 前传入原生参数。沙箱在引擎设置维护，会话／步骤可覆盖权限模式，跳过权限检查须在引擎设置确认。计划开关覆盖本轮权限模式，启动参数变化时用新进程恢复原会话。非空工具允许／拒绝规则在保存和运行前报错，原因及实测范围见[引擎运行时管理](engine-runtime-management.md#grok-build-本机接入)。 |
 | Hermes／Cursor／OpenClaw／DeepSeek Harness | 当前没有可静态声明的原生权限字段 | 继续原生默认和既有审批通道，不生成虚构的模式 |
 
 Pydantic 使用官方 Harness `Permissions` 与 deferred handler：full 直接执行、auto 对风险命令请求批准、read-only 对写入和命令请求批准。官方审批通过 ACP 请求交给用户。WorkStep 业务工具与连接器继续走自身审批；计划模式硬只读优先，子代理共享策略。文件工具根目录限制独立于审批；命令没有新增操作系统沙箱。旧会话保存的五档覆盖继续按旧读法执行；旧全局 sandbox 配置和此前保存的 legacy 选择内部转换为三种原生模式（只读→read-only、工作区→auto、完全访问→full），不再展示旧字段。聊天菜单中 Codex CLI／SDK 只发布沙箱权限这一个单选字段（只读／工作区写入／完全访问），另有跟随引擎的空覆盖；审批保持引擎设置，不在聊天权限菜单里同时选择。旧保存的审批覆盖仍可读取，新选择只保存当前可见字段，避免留下旧的隐藏覆盖。名称与短说明由前端 enginePermission 词典呈现，底层原生值保持不变。权限展示不请求单独接口；模型列表按引擎／供应商／项目缓存并合并并发读取，配置失效后旧请求不能回填缓存。
@@ -874,9 +876,10 @@ Claude Agent SDK、Qoder SDK 使用流式 prompt 源把初始输入与运行中�
 
 ### 9.2 配置模板
 
-引擎有专属配置时，在实现类上声明 `config_schema()` 并实现 `get_config_values()`、`get_config_secrets()`、`save_config_values()`、`reveal_config_value()`（见 4.6）。设置页从 `/api/engine/list` 内嵌的模板自动渲染表单，保存走通用 `PUT /api/engine/{id}/config`，不需要为引擎编写专有配置接口。
+新增或升级引擎时，按实际接入的 CLI、ACP 或 SDK 入口盘点原生配置。逐项记录依据与版本、原生键和值、默认值、实际传入位置和适用范围（引擎默认、会话或步骤覆盖）。至少核对权限模式、审批策略、沙箱与工具允许／拒绝规则，以及引擎特有参数（如推理强度、服务档位、轮次上限或结构化自定义配置）。
 
-不要复用其他引擎的 API Key、Base URL、权限模式或模型配置键；每个引擎的配置键只在自己的 schema 中声明。
+- **权限配置**按[原生权限声明](#48-引擎自行声明的权限与输入策略)接入。有独立语义的审批、沙箱和计划模式分别核对。选项须在实际运行入口生效，并覆盖新建、恢复或复用后仍适用的路径。只验证参数解析、ACP 握手或模拟审批，不能作为原生权限语义已生效的证据。对于省略、版本不支持或尚未验证的选项，记录原因和已测边界。
+- **引擎专属参数**按[配置模板](#46-配置模板)声明。引擎提供可扩展配置时，采用其原生格式，明确允许的字段、值校验、敏感值处理和覆盖顺序。CLI 参数按独立 argv 元素传入，SDK／ACP 配置按结构化字段传入。自定义配置与统一权限、沙箱或计划限制冲突时，须保留适用的权限边界并覆盖冲突测试，不能让自定义参数静默改写它。
 
 ### 9.3 前端元数据
 
@@ -887,6 +890,12 @@ Claude Agent SDK、Qoder SDK 使用流式 prompt 源把初始输入与运行中�
 - `ENGINE_COLORS`
 
 配置表单由 `apps/web/src/components/EngineConfigForm.tsx` 按后端模板自动渲染，无需新增专用表单；仅当需要新控件类型时才需要同步扩展该组件。
+
+#### 引擎图标与截图
+
+- 优先使用引擎官方品牌图标，将资源保存在 `apps/web/src/assets/engine-icons/`，按引擎 ID 在 `apps/web/src/components/EngineAvatar.tsx` 注册。同一品牌共用本地资源。没有可用的品牌资源时，沿用公共插头图标。
+- 引擎图标统一通过 `EngineAvatar` 渲染，复用现有图标尺寸和运行模式标识。回归测试在 `apps/web/tests/engineSettingsPanel.test.tsx` 校验引擎卡片的图标映射和本地资源。
+- 交付时附上「设置 → 执行引擎」中**展开该引擎配置后**的实际浏览器测试截图，覆盖桌面和窄屏，画面需同时显示图标、引擎名称和展开后的配置。截图保存在仓库根目录的 `tmp/` 任务子目录，交付说明标注视口及测试使用的模拟或真实数据。
 
 ## 10. 最小实现模板（CLI → 我方 ACP 适配）
 
@@ -1074,7 +1083,7 @@ class MyEngine(AcpEngineBase):
 POST /api/engine/test
 ```
 
-只有真实对话成功并返回文本后，引擎才会被标记为已验证。执行和协调配置都会检查该验证状态。
+请求携带当前表单字段和模型（包括自定义模型）。省略模型会沿用已保存的默认值，显式空模型由适配器使用原生默认值。测试只运行最小对话。测试成功后，当前已保存配置与探测一致时直接设为已验证，否则暂存探测结果，配置保存且匹配时同步验证状态。执行和协调配置都会检查该验证状态。
 
 ### 11.4 工作流集成测试
 
@@ -1102,6 +1111,7 @@ cd apps/daemon
 引擎声明 `config_schema()` 后至少覆盖：
 
 - Schema 字段声明：key、类型、必填、options、confirm_values。
+- 保存值与本轮覆盖传入预期的原生位置。权限行为按 9.2 验证，记录实际观察到的放行、等待确认、拒绝或沙箱限制，以及缺少真实账号或运行环境时尚未覆盖的结果。
 - 敏感字段在 `get_config_values()` 中掩码为空串，`get_config_secrets()` 正确标记。
 - 保存时未提供新密钥且未标记 `clear` 时保留原值；`clear` 标记会移除已保存密钥。
 - `confirm_values`（如 `bypassPermissions`）未确认时保存被拒绝。
@@ -1133,6 +1143,7 @@ corepack yarn build
 - [ ] `stop()` 可以可靠终止进程或请求。
 - [ ] Token 使用量来自真实 Provider 数据。
 - [ ] 专属配置通过 `config_schema()` 声明，前端可自动渲染表单。
+- [ ] 已按 9.2 核对原生权限和专属参数，验证了实际传入与生效路径，并注明未接入或未验证的选项。
 - [ ] 密钥在列表接口中始终掩码，只在 reveal 接口显式返回。
 - [ ] 危险配置值（如 `bypassPermissions`）保存前要求显式确认。
 - [ ] SDK 引擎使用完整事件流（正文、思考、工具、用量），不重复文本。
@@ -1141,6 +1152,7 @@ corepack yarn build
 - [ ] 支持协调器时，已验证「设置 → Agent 助手」与聊天框引擎选择器可见且可选。
 - [ ] 协调模式不能修改文件。
 - [ ] 已加入 Registry、配置和前端元数据。
+- [ ] 已检查品牌图标及其本地资源，并附上桌面与窄屏展开配置的测试截图。
 - [ ] 设置页连接测试通过。
 - [ ] 单元测试、ACP 契约测试、三步骤场景的工作流测试和前端构建通过。
 

@@ -109,6 +109,18 @@ test('exports distinct chat history phases on the same timeline as long tasks', 
   assert.ok(report.recording.events.some(e => e.type === 'longtask' && e.at === 30))
 })
 
+test('labels direct workspace navigation without retaining device or task identifiers', () => {
+  const { recorder, window, move, expire } = fixture()
+  window.location = { pathname: '/p2p/secret-device/tasks', search: '?task=secret-task' }
+  recorder.start()
+  window.location.pathname = '/p2p/secret-device/chat'
+  move(120)
+  expire()
+  const { result } = recorder.snapshot()
+  assert.deepEqual(result.pages, [{ at: 0, page: 'tasks' }, { at: 20, page: 'chat' }])
+  assert.doesNotMatch(JSON.stringify(result), /secret-device|secret-task/)
+})
+
 test('exports long-frame timings and chat probes without source URLs or message data', () => {
   const { recorder, observers, expire } = fixture(false, true)
   recorder.start()

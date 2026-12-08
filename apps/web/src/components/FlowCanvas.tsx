@@ -293,10 +293,11 @@ function FlowCanvasInner({
   }, [engineRevision])
 
   useEffect(() => {
+    if (readOnly) return
     engineApi.executionConfig()
       .then((config) => setDefaultExecutionEngine(config.resolved_engine || DEFAULT_EXECUTION_ENGINE))
       .catch(() => setDefaultExecutionEngine(DEFAULT_EXECUTION_ENGINE))
-  }, [])
+  }, [readOnly])
 
   // Reload canvas when the source steps change (workflow/template switch)
   const stepsKey = JSON.stringify(initialSteps ?? null)

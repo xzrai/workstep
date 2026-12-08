@@ -132,13 +132,10 @@ function GatedApp() {
   if (GitPrototype && location.pathname === '/prototype/git') {
     return <Suspense fallback={<div>…</div>}><GitPrototype /></Suspense>
   }
-  // Public share pages authenticate with their own session token and must
-  // stay reachable even when the remote access password is enabled.
-  const bypassGate =
-    location.pathname.startsWith('/share/') ||
-    location.pathname === '/file-preview'
+  // Share visitors authenticate with the share session, without workspace onboarding.
+  if (location.pathname.startsWith('/share/')) return <AppRoutes />
 
-  if (bypassGate) {
+  if (location.pathname === '/file-preview') {
     if (isGatewayPublicShare()) return <AppRoutes />
     return (
       <>

@@ -149,6 +149,7 @@ class _InflightChunk:
     rto: float
     retries: int = 0
     miss_count: int = 0
+    fast_retransmitted: bool = False
     transmitted: bool = True
     encoded: bytes | None = None
 
@@ -289,6 +290,7 @@ class SctpAssociation:
                             chunk.rto = min(MAX_RTO, chunk.rto * 1.5)
                             chunk.retries += 1
                             chunk.miss_count = 0
+                            chunk.fast_retransmitted = False
                             resend.append(chunk)
                 for chunk in resend[:32]:
                     await self._send_chunks(self._remote_tag, [chunk.encode()])
@@ -397,7 +399,7 @@ class SctpAssociation:
                 cum_ack, arwnd, num_gaps, _num_dups = struct.unpack("!IIHH", body[:12])
                 self._remote_arwnd = arwnd
                 acked_tsns: list[int] = []
-                highest_acked = cum_ack
+                highest_newly_acked: int | None = None
                 fast_resend: list[_InflightChunk] = []
                 now = time.monotonic()
                 async with self._send_lock:
@@ -410,21 +412,27 @@ class SctpAssociation:
                             break
                         g_start, g_end = struct.unpack("!HH", body[gap_offset : gap_offset + 4])
                         gap_offset += 4
-                        gap_end_tsn = (cum_ack + g_end) & 0xFFFFFFFF
-                        if _tsn_gt(gap_end_tsn, highest_acked):
-                            highest_acked = gap_end_tsn
                         for offset_val in range(g_start, g_end + 1):
                             acked_tsns.append((cum_ack + offset_val) & 0xFFFFFFFF)
                     for tsn in acked_tsns:
                         acked = self._inflight.pop(tsn, None)
-                        if acked is not None and acked.retries == 0:
-                            sample = max(0.001, now - acked.sent_at)
-                            self._srtt = sample if self._srtt is None else (0.875 * self._srtt + 0.125 * sample)
-                    if num_gaps > 0 and self._inflight:
+                        if acked is not None:
+                            if highest_newly_acked is None or _tsn_gt(tsn, highest_newly_acked):
+                                highest_newly_acked = tsn
+                            if acked.retries == 0:
+                                sample = max(0.001, now - acked.sent_at)
+                                self._srtt = sample if self._srtt is None else (0.875 * self._srtt + 0.125 * sample)
+                    if num_gaps > 0 and highest_newly_acked is not None and self._inflight:
+                        rack_wait = (self._srtt * 1.25) if self._srtt is not None else 0.0
                         for tsn, chunk in self._inflight.items():
-                            if chunk.transmitted and _tsn_gt(highest_acked, tsn):
+                            if chunk.transmitted and not chunk.fast_retransmitted and _tsn_gt(highest_newly_acked, tsn):
                                 chunk.miss_count += 1
-                                if chunk.miss_count >= FAST_RETRANSMIT_THRESHOLD and len(fast_resend) < 8:
+                                if (
+                                    chunk.miss_count >= FAST_RETRANSMIT_THRESHOLD
+                                    and now - chunk.sent_at >= rack_wait
+                                    and len(fast_resend) < 8
+                                ):
+                                    chunk.fast_retransmitted = True
                                     chunk.miss_count = 0
                                     chunk.sent_at = now
                                     chunk.retries += 1

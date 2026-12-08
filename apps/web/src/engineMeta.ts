@@ -24,6 +24,7 @@ export const ENGINE_LABELS: Record<string, TKey> = {
   codex_sdk: 'engine.label.codex_sdk',
   deepseek_harness: 'engine.label.deepseek_harness',
   antigravity: 'engine.label.antigravity',
+  grok_build: 'engine.label.grok_build',
   tau: 'engine.label.tau',
 }
 
@@ -41,6 +42,7 @@ export const ENGINE_DESCRIPTIONS: Record<string, TKey> = {
   codex_sdk: 'engine.description.codex_sdk',
   deepseek_harness: 'engine.description.deepseek_harness',
   antigravity: 'engine.description.antigravity',
+  grok_build: 'engine.description.grok_build',
   tau: 'engine.description.tau',
 }
 
@@ -58,6 +60,7 @@ export const ENGINE_COLORS: Record<string, string> = {
   codex_sdk: '#2563eb',
   deepseek_harness: '#4d6bfe',
   antigravity: '#4285f4',
+  grok_build: '#52525b',
   tau: '#d97706',
 }
 

@@ -65,6 +65,7 @@ from agent_assistants.session_state import PROVIDER_HANDOFF_REQUIRED
 from agent_assistants.chat_session_transitions import ChatSessionTransitions
 from agent_assistants.chat_roles import ChatRoleBindings
 from services.chat_permissions import is_valid_permission_mode, validate_permission_selection
+from services.chat_worktree import relative_path_for
 from services.channels.session_source import channel_session_source
 from services.config import config_store, resolve_execution_engine
 
@@ -78,6 +79,7 @@ SESSION_TTL_SECONDS = 60 * 60
 
 QUICK_BUTTONS_KEY = "chat_quick_buttons"
 SYSTEM_PROMPT_KEY = "chat_system_prompt"
+REVIEW_PROMPT_KEY = "chat_review_prompt"
 MAX_SYSTEM_PROMPT_LENGTH = 20000
 MAX_QUICK_BUTTONS = 20
 MAX_QUICK_BUTTON_LABEL = 1000
@@ -142,6 +144,13 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         super().__init__(config, event_bus, project_manager)
         assistant_registry.register(config)
 
+    @staticmethod
+    def _can_auto_resume_reply(raw_review: str | None) -> bool:
+        if not raw_review:
+            return True
+        review = _load_json(raw_review, None)
+        return isinstance(review, dict) and review.get("kind") == "candidate"
+
     def recover_interrupted_messages(self) -> int:
         """Finalize journal-backed turns left running by a previous daemon."""
         recovered = 0
@@ -172,7 +181,8 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                         latest = ChatMessage.select().where(
                             ChatMessage.session == row.session_id,
                         ).order_by(ChatMessage.created_at.desc()).first()
-                        if (row.status in {"running", "stopped"} and not session_row.archived and not row.response_review_json
+                        if (row.status in {"running", "stopped"} and not session_row.archived
+                                and self._can_auto_resume_reply(row.response_review_json)
                                 and latest is not None and latest.id == row.id):
                             self._restart_candidates.append((project.id, row.session_id, row.id))
                         row.restart_pending = False
@@ -249,7 +259,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                     ChatMessage.created_at.desc()
                 ).first()
                 if (latest is None or latest.id != message_id or latest.status != "stopped"
-                        or latest.response_review_json):
+                        or not self._can_auto_resume_reply(latest.response_review_json)):
                     return None
                 trigger=ChatMessage.select().where(ChatMessage.session==session_id,
                     ChatMessage.role!='assistant').order_by(ChatMessage.created_at.desc()).first()
@@ -263,6 +273,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                     **{key: config[key] for key in ("engine", "model", "fast_model", "vision_model",
                                                    "provider_id", "thinking_effort", "service_tier")},
                     schedule=False,
+                    review_requested=bool(latest.response_review_json),
                 )
             try:
                 accepted = await self._project_manager.run_db(project_id, submit)
@@ -868,6 +879,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             "archived": bool(row.archived),
             "archived_at": _iso(row.archived_at),
             "has_worktree": bool(row.worktree_json),
+            "worktree_path": relative_path_for(row.id).as_posix() if row.worktree_json else None,
             "engine": row.engine,
             "model": row.model,
             "fast_model": row.fast_model,
@@ -1222,8 +1234,14 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             if review["revision"] != current["revision"]:
                 raise ValueError("Review settings changed in another window. Reopen settings to reload them.")
             review = {key: value.strip() if isinstance(value, str) else value for key, value in review.items()}
+            fallback = review.pop("fallback_requirements", "")
+            if not review["requirements"]:
+                if fallback:
+                    review["fallback_requirements"] = fallback
+                else:
+                    review["requirements"] = self.get_review_prompt(project_id)
             if review["enabled"]:
-                if not review["requirements"] or not review["engine"]:
+                if not (review["requirements"] or fallback) or not review["engine"]:
                     raise ValueError("Review requirements and engine are required")
                 if create_engine(review["engine"]) is None:
                     raise ValueError("The review engine is unavailable.")
@@ -1249,7 +1267,11 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                .where(ChatSession.id == session_id, ChatSession.project_id == project_id)
                .scalar())
         config = self._enabled_response_review(raw)
-        return config if config and not self._has_pending_review_input(message_id) else None
+        if not config or self._has_pending_review_input(message_id):
+            return None
+        if not config["requirements"]:
+            config["requirements"] = self.get_review_prompt(project_id) or config.get("fallback_requirements", "")
+        return config
 
     def prepare_response_review_retry(self, project_id, session_id, message_id):
         row = ChatSession.get_or_none(ChatSession.id == session_id, ChatSession.project_id == project_id)
@@ -2206,10 +2228,16 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         No built-in default is substituted: an empty prompt means the chat
         assistant runs without a system prompt.
         """
+        return self._get_project_prompt(project_id, SYSTEM_PROMPT_KEY)
+
+    def get_review_prompt(self, project_id: str) -> str:
+        return self._get_project_prompt(project_id, REVIEW_PROMPT_KEY)
+
+    def _get_project_prompt(self, project_id: str, key: str) -> str:
         with self._project_ctx(project_id):
             row = ProjectSetting.get_or_none(
                 ProjectSetting.project_id == project_id,
-                ProjectSetting.key == SYSTEM_PROMPT_KEY,
+                ProjectSetting.key == key,
             )
         if row is None:
             return ""
@@ -2218,12 +2246,18 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
 
     def set_system_prompt(self, project_id: str, prompt: str) -> str:
         """Persist the project's chat prompt; empty input clears the custom prompt."""
+        return self._set_project_prompt(project_id, SYSTEM_PROMPT_KEY, prompt)
+
+    def set_review_prompt(self, project_id: str, prompt: str) -> str:
+        return self._set_project_prompt(project_id, REVIEW_PROMPT_KEY, prompt)
+
+    def _set_project_prompt(self, project_id: str, key: str, prompt: str) -> str:
         prompt = (prompt or "").strip()
         now = utc_now()
         with self._project_ctx(project_id):
             row = ProjectSetting.get_or_none(
                 ProjectSetting.project_id == project_id,
-                ProjectSetting.key == SYSTEM_PROMPT_KEY,
+                ProjectSetting.key == key,
             )
             if not prompt:
                 if row is not None:
@@ -2231,14 +2265,14 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 return ""
             if len(prompt) > MAX_SYSTEM_PROMPT_LENGTH:
                 raise ValueError(
-                    f"System prompt cannot exceed {MAX_SYSTEM_PROMPT_LENGTH} characters"
+                    f"{'System' if key == SYSTEM_PROMPT_KEY else 'Review'} prompt cannot exceed {MAX_SYSTEM_PROMPT_LENGTH} characters"
                 )
             payload = json.dumps(prompt, ensure_ascii=False)
             if row is None:
                 ProjectSetting.create(
                     id=new_id(project_id),
                     project_id=project_id,
-                    key=SYSTEM_PROMPT_KEY,
+                    key=key,
                     value_json=payload,
                     updated_at=now,
                 )

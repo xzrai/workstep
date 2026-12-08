@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useOptimistic, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 export function taskListPath(project: string, workflowId: string): string {
@@ -6,24 +6,28 @@ export function taskListPath(project: string, workflowId: string): string {
   return `/tasks?${params.toString()}`
 }
 
-export function useTaskRoute() {
+export function useTaskRoute(optimistic = false) {
   const [params, setParams] = useSearchParams()
   const routeTaskId = params.get('task')
   const [dismissedTaskId, setDismissedTaskId] = useState<string | null>(null)
+  const [selectedTaskId, selectTask] = useOptimistic(routeTaskId)
   useEffect(() => { setDismissedTaskId(null) }, [routeTaskId])
   return {
-    taskId: routeTaskId === dismissedTaskId ? null : routeTaskId,
+    taskId: selectedTaskId === dismissedTaskId ? null : selectedTaskId,
     openTask(taskId: string, project?: string, workflowId?: string) {
       setDismissedTaskId(null)
       const next = new URLSearchParams(params)
       next.set('task', taskId)
       if (project) next.set('project', project)
       if (workflowId) next.set('workflow', workflowId)
-      setParams(next)
+      startTransition(() => {
+        if (optimistic) selectTask(taskId)
+        setParams(next)
+      })
     },
     closeTask() {
       // Dismiss urgently; router transitions can wait behind streaming renders.
-      setDismissedTaskId(routeTaskId)
+      setDismissedTaskId(selectedTaskId)
       // A previous entry may still be a task detail (task switching or a mobile
       // overlay). Closing must explicitly clear the selection, not step back.
       const next = new URLSearchParams(params)

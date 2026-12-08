@@ -14,7 +14,7 @@ import Icon from '../Icon'
 import MobileHeaderActions from '../MobileHeaderActions'
 import MobileOpenLocationButton from '../MobileOpenLocationButton'
 import MobileSheet from '../MobileSheet'
-import ProjectDirectoryBrowserDialog from '../ProjectDirectoryBrowserDialog'
+import ConversationDirectoryDialog from '../ConversationDirectoryDialog'
 import ConversationWorktreeActions from '../git/ConversationWorktreeActions'
 import ProjectSettingsPanel from '../ProjectSettingsPanel'
 import NewConversationTypeDialog from './NewConversationTypeDialog'
@@ -105,8 +105,7 @@ export default function RoundtableTitleActions({ project, sessionId, title, acti
     {settings && createPortal(<ProjectSettingsPanel project={project} onClose={() => setSettings(false)} />, document.body)}
     {rename && <ChatSessionRenameDialog projectId={project.id} sessionId={sessionId} title={title}
       onRenamed={() => setRename(false)} onClose={() => setRename(false)} />}
-    {mobileDirectory && <ProjectDirectoryBrowserDialog projectId={project.id} title={project.name}
-      displayPath={t('browser.projectRoot')} onClose={() => setMobileDirectory(false)} />}
+    {mobileDirectory && <ConversationDirectoryDialog project={project} onClose={() => setMobileDirectory(false)} />}
     {error && <span className="roundtable-title-error" role="alert">{localizeErrorDisplay(error)}</span>}
   </>
 }

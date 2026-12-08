@@ -6,8 +6,11 @@ import test from 'node:test'
 import { useState } from 'react'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import AssistantChatPanel from '../src/components/AssistantChatPanel'
 import ChatInput from '../src/components/ChatInput'
 import ChatInputTextSegment from '../src/components/ChatInputTextSegment'
+import DigitalPersonHomeComposer from '../src/components/digital-person/DigitalPersonHomeComposer'
+import { useGatewaySessionStore } from '../src/stores/gatewaySessionStore'
 import { resizeComposerTextarea } from '../src/utils/composerResize'
 import { I18nProvider } from '../src/i18n'
 
@@ -297,6 +300,233 @@ test('ordinary input resumes draft updates after an interrupted IME composition'
     })
     assert.equal(committed.at(-1), '你好！')
     assert.ok(window.document.activeElement === field)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('running assistant without an active running message keeps textarea enabled and focused on mobile', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 390 })
+  const container = window.document.body.appendChild(window.document.createElement('div'))
+  const root = createRoot(container as never)
+  let sends = 0
+  const baseCopy = {
+    emptyIntro: '', thinking: '思考中', me: '我', meInitials: '我',
+    agent: '助手', agentInitials: 'AI', placeholder: '输入消息',
+    fullPrompt: '提示词', closePrompt: '关闭',
+  }
+  const baseConfig = {
+    engines: [], engine: 'claude', defaultEngine: 'claude',
+    model: '', fastModel: '', onEngineChange: () => {}, onModelChange: () => {},
+  }
+  const renderPanel = (running: boolean, input = '草稿') => root.render(
+    <I18nProvider>
+      <AssistantChatPanel
+        projectId="project-1"
+        sessionId="session-1"
+        title="对话"
+        messages={[{
+          id: 'review-1',
+          role: 'assistant',
+          content: '审核已拒绝，准备修订',
+          status: 'succeeded',
+          response_review: { kind: 'review', outcome: 'rejected', turn_id: 'turn-1', reply_id: 'reply-1' },
+        }]}
+        running={running}
+        stopping={false}
+        input={input}
+        copy={baseCopy}
+        locale="zh-CN"
+        config={baseConfig}
+        attachmentPrefix="chat"
+        onInputChange={() => {}}
+        onSend={() => { sends += 1 }}
+        onSendContent={async () => { sends += 1; return true }}
+        onStop={() => {}}
+        supportsLiveInsert
+      />
+    </I18nProvider>,
+  )
+  try {
+    await act(async () => renderPanel(false))
+    const field = container.querySelector('textarea') as HTMLTextAreaElement
+    assert.ok(field)
+    await act(async () => field.focus())
+    assert.equal(window.document.activeElement === field, true)
+
+    await act(async () => renderPanel(true))
+    assert.equal(field.disabled, false, 'textarea must stay enabled during running gaps without a running assistant row')
+    assert.equal(window.document.activeElement === field, true, 'focus must not be dropped when running flips true')
+    const button = container.querySelector<HTMLButtonElement>('.chat-input-send')!
+    assert.equal(button.getAttribute('data-state'), 'stopped', 'send stays blocked and shows stop while queue is unavailable')
+    assert.equal(sends, 0)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('digital person home composer keeps textarea enabled and focused when running without queue', async () => {
+  const { window } = installDomEnvironment()
+  const originalHistory = globalThis.history
+  Object.assign(globalThis, { history: window.history })
+  window.happyDOM.setWindowSize({ width: 390 })
+  const container = window.document.body.appendChild(window.document.createElement('div'))
+  const root = createRoot(container as never)
+  let sends = 0
+  const renderComposer = (running: boolean) => root.render(
+    <I18nProvider>
+      <DigitalPersonHomeComposer
+        projectId="project-1"
+        sessionId="session-1"
+        shown
+        onClose={() => {}}
+        active
+        running={running}
+        messages={[]}
+        value="继续打字"
+        onChange={() => {}}
+        onSend={async () => { sends += 1; return true }}
+        onSendPending={async () => { sends += 1; return true }}
+        onStop={() => {}}
+        queueEnabled={false}
+        queueCurrentInput={async () => { sends += 1; return true }}
+      />
+    </I18nProvider>,
+  )
+  try {
+    await act(async () => renderComposer(false))
+    const field = window.document.querySelector('.digital-home-composer textarea') as HTMLTextAreaElement
+    assert.ok(field)
+    await act(async () => field.focus())
+    assert.equal(window.document.activeElement === field, true)
+
+    await act(async () => renderComposer(true))
+    assert.equal(field.disabled, false, 'digital person composer textarea must stay enabled while running')
+    assert.equal(window.document.activeElement === field, true, 'focus must survive running transition')
+    assert.equal(sends, 0)
+  } finally {
+    await act(async () => root.unmount())
+    Object.assign(globalThis, { history: originalHistory })
+    await window.happyDOM.close()
+  }
+})
+
+test('ChatInputCamera permission changes preserve the mounted textarea and focus', async () => {
+  const { window } = installDomEnvironment()
+  const originalSession = useGatewaySessionStore.getState().session
+  window.happyDOM.setURL('http://d-dev.localhost/chat')
+  useGatewaySessionStore.setState({
+    session: {
+      host_project_id: 'project-1',
+      access_level: 'edit',
+      task_create: false,
+      share_create: false,
+      permissions: ['session.read', 'session.chat'],
+    } as never,
+  })
+  const container = window.document.body.appendChild(window.document.createElement('div'))
+  const root = createRoot(container as never)
+  try {
+    await act(async () => root.render(
+      <I18nProvider>
+        <ChatInput projectId="project-1" sessionId="session-1" value="编辑中" onChange={() => {}} onSend={() => {}} />
+      </I18nProvider>,
+    ))
+    const before = container.querySelector('textarea') as HTMLTextAreaElement
+    assert.ok(before)
+    await act(async () => before.focus())
+    assert.equal(window.document.activeElement === before, true)
+
+    await act(async () => {
+      useGatewaySessionStore.setState({
+        session: {
+          host_project_id: 'project-1',
+          access_level: 'edit',
+          task_create: false,
+          share_create: false,
+          permissions: ['session.read', 'session.chat', 'file.upload'],
+        } as never,
+      })
+    })
+    const after = container.querySelector('textarea') as HTMLTextAreaElement
+    assert.equal(after === before, true, 'permission update must not remount the composer textarea')
+    assert.equal(window.document.activeElement === before, true, 'focus must survive permission update')
+  } finally {
+    await act(async () => root.unmount())
+    useGatewaySessionStore.setState({ session: originalSession })
+    await window.happyDOM.close()
+  }
+})
+
+test('ChatInput skips reconciling its textarea during unrelated parent re-renders while keeping keydown handlers fresh', async () => {
+  const { window } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 1280 })
+  const container = window.document.body.appendChild(window.document.createElement('div'))
+  const root = createRoot(container as never)
+  let sends = 0
+
+  function MemoCheck({ tick, running }: { tick: number; running: boolean }) {
+    return (
+      <I18nProvider>
+        <div data-tick={tick}>
+          <ChatInput
+            value="准备发送"
+            running={running}
+            onChange={() => {}}
+            onSend={() => { sends += 1 }}
+            placeholder="输入消息"
+          />
+        </div>
+      </I18nProvider>
+    )
+  }
+
+  try {
+    await act(async () => root.render(<MemoCheck tick={0} running={true} />))
+    const field = container.querySelector('textarea') as HTMLTextAreaElement
+    assert.ok(field)
+
+    // Spy on React reconciling the controlled <textarea> DOM node.
+    const protoDesc = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!
+    let valueReads = 0
+    let valueWrites = 0
+    Object.defineProperty(field, 'value', {
+      configurable: true,
+      get() {
+        valueReads += 1
+        return protoDesc.get!.call(this)
+      },
+      set(next: string) {
+        valueWrites += 1
+        protoDesc.set!.call(this, next)
+      },
+    })
+
+    await act(async () => field.focus())
+    valueReads = 0
+    valueWrites = 0
+
+    // Simulate frequent parent re-renders (e.g. streaming LLM chunks) with fresh callbacks.
+    await act(async () => root.render(<MemoCheck tick={1} running={true} />))
+    await act(async () => root.render(<MemoCheck tick={2} running={true} />))
+    await act(async () => root.render(<MemoCheck tick={3} running={true} />))
+    assert.equal(valueReads, 0, 'memoized ChatInputTextSegment must not reconcile textarea on unrelated parent renders')
+    assert.equal(valueWrites, 0, 'memoized ChatInputTextSegment must not write textarea value on unrelated parent renders')
+
+    await act(async () => {
+      field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    assert.equal(sends, 0, 'Enter does not send while running without allowSendWhileRunning')
+
+    await act(async () => root.render(<MemoCheck tick={4} running={false} />))
+    assert.equal(valueReads, 0, 'running transition must not reconcile textarea when disabled/value are unchanged')
+    await act(async () => {
+      field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    assert.equal(sends, 1, 'Enter reads fresh running/canSend state even when ChatInputTextSegment did not re-render')
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()

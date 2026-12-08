@@ -95,6 +95,16 @@ export const zhCN = {
     "localAuth": "{engine} 本机认证"
   },
   roundtable: {
+    reassignedMessage: "已停止 · 查看协调的新分工",
+    memberSeparator: "、",
+    jobStatus: {
+      ready: "待启动",
+      waiting: "等待{members}",
+      running: "执行中",
+      delivered: "已交付",
+      interrupted: "已中断",
+      blocked: "前序受阻 · {members}",
+    },
     randomAvatar: "随机",
     changeAvatar: "更换头像",
     avatarShape: "头像形状",
@@ -783,7 +793,7 @@ export const zhCN = {
   git: {
     sessionWorktreeMenu: "Git 下拉",
     sessionWorktreeCreate: "创建 Worktree",
-    sessionWorktreeCreated: "已创建",
+    sessionWorktreeCreated: "WorkTree",
     sessionWorktreeBranch: "分支名",
     sessionWorktreeBase: "基于分支",
     sessionWorktreeMergeTarget: "合并到",
@@ -791,6 +801,7 @@ export const zhCN = {
     sessionWorktreeMergeDelete: "合并并删除",
     sessionWorktreeKeepBranch: "不合并，删除",
     sessionWorktreeDirty: "请先处理 Worktree 的未提交改动。",
+    sessionWorktreeForceDelete: "强制删除",
     sessionWorktreeForceWarning: "将强制删除 {count} 个 Worktree 及其本地分支，未提交改动和未合并提交将被丢弃。",
     sessionWorktreeBound: "有 Worktree",
     sessionWorktreeDeleteFailed: "{count} 个会话未删除。",
@@ -1389,6 +1400,7 @@ export const zhCN = {
       codex_sdk: 'Codex',
       deepseek_harness: 'DeepSeek Harness',
       antigravity: 'Antigravity',
+      grok_build: 'Grok Build',
       tau: 'Tau',
     },
     description: {
@@ -1405,6 +1417,7 @@ export const zhCN = {
       codex_sdk: 'OpenAI 官方 Codex SDK，内嵌驱动 Codex',
       deepseek_harness: 'DeepSeek 官方 Harness SDK，本地运行完整编码 Agent',
       antigravity: '沿用 Antigravity 本机登录与设置，使用账号可用模型',
+      grok_build: '使用本机 Grok Build 登录',
       tau: 'Hugging Face Tau 编码 Agent，运行依赖需手动安装',
     },
     defaultDescription: 'WorkStep 执行引擎',
@@ -1817,6 +1830,7 @@ export const zhCN = {
     statusDisabled: '未启用',
   },
   engineForm: {
+    providerUnavailable: '供应商不可用，请重新选择',
     saveFailed: '保存失败',
     saved: '配置已保存',
     revealFailed: '读取 Key 失败',
@@ -3374,6 +3388,7 @@ export const zhCN = {
       settingsTabs: '对话助手设置',
       systemPrompt: '全局提示词',
       systemPromptHint: '作为所有会话的默认系统提示词，会话内可覆盖。',
+      reviewPrompt: "默认复核提示词",
       quickButtons: '快捷按钮',
       quickButtonsHint: '显示在输入框上方的快捷按钮；展示类型的内容支持安全 HTML。',
       buttonEnabled: '启用',
@@ -3426,7 +3441,7 @@ export const zhCN = {
       generateHint: '生成分享链接后，其他设备可导入此项目。',
     },
   },
-  chatResponseReview: {"roundLabel": "复核第 {round} 轮", "engineRequired": "请选择引擎", "roundsInvalid": "请输入 0～{max} 的整数", "title": "自动复核", "short": "复核", "enable": "启用自动复核", "requirements": "复核要求", "rounds": "复核轮数", "unlimited": "不限", "resultPassed": "通过", "resultRejected": "未通过", "failed": "复核失败", "stopped": "复核已停止", "running": "复核中", "revising": "正在修改", "revisionFailed": "修改失败", "defaultRequirements": "检查回复是否准确、完整，并满足用户的要求。"},
+  chatResponseReview: {"roundLabel": "复核第 {round} 轮", "engineRequired": "请选择引擎", "roundsInvalid": "请输入 0～{max} 的整数", "title": "自动复核", "short": "复核", "enable": "启用自动复核", "requirements": "复核要求", "rounds": "复核轮数", "unlimited": "不限", "resultPassed": "通过", "resultRejected": "未通过", "failed": "复核失败", "stopped": "复核已停止", "running": "复核中", "revising": "正在修改", "revisionFailed": "修改失败", "defaultRequirements": "逐项核对用户要求和交付物。凡声称已完成、已修复或测试通过，都要给出对应的实际验证结果。缺少交付物、能验证却未验证、证据不足却下结论，或只用“不保证”“不确定”含糊带过时，判为不通过，并指出要补做的验证或交付。确实无法验证时，必须写明未验证的事项、具体阻碍和受影响的结论。"},
   chatSession: {
     welcome: '你想在 {project} 中完成什么？',
     ordinaryTabShort: '普通',

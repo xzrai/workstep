@@ -7,6 +7,28 @@ import { createRoot } from 'react-dom/client'
 import MessageMetaBar from '../src/components/MessageMetaBar'
 import { I18nProvider } from '../src/i18n'
 import { installDomEnvironment } from './helpers/domEnv'
+import { formatConversationDateTime } from '../src/utils/datetime'
+
+test('timeline timestamp overrides do not change duration or the default timestamp for other conversations', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const started = '2026-12-08T16:36:39+08:00'
+  const ended = '2026-12-08T16:45:01+08:00'
+  try {
+    for (const timestamp of [undefined, ended]) {
+      await act(async () => root.render(<I18nProvider><MessageMetaBar
+        startedAt={started} endedAt={ended} timestamp={timestamp} onViewPrompt={() => {}}
+      /></I18nProvider>))
+      const date = formatConversationDateTime(timestamp ?? started, Date.now(), 'zh-CN')
+      assert.equal([...container.querySelectorAll('[title]')].some(element => element.getAttribute('title') === date), true)
+      assert.equal(container.textContent.includes('8分22秒'), true)
+    }
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
 
 test('failed execution message shows a retry action beside its failure badge', async () => {
   const { window } = installDomEnvironment()

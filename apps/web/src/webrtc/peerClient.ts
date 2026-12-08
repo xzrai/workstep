@@ -176,7 +176,10 @@ export async function connectWebRtcDirect(options: {
   }).catch(earlyFailure)
 
   // Strictly forbid TURN servers; pure STUN + host direct candidates only.
-  const stunUrls = testPath === 'lan' ? [] : (pairData.stun_urls || []).filter((url) => url.toLowerCase().startsWith('stun:'))
+  // LAN and IPv6-only modes rely on local/global host candidates directly and skip public IPv4 STUN timeouts.
+  const stunUrls = (testPath === 'lan' || addressFamily === 'ipv6')
+    ? []
+    : (pairData.stun_urls || []).filter((url) => url.toLowerCase().startsWith('stun:'))
   const pc = new RTCPeerConnection({
     iceServers: stunUrls.length ? stunUrls.map((urls) => ({ urls })) : [],
     iceTransportPolicy: 'all',

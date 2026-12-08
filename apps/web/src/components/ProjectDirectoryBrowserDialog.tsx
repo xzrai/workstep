@@ -226,7 +226,7 @@ export default function ProjectDirectoryBrowserDialog({
           </span>
           <div className="project-directory-dialog-heading">
             <strong id="project-directory-dialog-title">{title}</strong>
-            {displayPath ? <CopyablePath path={displayPath} /> : <span>{t('browser.projectRoot')}</span>}
+            {displayPath ? <CopyablePath path={displayPath} autoScroll /> : <span>{t('browser.projectRoot')}</span>}
           </div>
           {headerActions}
           <Button

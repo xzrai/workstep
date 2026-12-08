@@ -140,6 +140,33 @@ test('channel chat streams user messages and assistant replies into the shared c
   assert.equal(useChatSessionStore.getState().sessions['channel-live'].messages.length, 2)
 })
 
+test('user TEXT_MESSAGE_START does not mark an idle session running', () => {
+  useChatSessionStore.setState({ sessions: {} })
+  const store = useChatSessionStore.getState()
+  store.newSession('user-start-idle')
+  store.handleWsEvent({
+    type: 'TEXT_MESSAGE_START',
+    channel: 'session_chat',
+    session_id: 'user-start-idle',
+    messageId: 'user-1',
+    role: 'user',
+    content: '你好',
+  })
+  const afterUser = useChatSessionStore.getState().sessions['user-start-idle']
+  assert.equal(afterUser.messages.length, 1)
+  assert.equal(afterUser.messages[0].status, 'succeeded')
+  assert.equal(afterUser.running, false)
+
+  store.handleWsEvent({
+    type: 'TEXT_MESSAGE_START',
+    channel: 'session_chat',
+    session_id: 'user-start-idle',
+    messageId: 'reply-1',
+    role: 'assistant',
+  })
+  assert.equal(useChatSessionStore.getState().sessions['user-start-idle'].running, true)
+})
+
 test('chat session stays running when history or a stream chunk contains a running assistant message', () => {
   useChatSessionStore.setState({ sessions: {} })
   const store = useChatSessionStore.getState()

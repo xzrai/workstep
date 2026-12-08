@@ -22,7 +22,7 @@ from agent_assistants.roundtable_continuation import (
     pending_direct_work,
     unfinished_work,
 )
-from agent_assistants.roundtable_model import ModelResult, RoundtableModelRuntime
+from agent_assistants.roundtable_model import TASK_LIMIT, ModelResult, RoundtableModelRuntime
 from agent_assistants.roundtable_handoff import _source_current
 from models import ChatMessage, ChatSession, RoundtableRound, RoundtableInsertReceipt
 from agent_assistants.event_replay import _detail_agui_events
@@ -110,6 +110,39 @@ class ActiveCall:
     cancelled: bool = False
 
 
+@dataclass
+class LiveAssignments:
+    topic_id: str | None
+    jobs: list[tuple[str, str, str, list[str]]]
+    replies: dict[str, dict]
+    issues: dict[str, str]
+    executing: set[str] = field(default_factory=set)
+
+    def snapshot(self, round_id):
+        owners = {name: owner for name, owner, _, _ in self.jobs}
+        result = []
+        for name, owner, task, dependencies in self.jobs:
+            missing = [dep for dep in dependencies if dep not in self.replies]
+            if name in self.replies:
+                status = "delivered"
+            elif name in self.issues:
+                status = "interrupted"
+            elif any(dep in self.issues for dep in missing):
+                status = "blocked"
+                missing = [dep for dep in missing if dep in self.issues]
+            elif missing:
+                status = "waiting"
+            elif name in self.executing:
+                status = "running"
+            else:
+                status = "ready"
+            result.append({
+                "round_id": round_id, "work_key": name, "agent_id": owner, "task": task,
+                "status": status, "waiting_for": list(dict.fromkeys(owners[dep] for dep in missing if dep in owners)),
+            })
+        return result
+
+
 class RoundtableModule:
     def __init__(self, event_bus, project_manager):
         self._bus = event_bus
@@ -119,6 +152,7 @@ class RoundtableModule:
         self._slots = WeakValueDictionary()
         self._activity = WeakValueDictionary()
         self._member_results = {}
+        self._live_assignments = {}
         self._inflight = {}
         self._runtime = RoundtableModelRuntime(event_bus, project_manager, self._inflight, self._live_delivery)
         self._closing = False
@@ -174,6 +208,12 @@ class RoundtableModule:
                 stage = stage or active.stage
         live = next(iter(live_messages), None)
         return {
+            "live_assignments": [
+                job for rid in result["active_round_ids"]
+                if (work := self._live_assignments.get((key, rid))) and result["topic"]
+                and work.topic_id == result["topic"]["id"] and not result["paused"]
+                for job in work.snapshot(rid)
+            ],
             **result, "active_messages": live_messages, "active_agent_id": live["agent_id"] if live else None,
             "active_stage": stage, "active_message": live,
         }
@@ -1017,6 +1057,8 @@ class RoundtableModule:
             detail = redact(str(exc) or type(exc).__name__)
             status = "partial" if "request budget exhausted" in detail.lower() else "failed"
             errors.append(detail)
+        finally:
+            self._live_assignments.pop((key, claimed["id"]), None)
         await self._finish(key, claimed["id"], status, "\n".join(errors) or None)
 
     @staticmethod
@@ -1206,11 +1248,6 @@ class RoundtableModule:
                     for candidate in state["members"].values()
                     if candidate["id"] not in (store.HOST, agent_id) and candidate.get("enabled", True)
                 ],
-                "disabled_members": [
-                    {"id": candidate["id"], "name": candidate["name"]}
-                    for candidate in state["members"].values()
-                    if candidate["id"] not in (store.HOST, agent_id) and not candidate.get("enabled", True)
-                ],
                 "accepted_topic": {"id": previous["id"], "title": previous["title"]} if (
                     previous and turn["accepted_topic_id"] != turn["topic_id"]
                 ) else None,
@@ -1375,6 +1412,7 @@ class RoundtableModule:
             try:
                 await self._changed(key)
                 raw = await task
+                data = ModelResult.model_validate({key: value for key, value in raw.items() if not key.startswith("_")})
                 break
             except asyncio.CancelledError:
                 if not task.done():
@@ -1384,11 +1422,21 @@ class RoundtableModule:
                     raise
                 raise RoundChanged from None
             except (ValidationError, JsonEnvelopeError) as exc:
+                if isinstance(exc, ValidationError):
+                    issues = exc.errors(include_input=False, include_url=False, include_context=False)
+                    schema_issues = [issue for issue in issues if issue["type"] != "json_invalid"]
+                    if schema_issues:
+                        messages = []
+                        for issue in schema_issues:
+                            field = ".".join(map(str, issue["loc"]))
+                            if field.endswith(".task") and issue["type"] == "string_too_long":
+                                messages.append(f"交接任务过长（最多 {TASK_LIMIT} 字），请让成员把详细说明写入共享文件，再用路径交接。")
+                            else:
+                                messages.append(f"{field}: {issue['msg']}")
+                        raise ValueError(redact("\n".join(dict.fromkeys(messages)))) from exc
                 if stage not in {"host", "intervention"}:
-                    raise
-                if isinstance(exc, ValidationError) and not any(
-                    error["type"] == "json_invalid" for error in exc.errors(include_input=False)
-                ):
+                    if isinstance(exc, ValidationError):
+                        raise ValueError(redact("\n".join(issue["msg"] for issue in issues))) from exc
                     raise
                 details = member["_message_details"]
                 if content := details.get("live_content"):
@@ -1425,7 +1473,6 @@ class RoundtableModule:
                         "_native_board", "_native_baseline", "_native_compacted", "_native_reply_protocol")
             if key in raw
         }
-        data = ModelResult.model_validate({key: value for key, value in raw.items() if not key.startswith("_")})
         return data, native, raw.get("_message_details", member["_message_details"]), insert_targets
 
     async def _model_turn(self, project_id, session_id, member, instruction, materials, budget, stage):
@@ -1831,12 +1878,14 @@ class RoundtableModule:
             if call.stage == "member" and "_work_key" in call.member and not call.cancelled and not call.task.done()
         }
 
-    def _record_cancelled_assignment(self, session, state, round_id, member):
+    def _record_cancelled_assignment(self, session, state, round_id, member, replacement_id=None):
         details = member["_message_details"]
         current = state["members"][member["id"]]
         if (round_id not in store.active_round_ids(state) or current["generation"] != member["generation"]
                 or store.has_call_message(session.id, round_id, member["id"], details["started_at"])):
             return False
+        if replacement_id:
+            details = {**details, "replacement_message_id": replacement_id}
         store.add_message(session, "assistant", details.get("live_content", ""), round_id=round_id,
                           actor=member, details=details, status="stopped")
         current["generation"] += 1
@@ -1897,7 +1946,8 @@ class RoundtableModule:
                 self._apply_member_models(key, state, result.member_models)
                 targets = self._assignment_targets(key, state, turn, member, ordered)
                 stopped = [index for index, round_id, worker in cancelled
-                           if self._record_cancelled_assignment(session, state, round_id, worker)]
+                           if self._record_cancelled_assignment(session, state, round_id, worker,
+                               details["message_id"] if worker["id"] in targets.values() else None)]
                 self._record_inserts(session, state, turn, member)
                 reply = store.add_message(
                     session, "assistant", result.content, round_id=turn["id"], actor=member, details=details,
@@ -2050,6 +2100,8 @@ class RoundtableModule:
                     for name, agent_id, *_ in assignments}
         claimed = set()
         active_names = set()
+        live = LiveAssignments(turn["topic_id"], assignments, replies, issues)
+        self._live_assignments[key, turn["id"]] = live
 
         async def execute(job):
             nonlocal partial
@@ -2064,10 +2116,12 @@ class RoundtableModule:
                     partial = True
                     return
             async with self._member_slot(key, agent_id):
+                live.executing.add(name)
                 future = self._member_results[identity] = asyncio.get_running_loop().create_future()
                 try:
                     await execute_member(job)
                 finally:
+                    live.executing.discard(name)
                     self._member_results.pop(identity)
                     future.set_result(replies.get(name))
 
@@ -2079,6 +2133,8 @@ class RoundtableModule:
                 if message_id is None:
                     await execute(job)
                     return
+                live.executing.add(name)
+                await self._changed(key)
                 result = await asyncio.shield(future)
                 if result and message_id in active.confirmed_inserts:
                     reply = {**result, "name": name}
@@ -2205,6 +2261,7 @@ class RoundtableModule:
                         continue
                     active_names.add(name)
                     claimed.add(name)
+                await self._changed(key)
                 if not running:
                     for name, *_ in waiting:
                         issues[name] = "dependency"

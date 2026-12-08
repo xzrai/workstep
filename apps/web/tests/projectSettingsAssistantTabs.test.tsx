@@ -14,10 +14,12 @@ import { useChatListStore } from '../src/stores/chatSessionStore'
 
 function setNativeValue(
   window: ReturnType<typeof installDomEnvironment>['window'],
-  element: HTMLInputElement,
+  element: HTMLInputElement | HTMLTextAreaElement,
   value: string,
 ) {
-  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(element, value)
+  const prototype = element instanceof window.HTMLTextAreaElement
+    ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype
+  Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value)
 }
 
 const project: Project = {
@@ -40,14 +42,22 @@ test('system prompt and reorderable quick buttons use separate settings tabs', a
   const originalSettings = projectApi.settings
   const originalSetConcurrency = projectApi.setConcurrency
   const originalSaveQuickButtons = chatSessionApi.saveQuickButtons
+  const originalSaveProjectPrompts = chatSessionApi.saveProjectPrompts
   const originalListSkills = skillApi.list
   const concurrencySaves: Array<{ maxTasks: number | null; maxChats: number | null; scheduleExempt: boolean | null }> = []
   const quickButtonSaves: Array<Array<{ id: string; label: string; prompt: string }>> = []
   const skillListCalls: string[] = []
+  const promptSaves: Array<{ prompt?: string; review_prompt?: string }> = []
+  chatSessionApi.saveProjectPrompts = async (projectId, changes) => {
+    assert.equal(projectId, project.id)
+    promptSaves.push(JSON.parse(JSON.stringify(changes)))
+    return changes
+  }
   projectApi.settings = async () => ({
     name: project.name,
     path: project.path,
     chat_system_prompt: '你是助手',
+    chat_review_prompt: '检查项目验收证据',
     quick_buttons: [
       { id: 'explain', label: '解释', prompt: '请解释' },
       { id: 'docs', label: '<a href="https://example.com">打开文档</a>', prompt: '' },
@@ -123,6 +133,17 @@ test('system prompt and reorderable quick buttons use separate settings tabs', a
     assert.ok(container.querySelector('[role="tablist"]') === null)
     assert.ok([...container.querySelectorAll('label')]
       .some((label) => label.textContent?.includes('全局提示词')))
+    const reviewPrompt = container.querySelector<HTMLTextAreaElement>('#project-chat-review-prompt')!
+    assert.equal(reviewPrompt.labels?.[0]?.textContent, '默认复核提示词')
+    assert.equal(reviewPrompt.value, '检查项目验收证据')
+    await act(async () => {
+      setNativeValue(window, reviewPrompt, '核对实际结果')
+      reviewPrompt.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const promptSave = [...container.querySelectorAll('button')].find(button => button.textContent?.trim() === '保存')!
+    await act(async () => promptSave.click())
+    assert.deepEqual(promptSaves, [{ review_prompt: '核对实际结果' }])
+    assert.equal(promptSave.disabled, true)
 
     const quickButtonsNav = [...container.querySelectorAll('button')]
       .find((button) => button.textContent?.trim() === '快捷按钮')
@@ -221,6 +242,7 @@ test('system prompt and reorderable quick buttons use separate settings tabs', a
     projectApi.settings = originalSettings
     projectApi.setConcurrency = originalSetConcurrency
     chatSessionApi.saveQuickButtons = originalSaveQuickButtons
+    chatSessionApi.saveProjectPrompts = originalSaveProjectPrompts
     skillApi.list = originalListSkills
     await act(async () => root.unmount())
     container.remove()

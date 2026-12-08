@@ -130,15 +130,17 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     if (recovery.current && (recovery.current.readingId ?? tracked.current.id) === id && recovery.current.remaining.length) { void retry(); return }
     const message=messages.find(row=>row.id===id&&row.role==='assistant'&&row.status!=='running')
     if(!message)return
-    const sentences=completedSpeechBatches(speechText(captionContent(message.content)))
-    if(!sentences.length)return
+    const content = speechText(captionContent(message.content)).trim()
+    if(!content)return
     primeSpeechOutput()
     stop();tracked.current.suppressed=true;setError('')
     const request={id}
     manual.current=request;outputFrame.current.busy=true;publishOutput()
+    let sentences = completedSpeechBatches(content)
     try{
       const config=await loadSpeechOutputSettings(projectId)
       if(manual.current!==request)return
+      sentences = completedSpeechBatches(content, config)
       const current=makePlayer(config,id)
       await current.unlock()
       if(manual.current===request)current.enqueue(sentences, { final: true })
@@ -187,22 +189,35 @@ export default function DigitalPersonSpeech({ ref, profile, projectId, sessionId
     }
     if (!text.startsWith(tracked.current.text.slice(0, tracked.current.consumed))) { stop(); tracked.current.suppressed = true; return }
     tracked.current.text = text
-    const { sentences, rest } = takeSpeechSentences(text.slice(tracked.current.consumed), final, tracked.current.consumed === 0, streamingSpeechLimit(settings))
-    tracked.current.consumed = text.length - rest.length
-    // Effects run after the caption DOM commits. Keep all visible commentary ahead of the answer.
-    if (!turn.answerStarted) sentences.unshift(...newCommentarySentences(reply.events, turn.commentary, final || !!reply.content.trim()))
-    if (final || reply.content.trim()) turn.answerStarted = true
-    if (sentences.length) {
+    const limit = streamingSpeechLimit(settings)
+    const hasAnswer = !!text.trim()
+    if (hasAnswer && !turn.answerStarted) {
+      turn.answerStarted = true
+      player.current?.dropCommentary()
+    }
+    const commentarySentences = !turn.answerStarted
+      ? newCommentarySentences(reply.events, turn.commentary, final, limit)
+      : []
+    const { sentences: answerSentences, rest } = hasAnswer
+      ? takeSpeechSentences(text.slice(tracked.current.consumed), final, tracked.current.consumed === 0, limit)
+      : { sentences: [], rest: '' }
+    if (hasAnswer) tracked.current.consumed = text.length - rest.length
+    if (final) turn.answerStarted = true
+    const enqueueKind = (list: string[], kind: 'commentary' | 'answer') => {
+      if (!list.length) return
       tracked.current.started = true
       const pending = recovery.current
       if (pending) {
-        if (!pending.readingId) { pending.remaining.push(...sentences); setHasRemaining(true) }
+        if (!pending.readingId) { pending.remaining.push(...list); setHasRemaining(true) }
       } else {
         setError('')
         const current = player.current || makePlayer(settings)
-        current.enqueue(sentences, { final })
+        current.enqueue(list, { final, kind })
       }
-    } else if (final) player.current?.enqueue([], { final })
+    }
+    if (commentarySentences.length) enqueueKind(commentarySentences, 'commentary')
+    if (answerSentences.length) enqueueKind(answerSentences, 'answer')
+    else if (final && !commentarySentences.length) player.current?.enqueue([], { final })
     // Queue ownership is scoped to the existing chat/session, not every token render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reply?.id, reply?.content, reply?.status, reply?.proactive, reply?.events, reply?.live_started, profile.auto_speak, settings, active, muted, blockNew, playback])

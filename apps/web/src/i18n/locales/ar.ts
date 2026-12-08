@@ -100,6 +100,16 @@ export const ar: Messages = {
   },
   roundtable: {
     ...zhCN.roundtable,
+    reassignedMessage: "متوقف · عرض التكليف الجديد",
+    memberSeparator: "، ",
+    jobStatus: {
+      ready: "جاهز للبدء",
+      waiting: "بانتظار {members}",
+      running: "قيد التنفيذ",
+      delivered: "تم التسليم",
+      interrupted: "متوقف",
+      blocked: "تعطلت المتطلبات السابقة · {members}",
+    },
     randomAvatar: "عشوائي",
     changeAvatar: "تغيير الصورة الرمزية",
     avatarShape: "شكل الصورة الرمزية",
@@ -1926,9 +1936,10 @@ export const ar: Messages = {
     restartImpactNoSteps: "لا شيء",
     shareButtonTitle: "مشاركة هذه المهمة",
   },
-  chatResponseReview: {"roundLabel": "جولة المراجعة {round}", "engineRequired": "اختر محركًا", "roundsInvalid": "أدخل عددًا صحيحًا من 0 إلى {max}", "title": "مراجعة تلقائية", "short": "مراجعة", "enable": "تفعيل المراجعة التلقائية", "requirements": "متطلبات المراجعة", "rounds": "محاولات المراجعة", "unlimited": "بلا حد", "resultPassed": "مقبول", "resultRejected": "مرفوض", "failed": "فشلت المراجعة", "stopped": "توقفت المراجعة", "running": "تجري المراجعة", "revising": "يجري التنقيح", "revisionFailed": "فشل التنقيح", "defaultRequirements": "تحقّق من أن الرد دقيق وكامل ويلبّي متطلبات المستخدم."},
+  chatResponseReview: {"roundLabel": "جولة المراجعة {round}", "engineRequired": "اختر محركًا", "roundsInvalid": "أدخل عددًا صحيحًا من 0 إلى {max}", "title": "مراجعة تلقائية", "short": "مراجعة", "enable": "تفعيل المراجعة التلقائية", "requirements": "متطلبات المراجعة", "rounds": "محاولات المراجعة", "unlimited": "بلا حد", "resultPassed": "مقبول", "resultRejected": "مرفوض", "failed": "فشلت المراجعة", "stopped": "توقفت المراجعة", "running": "تجري المراجعة", "revising": "يجري التنقيح", "revisionFailed": "فشل التنقيح", "defaultRequirements": "تحقّق من كل مطلب للمستخدم وكل مخرج مطلوب. يجب إرفاق نتائج تحقق فعلية عند الادعاء بإتمام العمل أو نجاح الإصلاح أو اجتياز الاختبار. ارفض الرد إذا غاب أحد المخرجات، أو أُهمل تحقق ممكن، أو غاب الدليل على الاستنتاج، أو حلّ التحفظ المبهم محل التحقق. حدّد ما يلزم التحقق منه أو تسليمه. إذا تعذّر التحقق فعلاً، فعلى الرد أن يذكر ما بقي دون تحقق، والعائق المحدد، والاستنتاج الذي يتأثر به."},
   chatSession: {
     ...zhCN.chatSession,
+    systemPromptPlaceholder: "ألصق تعليمات النظام أو عدّلها. احفظ الحقل فارغًا لمسح التعليمات المخصصة.",
     welcome: 'ما الذي تريد إنجازه في {project}؟',
     title: "المحادثة",
     flowSection: "سير العمل",
@@ -2741,7 +2752,7 @@ export const ar: Messages = {
     ...zhCN.git,
     sessionWorktreeMenu: "Git menu",
     sessionWorktreeCreate: "Create Worktree",
-    sessionWorktreeCreated: "Created",
+    sessionWorktreeCreated: "WorkTree",
     sessionWorktreeBranch: "Branch name",
     sessionWorktreeBase: "Base branch",
     sessionWorktreeMergeTarget: "Merge into",
@@ -2749,6 +2760,7 @@ export const ar: Messages = {
     sessionWorktreeMergeDelete: "Merge and delete",
     sessionWorktreeKeepBranch: "Delete without merging",
     sessionWorktreeDirty: "Resolve uncommitted Worktree changes before deleting.",
+    sessionWorktreeForceDelete: "فرض الحذف",
     sessionWorktreeForceWarning: "Force-delete {count} Worktrees and their local branches, discarding uncommitted changes and unmerged commits.",
     sessionWorktreeBound: "Has Worktree",
     sessionWorktreeDeleteFailed: "{count} conversations were not deleted.",
@@ -2860,6 +2872,7 @@ export const ar: Messages = {
       "codex_sdk": "Codex",
       "deepseek_harness": "DeepSeek Harness",
       "antigravity": "Antigravity",
+      "grok_build": "Grok Build",
       "tau": "Tau"
     },
     "description": {
@@ -2876,6 +2889,7 @@ export const ar: Messages = {
       "codex_sdk": "مسؤول OpenAI Codex SDK, محركات الأقراص Codex داخليا",
       "deepseek_harness": "الرسمي تسخير SDK تسخير الرسمية DeepSeek تشغيل وكيل الترميز المحلي الكامل",
       "antigravity": "يستخدم تسجيل الدخول والإعدادات المحلية لـ Antigravity مع الطرز المتاحة لحسابك",
+      "grok_build": "يستخدم تسجيل الدخول المحلي إلى Grok Build",
       "tau": "العناق الوجه تاو وكيل الترميز؛ تثبيت التبعيات وقت التشغيل يدويا"
     },
     "defaultDescription": "WorkStep محرك التنفيذ",
@@ -2955,6 +2969,7 @@ export const ar: Messages = {
     }
   },
   engineForm: {
+    providerUnavailable: 'المزوّد غير متاح. اختر مزوّدًا آخر.',
     "saveFailed": "تعذر الحفظ",
     "saved": "تم حفظ التهيئة",
     "revealFailed": "فشل في قراءة المفتاح",
@@ -3265,6 +3280,7 @@ export const ar: Messages = {
       "settingsTabs": "إعدادات مساعد المحادثة",
       "systemPrompt": "موجه عالمي",
       "systemPromptHint": "النظام الافتراضي موجه لجميع الجلسات ؛ يمكن تجاوزها في كل جلسة.",
+      reviewPrompt: "تعليمات المراجعة الافتراضية",
       "quickButtons": "أزرار سريعة",
       "quickButtonsHint": "أزرار سريعة تظهر فوق مربع الإدخال. يدعم محتوى العرض HTML الآمن.",
       "buttonEnabled": "مفعّل",

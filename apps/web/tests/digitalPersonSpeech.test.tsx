@@ -169,7 +169,7 @@ test('automatic speech merges sentences from separate renders and includes the f
   }
 })
 
-test('long visible commentary enters the serial queue in full before the answer, once', async () => {
+test('commentary speaks whole sentences and hands off to the answer after the current sentence once answer arrives', async () => {
  const {window}=installDomEnvironment(),host=document.body.appendChild(document.createElement('div')),root=createRoot(host)
  const original={...speechOutputApi},sent:{type:string;id:string;text?:string}[]=[]
  const {default:Captions}=await import('../src/components/digital-person/DigitalPersonCaptions')
@@ -181,32 +181,30 @@ test('long visible commentary enters the serial queue in full before the answer,
  speechOutputApi.status=async()=>structuredClone(outputStatus)
  const profile={enabled:true,name:'助手',role:'',personality:'',duties:'',avatar:'robot' as const,greeting:'',auto_speak:true}
  const render=(message:AssistantChatMessage)=>act(async()=>root.render(<I18nProvider>
-  <Captions projectId="long-boundaries" sessionId="s" greeting="" liveText="" messages={[message]}/>
-  <DigitalPersonSpeech profile={profile} projectId="long-boundaries" sessionId="s" messages={[message]} active/>
+  <Captions projectId="commentary-handoff" sessionId="s" greeting="" liveText="" messages={[message]}/>
+  <DigitalPersonSpeech profile={profile} projectId="commentary-handoff" sessionId="s" messages={[message]} active/>
  </I18nProvider>))
  const finish=()=>act(async()=>{const current=sent.at(-1)!;bridge.onmessage!({data:JSON.stringify({id:current.id,status:'done'})})})
  try{
   await render({id:'history',role:'assistant',content:'',status:'succeeded'})
-  for(const length of [48,49,120,160,1200,2401]){
-   const text='查'.repeat(length)+'。第二句。尾巴'
-   const events:AssistantChatEvent[]=[{type:'REASONING_MESSAGE_CHUNK',delta:'内部分析'.repeat(2000)},
-    {type:'TEXT_MESSAGE_CHUNK',phase:'commentary',source_item_id:'item',delta:text},{type:'TOOL_CALL_START'}]
-   const message:AssistantChatMessage={id:String(length),role:'assistant',content:'',status:'running',events}
-   const before=sent.length
-   await render(message)
-   assert.equal(sent.length,before+1,`length ${length} starts audio`)
-   await render({...message,content:'结论。',status:'succeeded'})
-   await render({...message,content:'结论。',status:'succeeded'})
-   let count=0
-   while(count<100){
-    const current=sent.length
-    await finish();count++
-    if(sent.length===current)break
-   }
-   const chunks=sent.slice(before)
-   assert.ok(chunks.every(row=>row.type==='speak'&&row.text!.length<=160))
-   assert.equal(chunks.map(row=>row.text).join(''),text+'结论。',`length ${length} finishes in order without loss or duplicates`)
-  }
+  const events:AssistantChatEvent[]=[
+   {type:'REASONING_MESSAGE_CHUNK',delta:'内部分析'.repeat(2000)},
+   {type:'TEXT_MESSAGE_CHUNK',phase:'commentary',source_item_id:'item',delta:'我先核对第一项构建记录。第二句排队中的小正文。第三句还没播的小正文。'},
+   {type:'TOOL_CALL_START'},
+  ]
+  const message:AssistantChatMessage={id:'handoff-1',role:'assistant',content:'',status:'running',events}
+  await render(message)
+  assert.deepEqual(sent.map(row=>row.text),['我先核对第一项构建记录。'],'first commentary sentence starts speaking')
+  // Answer begins streaming while first commentary sentence is still playing.
+  await render({...message,content:'大正文第一句结论已经出来了。第二句补充说明。',status:'succeeded'})
+  assert.equal(sent.filter(row=>row.type==='stop').length,0,'do not cut off the currently playing commentary sentence')
+  await finish()
+  assert.equal(sent.at(-1)?.text,'大正文第一句结论已经出来了。','switch directly to answer right after current commentary sentence finishes')
+  await finish()
+  assert.equal(sent.at(-1)?.text,'第二句补充说明。')
+  await finish()
+  assert.deepEqual(sent.map(row=>row.text),['我先核对第一项构建记录。','大正文第一句结论已经出来了。','第二句补充说明。'])
+
   const before=sent.length
   await render({id:'empty',role:'assistant',content:' ',status:'running',events:[{type:'REASONING_MESSAGE_CHUNK',delta:'分析'.repeat(3000)}]})
   await render({id:'empty',role:'assistant',content:' ',status:'succeeded'})

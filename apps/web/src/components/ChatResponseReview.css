@@ -14,6 +14,8 @@
 .chat-response-review-form .field-hint:empty { display:none; }
 .chat-response-review-round-controls { display:flex; align-items:center; gap:var(--space-2); }
 .chat-response-review-round-controls .chat-response-review-round-input { width:64px; flex:none; appearance:textfield; }
+.chat-response-review-round-controls .chat-response-review-round-input:placeholder-shown { width:7.5em; min-width:0; max-width:60%; padding-inline:var(--space-2); }
+.chat-response-review-round-controls .chat-response-review-round-input:lang(de):placeholder-shown { width:8.5em; }
 .chat-response-review-round-input::-webkit-inner-spin-button,.chat-response-review-round-input::-webkit-outer-spin-button { appearance:none; margin:0; }
 .chat-response-review-rounds .chat-response-review-slider {
   flex:1;

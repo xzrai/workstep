@@ -33,12 +33,13 @@ export function newCommentarySentences(
   events: AssistantChatMessage['events'],
   handled = new Map<string | AssistantChatEvent, number>(),
   final = false,
+  limit = 120,
 ) {
   const sentences: string[] = []
   for (const item of commentaryItems(events, final)) {
     const text = speechText(item.text, item.complete)
     const consumed = handled.get(item.key) ?? 0
-    const next = takeSpeechSentences(text.slice(consumed), item.complete)
+    const next = takeSpeechSentences(text.slice(consumed), item.complete, false, limit)
     handled.set(item.key, text.length - next.rest.length)
     sentences.push(...next.sentences)
   }

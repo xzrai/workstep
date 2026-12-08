@@ -56,6 +56,7 @@ for(const state of ['normal','selected','archived','archived-busy','archived-en'
       await new Promise(resolve=>setTimeout(resolve,520))
       row.dispatchEvent(new window.PointerEvent('pointerup',{bubbles:true}));row.click()
     })
+    await act(async()=>document.querySelector('[data-task-action="select"]').click())
     if(state==='confirm'||state==='busy') await act(async()=>container.querySelector('.mobile-task-bulk-actions [data-task-action="archive"]').click())
   }
   if(state==='archived-busy') await act(async()=>container.querySelector('[data-task-action="restore"]').click())
@@ -133,7 +134,7 @@ try {
           const top=Math.min(...content.map(c=>c.top)),bottom=Math.max(...content.map(c=>c.bottom));
           return {...rect(b),hitHeight,hits,centerX:Math.abs((left+right-r.left-r.right)/2),centerY:Math.abs((top+bottom-r.top-r.bottom)/2),overflow:getComputedStyle(b).overflow,
             targets:[-5,r.height+5].map(y=>document.elementFromPoint(r.left+r.width/2,r.top+y)?.className),
-            compact:b.matches('.mobile-task-selection-header>button,.mobile-task-bulk-actions>button'),text:b.textContent,minimum:b.matches('.mobile-task-menu>button')?32:44,clipped:left<r.left||right>r.right||top<r.top||bottom>r.bottom,lineHeight:getComputedStyle(b).lineHeight,icon:b.querySelector('svg')?.getBoundingClientRect().width}})};
+            compact:b.matches('.mobile-task-selection-header>button,.mobile-task-bulk-actions>button'),text:b.textContent,minimum:44,clipped:left<r.left||right>r.right||top<r.top||bottom>r.bottom,lineHeight:getComputedStyle(b).lineHeight,icon:b.querySelector('svg')?.getBoundingClientRect().width}})};
     })()`},sessionId)
     const measured=result.result.value
     assert.equal(measured.overflow,false)

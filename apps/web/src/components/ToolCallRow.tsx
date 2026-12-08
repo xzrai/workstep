@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import Icon, { type IconName } from './Icon'
 import { MessageCopyButton } from './MessageResponseFooter'
 import FilePreviewDialog from './FilePreviewDialog'
+import { resolveConversationFilePath, useConversationWorktreePath } from '../contexts/ConversationFileContext'
 import GitDiffDialog from './git/GitDiffDialog'
 import type { GitDiff } from '../api/git'
 import './git/git.css'
@@ -146,6 +147,7 @@ export default function ToolCallRow({
   projectId,
 }: ToolCallRowProps) {
   const { t } = useI18n()
+  const worktreePath = useConversationWorktreePath(projectId)
   const [previewFile, setPreviewFile] = useState<ProjectFileLink | null>(null)
   // 详情（输入/结果）仅在展开后挂载：折叠时完全不碰可能达数十 MB 的 raw_output，
   // 否则流式期间每次重渲染都会 stringify 巨串并塞进 DOM，主线程被占满、页面失去响应。
@@ -236,7 +238,8 @@ export default function ToolCallRow({
           onSelect={() => {}}
           onClose={() => setPreviewFile(null)}
         /> : <FilePreviewDialog
-          path={previewFile.path}
+          path={resolveConversationFilePath(previewFile.path, worktreePath)}
+          displayPath={previewFile.path}
           name={previewFile.name}
           line={previewFile.line}
           projectId={projectId}

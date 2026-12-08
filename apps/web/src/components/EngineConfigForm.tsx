@@ -20,7 +20,7 @@ import { engineConfigOptionLabel, engineConfigOptionDescription } from '../utils
 import './EngineConfigForm.css'
 
 export interface EngineConfigFormHandle {
-  save: () => void
+  save: (model?: string) => void
   getTestInput: () => EngineConfigSaveInput
 }
 
@@ -51,11 +51,18 @@ interface Props {
   /** Reports draft values upward (panel uses provider_id to follow supplier for model list). */
   onValuesChange?: (values: Record<string, string>) => void
   /** Reports save availability so an external save button stays in sync. */
-  onFormStateChange?: (state: { saving: boolean; canSave: boolean }) => void
+  onFormStateChange?: (state: EngineConfigFormState) => void
   modelOptions?: EngineModel[]
   modelOptionsLoading?: boolean
   modelOptionsError?: string
   onRefreshModelOptions?: () => void
+}
+
+export interface EngineConfigFormState {
+  saving: boolean
+  canSave: boolean
+  canTest: boolean
+  dirty: boolean
 }
 
 /**
@@ -93,8 +100,18 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
   const [revealing, setRevealing] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [messageKind, setMessageKind] = useState<'error' | 'success' | ''>('')
-  const [confirmField, setConfirmField] = useState<EngineConfigField | null>(null)
-  const reportedSaveState = useRef<{ saving: boolean; canSave: boolean } | null>(null)
+  const [confirmation, setConfirmation] = useState<{ fields: EngineConfigField[]; model?: string } | null>(null)
+  const reportedSaveState = useRef<EngineConfigFormState | null>(null)
+  const providerField = fields.find((field) => field.key === 'provider_id')
+  const providerId = values.provider_id
+  const unavailableProvider = Boolean(providerId && providerField && !providerField.options?.some((option) => option.value === providerId))
+  const requiredGap = (field: EngineConfigField) => field.required
+    && !String(values[field.key] ?? '').trim() && !(secrets[field.key] && !clearKeys[field.key])
+  const canTest = !unavailableProvider && !fields.some((field) => (
+    (field.type !== 'password' && requiredGap(field))
+    || (field.type === 'json' && jsonFieldError(values[field.key] ?? '') !== '')
+  ))
+  const validFields = canTest && !fields.some(requiredGap)
 
   // Sync form state whenever the embedded payload changes (mount or after save).
   useEffect(() => {
@@ -111,15 +128,7 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
     valuesChangeRef.current?.(values)
   }, [values])
 
-  const needsConfirmation = (): EngineConfigField | null => {
-    for (const field of fields) {
-      const value = values[field.key] ?? ''
-      if (field.confirm_values.includes(value)) return field
-    }
-    return null
-  }
-
-  const doSave = async (confirmed: EngineConfigField | null) => {
+  const doSave = async (model?: string, confirmed: EngineConfigField[] = []) => {
     setSaving(true)
     setMessage('')
     setMessageKind('')
@@ -127,7 +136,8 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
       const result = await engineApi.saveConfig(engineId, {
         values,
         clear: clearKeys,
-        confirmed: confirmed ? { [confirmed.key]: true } : {},
+        confirmed: Object.fromEntries(confirmed.map(field => [field.key, true])),
+        ...(model === undefined ? {} : { model }),
       })
       if (!result.saved || !result.engine) {
         setMessage(result.message || t('engineForm.saveFailed'))
@@ -146,23 +156,18 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
       setMessageKind('error')
     } finally {
       setSaving(false)
-      setConfirmField(null)
+      setConfirmation(null)
     }
   }
 
-  const save = () => {
-    if (!config || fields.length === 0) return
-    const blocked = fields.some((field) => (
-      (field.required && !((values[field.key] ?? '').trim()))
-      || (field.type === 'json' && jsonFieldError(values[field.key] ?? '') !== '')
-    ))
-    if (blocked) return
-    const field = needsConfirmation()
-    if (field) {
-      setConfirmField(field)
+  const save = (model?: string) => {
+    if (!config || fields.length === 0 || !validFields || saving) return
+    const riskyFields = fields.filter(field => field.confirm_values.includes(values[field.key] ?? ''))
+    if (riskyFields.length) {
+      setConfirmation({ fields: riskyFields, model })
       return
     }
-    void doSave(null)
+    void doSave(model)
   }
 
   const toggleReveal = async (field: EngineConfigField) => {
@@ -203,24 +208,21 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
     }
   }
 
-  const hasRequiredGaps = fields.some((field) => (
-    field.required && !((values[field.key] ?? '').trim())
-  ))
-
-  const hasJsonErrors = fields.some((field) => (
-    field.type === 'json' && jsonFieldError(values[field.key] ?? '') !== ''
-  ))
-
   useEffect(() => {
     const next = {
       saving,
-      canSave: Boolean(config && fields.length > 0) && !saving && !hasRequiredGaps && !hasJsonErrors,
+      canSave: Boolean(config && fields.length > 0) && !saving && validFields,
+      canTest: !saving && canTest,
+      dirty: fields.some(({ key }) => Boolean(clearKeys[key])
+        || String(values[key] ?? '') !== String(config?.values[key] ?? '')),
     }
     const prev = reportedSaveState.current
     if (
       !prev
       || prev.saving !== next.saving
       || prev.canSave !== next.canSave
+      || prev.canTest !== next.canTest
+      || prev.dirty !== next.dirty
     ) {
       reportedSaveState.current = next
       onFormStateChange?.(next)
@@ -229,13 +231,16 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
 
   useImperativeHandle(ref, () => ({
     save,
-    getTestInput: () => ({ values: { ...values }, clear: { ...clearKeys } }),
+    getTestInput: () => ({
+      values: Object.fromEntries(fields.map((field) => [field.key, values[field.key] ?? ''])),
+      clear: { ...clearKeys },
+    }),
   }))
 
   if (!config || fields.length === 0) return null
 
   const renderField = (field: EngineConfigField) => {
-    const value = values[field.key] ?? ''
+    const value = String(values[field.key] ?? '')
     const isSelect = field.type === 'select'
     const isPassword = field.type === 'password'
     const isCheckbox = field.type === 'checkbox'
@@ -247,6 +252,9 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
       <Select id={`engine-config-${engineId}-${field.key}`} value={value} disabled={saving}
         onChange={(event) => setFieldValue(field.key, event.target.value)}>
         <option value="">{field.placeholder || (field.required ? t('engineForm.selectPlaceholder') : '')}</option>
+        {field.key === 'provider_id' && unavailableProvider && (
+          <option value={value} disabled>{t('engineForm.providerUnavailable')}</option>
+        )}
         {options.map((option) => <option key={option.value} value={option.value}
           data-description={engineConfigOptionDescription(field, option, t, engineId)}>
           {engineConfigOptionLabel(field, option, t, engineId)}
@@ -414,7 +422,7 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
             {field.help}
           </div>
         )}
-        {field.required && !value.trim() && (
+        {field.required && !value.trim() && !(secrets[field.key] && !clearKeys[field.key]) && (
           <div style={{ marginTop: 4, fontSize: 'calc(11px * var(--font-scale))', color: 'var(--danger)' }}>
             {t('engineForm.requiredField')}
           </div>
@@ -468,13 +476,13 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
       </div>
 
       <ConfirmDialog
-        open={confirmField !== null}
-        title={t('engineForm.confirmTitle', { label: confirmField?.label ?? '' })}
-        message={t('engineForm.confirmMessage', { label: confirmField?.label ?? '' })}
+        open={confirmation !== null}
+        title={t('engineForm.confirmTitle', { label: confirmation?.fields.map(field => field.label).join(' / ') ?? '' })}
+        message={t('engineForm.confirmMessage', { label: confirmation?.fields.map(field => field.label).join(' / ') ?? '' })}
         confirmText={t('engineForm.confirmSave')}
         danger
-        onConfirm={() => void doSave(confirmField)}
-        onCancel={() => setConfirmField(null)}
+        onConfirm={() => confirmation && void doSave(confirmation.model, confirmation.fields)}
+        onCancel={() => setConfirmation(null)}
       />
     </div>
   )

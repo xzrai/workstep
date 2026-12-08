@@ -14,7 +14,9 @@ import { useSpeechEnabled } from '../hooks/useSpeechEnabled'
 import VoiceInputControls, { VoiceMicrophone } from './VoiceInputControls'
 import { useChatInputAttachments } from '../hooks/useChatInputAttachments'
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent,
@@ -837,6 +839,113 @@ function ChatInput({
     handleKeyDown(event)
   }
 
+  const textIndexBySegment = new Map<number, number>()
+  let mappedTextIndex = -1
+  inputSegments.forEach((segment, index) => {
+    if (segment.type === 'text' && !isInterImageWhitespace(index)) {
+      mappedTextIndex += 1
+      textIndexBySegment.set(index, mappedTextIndex)
+    }
+  })
+  const segmentHandlersRef = useRef({
+    inputSegments,
+    textIndexBySegment,
+    textSegmentCount,
+    updateTextSegment,
+    handleSegmentKeyDown,
+    pasteHandler: imageAttach ? handleAttachPaste : onPaste,
+  })
+  useLayoutEffect(() => {
+    segmentHandlersRef.current = {
+      inputSegments,
+      textIndexBySegment,
+      textSegmentCount,
+      updateTextSegment,
+      handleSegmentKeyDown,
+      pasteHandler: imageAttach ? handleAttachPaste : onPaste,
+    }
+  })
+  const boundTextIndexRef = useRef(new Map<number, number>())
+  const segmentCallbacksRef = useRef(new Map<number, {
+    onElement: (element: HTMLTextAreaElement | null) => void
+    onCommitText: (text: string, localCursor: number) => void
+    onCursorMove: (localCursor: number) => void
+    onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
+  }>())
+  const getSegmentCallbacks = (segmentIndex: number) => {
+    let callbacks = segmentCallbacksRef.current.get(segmentIndex)
+    if (!callbacks) {
+      callbacks = {
+        onElement: (element) => {
+          const current = segmentHandlersRef.current
+          if (element) {
+            const currentTextIndex = current.textIndexBySegment.get(segmentIndex) ?? 0
+            boundTextIndexRef.current.set(segmentIndex, currentTextIndex)
+            segmentRefs.current.set(currentTextIndex, element)
+            inputSegmentRefs.current.set(segmentIndex, element)
+            if (!textareaRef.current || currentTextIndex === current.textSegmentCount - 1) {
+              textareaRef.current = element
+            }
+          } else {
+            const previousTextIndex = boundTextIndexRef.current.get(segmentIndex)
+            boundTextIndexRef.current.delete(segmentIndex)
+            if (previousTextIndex !== undefined && segmentRefs.current.get(previousTextIndex) === inputSegmentRefs.current.get(segmentIndex)) {
+              segmentRefs.current.delete(previousTextIndex)
+            }
+            inputSegmentRefs.current.delete(segmentIndex)
+          }
+        },
+        onCommitText: (text, localCursor) => {
+          const segment = segmentHandlersRef.current.inputSegments[segmentIndex]
+          if (segment?.type === 'text') segmentHandlersRef.current.updateTextSegment(segment, text, localCursor)
+        },
+        onCursorMove: (localCursor) => {
+          const segment = segmentHandlersRef.current.inputSegments[segmentIndex]
+          if (segment?.type === 'text') setSlashCursor(segment.start + localCursor)
+        },
+        onKeyDown: (event) => {
+          const segment = segmentHandlersRef.current.inputSegments[segmentIndex]
+          if (segment?.type === 'text') segmentHandlersRef.current.handleSegmentKeyDown(event, segment, segmentIndex)
+        },
+      }
+      segmentCallbacksRef.current.set(segmentIndex, callbacks)
+    }
+    return callbacks
+  }
+  useLayoutEffect(() => {
+    const next = new Map<number, HTMLTextAreaElement>()
+    for (const [segmentIndex, mappedIndex] of segmentHandlersRef.current.textIndexBySegment) {
+      const element = inputSegmentRefs.current.get(segmentIndex)
+      if (element) {
+        boundTextIndexRef.current.set(segmentIndex, mappedIndex)
+        next.set(mappedIndex, element)
+      }
+    }
+    segmentRefs.current = next
+    const last = next.get(segmentHandlersRef.current.textSegmentCount - 1)
+    if (last && (!textareaRef.current || !textareaRef.current.isConnected)) {
+      textareaRef.current = last
+    }
+  }, [value])
+  const handleCompositionFieldChange = useCallback((field: HTMLTextAreaElement | null) => {
+    composingFieldRef.current = field
+  }, [])
+  const handleFocusElement = useCallback((element: HTMLTextAreaElement) => {
+    textareaRef.current = element
+    inputFocusedRef.current = true
+    setFocused(true)
+  }, [])
+  const handleBlurElement = useCallback((element: HTMLTextAreaElement, relatedTarget: EventTarget | null) => {
+    if (!element.parentElement?.contains(relatedTarget as Node | null)) {
+      inputFocusedRef.current = false
+      setFocused(false)
+    }
+  }, [])
+  const handleStablePaste = useCallback((event: ClipboardEvent<HTMLTextAreaElement>) => {
+    segmentHandlersRef.current.pasteHandler?.(event)
+  }, [])
+  const hasPasteHandler = Boolean(imageAttach || onPaste)
+
   const permissionInConfig = isCompact && Boolean(config && permission && showPermissions)
   const prioritizePermissions = isCompact && !permissionInConfig && Boolean(resetStep)
   const permissionControl = permission && showPermissions && (
@@ -1123,6 +1232,7 @@ function ChatInput({
                 inputSegments[segmentIndex - 1]?.type === 'image'
                 || inputSegments[segmentIndex + 1]?.type === 'image'
               )
+              const segmentCallbacks = getSegmentCallbacks(segmentIndex)
               return (
                 <ChatInputTextSegment
                   key={`text:${segmentIndex}`}
@@ -1134,32 +1244,14 @@ function ChatInput({
                   inlineWithImage={inlineWithImage}
                   inlineWithContext={segmentIndex === 0 && !segment.markdown.includes('\n') && Boolean(roleBinding?.name || connectors.hasSelection)}
                   externalRef={isLastText ? inputRef : undefined}
-                  onElement={(element) => {
-                    if (element) {
-                      segmentRefs.current.set(currentTextIndex, element)
-                      inputSegmentRefs.current.set(segmentIndex, element)
-                      if (!textareaRef.current || isLastText) textareaRef.current = element
-                    } else {
-                      segmentRefs.current.delete(currentTextIndex)
-                      inputSegmentRefs.current.delete(segmentIndex)
-                    }
-                  }}
-                  onCompositionFieldChange={field => { composingFieldRef.current = field }}
-                  onCommitText={(text, localCursor) => updateTextSegment(segment, text, localCursor)}
-                  onCursorMove={(localCursor) => setSlashCursor(segment.start + localCursor)}
-                  onFocusElement={(element) => {
-                    textareaRef.current = element
-                    inputFocusedRef.current = true
-                    setFocused(true)
-                  }}
-                  onBlurElement={(element, relatedTarget) => {
-                    if (!element.parentElement?.contains(relatedTarget as Node | null)) {
-                      inputFocusedRef.current = false
-                      setFocused(false)
-                    }
-                  }}
-                  onKeyDown={(event) => handleSegmentKeyDown(event, segment, segmentIndex)}
-                  onPaste={imageAttach ? handleAttachPaste : onPaste}
+                  onElement={segmentCallbacks.onElement}
+                  onCompositionFieldChange={handleCompositionFieldChange}
+                  onCommitText={segmentCallbacks.onCommitText}
+                  onCursorMove={segmentCallbacks.onCursorMove}
+                  onFocusElement={handleFocusElement}
+                  onBlurElement={handleBlurElement}
+                  onKeyDown={segmentCallbacks.onKeyDown}
+                  onPaste={hasPasteHandler ? handleStablePaste : undefined}
                 />
               )
             })

@@ -163,7 +163,7 @@ test('engine selection remains available when engine declares no permission cont
 })
 
 
-for (const engineId of ['claude', 'claude_agent_sdk', 'antigravity']) test(`${engineId} full access can be selected in composer and saved in engine settings`, async () => {
+for (const engineId of ['claude', 'claude_agent_sdk', 'antigravity', 'codebuddy']) test(`${engineId} full access can be selected in composer and saved in engine settings`, async () => {
   const { window } = installDomEnvironment()
   useLocaleStore.getState().setLocale('zh-CN')
   const { engineApi } = await import('../src/api/client')
@@ -172,7 +172,10 @@ for (const engineId of ['claude', 'claude_agent_sdk', 'antigravity']) test(`${en
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   const selected: string[] = []
   const planChanges: boolean[] = []
-  const modes = engineId === 'antigravity' ? ['default', 'auto', 'accept-edits', 'plan', 'bypassPermissions'] : ['manual', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']
+  const modes = engineId === 'antigravity'
+    ? ['default', 'auto', 'accept-edits', 'plan', 'bypassPermissions']
+    : [engineId === 'codebuddy' ? 'default' : 'manual', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']
+  const visibleModes = engineId === 'codebuddy' ? modes : modes.filter(mode => mode !== 'plan')
   const field = { id: 'permission_mode', name: '权限模式', type: 'select' as const,
     currentValue: modes[0], options: modes.map(value => ({value, name: value})) }
   const engine = { id: engineId, installed: true, configured: true, permission_config_options: [field] } as CoordinatorEngineSummary
@@ -191,10 +194,10 @@ for (const engineId of ['claude', 'claude_agent_sdk', 'antigravity']) test(`${en
     assert.deepEqual(selected, [])
     await act(async () => (document.querySelector('[data-kind="permission"]') as HTMLButtonElement).click())
     const choices = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
-    assert.equal(choices.length, engineId === 'antigravity' ? 5 : 6) // plan has its own composer control
+    assert.equal(choices.length, visibleModes.length + 1)
     const full = choices.find(choice => choice.textContent?.includes('全权限（免审批）'))
     assert.ok(full)
-    if (engineId !== 'antigravity') assert.ok(full.textContent?.includes('bypassPermissions'))
+    if (engineId.startsWith('claude')) assert.ok(full.textContent?.includes('bypassPermissions'))
     await act(async () => full.click())
     const { permissionSelection } = await import('../src/utils/enginePermissions')
     assert.deepEqual(permissionSelection(engineId, selected[0]), {permission_mode: 'bypassPermissions'})
@@ -209,7 +212,7 @@ for (const engineId of ['claude', 'claude_agent_sdk', 'antigravity']) test(`${en
     }
     await act(async () => root.render(<I18nProvider><EngineConfigForm ref={form} engineId={engineId} config={config} /></I18nProvider>))
     const select = document.querySelector('select')!
-    assert.deepEqual([...select.options].filter(option => option.value).map(option => option.value), modes.filter(mode => mode !== 'plan'))
+    assert.deepEqual([...select.options].filter(option => option.value).map(option => option.value), visibleModes)
     assert.equal([...select.options].find(option => option.value === 'bypassPermissions')?.textContent, '全权限（免审批）')
     await act(async () => {
       select.value = 'bypassPermissions'

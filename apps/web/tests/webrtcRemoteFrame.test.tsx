@@ -1348,6 +1348,38 @@ test('WebRtcRemoteFrame ignores navigator.connection jitter when transport type 
       await new Promise(r => setTimeout(r, 40))
     })
     assert.equal(pingCount, pingsAfterConnect + 1, 'real connection.type switch must trigger network probe')
+
+    // Offline transition ('wifi' -> 'none') must NOT fire a futile probe while offline.
+    connTarget.type = 'none'
+    await act(async () => {
+      connTarget.dispatchEvent(new Event('change'))
+      await new Promise(r => setTimeout(r, 40))
+    })
+    assert.equal(pingCount, pingsAfterConnect + 1, 'transition to none must not probe while offline')
+
+    // Android WebView builds where connection.type is undefined/unknown must NOT probe on downlink/rtt jitter.
+    connTarget.type = undefined as unknown as string
+    await act(async () => {
+      connTarget.dispatchEvent(new Event('change'))
+      await new Promise(r => setTimeout(r, 40))
+    })
+    assert.equal(pingCount, pingsAfterConnect + 1, 'missing connection.type must not trigger aggressive network probe')
+
+    // Network events while hidden in background must not probe or tear down the tunnel.
+    const origVis = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    try {
+      connTarget.type = 'cellular'
+      await act(async () => {
+        connTarget.dispatchEvent(new Event('change'))
+        window.dispatchEvent(new Event('online'))
+        await new Promise(r => setTimeout(r, 40))
+      })
+      assert.equal(pingCount, pingsAfterConnect + 1, 'hidden background network events must not probe')
+    } finally {
+      if (origVis) Object.defineProperty(document, 'visibilityState', origVis)
+      else Reflect.deleteProperty(document, 'visibilityState')
+    }
   } finally {
     if (origNavConn) Object.defineProperty(window.navigator, 'connection', origNavConn)
     else Reflect.deleteProperty(window.navigator, 'connection')

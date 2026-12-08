@@ -205,6 +205,7 @@ export interface ProjectSettingsResult {
   name: string
   path: string
   chat_system_prompt: string
+  chat_review_prompt?: string
   quick_buttons: unknown[]
   concurrency: {
     global: ConcurrencyConfig

@@ -123,6 +123,7 @@ interface StepProgress extends Partial<TaskStepState> {
 
 interface TaskDetailProps {
   modal?: boolean
+  prioritizeHistory?: boolean
   debugWorkflowTools?: React.ReactNode
   focusMessageId?: string
   shared?: SharedTaskDetailBinding
@@ -131,7 +132,8 @@ interface TaskDetailProps {
   onClose: () => void
 }
 
-export default function TaskDetail({ taskId, onClose, shared, project, focusMessageId, debugWorkflowTools, modal }: TaskDetailProps) {
+export default function TaskDetail({ taskId, onClose, shared, project, focusMessageId, debugWorkflowTools,
+  modal, prioritizeHistory }: TaskDetailProps) {
   const { t, locale } = useI18n()
   const { openTask } = useTaskRoute()
   const activeProject = useProjectStore((s) => s.activeProject)
@@ -169,6 +171,7 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
     taskId ? s.availableCommands[taskId] : undefined
   ))
   const fetchTasks = useTaskStore((s) => s.fetchTasks)
+  const runTask = useTaskStore((s) => s.runTask)
   const refreshTask = useTaskStore((s) => s.refreshTask)
 
   const projectId = detailProject?.id || ''
@@ -193,8 +196,9 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
   const loadSchedules = useCallback(() => shared
     ? shared.readCapabilities.loadSchedules()
     : scheduleApi.list(projectId || '', taskId), [projectId, taskId, shared?.readCapabilities.loadSchedules])
+  const isolatedTaskRecord = Boolean(project && projectId !== activeProject?.id)
   const { task, status: taskReadStatus, error: taskReadError, retry: retryTaskRead } = useTaskRecord(
-    taskId, projectId, shared?.task, Boolean(project && projectId !== activeProject?.id),
+    taskId, projectId, shared?.task, isolatedTaskRecord,
   )
   useRecordRecentVisit(!shared && task && !task.is_debug && !debugWorkflowTools && detailProject ? {
     kind: 'task', id: task.id, projectId: detailProject.id,
@@ -280,12 +284,14 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
   const lastProgrammaticScrollTopRef = useRef(0)
   const stepLastMessageRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const pendingStepScrollRef = useRef<string | null>(null)
-  const { historyMessages, setHistoryMessages, historyLoading,
+  const { historyMessages, setHistoryMessages, historyLoading, initialAttemptPending,
     loadOlderHistory, loadMessageEvents } = useTaskHistory({
     taskId, projectId, userMessageEvents, reviewEventSignal,
     snapshot: shared?.messages,
     chatScrollRef, shouldFollowMessagesRef, lastProgrammaticScrollTopRef,
   })
+  const loadSecondaryDetails = !prioritizeHistory || !initialAttemptPending
+  const [artifactsRequested, setArtifactsRequested] = useState(false)
   useTaskMessageFocus(focusMessageId, historyMessages, historyLoading, loadOlderHistory, shouldFollowMessagesRef)
   const {
     stoppingStepKeys, restartingStepKeys, retryingFailedMessageIds,
@@ -303,7 +309,8 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
     artifacts, artifactDirectory, inputSnapshots: artifactInputSnapshots,
     previewArtifact, closePreview: closeArtifactPreview, notice: artifactNotice,
     openArtifact, openArtifactDirectory,
-  } = useTaskArtifacts({ taskId, projectId, steps: task?.steps, remote: detailProject?.type === 'remote', snapshot: shared })
+  } = useTaskArtifacts({ taskId, projectId, steps: task?.steps, remote: detailProject?.type === 'remote',
+    snapshot: shared, enabled: loadSecondaryDetails || artifactsRequested })
   const {
     reviews, pending: reviewActionPending, pendingCompletion: pendingReviewCompletion,
     getReviewComment, setReviewComment, decideReview,
@@ -926,6 +933,12 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
         {({ inputConfig: stepEngineConfig, loading: stepEngineConfigLoading, error: stepEngineConfigError }) => <TaskDetailPage
         {...headerHandlers}
         task={task}
+        preferConversation={Boolean(focusMessageId)}
+        onStartTask={!shared && projectId ? async () => {
+          await runTask(task.id, '', projectId)
+          if (isolatedTaskRecord) retryTaskRead()
+          else await refreshTask(task.id, projectId).catch(() => retryTaskRead())
+        } : undefined}
         scheduledStopEnabled={!shared}
         gitCapability={shared?.gitCapability || (projectId ? { api: taskGitApi, projectId, projectScoped: detailProject?.type === 'remote' } : undefined)}
         steps={steps}
@@ -967,6 +980,8 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
           void decideReview(decision, review ?? selectedReview, stepKey ?? currentStep.key)
         }}
         artifacts={artifacts}
+        onOpenArtifacts={() => setArtifactsRequested(true)}
+        loadTaskActions={loadSecondaryDetails}
         artifactInputSnapshots={artifactInputSnapshots}
         chatTarget={chatTarget}
         onChatTargetChange={setChatTarget}
@@ -1048,7 +1063,7 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
         }}
         navigationActions={
           <>
-            <TaskDiscussionGroups projectId={projectId} taskId={taskId} />
+            {loadSecondaryDetails && <TaskDiscussionGroups projectId={projectId} taskId={taskId} />}
             {!shared && <TaskShareButton taskId={task.id} taskTitle={task.title} projectId={projectId} projectType={detailProject?.type} />}
           </>
         }

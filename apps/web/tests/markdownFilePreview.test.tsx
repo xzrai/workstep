@@ -8,8 +8,22 @@ import CodeFilePreview from '../src/components/CodeFilePreview.tsx'
 import { fsApi } from '../src/api/client.ts'
 import { I18nProvider } from '../src/i18n/index.tsx'
 import { classifyProjectFileLink } from '../src/utils/markdownFilePreview.ts'
+import { resolveConversationFilePath } from '../src/contexts/ConversationFileContext.tsx'
 
 const styles = await readFile(new URL('../src/index.css', import.meta.url), 'utf8')
+
+test('resolves session files against the Worktree and keeps explicit and shared paths', () => {
+  const tree = '.workstep/conversation-worktrees/session-1'
+  const resolve = (path: string) => resolveConversationFilePath(path, tree)
+  assert.equal(resolve('./tmp/native-foundation/android-320.png'), tree + '/tmp/native-foundation/android-320.png')
+  assert.equal(resolve('docs/../tmp/result.png'), tree + '/tmp/result.png')
+  assert.equal(resolve(tree + '/tmp/result.png'), tree + '/tmp/result.png')
+  assert.equal(resolve('./.workstep/uploads/a.png'), '.workstep/uploads/a.png')
+  assert.equal(resolve('data/uploads/a.png'), 'data/uploads/a.png')
+  assert.equal(resolve('/Users/example/project/report.png'), '/Users/example/project/report.png')
+  assert.equal(resolve('C:\\project\\report.png'), 'C:\\project\\report.png')
+  assert.equal(resolveConversationFilePath('tmp/result.png'), 'tmp/result.png')
+})
 
 test('classifies project files without intercepting external links', () => {
   assert.deepEqual(classifyProjectFileLink('docs/example.tsx', 'project-1'), {

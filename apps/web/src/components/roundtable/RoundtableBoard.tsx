@@ -7,7 +7,7 @@ import MarkdownMessage from '../MarkdownMessage'
 export default function RoundtableBoard({ topic, members, execution, question, projectId, onLocate, onCreateTask, onExample }: {
   topic: RoundtableSnapshot['topic']
   members: RoundtableSnapshot['members']
-  execution?: Pick<RoundtableSnapshot, 'active_round_id' | 'active_round_ids' | 'rounds' | 'paused' | 'resume_from_round_id' | 'messages'> | null
+  execution?: Pick<RoundtableSnapshot, 'active_round_id' | 'active_round_ids' | 'rounds' | 'paused' | 'live_assignments' | 'resume_from_round_id' | 'messages'> | null
   question?: string
   projectId: string
   onLocate: (id: string) => void
@@ -31,7 +31,8 @@ export default function RoundtableBoard({ topic, members, execution, question, p
   const deliveries = topic.entries.filter(entry => entry.kind === 'suggestion' || entry.kind === 'assumption')
   const roster = new Map(members.map(member => [member.id, member]))
   const visibleAssignments = history.filter(item => !item.cancelled || roster.get(item.agent_id)?.enabled === false || !roster.has(item.agent_id))
-  const participantIds = new Set([...visibleAssignments, ...deliveries].map(item => item.agent_id))
+  const liveJobs = execution?.live_assignments ?? []
+  const participantIds = new Set([...visibleAssignments, ...deliveries, ...liveJobs].map(item => item.agent_id))
   const participants = members.filter(member => member.role !== 'host' && participantIds.has(member.id))
     .map(member => ({ id: member.id, name: member.name, role: member.role, inactive: member.enabled === false }))
   for (const id of participantIds) {
@@ -70,9 +71,16 @@ export default function RoundtableBoard({ topic, members, execution, question, p
       <h3>{t('roundtable.assignments')}</h3>
       <div className="roundtable-board-grid">{participants.map(member => {
         const latest = deliveries.findLast(entry => entry.agent_id === member.id)
-        const duties = [...new Set(visibleAssignments.filter(item => item.agent_id === member.id).map(item => item.task))]
+        const jobs = liveJobs.filter(job => job.agent_id === member.id && !member.inactive)
+        const duties = [...new Set([...visibleAssignments, ...jobs].filter(item => item.agent_id === member.id).map(item => item.task))]
         return <article key={member.id} className="roundtable-board-card" data-inactive={member.inactive || undefined}>
           <strong>{member.inactive ? <s>{member.name}</s> : member.name}</strong>
+          {jobs.map(job => <div className="roundtable-job-status" key={JSON.stringify([job.round_id, job.work_key])}>
+            {job.status === 'running' && <span className="task-status-spinner" aria-hidden="true" />}
+            <span>{t(`roundtable.jobStatus.${job.status}`, {
+              members: job.waiting_for.map(id => roster.get(id)?.name || topic.departed_member_names?.[id] || id).join(t('roundtable.memberSeparator')),
+            })}{jobs.length > 1 && ` · ${job.task}`}</span>
+          </div>)}
           <div className="roundtable-board-field">{t('roundtable.responsibility')}</div>
           <MarkdownMessage projectId={projectId} content={duties.join('\n\n') || latest?.task || member.role} />
           <div className="roundtable-board-field">{t('roundtable.latestDelivery')}</div>

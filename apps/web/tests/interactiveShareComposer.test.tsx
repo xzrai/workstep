@@ -4,9 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-
-import SharedTaskView from '../src/pages/SharedTaskView.tsx'
+import App from '../src/App'
 import { I18nProvider } from '../src/i18n/index.tsx'
 import { installDomEnvironment } from './helpers/domEnv.ts'
 
@@ -82,11 +80,7 @@ async function renderShare(mode: 'read_only' | 'interactive') {
     await act(async () => {
       root.render(
         <I18nProvider>
-          <MemoryRouter initialEntries={['/share/token-1']}>
-            <Routes>
-              <Route path="/share/:token" element={<SharedTaskView />} />
-            </Routes>
-          </MemoryRouter>
+          <App />
         </I18nProvider>,
       )
     })
@@ -94,6 +88,8 @@ async function renderShare(mode: 'read_only' | 'interactive') {
       await new Promise((resolve) => window.setTimeout(resolve, 0))
     })
 
+    assert.equal(Boolean(document.querySelector('#first-use-name')), false,
+      'A fresh LAN share visitor must not be prompted to configure a workspace identity')
     const displayClone = document.body.cloneNode(true) as HTMLElement
     displayClone.querySelector('.task-detail-composer')?.remove()
     return {

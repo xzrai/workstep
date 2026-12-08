@@ -216,6 +216,7 @@ async def chat_module(tmp_path, monkeypatch):
 @pytest.mark.anyio
 @pytest.mark.parametrize(("kind", "operation"), [
     ("ordinary", "merge"), ("ordinary", "keep"), ("ordinary", "force"), ("roundtable", "force"),
+    ("ordinary", "single-force"), ("roundtable", "single-force"),
 ])
 async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch, kind, operation):
     import subprocess
@@ -234,7 +235,16 @@ async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch
         return subprocess.run(["git", "-C", str(cwd), *args], check=check, capture_output=True, text=True)
 
     git("init", "-b", "main")
-    git("-c", "user.name=WorkStep", "-c", "user.email=tests@example.invalid", "commit", "--allow-empty", "-m", "base")
+    ignore = project.path / ".gitignore"
+    with ignore.open("a", encoding="utf-8") as rules:
+        rules.write("\n/tmp/\n")
+    (project.path / "tracked.txt").write_text("base", encoding="utf-8")
+    git("add", ".gitignore", "tracked.txt")
+    git("-c", "user.name=WorkStep", "-c", "user.email=tests@example.invalid", "commit", "-m", "base")
+    scratch = project.path / "tmp"
+    scratch.mkdir()
+    (scratch / "result.txt").write_text("project file", encoding="utf-8")
+    (project.path / "untracked.txt").write_text("local", encoding="utf-8")
     session = module.create_session(project.id, kind=kind)
     session_id = session["id"]
     session_route = f"/api/chat-sessions/{session_id}"
@@ -246,6 +256,33 @@ async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch
         binding = response.json()["worktree"]
         tree = project.path / binding["relative_path"]
         assert git("branch", "--show-current", cwd=tree).stdout.strip() == session_id
+        assert (tree / "tracked.txt").read_text(encoding="utf-8") == "base"
+        assert not (tree / "tmp").exists()
+        assert not (tree / "untracked.txt").exists()
+        listing = await client.get("/api/chat-sessions", params={**params, "include_roundtable": True})
+        assert listing.status_code == 200, listing.text
+        assert next(row for row in listing.json()["sessions"] if row["id"] == session_id)["worktree_path"] == binding["relative_path"]
+
+        if kind == "roundtable":
+            from types import SimpleNamespace
+            from agent_assistants.roundtable_model import RoundtableModelRuntime
+
+            runtime = RoundtableModelRuntime(_bus, manager)
+            turn = SimpleNamespace(project_id=project.id, extra={
+                "public_session_id": session_id,
+                "roundtable_system": "Roundtable rules",
+                "handoff_directory": str(project.workstep_dir / "artifacts" / "roundtable" / session_id),
+            })
+            await runtime._prepare_turn_context(turn)
+            cwd = runtime._conversation_cwd(turn)
+            assert Path(git("rev-parse", "--show-toplevel", cwd=cwd).stdout.strip()) == tree
+            prompt = runtime._engine_system_prompt(turn)
+            directory = tree / ".workstep" / "artifacts" / "roundtable" / session_id
+            assert f"<handoff_directory>\n{directory}\n</handoff_directory>" in prompt
+            directory.mkdir(parents=True)
+            handoff = directory / "handoff.md"
+            handoff.write_text("ready", encoding="utf-8")
+            assert (Path(cwd) / handoff.relative_to(tree)).read_text() == "ready"
 
         (tree / "feature.txt").write_text("committed", encoding="utf-8")
         git("add", "feature.txt", cwd=tree)
@@ -255,6 +292,7 @@ async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch
         response = await client.patch(f"{session_route}/archive", json={**params, "archived": True})
         assert response.status_code == 200, response.text
         assert response.json()["archived"] is True
+        assert response.json()["worktree_path"] == binding["relative_path"]
         assert (tree / "feature.txt").read_text(encoding="utf-8") == "uncommitted"
 
         restored = await client.patch(f"{session_route}/archive", json={**params, "archived": False})
@@ -265,7 +303,7 @@ async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch
         assert archived.status_code == 200, archived.text
         assert archived.json()["archived"] is True
 
-        if operation != "force":
+        if operation in {"merge", "keep"}:
             git("restore", "feature.txt", cwd=tree)
         response = await client.get(f"{session_route}/worktree", params=params)
         assert response.status_code == 200, response.text
@@ -282,6 +320,17 @@ async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch
             )).json()["worktree"]["snapshot"]
             response = await client.post("/api/chat-sessions/bulk-delete", params=params, json=payload)
             assert response.json()["deleted"] == [session_id]
+        elif operation == "single-force":
+            assert response.json()["worktree"]["dirty"]
+            unsafe = await client.request("DELETE", session_route, params=params, json={"mode": "keep", "snapshot": snapshot})
+            assert unsafe.status_code == 409
+            (tree / "feature.txt").write_text("changed after confirmation", encoding="utf-8")
+            stale = await client.request("DELETE", session_route, params=params, json={"mode": "force", "snapshot": snapshot})
+            assert stale.status_code == 409
+            assert tree.exists()
+            fresh = (await client.get(f"{session_route}/worktree", params=params)).json()["worktree"]["snapshot"]
+            response = await client.request("DELETE", session_route, params=params, json={"mode": "force", "snapshot": fresh})
+            assert response.json()["deleted"] is True
         else:
             response = await client.request("DELETE", session_route, params=params, json={
                 "mode": operation, "snapshot": snapshot, "target_branch": "main",
@@ -289,6 +338,8 @@ async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch
             assert response.json()["deleted"] is True
         assert response.status_code == 200, response.text
         assert not tree.exists()
+        if kind == "roundtable":
+            assert not handoff.exists()
         exists = git("show-ref", "--verify", "--quiet", f"refs/heads/{session_id}", check=False).returncode == 0
         assert exists is (operation == "keep")
         assert (project.path / "feature.txt").exists() is (operation == "merge")
@@ -4353,6 +4404,33 @@ async def test_chat_http_contract(tmp_path, monkeypatch):
             assert resp.status_code == 200
             assert resp.json()["prompt"] == ""
 
+            # A project review default is independent of the chat system prompt.
+            prompt_path = "/api/chat-sessions/system-prompt"
+            resp = await client.put(prompt_path, json={
+                "project_id": project.id, "review_prompt": "  检查项目验收证据。  ",
+            })
+            assert resp.status_code == 200, resp.text
+            assert resp.json() == {"review_prompt": "检查项目验收证据。"}
+            resp = await client.get(prompt_path, params={"project_id": project.id})
+            assert resp.json()["prompt"] == ""
+            assert resp.json()["review_prompt"] == "检查项目验收证据。"
+            resp = await client.get(f"/api/projects/{project.id}/settings")
+            assert resp.json()["chat_review_prompt"] == "检查项目验收证据。"
+            path = f"/api/chat-sessions/{session_id}/execution-config"
+            review = {
+                "enabled": False, "requirements": "Keep session instructions", "engine": "",
+                "provider_id": "", "model": "", "thinking_effort": "",
+                "rounds": 0, "revision": 0, "fallback_requirements": "Built-in default",
+            }
+            resp = await client.patch(path, json={"project_id": project.id, "response_review": review})
+            assert resp.json()["response_review"]["requirements"] == "Keep session instructions"
+            resp = await client.put(prompt_path, json={"project_id": project.id, "review_prompt": " "})
+            assert resp.json()["review_prompt"] == ""
+            review.update(requirements=" ", revision=1)
+            resp = await client.patch(path, json={"project_id": project.id, "response_review": review})
+            assert resp.json()["response_review"]["requirements"] == ""
+            assert resp.json()["response_review"]["fallback_requirements"] == "Built-in default"
+
             # delete
             resp = await client.delete(
                 "/api/chat-sessions/" + session_id,
@@ -5153,16 +5231,36 @@ async def test_restart_does_not_revive_ineligible_chats(chat_module, monkeypatch
 
 
 @pytest.mark.anyio
-async def test_restart_resume_uses_real_send_persistence_and_keeps_loop_responsive(chat_module, monkeypatch):
+@pytest.mark.parametrize("interruption", ["ordinary", "draft-crash", "draft-shutdown"])
+async def test_restart_resume_uses_real_send_persistence_and_keeps_loop_responsive(
+    chat_module, monkeypatch, interruption,
+):
+    from services.chat_response_review import DEFAULT_CONFIG
+
     module, _, manager, project, config = chat_module
     config.set("auto_resume_interrupted_chats", True)
     session = module.create_session(project.id)
+    draft = interruption != "ordinary"
+    shutdown = interruption == "draft-shutdown"
     with module._project_ctx(project.id):
+        if draft:
+            review = {**DEFAULT_CONFIG, "enabled": True, "engine": "codex_sdk", "requirements": "Check details"}
+            ChatSession.update(response_review_json=json.dumps(review)).where(
+                ChatSession.id == session["id"],
+            ).execute()
         ChatMessage.create(id="crashed", session=session["id"], role="assistant", content="partial",
-                           status="running", created_at=utc_now())
+                           status="stopped" if shutdown else "running", restart_pending=shutdown,
+                           response_review_json=json.dumps({"kind": "candidate", "turn_id": "original"}) if draft else None,
+                           created_at=utc_now())
     module.recover_interrupted_messages()
+    calls = []
     async def invoke(*args, **kwargs):
+        if kwargs.get("system_prompt", "").startswith("You are the WorkStep response reviewer."):
+            calls.append("review")
+            return 'Verified\n\n<json>\n{"passed":true}\n</json>', [], "review-thread"
+        calls.append("reply")
         return "continued", [], "native-thread"
+    monkeypatch.setattr("agent_assistants.chat_session.create_engine", lambda _: FakeEngine())
     monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
     original = module.get_execution_config
     started = threading.Event()
@@ -5184,6 +5282,9 @@ async def test_restart_resume_uses_real_send_persistence_and_keeps_loop_responsi
     assert await module.resume_interrupted_chats() == 0
     detail = module.get_session(project.id, session["id"])
     assert [m["content"] for m in detail["messages"] if m["role"] == "user"] == ["Continue"]
+    assert detail["messages"][0]["status"] == "stopped"
+    assert detail["messages"][0]["content"] == "partial"
+    assert calls == (["reply", "review"] if draft else ["reply"])
 
 
 @pytest.mark.anyio
@@ -5809,14 +5910,20 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
     monkeypatch.setattr(module, "_usage_provider_snapshot", native_provider)
     session = module.create_session(project.id, engine="codex_sdk", model="main-model")
     path = f"/api/chat-sessions/{session['id']}"
-    review = {"enabled": True, "requirements": "Check owners", "engine": review_engine, "provider_id": "",
+    review = {"enabled": True, "requirements": "", "fallback_requirements": "Built-in default",
+              "engine": review_engine, "provider_id": "",
               "model": review_model, "thinking_effort": "high", "rounds": 3, "revision": 0}
     queue = bus.subscribe(lambda event: event.get("session_id") == session["id"])
+    prompt_entered = threading.Event()
+    prompt_release = threading.Event()
     write_entered = threading.Event()
     write_release = threading.Event()
     execute_sql = project.db.execute_sql
 
     def slow_config_save(sql, *args, **kwargs):
+        if sql.startswith('INSERT INTO "project_settings"') and not prompt_entered.is_set():
+            prompt_entered.set()
+            prompt_release.wait(timeout=2)
         if sql.startswith('UPDATE "chat_sessions" SET "response_review_json" =') and not write_entered.is_set():
             write_entered.set()
             write_release.wait(timeout=2)
@@ -5825,6 +5932,16 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
     monkeypatch.setattr(project.db, "execute_sql", slow_config_save)
     try:
         async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+            saving_prompt = asyncio.create_task(client.put(
+                "/api/chat-sessions/system-prompt", json={"project_id": project.id, "review_prompt": "Old prompt"},
+            ))
+            try:
+                assert await asyncio.to_thread(prompt_entered.wait, 1)
+                assert (await asyncio.wait_for(client.get("/api/health"), timeout=0.25)).status_code == 200
+            finally:
+                prompt_release.set()
+            project_prompt = await saving_prompt
+            assert project_prompt.status_code == 200, project_prompt.text
             saving = asyncio.create_task(client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": review}))
             try:
                 assert await asyncio.to_thread(write_entered.wait, 1)
@@ -5834,6 +5951,12 @@ async def test_response_review_real_chat_api(chat_module, monkeypatch, review_en
             saved = await saving
             assert saved.status_code == 200, saved.text
             assert saved.json()["response_review"]["revision"] == 1
+            assert saved.json()["response_review"]["requirements"] == ""
+            assert saved.json()["response_review"]["fallback_requirements"] == "Built-in default"
+            updated_prompt = await client.put(
+                "/api/chat-sessions/system-prompt", json={"project_id": project.id, "review_prompt": "Check owners"},
+            )
+            assert updated_prompt.status_code == 200, updated_prompt.text
             stale = await client.patch(path + "/execution-config", json={"project_id": project.id, "response_review": review})
             assert stale.status_code == 409
             req = {"project_id": project.id, "content": "A complete answer", "response_review": True}

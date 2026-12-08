@@ -51,6 +51,7 @@ import type { ReviewDecisionAction } from './ReviewDecisionActions'
 import ProcessTrace from './ProcessTrace'
 import PendingMessageInserts from './PendingMessageInserts'
 import TaskStepProgressGraph from './TaskStepProgressGraph'
+import { TaskDetailStart } from './TaskStartControls'
 import TaskManualStartControls, { TaskManualStartProvider } from './TaskManualStartControls'
 import TaskMobileStatusEntry from './TaskMobileStatusEntry'
 import TaskStepIoPanel from './TaskStepIoPanel'
@@ -67,6 +68,7 @@ import TaskExecutionAnalysis from './TaskExecutionAnalysis'
 import TaskArtifactBrowser from './TaskArtifactBrowser'
 import TaskGitWorkspace from './git/TaskGitWorkspace'
 import {
+  canStartUnstartedTask,
   isStepResumableWithMessage,
   isSelectedStepRunning,
   resolveTaskComposerState,
@@ -217,6 +219,8 @@ export interface TaskDetailViewProps {
   onTemplateSaved?: (value: TaskWorkflowConfiguration) => void
   // ── Artifacts ──
   artifacts: TaskArtifact[]
+  onOpenArtifacts?: () => void
+  loadTaskActions?: boolean
   artifactDirectory?: string
   artifactInputSnapshots?: TaskArtifactInputSnapshot[]
   onOpenArtifact: (name: string, stepKey?: string, round?: number, path?: string) => void
@@ -244,6 +248,8 @@ export interface TaskDetailViewProps {
   onStopStep?: (stepKey: string) => void
   /** 引擎会话丢失时，清空会话并用完整步骤提示词重跑。 */
   onRestartStepWithFreshSession?: (stepKey: string) => void
+  onStartTask?: () => Promise<void>
+  preferConversation?: boolean
   onStartStep?: (stepKey: string) => Promise<void>
   /** 正在重建会话重跑的步骤 key，用于禁用重复点击。 */
   restartingStepKeys?: string[]
@@ -378,6 +384,8 @@ export default function TaskDetailView({
   onReviewCommentChange,
   onReviewAction,
   artifacts,
+  onOpenArtifacts,
+  loadTaskActions = true,
   artifactDirectory,
   artifactInputSnapshots = [],
   templateConfiguration,
@@ -404,6 +412,8 @@ export default function TaskDetailView({
   onResetStepChange,
   onStopStep,
   onRestartStepWithFreshSession,
+  onStartTask,
+  preferConversation,
   onStartStep,
   restartingStepKeys,
   onRetryFailedMessage,
@@ -493,7 +503,7 @@ export default function TaskDetailView({
   const canChat = (chatEnabled ?? true) && can('task.chat')
   const canRunActions = (actionEnabled ?? (chatEnabled ?? true)) && can('action.run')
   const taskActions = useTaskActions(
-    (canRunActions || (canChat && onSendPrompt)) ? projectId : undefined,
+    loadTaskActions && (canRunActions || (canChat && onSendPrompt)) ? projectId : undefined,
     task?.id,
     steps[selectedStep]?.key,
     onActionChanged,
@@ -554,7 +564,10 @@ export default function TaskDetailView({
     } },
   }, { projectId, taskId: task?.id, readOnly: !canChat })
   const mobileReviewRef = useRef<HTMLDivElement>(null)
-  const [mobileTab, setMobileTab] = useState<'conversation' | 'steps' | 'artifacts'>('conversation')
+  const startAvailable = Boolean(task && onStartTask && canStartUnstartedTask(task))
+  const [mobileTab, setMobileTab] = useState<'conversation' | 'steps' | 'artifacts'>(
+    () => startAvailable && !preferConversation ? 'steps' : 'conversation',
+  )
   const [detailMode, setDetailMode] = useState<'detail' | 'artifacts' | 'analysis' | 'git'>('detail')
   const {
     scrollRef, endRef, contentRef, stepLastRef,
@@ -639,6 +652,7 @@ export default function TaskDetailView({
           onStepClick={handleStepClick}
         />
         <div className="task-step-toolbar">
+          {compact && startAvailable && onStartTask && <TaskDetailStart key={task.id} title={task.title} onStart={onStartTask} />}
           {workflowTools}
           <TaskManualStartControls steps={steps} stepProgress={stepProgress}
             onStart={['waiting', 'running'].includes(task.status) ? onStartStep : undefined} />
@@ -1183,7 +1197,10 @@ export default function TaskDetailView({
         renderArtifactPanel()
       ) : <>
       {compact && <TaskDetailTabs className="mobile-detail-tabs"
-        selected={mobileTab} onSelect={setMobileTab}
+        selected={mobileTab} onSelect={(tab) => {
+          setMobileTab(tab)
+          if (tab === 'artifacts') onOpenArtifacts?.()
+        }}
         tabs={(['conversation', 'steps', 'artifacts'] as const).map(id => ({ id, label: t(`mobile.${id}`) }))} />}
 
       {compact && canChat && onStartStep && ['waiting', 'running'].includes(task.status)

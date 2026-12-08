@@ -40,6 +40,7 @@ import ProjectSettingsPanel from './ProjectSettingsPanel'
 import SettingsPage from '../pages/SettingsPage'
 import type { SettingsFocusTarget, SettingsSection } from '../pages/SettingsPage'
 import ConfirmDialog from './ConfirmDialog'
+import ConversationDeleteDialog from './ConversationDeleteDialog'
 import ProjectConnectionDialog from './ProjectConnectionDialog'
 import ProjectShareDialog from './ProjectShareDialog'
 import WorkflowCreateDialog from './WorkflowCreateDialog'
@@ -533,11 +534,6 @@ export default function Layout({ onSelectProject, children }: Props) {
     )
   }
 
-  const handleDeleteSession = async () => {
-    if (!deleteSessionTarget) return
-    const { sessionId, projectId } = deleteSessionTarget
-    if (await deleteSession(sessionId, projectId)) setDeleteSessionTarget(null)
-  }
 
   const handleArchiveSession = (sessionId: string, projectId: string) => {
     setSessionMenu(null)
@@ -1309,18 +1305,17 @@ export default function Layout({ onSelectProject, children }: Props) {
         onClose={() => { setRenameSessionId(null); setRenameSessionProjectId(null) }}
       />}
 
-      <ConfirmDialog
-        open={deleteSessionTarget !== null}
-        title={t('chatSession.deleteTitle')}
-        message={deleteSessionTarget ? t('chatSession.deleteMessage', { title: deleteSessionTarget.title }) : ''}
-        confirmText={t('chatSession.deleteConfirm')}
-        danger
-        onConfirm={() => void handleDeleteSession()}
+      {deleteSessionTarget && <ConversationDeleteDialog
+        key={deleteSessionTarget.sessionId} {...deleteSessionTarget}
+        hasWorktree={sessionsByProject[deleteSessionTarget.projectId]?.find(session => session.id === deleteSessionTarget.sessionId)?.has_worktree}
+        onDelete={async options => {
+          if (await deleteSession(deleteSessionTarget.sessionId, deleteSessionTarget.projectId, options)) setDeleteSessionTarget(null)
+        }}
         onCancel={() => {
           setDeleteSessionTarget(null)
           clearSessionError()
         }}
-      />
+      />}
       {sessionDeleteError && (
         <div role="alert" className="layout-session-delete-error">
           <span>{localizeErrorDisplay(sessionDeleteError)}</span>

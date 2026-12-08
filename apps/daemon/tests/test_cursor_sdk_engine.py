@@ -139,7 +139,7 @@ def test_maps_documented_cursor_sdk_messages():
 
 
 @pytest.mark.anyio
-async def test_spawn_uses_documented_async_client_and_message_stream(monkeypatch):
+async def test_spawn_uses_documented_async_client_and_message_stream(monkeypatch, tmp_path):
     import sys
     from types import ModuleType, SimpleNamespace as Item
 
@@ -200,6 +200,15 @@ async def test_spawn_uses_documented_async_client_and_message_stream(monkeypatch
     from engines.core.session_pool import close_session_pools
     await close_session_pools()
     assert ("close_client",) in calls
+    calls.clear()
+    monkeypatch.setattr(CursorSdkEngine, "is_installed", staticmethod(lambda: True))
+    tested = await CursorSdkEngine().test_connection(
+        str(tmp_path), model="draft-model", config_overrides={"api_key": "draft-key"},
+    )
+    assert tested.success
+    assert calls[1][1]["model"] == "draft-model"
+    assert calls[1][1]["api_key"] == "draft-key"
+    await close_session_pools()
 
 
 @pytest.mark.anyio

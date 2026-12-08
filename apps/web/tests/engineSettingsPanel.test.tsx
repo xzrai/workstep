@@ -1,5 +1,6 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
+import { access } from 'node:fs/promises'
 import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -9,17 +10,30 @@ import EngineSettingsPanel from '../src/components/EngineSettingsPanel'
 import EngineSelect from '../src/components/EngineSelect'
 import { resetEngineAvailabilityStoreForTests, useCoordinatorEngines } from '../src/stores/engineAvailabilityStore'
 
-test('CodeBuddy settings card uses the CodeBuddy brand icon', async () => {
+test('Execution engine settings cards use their registered brand icons', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const original = { list: engineApi.list, executionConfig: engineApi.executionConfig }
-  engineApi.list = async () => ({ engines: [{ id: 'codebuddy', installed: true, config: null } as EngineInfo] })
+  engineApi.list = async () => ({ engines: [
+    { id: 'codebuddy', installed: true, config: null },
+    { id: 'pydantic_ai', mode: 'agent', installed: true, config: null },
+    { id: 'grok_build', mode: 'acp', installed: true, config: null },
+  ] as EngineInfo[] })
   engineApi.executionConfig = async () => ({ engine: '' })
   try {
     await act(async () => root.render(<I18nProvider><EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" /></I18nProvider>))
     const logo = container.querySelector<HTMLImageElement>('[data-engine-id="codebuddy"] .engine-settings-icon img')
     assert.match(logo?.src ?? '', /\/engine-icons\/codebuddy\.png$/)
+    const pydanticLogo = container.querySelector<HTMLImageElement>('[data-engine-id="pydantic_ai"] .engine-settings-icon img')
+    const pydanticLogoUrl = pydanticLogo?.src ?? ''
+    assert.match(pydanticLogoUrl, /\/engine-icons\/pydantic-ai\.svg$/)
+    await access(new URL(pydanticLogoUrl))
+    const grokCard = container.querySelector('[data-engine-id="grok_build"]')!
+    const grokLogo = grokCard.querySelector<HTMLImageElement>('.engine-settings-icon img')?.src ?? ''
+    assert.match(grokLogo, /\/engine-icons\/cursor\.png$/)
+    await access(new URL(grokLogo))
+    assert.equal(grokCard.querySelector('.engine-settings-icon-mode') === null, true)
   } finally {
     Object.assign(engineApi, original)
     await act(async () => root.unmount())
@@ -157,7 +171,7 @@ test('Antigravity ACP refreshes models and persist a selected model', async () =
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const originals = { list: engineApi.list, executionConfig: engineApi.executionConfig,
-    models: engineApi.models, setDefaultModel: engineApi.setDefaultModel }
+    models: engineApi.models, setDefaultModel: engineApi.setDefaultModel, test: engineApi.test }
   const calls: unknown[] = []
   const saved: unknown[] = []
   engineApi.list = async () => ({ engines: ['antigravity'].map(id => ({
@@ -172,6 +186,11 @@ test('Antigravity ACP refreshes models and persist a selected model', async () =
   engineApi.setDefaultModel = async (engine, model) => {
     saved.push([engine,model])
     return {engine_id:engine,default_model:model,saved:true}
+  }
+  engineApi.test = async (engine_id, _config, model) => {
+    assert.equal(model, 'gemini-fixture')
+    assert.deepEqual(saved, [])
+    return { engine_id, success: true, message: 'ok', duration_ms: 1 }
   }
   try {
     await act(async () => root.render(<I18nProvider><EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" /></I18nProvider>))
@@ -189,6 +208,9 @@ test('Antigravity ACP refreshes models and persist a selected model', async () =
         select.dispatchEvent(new window.Event('change', {bubbles:true}))
       })
       assert.equal(card.querySelector<HTMLSelectElement>(`#default-model-${engine}`)!.value, 'gemini-fixture')
+      assert.deepEqual(saved, [])
+      await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-test-button')!.click())
+      await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-save-button')!.click())
     }
     assert.deepEqual(saved, [['antigravity','gemini-fixture']])
     assert.equal(calls.length, 2)
@@ -233,7 +255,7 @@ test('provider drafts replace model options and ignore late responses', async ()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const originals = { list: engineApi.list, executionConfig: engineApi.executionConfig, models: engineApi.models,
-    loginStatus: engineApi.loginStatus, test: engineApi.test }
+    loginStatus: engineApi.loginStatus, test: engineApi.test, saveConfig: engineApi.saveConfig }
   let tested: unknown
   const loginReads: string[] = []
   engineApi.loginStatus = async id => { loginReads.push(id); return {
@@ -242,6 +264,7 @@ test('provider drafts replace model options and ignore late responses', async ()
   } }
   const calls: unknown[] = []
   let newProviderReads = 0
+  let savedModel = ''
   let finishSlow!: (result: EngineModelsResult) => void
   const result = (provider: string): EngineModelsResult => ({
     engine_id: 'codex', models: [
@@ -249,7 +272,7 @@ test('provider drafts replace model options and ignore late responses', async ()
       { id: `${provider}-unnamed`, label: null as unknown as string, description: null },
       { id: `${provider}-blank`, label: '   ', description: null },
     ],
-    default_model: '', error: null,
+    default_model: savedModel, error: null,
   })
   const item = {
     id: 'codex', installed: true, supports_login: true, supports_provider: true, provider_protocols: ['openai'],
@@ -264,6 +287,13 @@ test('provider drafts replace model options and ignore late responses', async ()
   engineApi.test = async (id, input) => {
     tested = input
     return {engine_id:id,success:true,message:'ok',duration_ms:1,engine:structuredClone(item)}
+  }
+  engineApi.saveConfig = async (id, input) => {
+    assert.equal(input.values.provider_id, 'saved')
+    assert.equal(input.model, 'typed-model')
+    savedModel = input.model
+    return { ...item.config!, engine_id: id, saved: true, installed: true, configured: true,
+      engine: { ...item, default_model: 'typed-model' } }
   }
   engineApi.executionConfig = async () => ({ engine: '' })
   engineApi.models = async (_engine, provider = '', refresh = false) => {
@@ -326,6 +356,18 @@ test('provider drafts replace model options and ignore late responses', async ()
     assert.ok(options().includes('saved-model'))
     assert.equal(container.querySelector('.engine-login-control') === null, true)
     assert.deepEqual(calls, [['saved', false], ['new', false], ['slow', true], ['new', true], ['new', true], ['', false], ['saved', true]])
+    await act(async () => {
+      const select = container.querySelector<HTMLSelectElement>('#default-model-codex')!
+      select.value = '__custom__'
+      select.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+    await act(async () => {
+      const input = container.querySelector<HTMLInputElement>('#custom-model-codex')!
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, 'typed-model')
+      input.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+    await act(async () => container.querySelector<HTMLButtonElement>('.engine-settings-save-button')!.click())
+    assert.equal(container.querySelector<HTMLInputElement>('#custom-model-codex')?.value, 'typed-model')
   } finally {
     Object.assign(engineApi, originals)
     invalidateEngineModels('codex')

@@ -121,9 +121,10 @@ async def get_project_settings(
 
             module = chat_session_module
         if module is None:
-            return {"chat_system_prompt": "", "quick_buttons": []}
+            return {"chat_system_prompt": "", "chat_review_prompt": "", "quick_buttons": []}
         return {
             "chat_system_prompt": module.get_system_prompt(project_id),
+            "chat_review_prompt": module.get_review_prompt(project_id),
             "quick_buttons": module.get_quick_buttons(project_id),
         }
 
@@ -138,6 +139,7 @@ async def get_project_settings(
         "name": project.name,
         "path": str(project.path),
         "chat_system_prompt": chat["chat_system_prompt"],
+        "chat_review_prompt": chat["chat_review_prompt"],
         "quick_buttons": chat["quick_buttons"],
         "concurrency": {
             "global": global_config,

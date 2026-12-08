@@ -47,6 +47,8 @@ export interface MessageMetaBarProps {
   createdAt?: string | number | null
   startedAt?: string | number | null
   endedAt?: string | number | null
+  /** Optional timeline timestamp; duration continues to use startedAt/endedAt. */
+  timestamp?: string | number | null
   running?: boolean
   events?: any[]
   prompt?: string | null
@@ -94,6 +96,7 @@ export default function MessageMetaBar({
   createdAt,
   startedAt,
   endedAt,
+  timestamp,
   running = false,
   events,
   prompt,
@@ -127,7 +130,8 @@ export default function MessageMetaBar({
     return earliest === null ? timestamp : Math.min(earliest, timestamp)
   }, null)
   const displayStartedAt = startedAt || createdAt || eventStartedAt
-  const compactClock = compactStatusRow ? formatExecutionClock(displayStartedAt) : ''
+  const displayTimestamp = timestamp ?? displayStartedAt
+  const compactClock = compactStatusRow ? formatExecutionClock(displayTimestamp) : ''
   const eventSessionId = (events || []).reduce<string | null>((found, event) => {
     if (found) return found
     const sid = event?.session_id
@@ -190,10 +194,10 @@ export default function MessageMetaBar({
         </span>
       )}
       <span
-        title={formatConversationDateTime(displayStartedAt, Date.now(), locale)}
+        title={formatConversationDateTime(displayTimestamp, Date.now(), locale)}
         style={{ marginLeft: artifactRound && artifactRound > 0 ? 0 : 'auto', minHeight: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0 }}
       >
-        {formatConversationDateTime(displayStartedAt, Date.now(), locale)}
+        {formatConversationDateTime(displayTimestamp, Date.now(), locale)}
       </span>
     </div>
   ) : (
@@ -354,7 +358,7 @@ export default function MessageMetaBar({
               </span>
             )}
             <span
-              title={formatConversationDateTime(displayStartedAt, Date.now(), locale)}
+              title={formatConversationDateTime(displayTimestamp, Date.now(), locale)}
               style={{ minHeight: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
             >
               {compactStatusRow ? (
@@ -362,7 +366,7 @@ export default function MessageMetaBar({
                   <span className="message-meta-clock-full">{compactClock}</span>
                   <span className="message-meta-clock-short">{compactClock.slice(0, -3)}</span>
                 </>
-              ) : formatConversationDateTime(displayStartedAt, Date.now(), locale)}
+              ) : formatConversationDateTime(displayTimestamp, Date.now(), locale)}
             </span>
           </span>
           </>

@@ -980,6 +980,10 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
 }
 
 .chat-message-row .chat-message-action { opacity: 0; }
+.chat-message-row .chat-message-action--recovery {
+  margin-block-start: var(--space-1);
+  opacity: 1;
+}
 .chat-async-question {
   min-width: 0;
   max-width: 100%;

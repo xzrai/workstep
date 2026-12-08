@@ -12,14 +12,14 @@ interface Props {
   children: (send: () => void) => ReactNode
 }
 
-function CameraSend({ content, onSend, children, ownerKey }: Props) {
+function CameraSend({ content, onSend, children, ownerKey, allowed }: Props & { allowed: boolean }) {
   const camera = useDigitalPersonCameraControl()
   const sending = useRef(false), generation = useRef(0)
   const [error, setError] = useState('')
   useEffect(() => { const current = ++generation.current; setError(''); return () => { generation.current = current + 1 } }, [ownerKey])
   const send = async () => {
     if (sending.current) return
-    if (!camera?.enabled || content.trimStart().startsWith('/')) { setError(''); onSend(); return }
+    if (!allowed || !camera?.enabled || content.trimStart().startsWith('/')) { setError(''); onSend(); return }
     sending.current = true
     const current = generation.current
     setError('')
@@ -38,7 +38,7 @@ function CameraSend({ content, onSend, children, ownerKey }: Props) {
 export default function ChatInputCamera(props: Props) {
   const inherited = useDigitalPersonCameraControl()
   const { can } = useGatewayProjectPermissions(props.projectId)
-  if (!props.projectId || !can('file.upload')) return props.children(() => props.onSend())
-  if (inherited) return <CameraSend {...props} />
-  return <DigitalPersonCamera key={props.ownerKey} projectId={props.projectId} floating><CameraSend {...props} /></DigitalPersonCamera>
+  const allowed = Boolean(props.projectId && can('file.upload'))
+  if (inherited) return <CameraSend {...props} allowed={allowed} />
+  return <DigitalPersonCamera key={props.ownerKey} projectId={props.projectId} floating enabled={allowed}><CameraSend {...props} allowed={allowed} /></DigitalPersonCamera>
 }

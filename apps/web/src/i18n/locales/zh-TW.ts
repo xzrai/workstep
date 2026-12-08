@@ -97,6 +97,16 @@ export const zhTW: Messages = {
     "localAuth": "{engine} 本機驗證"
   },
   roundtable: {
+    reassignedMessage: "已停止 · 查看協調的新分工",
+    memberSeparator: "、",
+    jobStatus: {
+      ready: "待啟動",
+      waiting: "等待{members}",
+      running: "執行中",
+      delivered: "已交付",
+      interrupted: "已中斷",
+      blocked: "前置工作受阻 · {members}",
+    },
     randomAvatar: "隨機",
     changeAvatar: "更換頭像",
     avatarShape: "頭像形狀",
@@ -2374,7 +2384,7 @@ export const zhTW: Messages = {
   git: {
     sessionWorktreeMenu: "Git 下拉",
     sessionWorktreeCreate: "创建 Worktree",
-    sessionWorktreeCreated: "已创建",
+    sessionWorktreeCreated: "WorkTree",
     sessionWorktreeBranch: "分支名",
     sessionWorktreeBase: "基于分支",
     sessionWorktreeMergeTarget: "合并到",
@@ -2382,6 +2392,7 @@ export const zhTW: Messages = {
     sessionWorktreeMergeDelete: "合并并删除",
     sessionWorktreeKeepBranch: "不合并，删除",
     sessionWorktreeDirty: "请先处理 Worktree 的未提交改动。",
+    sessionWorktreeForceDelete: "強制刪除",
     sessionWorktreeForceWarning: "将强制删除 {count} 个 Worktree 及其本地分支，未提交改动和未合并提交将被丢弃。",
     sessionWorktreeBound: "有 Worktree",
     sessionWorktreeDeleteFailed: "{count} 个会话未删除。",
@@ -2963,6 +2974,7 @@ export const zhTW: Messages = {
       "codex_sdk": "Codex",
       "deepseek_harness": "DeepSeek Harness",
       "antigravity": "Antigravity",
+      "grok_build": "Grok Build",
       "tau": "Tau"
     },
     "description": {
@@ -2979,6 +2991,7 @@ export const zhTW: Messages = {
       "codex_sdk": "OpenAI 官方 Codex SDK，內嵌驅動 Codex",
       "deepseek_harness": "DeepSeek 官方 Harness SDK，本機執行完整編碼 Agent",
       "antigravity": "沿用 Antigravity 本機登入與設定，使用賬號可用模型",
+      "grok_build": "使用本機 Grok Build 登入",
       "tau": "Hugging Face Tau 編碼 Agent，執行依賴需手動安裝"
     },
     "defaultDescription": "WorkStep 執行引擎",
@@ -3391,6 +3404,7 @@ export const zhTW: Messages = {
     statusDisabled: '未啟用',
   },
   engineForm: {
+    providerUnavailable: '供應商無法使用，請重新選擇',
     "saveFailed": "儲存失敗",
     "saved": "配置已儲存",
     "revealFailed": "讀取 Key 失敗",
@@ -5015,6 +5029,7 @@ export const zhTW: Messages = {
       "settingsTabs": "對話助手設定",
       "systemPrompt": "全域提示詞",
       "systemPromptHint": "作為所有會話的預設系統提示詞，會話內可覆蓋。",
+      reviewPrompt: "預設複核提示詞",
       "quickButtons": "快捷按鈕",
       "quickButtonsHint": "顯示在輸入框上方的快捷按鈕；展示內容支援安全 HTML。",
       "buttonEnabled": "啟用",
@@ -5067,7 +5082,7 @@ export const zhTW: Messages = {
       "generateHint": "產生分享連結後，其他裝置可匯入此專案。"
     }
   },
-  chatResponseReview: {"roundLabel": "覆核第 {round} 輪", "engineRequired": "請選擇引擎", "roundsInvalid": "請輸入 0～{max} 的整數", "title": "自動複核", "short": "複核", "enable": "啟用自動複核", "requirements": "複核要求", "rounds": "複核輪數", "unlimited": "不限", "resultPassed": "通過", "resultRejected": "未通過", "failed": "複核失敗", "stopped": "複核已停止", "running": "複核中", "revising": "正在修改", "revisionFailed": "修改失敗", "defaultRequirements": "檢查回覆是否準確、完整，並符合使用者的要求。"},
+  chatResponseReview: {"roundLabel": "覆核第 {round} 輪", "engineRequired": "請選擇引擎", "roundsInvalid": "請輸入 0～{max} 的整數", "title": "自動複核", "short": "複核", "enable": "啟用自動複核", "requirements": "複核要求", "rounds": "複核輪數", "unlimited": "不限", "resultPassed": "通過", "resultRejected": "未通過", "failed": "複核失敗", "stopped": "複核已停止", "running": "複核中", "revising": "正在修改", "revisionFailed": "修改失敗", "defaultRequirements": "逐項核對使用者要求與交付項目。凡聲稱已完成、已修正或測試通過，都要提供對應的實際驗證結果。缺少交付項目、能驗證卻未驗證、證據不足卻下結論，或只用「不保證」「不確定」含糊帶過時，判定不通過，並指出應補做的驗證或交付。確實無法驗證時，必須寫明未驗證的事項、具體阻礙和受影響的結論。"},
   chatSession: {
     welcome: '你想在 {project} 中完成什麼？',
     ordinaryTabShort: '普通',

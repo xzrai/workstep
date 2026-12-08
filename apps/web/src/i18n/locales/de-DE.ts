@@ -100,6 +100,16 @@ export const deDE: Messages = {
   },
   roundtable: {
     ...zhCN.roundtable,
+    reassignedMessage: "Gestoppt · Neuen Auftrag ansehen",
+    memberSeparator: ", ",
+    jobStatus: {
+      ready: "Startbereit",
+      waiting: "Wartet auf {members}",
+      running: "In Arbeit",
+      delivered: "Abgeliefert",
+      interrupted: "Unterbrochen",
+      blocked: "Vorarbeit blockiert · {members}",
+    },
     randomAvatar: "Zufällig",
     changeAvatar: "Avatar ändern",
     avatarShape: "Avatarform",
@@ -1926,9 +1936,10 @@ export const deDE: Messages = {
     restartImpactNoSteps: "Keine",
     shareButtonTitle: "Diese Aufgabe teilen",
   },
-  chatResponseReview: {"roundLabel": "Prüfrunde {round}", "engineRequired": "Wähle eine Engine aus", "roundsInvalid": "Gib eine ganze Zahl zwischen 0 und {max} ein", "title": "Automatische Prüfung", "short": "Prüfung", "enable": "Automatische Prüfung aktivieren", "requirements": "Prüfkriterien", "rounds": "Prüfversuche", "unlimited": "Unbegrenzt", "resultPassed": "Bestanden", "resultRejected": "Abgelehnt", "failed": "Prüfung fehlgeschlagen", "stopped": "Prüfung gestoppt", "running": "Prüfung läuft", "revising": "Überarbeitung läuft", "revisionFailed": "Überarbeitung fehlgeschlagen", "defaultRequirements": "Prüfe, ob die Antwort korrekt und vollständig ist und die Anforderungen des Nutzers erfüllt."},
+  chatResponseReview: {"roundLabel": "Prüfrunde {round}", "engineRequired": "Wähle eine Engine aus", "roundsInvalid": "Gib eine ganze Zahl zwischen 0 und {max} ein", "title": "Automatische Prüfung", "short": "Prüfung", "enable": "Automatische Prüfung aktivieren", "requirements": "Prüfkriterien", "rounds": "Prüfversuche", "unlimited": "Unbegrenzt", "resultPassed": "Bestanden", "resultRejected": "Abgelehnt", "failed": "Prüfung fehlgeschlagen", "stopped": "Prüfung gestoppt", "running": "Prüfung läuft", "revising": "Überarbeitung läuft", "revisionFailed": "Überarbeitung fehlgeschlagen", "defaultRequirements": "Prüfe jede Anforderung und jedes geforderte Ergebnis. Wer behauptet, eine Aufgabe sei abgeschlossen, ein Fehler sei behoben oder ein Test sei bestanden, muss konkrete Prüfergebnisse nennen. Lehne die Antwort ab, wenn ein Ergebnis fehlt, eine mögliche Prüfung ausgelassen wurde, eine Schlussfolgerung unbelegt ist oder vage Vorbehalte eine Prüfung ersetzen. Benenne die nötige Prüfung oder Lieferung. Ist eine Prüfung tatsächlich blockiert, muss die Antwort den ungeprüften Punkt, das konkrete Hindernis und die betroffene Schlussfolgerung nennen."},
   chatSession: {
     ...zhCN.chatSession,
+    systemPromptPlaceholder: "Füge den Systemprompt ein oder bearbeite ihn. Speichere ein leeres Feld, um den benutzerdefinierten Prompt zu löschen.",
     welcome: 'Was möchtest du in {project} erreichen?',
     title: "Unterhaltung",
     flowSection: "Workflows",
@@ -2741,7 +2752,7 @@ export const deDE: Messages = {
     ...zhCN.git,
     sessionWorktreeMenu: "Git menu",
     sessionWorktreeCreate: "Create Worktree",
-    sessionWorktreeCreated: "Created",
+    sessionWorktreeCreated: "WorkTree",
     sessionWorktreeBranch: "Branch name",
     sessionWorktreeBase: "Base branch",
     sessionWorktreeMergeTarget: "Merge into",
@@ -2749,6 +2760,7 @@ export const deDE: Messages = {
     sessionWorktreeMergeDelete: "Merge and delete",
     sessionWorktreeKeepBranch: "Delete without merging",
     sessionWorktreeDirty: "Resolve uncommitted Worktree changes before deleting.",
+    sessionWorktreeForceDelete: "Löschen erzwingen",
     sessionWorktreeForceWarning: "Force-delete {count} Worktrees and their local branches, discarding uncommitted changes and unmerged commits.",
     sessionWorktreeBound: "Has Worktree",
     sessionWorktreeDeleteFailed: "{count} conversations were not deleted.",
@@ -2860,6 +2872,7 @@ export const deDE: Messages = {
       "codex_sdk": "Codex",
       "deepseek_harness": "DeepSeek Harness",
       "antigravity": "Antigravity",
+      "grok_build": "Grok Build",
       "tau": "Tau"
     },
     "description": {
@@ -2876,6 +2889,7 @@ export const deDE: Messages = {
       "codex_sdk": "OpenAI offiziellen Codex SDK, Laufwerke Codex intern",
       "deepseek_harness": "DeepSeeks offizielles Harness SDK mit dem kompletten lokalen Codierungs-Agenten",
       "antigravity": "Verwendet Antigravity-Einloggen und Einstellungen mit Modellen, die Ihrem Konto zur Verfügung stehen",
+      "grok_build": "Verwendet die lokale Grok-Build-Anmeldung",
       "tau": "Hugging Face Tau Coding Agent; Installation Laufzeitabhängigkeiten manuell"
     },
     "defaultDescription": "WorkStep-Ausführungsmaschine",
@@ -2955,6 +2969,7 @@ export const deDE: Messages = {
     }
   },
   engineForm: {
+    providerUnavailable: 'Anbieter nicht verfügbar. Bitte neu wählen.',
     "saveFailed": "Speichern fehlgeschlagen",
     "saved": "Konfiguration gespeichert",
     "revealFailed": "Schlüssel konnte nicht gelesen werden",
@@ -3265,6 +3280,7 @@ export const deDE: Messages = {
       "settingsTabs": "Einstellungen des Gesprächsassistenten",
       "systemPrompt": "Globale Vorankündigung",
       "systemPromptHint": "Standardsystemaufforderung für alle Sitzungen; kann pro Sitzung überschrieben werden.",
+      reviewPrompt: "Standardprompt für die Prüfung",
       "quickButtons": "Schnelltasten",
       "quickButtonsHint": "Schnelltasten über dem Eingabefeld angezeigt. Displayinhalt unterstützt sicheres HTML.",
       "buttonEnabled": "Aktiviert",

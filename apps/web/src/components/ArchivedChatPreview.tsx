@@ -4,13 +4,15 @@ import { useI18n, localizeErrorDisplay } from '../i18n'
 import Button from './Button'
 import ChatMessageBubble from './ChatMessageBubble'
 import Spinner from './Spinner'
+import { getMessageHistoryPageSize, loadMessageHistoryPageSize } from '../stores/userSettingsStore'
 
 /** Reads backwards until the last user question is found, including across pages. */
 export async function loadArchivedExchange(projectId: string, sessionId: string, cancelled: () => boolean) {
   let messages: WorkflowGenHistoryMessage[] = []
   let offset = 0
-  const limit = 50
+  await loadMessageHistoryPageSize()
   while (!cancelled()) {
+    const limit = getMessageHistoryPageSize()
     const page = await chatSessionApi.get(sessionId, projectId, limit, offset)
     if (cancelled()) return []
     messages = [...page.messages, ...messages]

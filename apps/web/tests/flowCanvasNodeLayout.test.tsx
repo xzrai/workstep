@@ -183,3 +183,25 @@ test('right-click debugging opens the chosen step with its upstream sample field
     await window.happyDOM.close()
   }
 })
+
+test('read-only canvas skips workspace execution defaults until editing is enabled', async (t) => {
+  const window = installDom()
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const fetch = globalThis.fetch
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(String(input))
+    return fetch(input, init)
+  })
+  const render = (readOnly: boolean) => <I18nProvider><FlowCanvas readOnly={readOnly} onSave={() => {}} /></I18nProvider>
+  const defaultsRequests = () => requests.filter(path => path.includes('/engine/execution/config')).length
+  try {
+    await act(async () => root.render(render(true)))
+    assert.equal(defaultsRequests(), 0)
+    await act(async () => root.render(render(false)))
+    assert.equal(defaultsRequests(), 1)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

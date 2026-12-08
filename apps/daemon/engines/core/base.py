@@ -370,6 +370,7 @@ class BaseLLMEngine(ABC):
     """
 
     _binary_override: ClassVar[str | None] = None
+    use_native_test_model: bool = False
     PERMISSION_POLICY: ClassVar[EnginePermissionPolicy] = EnginePermissionPolicy()
     SKILL_POLICY: ClassVar[EngineSkillPolicy] = EngineSkillPolicy.UNSUPPORTED
     SUPPORTS_MANUAL_COMPACTION: ClassVar[bool] = True
@@ -614,7 +615,7 @@ class BaseLLMEngine(ABC):
     ) -> ProviderRuntimeConfig:
         """Resolve turn override before engine default and validate it."""
         provider = self._resolve_provider_config(provider_id)
-        if not model:
+        if not model and not self.use_native_test_model:
             model = self.provider_config_store().get_engine_default_model(self.ENGINE_ID) or None
         if provider is None:
             return self.build_native_runtime(model)
@@ -625,7 +626,7 @@ class BaseLLMEngine(ABC):
         protocol = self.pick_protocol(provider)
         return self.build_provider_runtime(provider, model, protocol)
 
-    def pin_provider_id(self, provider_id: str) -> None:
+    def pin_provider_id(self, provider_id: str | None) -> None:
         """Keep a single invocation on the endpoint selected before context assembly."""
         self._pinned_provider_id = provider_id
 
@@ -717,15 +718,21 @@ class BaseLLMEngine(ABC):
                 values["provider_id"] = config_store.get_engine_provider(self.ENGINE_ID)
         return values
 
+    def set_default_model(self, model: str) -> None:
+        """Persist the host default for adapters with or without native model storage."""
+        self.provider_config_store().set_engine_default_model(self.ENGINE_ID, model)
+
     def clear_provider_default_model(self) -> None:
         """Clear an engine model that is invalid for a newly bound provider."""
-        self.provider_config_store().set_engine_default_model(self.ENGINE_ID, "")
+        self.set_default_model("")
 
     async def save_full_config_values(
         self,
         values: dict[str, Any],
         clear: dict[str, bool] | None = None,
         confirmed: dict[str, bool] | None = None,
+        *,
+        default_model: str | None = None,
     ) -> None:
         own_provider_field = any(
             field.key == "provider_id" for field in self.config_schema()
@@ -743,7 +750,12 @@ class BaseLLMEngine(ABC):
                         self.ENGINE_ID
                     )
                 if provider_id:
-                    self.resolve_provider_runtime(provider_id=provider_id)
+                    if default_model:
+                        self.resolve_provider_runtime(provider_id=provider_id, model=default_model)
+                    elif default_model is None:
+                        self.resolve_provider_runtime(provider_id=provider_id)
+                    else:
+                        self._resolve_provider_config(provider_id)
             return previous_provider_id
 
         previous_provider_id = await asyncio.to_thread(prepare)
@@ -753,8 +765,10 @@ class BaseLLMEngine(ABC):
             config_store = self.provider_config_store()
             if self._supports_provider_selection() and not own_provider_field:
                 config_store.set_engine_provider(self.ENGINE_ID, provider_id)
-            if provider_id and provider_id != previous_provider_id:
-                default_model = config_store.get_engine_default_model(self.ENGINE_ID)
+            if default_model is not None:
+                self.set_default_model(default_model)
+            elif provider_id and provider_id != previous_provider_id:
+                saved_model = config_store.get_engine_default_model(self.ENGINE_ID)
                 provider = config_store.get_provider(provider_id) or {}
                 cached = (config_store.get_engine_models(f"{self.ENGINE_ID}:{provider_id}")
                           if provider.get("auth_kind") else config_store.get_provider_models(provider_id))
@@ -763,7 +777,7 @@ class BaseLLMEngine(ABC):
                     for item in cached.get("models", [])
                     if isinstance(item, dict)
                 }
-                if default_model and default_model not in model_ids:
+                if saved_model and saved_model not in model_ids:
                     self.clear_provider_default_model()
 
         await asyncio.to_thread(finish)

@@ -193,6 +193,8 @@ Android `MainActivity.java::rememberPage` 按 P2P 设备保存会话或任务详
 
 文件预览、任务产物预览、项目目录浏览及 Git 文件对比弹窗的标题路径共用 `components/CopyablePath.tsx`。移动端溢出路径复用 `MarqueeText` 自动滚动，减少动态效果时换行显示。点击复制完整路径并显示成功／失败状态，切换文件清除旧反馈。项目接入与目录设置共用的 `DirectoryBrowser` 在移动端换行显示当前目录。行为测试：`apps/web/tests/previewPathCopy.test.tsx`、`gitDiffDialog.test.tsx`、`directoryBrowser.test.tsx`。
 
+普通和圆桌会话在桌面端通过 `ConversationTitleActions` 打开目录，在移动端通过 `ConversationDirectoryDialog` 浏览目录。两处从 `ConversationFileContext` 读取会话绑定，存在 Worktree 时以该目录为起点，其余会话打开项目根目录。任务列表继续使用项目目录。系统目录由 `OpenLocationButton` 打开，成功时直接显示系统目录，失败时通过独立弹窗反馈。目录浏览通过 `ProjectDirectoryBrowserDialog` 及 `/api/fs/browse` 保留项目作用域，路径溢出时自动滚动。入口回归：`apps/web/tests/openLocationButton.test.tsx`、`mobileCanvasAssistant.test.mjs`。
+
 原型文件目录的打开入口始终渲染；`PrototypeFiles` 缺少全局项目缓存时复用 `projectStore.fetchProjects` 去重加载，原始目录优先取 `source_root`，旧响应由打开时原始入口与初始相对路径推导，独立数据目录不猜测物理路径。`PrototypeEditor.applyWork` 在轮询／编辑／撤销响应中保留初始入口 `path`，避免切换后丢失推导依据。无法确定目录时禁用入口并给出简短状态，不回退打开项目根目录。回归 `prototypeFiles.test.tsx`（缺缓存、旧响应、明确失败）、`prototypeEditor.test.tsx`（经过编辑后旧响应仍可打开）。
 
 原型文件浮窗 `PrototypeFiles` 复用 `ResizablePanel`，桌面端从文件树标题拖动、四边／四角缩放；公共面板的可选 `dragHandleSelector` 将嵌套拖柄限定在最近的面板，按钮与输入不触发移动。`GitDiffFileTree` 的可选 `headerActions`／`draggableHeader` 将「打开目录＋打开方式」与文件数、展开／收缩放在同一行，默认树调用行为不变。文件区独立滚动，缩放柄不再依赖浏览器原生 resize；窄屏使用自适应尺寸。回归 `prototypeFiles.test.tsx`、`resizablePanel.test.tsx`、`scripts/check-prototype-files-window.mjs`（真实 React 与鼠标拖动）。

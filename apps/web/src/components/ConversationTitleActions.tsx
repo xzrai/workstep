@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { Project } from '../api/client'
+import { useConversationDirectoryPath } from '../contexts/ConversationFileContext'
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
 import { useI18n } from '../i18n'
 import Button from './Button'
@@ -21,6 +22,7 @@ export default function ConversationTitleActions({ project, sessionId, creating,
   closeAction?: ReactNode
 }) {
   const { t } = useI18n()
+  const directoryPath = useConversationDirectoryPath(project)
   const { can, canOpenSettings } = useGatewayProjectPermissions(project.id)
   const [overflow, setOverflow] = useState(false)
   const secondary = <>
@@ -29,7 +31,7 @@ export default function ConversationTitleActions({ project, sessionId, creating,
       <Icon name="archive" /><span>{t('chatSession.viewArchive')}</span>
     </Button>}
     {can('file.read') && <div className="conversation-title-location"><OpenLocationButton activeProject={project} t={t}
-      buttonIcon={<Icon name="house" />} /></div>}
+      directoryPath={directoryPath} forceWebBrowser={!project.path} buttonIcon={<Icon name="house" />} /></div>}
     <ConversationWorktreeActions key={sessionId} project={project} sessionId={sessionId} />
     {canOpenSettings && <Button size="sm" aria-label={t('nav.settings')} onClick={() => { setOverflow(false); onSettings() }}>
       <Icon name="settings" /><span>{t('nav.settings')}</span>
