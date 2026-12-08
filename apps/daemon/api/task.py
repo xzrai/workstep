@@ -88,6 +88,7 @@ async def create_task(req: CreateTaskRequest, pid: str = Query(..., alias="proje
                 or default_engine
                 or DEFAULT_EXECUTION_ENGINE
             ),
+            execution_engine_override=req.execution_engine_override,
             start_step_key=req.start_step_key,
             review_overrides=req.review_overrides,
             workflow_id=req.workflow_id,

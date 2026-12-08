@@ -58,7 +58,7 @@ def prepare_execution_handoff(project, task, step, current: dict, target: dict,
         & Message.run_status.in_(["succeeded", "completed"])
     ).order_by(Message.sequence.desc()).first())
     source_engine = str((previous.engine if previous else None) or step.engine or "")
-    target_engine = resolve_execution_engine(target.get("engine"))
+    target_engine = resolve_execution_engine(target.get("engine"), fallback=task.execution_engine_override)
     old_provider = str((step.session_provider if step.session_provider is not None else
                         (current.get("config") or {}).get("provider_id")) or "").strip()
     new_provider = str((target.get("config") or {}).get("provider_id") or "").strip()

@@ -73,6 +73,112 @@ async def test_workflow_design_tools_save_real_flow_and_task_then_start(api_cont
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("engine", [None, "antigravity", "missing-engine", "disabled-engine", ""])
+async def test_cli_task_engine_fallback(api_context, monkeypatch, engine):
+    import main
+    from cli import build_parser, dispatch
+    from engines.core import registry
+    from models import StepRun
+    from services.config import config_store
+    from services.remote_access import ActorSnapshot, actor_context
+    from services.tool_registry import WorkstepClient
+
+    client, directory = api_context
+    project_dir = directory / "cli-engine-fallback"
+    project_dir.mkdir()
+    pid = (await client.post("/api/project/init", json={"path": str(project_dir)})).json()["id"]
+    canvas = {"nodes": [
+        {"id": 1, "type": "inherit", "title": "Inherit", "review": {"mode": "skip"}},
+        {"id": 2, "type": "explicit", "title": "Explicit", "engine": "claude", "review": {"mode": "skip"}},
+    ], "connections": []}
+    workflow = (await client.post(f"/api/workflow/create?project_id={pid}", json={
+        "name": "EngineFallback", "steps": canvas,
+    })).json()
+
+    monkeypatch.setattr(config_store, "get_execution_default_engine", lambda: "pydantic_ai")
+    monkeypatch.setattr(registry, "get_available_engines", lambda: [
+        {"id": "antigravity", "enabled": True},
+        {"id": "disabled-engine", "enabled": False},
+    ])
+    prompts = {key: [] for key in ("antigravity", "pydantic_ai", "claude")}
+    for key in prompts:
+        monkeypatch.setitem(ENGINE_REGISTRY, key, lambda key=key: ScriptedStepEngine(prompts[key]))
+
+    tools = WorkstepClient(base_url="http://test", transport=ASGITransport(app=main.app))
+    parser = build_parser()
+
+    async def call(action, *extra):
+        return await dispatch(parser.parse_args(["task", action, "--project", pid, *extra]), tools)
+
+    options = [] if engine is None else ["--engine", engine]
+    task = await call("create", "--workflow", workflow["id"], "--title", "Select engine",
+                      "--no-auto-start", *options)
+    errors = {
+        "missing-engine": "Unknown engine: missing-engine",
+        "disabled-engine": "Engine is disabled: disabled-engine",
+        "": "Engine ID cannot be empty",
+    }
+    if engine in errors:
+        assert task["error"] == errors[engine]
+        tasks = (await client.get(f"/api/task/list?project_id={pid}")).json()
+        assert tasks["tasks"] == []
+        return
+
+    assert task["execution_engine_override"] == engine
+    assert task["id"], task
+    with actor_context(ActorSnapshot("tester", "Tester", "device", "Test device", "local")):
+        run = await call("run", "--task", task["id"])
+    assert run.get("status") == "started", run
+    for _ in range(100):
+        current = await call("get", "--task", task["id"])
+        if current["status"] == "completed":
+            break
+        await asyncio.sleep(0.02)
+    assert current["status"] == "completed", current
+    recorded = await main.project_manager.run_db(pid, lambda _project: {
+        row.step_key: (row.engine, row.status)
+        for row in StepRun.select().where(StepRun.run == run["run_id"])
+    })
+    inherited = engine or "pydantic_ai"
+    assert recorded == {"inherit": (inherited, "succeeded"), "explicit": ("claude", "succeeded")}
+    assert {key for key, calls in prompts.items() if calls} == {inherited, "claude"}
+    saved = await client.get(f"/api/workflow/{workflow['id']}?project_id={pid}")
+    assert saved.json()["steps"] == canvas
+
+
+@pytest.mark.anyio
+async def test_cli_task_engine_catalog_keeps_health_responsive(api_context, monkeypatch):
+    from engines.core import registry
+
+    client, directory = api_context
+    project_dir = directory / "slow-engine-catalog"
+    project_dir.mkdir()
+    pid = (await client.post("/api/project/init", json={"path": str(project_dir)})).json()["id"]
+    await _create_test_workflow(client, pid)
+
+    entered = threading.Event()
+    release = threading.Event()
+    def scan():
+        entered.set()
+        assert release.wait(3)
+        return [{"id": "antigravity", "enabled": True}]
+
+    monkeypatch.setattr(registry, "get_available_engines", scan)
+    request = asyncio.create_task(client.post(f"/api/task/create?project_id={pid}", json={
+        "title": "Slow catalog", "execution_engine_override": "antigravity", "auto_start": False,
+    }))
+    try:
+        assert await asyncio.to_thread(entered.wait, 1)
+        health = await asyncio.wait_for(client.get("/api/health"), timeout=0.3)
+        assert health.status_code == 200
+        assert not request.done()
+    finally:
+        release.set()
+        response = await request
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("custom", [False, True])
 async def test_task_creation_review_selection_only_persists_actual_differences(api_context, custom):
     import main

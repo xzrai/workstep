@@ -35,7 +35,13 @@ uv run --no-sync --directory "$WORKSTEP_DAEMON_DIR" python -m cli task create \
   --json
 ```
 
-`--cwd` is optional and defaults to the project path.
+`--cwd` is optional and defaults to the project path. To supply a fallback engine
+for this task, add `--engine antigravity` to `task create`. Use an enabled ID from
+`engine list --json`. Execution uses the step's configured
+engine first, then the task's engine override, then the current default execution
+engine. The override is saved on the task and applies when it starts automatically
+or through `task run`. The workflow canvas is unchanged. The native
+`workstep_create_task` operation accepts the same ID in `execution_engine_override`.
 
 Add `--no-auto-start` to create without starting regardless of workflow defaults
 (native `workstep_create_task`: `auto_start=false`). A successful creation returns

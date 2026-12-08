@@ -407,6 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
     task_create.add_argument("--desc", dest="description", help="task description")
     task_create.add_argument("--workflow", dest="workflow_id", help="target workflow id")
     task_create.add_argument("--start-step", dest="start_step_key", help="workflow step key to start from")
+    task_create.add_argument("--engine", dest="execution_engine_override", help="engine ID for steps without an explicit engine")
     task_create.add_argument("--no-auto-start", action="store_true", help="create without starting, regardless of workflow defaults")
     add_json(task_create)
     task_run = task_sub.add_parser("run", help="start an existing task")
@@ -985,6 +986,8 @@ async def _dispatch(args: argparse.Namespace, client: WorkstepClient | None = No
                 arguments["workflow_id"] = args.workflow_id
             if args.start_step_key:
                 arguments["start_step_key"] = args.start_step_key
+            if args.execution_engine_override is not None:
+                arguments["execution_engine_override"] = args.execution_engine_override
             if args.no_auto_start:
                 arguments["auto_start"] = False
             return await client.call("workstep_create_task", arguments)

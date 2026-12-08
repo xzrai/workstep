@@ -50,7 +50,7 @@ def assemble_context(
     from services.task_workflow import WorkflowConflict
     workflow_error = None
     try:
-        workflow_data = resolve_task_workflow(project, task)
+        workflow_data = resolve_task_workflow(project, task, for_execution=True)
     except WorkflowConflict as exc:
         workflow_error = str(exc)
         workflow_data = {"steps": []}

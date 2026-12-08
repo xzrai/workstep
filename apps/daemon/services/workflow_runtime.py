@@ -1444,7 +1444,7 @@ class WorkflowRuntime:
         the next run instead of being frozen into the parent run's snapshot.
         """
         from services.task_workflow_config import resolve_task_workflow
-        return resolve_task_workflow(project, task)
+        return resolve_task_workflow(project, task, for_execution=True)
 
     async def get_step_execution_config(
         self, project_id: str, task_id: str, step_key: str,
