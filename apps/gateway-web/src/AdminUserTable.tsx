@@ -6,9 +6,12 @@ import { AdminSelectAll, loginUsername, useAdminSelection } from './AdminSelecti
 import { AdminBulkActionDialog } from './AdminBulkActionDialog'
 import type { BulkAction } from './AdminBulkActionDialog'
 import { AdminUserActionDialog } from './AdminUserActionDialog'
+import { AdminRowMenu } from './AdminRowMenu'
 import type { AdminUser } from './AdminUsersPage'
 
 const sources: Record<string,string> = {local:'自主注册',admin_created:'管理员创建',directory_sync:'组织同步',github: 'GitHub', google: 'Google', dingtalk:'钉钉',wecom:'企业微信',feishu:'飞书',lark:'Lark'}
+const bulkVerbs = { approve: '批准', enable: '启用', disable: '停用', delete: '删除', restore: '恢复', purge: '彻底删除' }
+type BulkKind = keyof typeof bulkVerbs
 export function AdminUserTable({users, csrf, loading, resetKey, onRefresh, canViewAudit = false, loginSort, onSortLogin}: {
  users: AdminUser[]; csrf: string; loading: boolean; resetKey: unknown; onRefresh: () => void; canViewAudit?: boolean; loginSort?: 'asc' | 'desc'; onSortLogin?: () => void
 }) {
@@ -20,21 +23,35 @@ export function AdminUserTable({users, csrf, loading, resetKey, onRefresh, canVi
  const [unlink, setUnlink] = useState<BulkAction|null>(null)
  const [notice, setNotice] = useState('')
  const chosen = users.filter(user=>selected.includes(user.id))
- function action(kind:'approve'|'enable'|'disable'|'delete'|'restore'|'purge', ids = selected) {
+ const blocked = loading || !chosen.length
+ const allowed: Record<BulkKind, boolean> = {
+  approve: !blocked && chosen.every(user => user.status === 'pending'),
+  enable: !blocked && chosen.every(user => user.status === 'disabled'),
+  disable: !blocked && chosen.every(user => user.status !== 'disabled' && user.status !== 'deleted'),
+  delete: !blocked && chosen.length <= 100 && chosen.every(user => user.status !== 'deleted'),
+  restore: !blocked && chosen.length <= 100 && chosen.every(user => user.status === 'deleted'),
+  purge: !blocked && chosen.length <= 100 && chosen.every(user => user.status === 'deleted'),
+ }
+ const kinds: BulkKind[] = ['approve', 'enable', 'disable', 'delete']
+ if (users.some(user => user.status === 'deleted')) kinds.push('restore', 'purge')
+ const availableKinds = kinds.filter(kind => allowed[kind])
+ function action(kind: BulkKind, ids = selected) {
   setNotice('')
-  const verb = {approve:'批准',enable:'启用',disable:'停用',delete:'删除',restore:'恢复',purge:'彻底删除'}[kind]
+  const verb = bulkVerbs[kind]
   setBulk({title:`批量${verb}用户`,label:`确认${verb}`,url:'/api/admin/users/bulk',
    body:{action:kind,user_ids:ids},password:['disable','delete','restore','purge'].includes(kind),
    message:`确认${verb}所选 ${ids.length} 位用户？${kind==='disable'?'这些用户的登录会话将立即失效。':kind==='delete'?'登录和现有会话将失效，历史记录保留，可在“已删除”列表恢复。':kind==='purge'?'账号及访问授权将永久删除，无法恢复。历史审计保留；同步不会重新创建该企业用户。':kind==='restore'?'恢复后为停用状态，请核对权限后再启用。':''}`})
  }
  return <>
-  <div className="gateway-bulk-toolbar" aria-label="用户批量操作"><span>已选 {selected.length} 位用户</span>
-   <button type="button" disabled={loading || !chosen.length || chosen.some(user=>user.status!=='pending')} onClick={()=>action('approve')}>批量批准</button>
-   <button type="button" disabled={loading || !chosen.length || chosen.some(user=>user.status!=='disabled')} onClick={()=>action('enable')}>批量启用</button>
-   <button type="button" disabled={loading || !chosen.length || chosen.some(user=>['disabled','deleted'].includes(user.status))} onClick={()=>action('disable')}>批量停用</button>
-   <button type="button" disabled={loading || !chosen.length || chosen.some(user=>user.status==='deleted') || chosen.length>100} onClick={()=>action('delete')}>批量删除</button>
-   {users.some(user=>user.status==='deleted') && <button type="button" disabled={loading || !chosen.length || chosen.some(user=>user.status!=='deleted') || chosen.length>100} onClick={()=>action('restore')}>批量恢复</button>}
-   {users.some(user=>user.status==='deleted') && <button type="button" disabled={loading || !chosen.length || chosen.some(user=>user.status!=='deleted') || chosen.length>100} onClick={()=>action('purge')}>批量彻底删除</button>}
+  <div className="gateway-bulk-toolbar gateway-user-bulk-toolbar" aria-label="用户批量操作"><span>已选 {selected.length} 位用户</span>
+   <div className="gateway-user-bulk-desktop">
+    {kinds.map(kind => <button key={kind} type="button" disabled={!allowed[kind]} onClick={() => action(kind)}>批量{bulkVerbs[kind]}</button>)}
+   </div>
+   {availableKinds.length > 0 && <div className="gateway-user-bulk-menu">
+    <AdminRowMenu label="批量操作" triggerLabel="批量操作">
+     {availableKinds.map(kind => <button key={kind} type="button" onClick={() => action(kind)}>批量{bulkVerbs[kind]}</button>)}
+    </AdminRowMenu>
+   </div>}
    {!!selected.length && <button type="button" onClick={()=>setSelected([])}>取消选择</button>}
   </div>
   {notice && <p role="status">{notice}</p>}

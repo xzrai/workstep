@@ -22,8 +22,14 @@ test('logout keeps failures retryable and clears the server session before navig
  }
  try {
   render(<MemoryRouter><Routes><Route path="/" element={<PortalHeader signedIn hasAdminAccess={false} />} /><Route path="/auth" element={<p>登录页面</p>} /></Routes></MemoryRouter>)
-  fireEvent.click(screen.getByRole('button', { name: '登出' }))
+  const menu = screen.getByRole('button', { name: '菜单' })
+  const panel = document.getElementById(menu.getAttribute('aria-controls')!)
+  const logout = screen.getByRole('button', { name: '登出' })
+  assert.equal(panel?.contains(logout), true)
+  fireEvent.click(menu)
+  fireEvent.click(logout)
   await screen.findByRole('alert')
+  assert.equal(menu.getAttribute('aria-expanded'), 'true')
   assert.equal(changes, 0)
   fireEvent.click(screen.getByRole('button', { name: '登出' }))
   await screen.findByText('登录页面')

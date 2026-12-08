@@ -20,6 +20,7 @@
 - [数字员工与记忆迭代架构图](digital-employee-architecture.html)（[可编辑源图](digital-employee-architecture.drawio)）— 方向草图；以项目作为员工，展示有容量上限的短记忆、历史检索、按需技能及验证后迭代的闭环，图中标明现有基础与规划能力。
 - [Git 合并预览与三栏冲突解决](git-merge-conflict-resolution.md) — 尚未实现；现有 Git 行为见 [开发指南](../docs/development.md#git-管理的现行边界)。
 - [移动端适配与验收](mobile-adaptation.md) — 已实现的适配及仍待完成的 Safari/Chrome 真机检查；现行尺寸规范见 [统一设计规范](../DESIGN.md)。
+- [Web 工作台与 Gateway 移动端改造](mobile-fit-web-gateway.md) — 移动网页问题、待实施的改造计划和前后截图验收清单。
 - [助手提示词传输与查看](assistant-prompt-transport.md) — 已接入各入口，保留适配器恢复、指令更新及输入持久化边界。
 - [会话分叉与跨引擎交接](session-forking.md) — 首版已实现，保留交接约束和任意历史消息分叉的后续范围。
 - [WebRTC P2P 远程操作协议适配](webrtc-p2p-remote.md) — 已实现；通用信令/STUN、纯直连强校验与 Daemon/Web DataChannel 协议桥接。

@@ -88,6 +88,19 @@
 .gateway-admin-shell :is(.gateway-row-actions,.gateway-device-actions) > :is(button,.gateway-action-link) { flex-shrink: 0; }
 .gateway-admin-shell .gateway-bulk-toolbar { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
 .gateway-admin-shell .gateway-bulk-toolbar > :is(span,button) { flex-shrink: 0; white-space: nowrap; }
+.gateway-user-bulk-desktop { display: contents; }
+.gateway-user-bulk-menu { display: none; }
+@media (max-width: 1023px) {
+ .gateway-admin-shell .gateway-user-bulk-toolbar {
+  flex-wrap: wrap;
+  overflow: visible;
+ }
+ .gateway-admin-shell .gateway-user-bulk-toolbar:not(:has(> .gateway-user-bulk-menu, > button)),
+ .gateway-user-bulk-desktop { display: none; }
+ .gateway-user-bulk-menu { display: block; }
+ .gateway-admin-shell .gateway-admin-page .gateway-user-bulk-toolbar > button,
+ .gateway-admin-shell .gateway-admin-page .gateway-user-bulk-menu > button { min-height: var(--mobile-control-menu); }
+}
 .gateway-admin-shell .gateway-share-management .gateway-admin-table { table-layout: auto; }
 
 .gateway-admin-shell .gateway-admin-toolbar > a { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: var(--gateway-admin-control-height); padding: 0 10px; border: 1px solid var(--gateway-admin-separator); border-radius: 8px; background: #fff; color: var(--gateway-admin-secondary); font-size: 13px; text-decoration: none; white-space: nowrap; }
