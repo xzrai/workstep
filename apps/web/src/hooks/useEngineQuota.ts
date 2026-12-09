@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, engineApi, type UnifiedQuotaResult } from '../api/client'
+import { engineApi, type UnifiedQuotaResult } from '../api/client'
 
 interface QuotaTarget {
   engineId?: string
@@ -34,7 +34,7 @@ export function useEngineQuota(projectId: string | undefined, engine: string, co
       })
     } catch (failure) {
       if (requestId.current === id) {
-        if (failure instanceof ApiError && failure.status === 409) setSnapshot(null)
+        setSnapshot(null)
         setError(true)
       }
     } finally {

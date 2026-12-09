@@ -50,7 +50,20 @@ def _quota_login_key(engine_id):
 
 @router.get('/{engine_id}/quota/login', dependencies=[Depends(require_local_device)])
 async def quota_login_status(engine_id: str):
-    return response(await login_manager.poll(_quota_login_key(engine_id)))
+    state = await login_manager.poll(_quota_login_key(engine_id))
+    if state and state['phase'] in ('starting', 'waiting_code', 'waiting_browser', 'submitting'):
+        return response(state)
+    engine = await asyncio.to_thread(create_engine, engine_id)
+    if engine is not None and engine.SUPPORTS_QUOTA_LOGIN:
+        try:
+            session = await asyncio.to_thread(engine.create_quota_login_session)
+            authenticated = await asyncio.to_thread(session.is_authenticated)
+        except Exception:
+            raise HTTPException(503, 'Quota login status unavailable') from None
+        if authenticated is not None:
+            state = {**(state or {'id': '', 'phase': 'idle', 'authorization_url': None, 'error': None}),
+                     'authenticated': authenticated}
+    return response(state)
 
 
 @router.post('/{engine_id}/quota/login', dependencies=[Depends(require_local_device)])
@@ -95,8 +108,12 @@ async def login_status(engine_id: str, provider_id: str = ""):
     return response(state)
 
 
+class LoginStartRequest(BaseModel):
+    method_id: str | None = Field(default=None, max_length=100)
+
+
 @router.post('/{engine_id}/login')
-async def start_login(engine_id: str, provider_id: str = ""):
+async def start_login(engine_id: str, provider_id: str = "", req: LoginStartRequest | None = None):
     require_catalog_project('')
     engine, provider = await asyncio.to_thread(_login_target, engine_id, provider_id)
     if engine is None:
@@ -104,7 +121,8 @@ async def start_login(engine_id: str, provider_id: str = ""):
     if not engine.SUPPORTS_LOGIN and provider is None:
         raise HTTPException(400, 'This engine does not support interactive login')
     try:
-        return response(await login_manager.start(_session_key(engine_id, provider_id, provider), engine, provider))
+        key = _session_key(engine_id, provider_id, provider)
+        return response(await login_manager.start(key, engine, provider, method_id=req.method_id if req else None))
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 

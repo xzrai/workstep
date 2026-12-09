@@ -46,7 +46,7 @@ class EngineLoginManager:
                     session = self.sessions.pop(key)
                     await session.cancel()
 
-    async def start(self, engine_id, engine, provider=None, *, quota=False):
+    async def start(self, engine_id, engine, provider=None, *, quota=False, method_id=None):
         async with self._lock:
             old = self.sessions.get(engine_id)
             if old and old.state.active:
@@ -63,6 +63,10 @@ class EngineLoginManager:
                 raise ValueError('This engine does not support interactive login')
             args = (provider,) if provider is not None else ()
             session = await asyncio.to_thread(create, *args)
+            if method_id is not None:
+                select = getattr(session, 'select_method', None)
+                if select is not None:
+                    await asyncio.to_thread(select, method_id)
             self.sessions[engine_id] = session
             try:
                 await session.start()

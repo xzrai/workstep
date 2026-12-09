@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "837312df983c50a32627a253c1aa22516c2e60d2f12258a21413599620cd8824",
+  "revision": "6a81479404e0a88fcb567bbc3aa69a116d6a0da0cec42552fe384a54dbea7eae",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -282,6 +282,7 @@
     "roundtable.issueChanged": "议题已变更，未发送",
     "roundtable.me": "我",
     "roundtable.placeholder": "发送消息，输入 @ 点名",
+    "engineLogin.methodLabel": "登录方式",
     "engineLogin.quotaStart": "登录积分账号",
     "engineLogin.quotaBrowserUnavailable": "请先安装本机浏览器组件",
     "engineLogin.quotaLocalRequired": "请在安装引擎的电脑上打开 WorkStep 登录积分账号",
@@ -3495,7 +3496,6 @@
     "chatInput.quotaAll": "全部",
     "chatInput.quotaDefault": "默认额度",
     "chatInput.quotaUnavailable": "暂时无法查询",
-    "chatInput.quotaLastKnown": "显示上次成功查询的额度",
     "chatInput.quotaLogin": "请先登录",
     "chatInput.quotaTimeout": "额度查询超时，可重试",
     "chatInput.quotaCommandFailed": "额度查询命令执行失败",

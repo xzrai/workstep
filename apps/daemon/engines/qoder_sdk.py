@@ -250,6 +250,7 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
                 label="工具白名单",
                 type="textarea",
                 placeholder="如 Read, Write, Edit, Glob, Grep, Bash",
+                affects_connection=False,
                 help="逗号分隔；白名单内工具自动授权，留空使用 SDK 默认。",
             ),
             EngineConfigField(
@@ -257,6 +258,7 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
                 label="最大轮数",
                 type="number",
                 placeholder="留空为 SDK 默认",
+                affects_connection=False,
                 help="Agent 最多执行的工具调用轮数。",
             ),
             EngineConfigField(
@@ -264,6 +266,7 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
                 label="流式输出",
                 type="checkbox",
                 default=True,
+                affects_connection=False,
                 help="开启后实时推送文本/思考增量（打字机效果）。",
             ),
         ]

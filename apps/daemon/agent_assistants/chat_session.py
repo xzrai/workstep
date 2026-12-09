@@ -1081,7 +1081,19 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                     engine,
                 )
                 if (row.provider_id or "") != switched_provider:
-                    if row.session_provider is not None or row.engine_session_id or row.engine_state_json:
+                    succeeded = ChatMessage.select().where(
+                        ChatMessage.session == row,
+                        ChatMessage.role == "assistant",
+                        ChatMessage.status.in_(["succeeded", "completed"]),
+                    )
+                    if row.context_reset_at:
+                        succeeded = succeeded.where(ChatMessage.created_at >= row.context_reset_at)
+                    if (
+                        row.session_provider is not None
+                        or row.engine_session_id
+                        or row.engine_state_json
+                        or succeeded.exists()
+                    ):
                         raise ValueError(PROVIDER_HANDOFF_REQUIRED)
                     ChatSession.update(
                         provider_id=switched_provider or None,

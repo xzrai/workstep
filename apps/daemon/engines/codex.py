@@ -80,6 +80,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
         plan_overrides={'sandbox_mode': 'read-only'},
         consent_key='approval_policy',
         consent_values={'full-auto': None, 'never': False},
+        full_access={'sandbox_mode': 'danger-full-access'},
     )
     supports_mcp = True
     RUNTIME_PACKAGE = RuntimePackage('@openai/codex', 'npm')
@@ -283,6 +284,7 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
                     for level in CODEX_REASONING_EFFORTS
                 ),
                 placeholder="默认不覆盖",
+                affects_connection=False,
                 help="等价于 config.toml 的 model_reasoning_effort。",
             ),
             EngineConfigField(

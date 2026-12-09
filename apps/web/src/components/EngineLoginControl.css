@@ -18,6 +18,8 @@
   flex-wrap: wrap;
 }
 .engine-login-status { color: var(--text-secondary); }
+.engine-login-method-select { max-width: 200px; }
+.engine-login-account { color: var(--text-secondary); overflow-wrap: anywhere; }
 .engine-login-form {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

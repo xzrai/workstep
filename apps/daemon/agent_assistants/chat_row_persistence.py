@@ -89,6 +89,20 @@ class ChatRowPersistence(PersistenceAdapter):
         handoff = _load_json(row.fork_context_json, None)
         if isinstance(handoff, dict) and not handoff.get("consumed"):
             session.extra["pending_handoff"] = handoff
+        explicit_provider = (row.provider_id or "").strip()
+        if (
+            session.session_provider is None
+            and session.resolved_session_id is None
+            and session.engine_state is None
+            and "pending_handoff" not in session.extra
+            and explicit_provider
+            and any(
+                item.get("role") == "assistant"
+                and item.get("status") in {"succeeded", "completed"}
+                for item in session.messages
+            )
+        ):
+            session.session_provider = explicit_provider
         session.engine = row.engine or session.engine
         if row.model is not None:
             session.model = row.model

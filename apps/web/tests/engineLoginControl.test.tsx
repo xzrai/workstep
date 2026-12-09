@@ -31,6 +31,28 @@ test('restricted quota login explains where to sign in and leaves native login a
   }
 })
 
+test('quota login offers re-login once the account is authenticated', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = engineApi.quotaLoginStatus
+  engineApi.quotaLoginStatus = async () => ({
+    id: 'credits', phase: 'idle', authenticated: true, authorization_url: null, error: null,
+  })
+  try {
+    await act(async () => root.render(<I18nProvider>
+      <EngineLoginControl engineId="codebuddy" quota active onAuthenticated={() => {}} />
+    </I18nProvider>))
+    assert.equal(container.querySelector('button')?.textContent, '重新登录')
+  } finally {
+    engineApi.quotaLoginStatus = original
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
 test('separate quota sign-in uses the quota session from settings', async () => {
   const { window } = installDomEnvironment()
   useLocaleStore.getState().setLocale('zh-CN')
@@ -62,6 +84,46 @@ test('separate quota sign-in uses the quota session from settings', async () => 
   } finally {
     Object.assign(engineApi, original)
     await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('native login lists selectable methods, passes the chosen one and shows the account', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const original = { loginStatus: engineApi.loginStatus, startLogin: engineApi.startLogin }
+  const calls: (string | undefined)[][] = []
+  let state: EngineLoginState = {
+    id: 'native', phase: 'idle', authenticated: false, authorization_url: null, error: null,
+    methods: [
+      { id: 'external', name: 'Google / GitHub' },
+      { id: 'internal', name: '微信' },
+    ],
+  }
+  engineApi.loginStatus = async () => state
+  engineApi.startLogin = async (engine, provider, methodId) => {
+    calls.push([engine, provider, methodId])
+    return state = { ...state, phase: 'succeeded', authenticated: true, account_name: 'tester' }
+  }
+  try {
+    await act(async () => root.render(<I18nProvider><EngineLoginControl engineId="codebuddy" active onAuthenticated={() => {}} /></I18nProvider>))
+    const select = container.querySelector<HTMLSelectElement>('select')!
+    assert.deepEqual([...select.options].map(option => option.textContent), ['Google / GitHub', '微信'])
+    await act(async () => {
+      select.value = 'internal'
+      select.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+    const loginButton = [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '登录')!
+    await act(async () => loginButton.click())
+    assert.deepEqual(calls, [['codebuddy', undefined, 'internal']])
+    assert.equal(container.querySelector('.engine-login-account')?.textContent, 'tester')
+    assert.equal([...container.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === '重新登录'), true)
+  } finally {
+    Object.assign(engineApi, original)
+    await act(async () => root.unmount())
+    container.remove()
     await window.happyDOM.close()
   }
 })

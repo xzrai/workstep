@@ -67,7 +67,7 @@
 .engine-settings-compatible-badge { background: var(--accent-light); color: var(--accent); }
 .engine-settings-mode-badge { background: var(--surface); color: var(--muted); text-transform: uppercase; }
 .engine-settings-card-description { color: var(--muted); font-size: calc(11px * var(--font-scale)); overflow-wrap: anywhere; }
-.engine-settings-test-result { margin-top: 7px; font-size: calc(11px * var(--font-scale)); color: var(--danger); }
+.engine-settings-test-result { margin-top: 7px; font-size: calc(11px * var(--font-scale)); color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
 .engine-settings-test-result[data-success="true"] { color: var(--success); }
 .engine-settings-test-button.btn { min-width: 62px; height: 30px; justify-content: center; }
 .engine-settings-status { min-width: 60px; text-align: center; padding: 3px 8px; border-radius: 999px; font-size: calc(11px * var(--font-scale)); font-weight: 600; color: var(--meta); background: var(--surface); }

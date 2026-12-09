@@ -1,0 +1,16 @@
+.chat-message-error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.linkified-text-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.linkified-text-link:hover {
+  color: var(--accent-hover);
+}

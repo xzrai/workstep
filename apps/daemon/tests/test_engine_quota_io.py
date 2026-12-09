@@ -83,7 +83,7 @@ async def test_slow_codex_construction_does_not_block_event_loop(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_quota_subprocess_output_is_bounded_and_reaped(monkeypatch, tmp_path):
-    import engines.core.antigravity_quota as native
+    import engines.antigravity_quota as native
     from engines.core.quota import QuotaUnavailable
     original = asyncio.create_subprocess_exec
     processes, parsed = [], []
@@ -93,7 +93,7 @@ async def test_quota_subprocess_output_is_bounded_and_reaped(monkeypatch, tmp_pa
         processes.append(process)
         return process
     monkeypatch.setattr(asyncio, 'create_subprocess_exec', start)
-    monkeypatch.setattr(native, 'parse_quota', lambda value: parsed.append(len(value)))
+    monkeypatch.setattr(native, 'parse_account_quota', lambda value: parsed.append(len(value)))
     with pytest.raises(QuotaUnavailable, match='invalid_report'):
         await native.read_quota('agy', str(tmp_path), .5)
     assert parsed == []

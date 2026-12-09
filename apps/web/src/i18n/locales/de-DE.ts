@@ -3713,6 +3713,7 @@ export const deDE: Messages = {
 
 
   engineLogin: {
+    methodLabel: 'Anmeldemethode',
     quotaStart: 'Für Guthaben anmelden', quotaBrowserUnavailable: 'Zuerst die lokalen Browserkomponenten installieren',
     quotaLocalRequired: 'Öffnen Sie WorkStep auf dem Computer, auf dem die Engine installiert ist, um sich für das Guthaben anzumelden.',
     "waitingBrowser": "Warten auf Browser-Zulassung",

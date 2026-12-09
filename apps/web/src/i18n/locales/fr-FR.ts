@@ -3713,6 +3713,7 @@ export const frFR: Messages = {
 
 
   engineLogin: {
+    methodLabel: 'Méthode de connexion',
     quotaStart: 'Se connecter pour les crédits', quotaBrowserUnavailable: 'Installez d’abord les composants du navigateur local',
     quotaLocalRequired: 'Ouvrez WorkStep sur l’ordinateur où le moteur est installé pour vous connecter à votre compte de crédits.',
     "waitingBrowser": "En attente de l'autorisation du navigateur",

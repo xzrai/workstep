@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Awaitable, Callable
 
 from engines.core.agui import AGUIContext, to_agui_events
-from engines.core.events import InternalEvent, is_commentary
+from engines.core.events import InternalEvent, is_commentary, reported_model
 from engines.core.registry import (
     COORDINATOR_FALLBACK_ORDER,
     create_engine,
@@ -867,6 +867,13 @@ class CoordinatorModule:
                             await self._publish_message_event(project_id, task_id, assistant, "message_started", {"prompt": view}, live_event_sequence)
                             live_event_sequence += 1
                             return
+                        if event_model := reported_model(event.type, event.data):
+                            assistant.model = event_model
+                            await self._run_db(
+                                project_id,
+                                lambda m=event_model: Message.update(model=m)
+                                .where(Message.id == assistant.id).execute(),
+                            )
                         event_dict = event.to_dict()
                         journaled_events.append(event_dict)
                         await self._event_journal.arecord(

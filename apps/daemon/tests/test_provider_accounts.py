@@ -90,6 +90,21 @@ async def test_named_quota_shared_between_engine_and_all_views(tmp_path, monkeyp
     assert queried.count('prov_work') == 3
 
 
+@pytest.mark.parametrize(('version', 'supported'), [
+    ('1.5.21', False), ('1.5.22', True), ('1.5.25', True), ('1.5.26', False),
+    ('1.5.27', True), ('1.5.28', False), ('1.5.27-beta.1', False),
+])
+def test_antigravity_offers_login_only_for_verified_file_storage(monkeypatch, tmp_path, version, supported):
+    from engines import antigravity_account
+    from engines.antigravity import AntigravityEngine
+
+    binary = tmp_path / 'agy'
+    binary.touch()
+    monkeypatch.setattr(antigravity_account, 'binary_version', lambda _: version)
+    monkeypatch.setattr(AntigravityEngine, 'resolve_binary', staticmethod(lambda: str(binary)))
+    assert bool(AntigravityEngine.available_provider_auth()) is supported
+
+
 def test_antigravity_names_get_distinct_profiles_and_global_credentials_are_removed(tmp_path, monkeypatch):
     from engines import antigravity_account
     from engines.core.quota import QuotaAuthenticationRequired
@@ -111,6 +126,39 @@ def test_antigravity_names_get_distinct_profiles_and_global_credentials_are_remo
     assert runtime.env['AGY_CLI_FORCE_FILE_TOKEN_STORAGE'] == '1'
     with pytest.raises(QuotaAuthenticationRequired):
         antigravity_account.account_runtime('agy', personal)
+
+
+@pytest.mark.asyncio
+async def test_antigravity_quota_uses_the_named_provider_profile(tmp_path, monkeypatch):
+    from engines import antigravity_account
+    from engines.antigravity import AntigravityEngine
+    from engines import antigravity_quota
+    from engines.core.quota import query_quota
+
+    binary = tmp_path / 'agy'
+    binary.touch()
+    monkeypatch.setattr(AntigravityEngine, 'resolve_binary', staticmethod(lambda: str(binary)))
+    monkeypatch.setattr(antigravity_account, 'binary_version', lambda _: '1.5.27')
+    monkeypatch.setattr(provider_accounts, 'CONFIG_DIR', tmp_path)
+    monkeypatch.setenv('GOOGLE_API_KEY', 'host-key')
+    provider = {'id': 'prov_work', 'auth_kind': 'antigravity-login'}
+    runtime = antigravity_account.account_runtime(str(binary), provider, require_login=False)
+    gemini_home = Path(runtime.env['GEMINI_HOME'])
+    token = gemini_home / 'antigravity-cli' / 'antigravity-oauth-token'
+    token.parent.mkdir(parents=True)
+    token.touch()
+    calls = []
+
+    async def run_usage(binary_path, args, cwd, env):
+        calls.append((binary_path, args, cwd, env['GEMINI_HOME'], env.get('GOOGLE_API_KEY')))
+        return 0, ('{"status":"SUCCESS","command":{"name":"usage","data":{"groups":['
+                   '{"name":"Gemini","buckets":[{"window":"weekly","remaining_fraction":0.75}]}]}}}'), ''
+
+    monkeypatch.setattr(antigravity_quota, '_run_usage', run_usage)
+    result = await query_quota(AntigravityEngine(), '', provider=provider)
+    assert result['status'] == 'ok'
+    assert result['quota']['primary']['remaining_percent'] == 75
+    assert calls == [(str(binary), ('usage', '--json'), str(gemini_home.parent), str(gemini_home), None)]
 
 
 @pytest.mark.asyncio
@@ -252,3 +300,141 @@ print(json.dumps({'ok': True, 'status': 'success'}))
         assert result[-1].data['status'] == 'done'
     for name in providers:
         assert (tmp_path / 'provider-homes' / 'openclaw' / name / 'ran').is_file()
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_provider_accounts_isolate_login_quota_models_and_execution(tmp_path, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    import httpx
+
+    from engines import codebuddy_quota
+    from engines.codebuddy import CodeBuddyEngine
+    from engines.core.quota import query_quota
+
+    monkeypatch.setattr(provider_accounts, 'CONFIG_DIR', tmp_path)
+    monkeypatch.setattr(codebuddy_quota, 'CONFIG_DIR', tmp_path)
+    monkeypatch.setenv('CODEBUDDY_AUTH_TOKEN', 'host-token')
+    monkeypatch.setenv('CODEBUDDY_API_KEY', 'host-key')
+
+    methods = provider_accounts.available_auth_methods(CodeBuddyEngine)
+    assert len(methods) == 1
+    assert methods[0].kind == 'codebuddy-workbuddy'
+    assert methods[0].credential == 'login'
+    assert methods[0].quota is True
+
+    work = {'id': 'prov_work', 'auth_kind': 'codebuddy-workbuddy', 'name': 'Work'}
+    personal = {'id': 'prov_personal', 'auth_kind': 'codebuddy-workbuddy', 'name': 'Personal'}
+    assert CodeBuddyEngine.supports_provider(work)
+    assert not PydanticAIEngine.supports_provider(work)
+
+    # 默认单账号存在凭据时，未登录的具名供应商绝不能静默回退到默认凭据。
+    codebuddy_quota._save_credentials({'access': 'default-token', 'uid': 'default-uid'})
+    engine = CodeBuddyEngine()
+    assert engine.create_quota_login_session().is_authenticated() is True
+    assert engine.create_login_session(work).is_authenticated() is False
+    assert engine.create_login_session(personal).is_authenticated() is False
+
+    unauth_quota = await query_quota(engine, str(tmp_path), provider=work)
+    assert unauth_quota['status'] == 'unauthenticated'
+
+    # 分别为两个具名账号写入隔离凭据，互不覆盖且与默认账号隔离。
+    codebuddy_quota._save_credentials({'access': 'work-token', 'uid': 'work-uid'}, provider_id='prov_work')
+    codebuddy_quota._save_credentials({'access': 'personal-token', 'uid': 'personal-uid'}, provider_id='prov_personal')
+    assert (tmp_path / 'provider-homes' / 'codebuddy' / 'prov_work' / 'credentials.json').is_file()
+    assert (tmp_path / 'provider-homes' / 'codebuddy' / 'prov_personal' / 'credentials.json').is_file()
+    assert engine.create_login_session(work).is_authenticated() is True
+    assert engine.create_login_session(personal).is_authenticated() is True
+
+    # 并发查询两个具名账号额度，确认各自携带独立 token 和 uid。
+    seen_quota_headers = []
+
+    def handler(request):
+        seen_quota_headers.append((request.headers.get('Authorization'), request.headers.get('X-User-Id')))
+        balance = '12.50' if request.headers.get('X-User-Id') == 'work-uid' else '99.00'
+        return httpx.Response(200, json={
+            'code': 0,
+            'data': {'Packages': [{'CycleRemainCapacity': balance}]},
+        })
+
+    monkeypatch.setattr(codebuddy_quota, '_client', lambda: httpx.AsyncClient(
+        base_url=codebuddy_quota._ORIGIN, transport=httpx.MockTransport(handler),
+    ))
+    q_work, q_personal = await asyncio.gather(
+        query_quota(CodeBuddyEngine(), str(tmp_path), provider=work),
+        query_quota(CodeBuddyEngine(), str(tmp_path), provider=personal),
+    )
+    assert q_work['status'] == 'ok' and q_work['quota']['credits']['balance'] == '12.50'
+    assert q_personal['status'] == 'ok' and q_personal['quota']['credits']['balance'] == '99.00'
+    assert set(seen_quota_headers) == {('Bearer work-token', 'work-uid'), ('Bearer personal-token', 'personal-uid')}
+
+    # 执行路径：不同具名账号注入独立子进程环境；未登录具名账号直接报错不回退。
+    providers = {
+        'prov_work': work,
+        'prov_personal': personal,
+        'prov_empty': {'id': 'prov_empty', 'auth_kind': 'codebuddy-workbuddy', 'name': 'Empty'},
+    }
+    monkeypatch.setattr(CodeBuddyEngine, 'provider_config_store', classmethod(lambda cls: SimpleNamespace(
+        get_provider=providers.get, get_engine_provider=lambda _: '', get_engine_default_model=lambda _: '',
+    )))
+    monkeypatch.setattr(CodeBuddyEngine, 'get_command', lambda self: ['codebuddy', '--acp'])
+
+    captured_envs = []
+
+    @asynccontextmanager
+    async def fake_pool(eng, handler_obj, cmd, *, cwd, env, session_id, settings):
+        captured_envs.append((dict(env), settings))
+
+        class FakeClient:
+            async def initialize(self, **kwargs):
+                return SimpleNamespace(protocol_version=1)
+
+            async def new_session(self, **kwargs):
+                return SimpleNamespace(
+                    session_id='sess-1',
+                    config_options=[SimpleNamespace(
+                        id='model', current_value='hy4std',
+                        options=[SimpleNamespace(value='hy4std', name='Hy4', description='x0.29')],
+                    )],
+                )
+
+            async def set_config_option(self, **kwargs):
+                return SimpleNamespace()
+
+            async def prompt(self, **kwargs):
+                return SimpleNamespace(stop_reason='end_turn')
+
+        yield FakeClient(), SimpleNamespace()
+
+    monkeypatch.setattr('engines.core.acp_reuse.pooled_acp_process', fake_pool)
+    monkeypatch.setattr('engines.codebuddy.pooled_acp_process', fake_pool)
+
+    # 未登录具名账号执行必须报错
+    empty_events = [event async for event in CodeBuddyEngine().spawn(
+        'hi', str(tmp_path), config_overrides={'provider_id': 'prov_empty'},
+    )]
+    assert any(event.type == 'error' for event in empty_events)
+    assert captured_envs == []
+
+    # 两个已登录具名账号各自携带独立 token / X-User-Id，且不泄漏宿主机 CODEBUDDY_API_KEY
+    for provider_id, expected_token, expected_uid in [
+        ('prov_work', 'work-token', 'work-uid'),
+        ('prov_personal', 'personal-token', 'personal-uid'),
+    ]:
+        events = [event async for event in CodeBuddyEngine().spawn(
+            'hi', str(tmp_path), config_overrides={'provider_id': provider_id},
+        )]
+        assert events[-1].type == 'status' and events[-1].data['status'] == 'done'
+        env, _ = captured_envs[-1]
+        assert env['CODEBUDDY_AUTH_TOKEN'] == expected_token
+        assert env['CODEBUDDY_API_KEY'] == ''
+        assert f'X-User-Id: {expected_uid}' in env['CODEBUDDY_CUSTOM_HEADERS']
+
+    # 模型探测也按具名账号隔离环境
+    models = await CodeBuddyEngine().list_models(str(tmp_path), provider=work)
+    assert [m.id for m in models] == ['hy4std']
+    probe_env, probe_settings = captured_envs[-1]
+    assert probe_env['CODEBUDDY_AUTH_TOKEN'] == 'work-token'
+    assert 'prov_work' in probe_settings

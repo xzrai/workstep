@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useNavigate } from 'react-router-dom'
 import {
   engineApi,
+  ensureNativeEngineModels,
+  invalidateEngineModels,
   providerApi,
   fsApi,
   taskApi,
@@ -272,6 +274,11 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
       setTested(false)
       const config = local ? values : {provider_id: existing?.id || providerId}
       await verifyQuickStartEngine(engineApi, engine, config, local ? '' : model, t)
+      const effectiveProvider = (config.provider_id || engine.config?.values.provider_id || '').trim()
+      if (local && !effectiveProvider) {
+        const nativeProvider = Boolean(engine.config?.fields.some((field) => field.key === 'provider_id'))
+        void ensureNativeEngineModels(engine.id, nativeProvider)
+      }
       setTested(true)
       go(2)
     })
@@ -579,7 +586,10 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
                                 key={engine.id}
                                 engineId={engine.id}
                                 active={!busy}
-                                onAuthenticated={() => setError('')}
+                                onAuthenticated={() => {
+                                  invalidateEngineModels(engine.id)
+                                  setError('')
+                                }}
                               />
                             </dd>
                           </div>

@@ -249,6 +249,7 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
                 label="最大轮数",
                 type="number",
                 placeholder="如 20，留空为 SDK 默认",
+                affects_connection=False,
                 help="Agent 最多执行的工具调用轮数。",
             ),
             EngineConfigField(

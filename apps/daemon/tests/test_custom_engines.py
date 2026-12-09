@@ -803,3 +803,89 @@ class FixtureLogin(EngineLoginSession):
     assert (await query_quota(cls(), source, provider=first))['quota']['credits']['balance'] == '12'
     assert (await query_quota(cls(), source, provider=second))['quota']['credits']['balance'] == '34'
     assert (await cls().list_models(source, provider=first))[0].id == 'test-model'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode,expected", [
+    ("ok", True),
+    ("delivered_after_reply", False),
+    ("stopped_after_insert", False),
+    ("error_status", False),
+    ("missing_live_messages", False),
+])
+async def test_worker_validation_enforces_live_message_delivery_order_and_completion(
+    custom_environment, mode, expected,
+):
+    from services.custom_engines import custom_engine_manager as manager
+
+    if mode == "ok":
+        body = '''        yield InternalEvent("status", {"status": "running"})
+        yield agent_message_chunk("WORKSTEP_ENGINE_OK")
+        queue = kwargs.get("live_message_queue")
+        if queue is not None and not queue.empty():
+            msg_id, text = queue.get_nowait()
+            yield InternalEvent("live_message", {"message_id": msg_id, "status": "delivered", "detail": ""})
+            yield agent_message_chunk("FOLLOWUP:" + text)
+        yield InternalEvent("status", {"status": "done"})'''
+    elif mode == "delivered_after_reply":
+        body = '''        yield InternalEvent("status", {"status": "running"})
+        yield agent_message_chunk("WORKSTEP_ENGINE_OK")
+        queue = kwargs.get("live_message_queue")
+        if queue is not None and not queue.empty():
+            msg_id, text = queue.get_nowait()
+            yield agent_message_chunk("FOLLOWUP:" + text)
+            yield InternalEvent("live_message", {"message_id": msg_id, "status": "delivered", "detail": ""})
+        yield InternalEvent("status", {"status": "done"})'''
+    elif mode == "stopped_after_insert":
+        body = '''        yield InternalEvent("status", {"status": "running"})
+        yield agent_message_chunk("WORKSTEP_ENGINE_OK")
+        queue = kwargs.get("live_message_queue")
+        if queue is not None and not queue.empty():
+            msg_id, _ = queue.get_nowait()
+            yield InternalEvent("live_message", {"message_id": msg_id, "status": "delivered", "detail": ""})
+            yield InternalEvent("status", {"status": "stopped"})
+            return
+        yield InternalEvent("status", {"status": "done"})'''
+    elif mode == "error_status":
+        body = '''        yield InternalEvent("status", {"status": "running"})
+        yield agent_message_chunk("WORKSTEP_ENGINE_OK")
+        queue = kwargs.get("live_message_queue")
+        if queue is not None and not queue.empty():
+            msg_id, text = queue.get_nowait()
+            yield InternalEvent("live_message", {"message_id": msg_id, "status": "error", "detail": "failed"})
+            yield agent_message_chunk("FOLLOWUP:" + text)
+        yield InternalEvent("status", {"status": "done"})'''
+    else:
+        body = '''        yield InternalEvent("status", {"status": "running"})
+        yield agent_message_chunk("WORKSTEP_ENGINE_OK")
+        yield InternalEvent("live_message", {"message_id": "fake", "status": "delivered", "detail": ""})
+        yield agent_message_chunk("AFTER")
+        yield InternalEvent("status", {"status": "done"})'''
+
+    source = ADAPTER.replace(
+        '"session_started", "error"',
+        '"session_started", "error", "live_message"',
+    ).replace(
+        '    @staticmethod\n    def is_installed(): return True',
+        '    supports_live_step_message = True\n    @staticmethod\n    def is_installed(): return True',
+    ).replace(
+        '        yield InternalEvent("status", {"status": "running"})\n'
+        '        yield agent_message_chunk("WORKSTEP_ENGINE_OK")\n'
+        '        yield InternalEvent("status", {"status": "done"})',
+        body,
+    )
+    (custom_environment / "engine.py").write_text(source)
+    scenario = {"prompt": "first turn"}
+    if mode != "missing_live_messages":
+        scenario["live_messages"] = [["live-1", "second turn"]]
+    (custom_environment / "tests" / "scenarios.json").write_text(json.dumps({
+        "supports_live_step_message": scenario,
+    }))
+    manifest = json.loads((custom_environment / "manifest.json").read_text())
+    manifest["files"].append("tests/scenarios.json")
+    (custom_environment / "manifest.json").write_text(json.dumps(manifest))
+
+    report = await manager.run_operation("validate", str(custom_environment))
+    assert report["ok"] is expected, report
+    check = next(item for item in report["checks"] if item["name"] == "declared_capability_scenarios")
+    assert check["status"] == ("passed" if expected else "failed")

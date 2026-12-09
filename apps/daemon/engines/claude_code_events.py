@@ -3,7 +3,7 @@
 import re
 import uuid
 
-from engines.core.claude_usage import claude_context_snapshot, normalize_claude_usage
+from engines.claude_usage import claude_context_snapshot, normalize_claude_usage
 from engines.core.events import (
     InternalEvent,
     normalize_cost,

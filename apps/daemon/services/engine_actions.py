@@ -17,16 +17,25 @@ _verification_lock = Lock()
 
 
 def _connection_fingerprint(engine_id, engine, store, fields, *, values=None, clear_keys=(), model=None):
-    effective = dict(engine.get_full_config_values())
-    for field in fields:
+    connection_fields = [field for field in fields if field.affects_connection]
+    connection_keys = {field.key for field in connection_fields}
+    effective = {
+        key: value
+        for key, value in engine.get_full_config_values().items()
+        if key in connection_keys
+    }
+    for field in connection_fields:
         if field.sensitive or field.type == "password":
             effective[field.key] = engine.reveal_config_value(field.key) or ""
     effective.update({
         key: value for key, value in (values or {}).items()
-        if value is not None and value != ""
+        if key in connection_keys and value is not None and value != ""
     })
-    effective.update(dict.fromkeys(clear_keys, ""))
-    for field in fields:
+    effective.update(dict.fromkeys(
+        (key for key in clear_keys if key in connection_keys),
+        "",
+    ))
+    for field in connection_fields:
         value = effective.get(field.key)
         if field.type == "number" and value is not None and value != "":
             try:

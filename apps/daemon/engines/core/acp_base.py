@@ -109,6 +109,13 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
     REQUIRES_PERMISSION_MODE = False
     ACP_MODEL_CONFIG_ID = "model"
     ACP_EFFORT_CONFIG_ID = "reasoning_effort"
+    #: Opt-in mid-run live message interrupt: when True, a live message triggers
+    #: ``session/cancel`` on the active prompt and replays in the same session.
+    #: Default False keeps conservative wait-for-end-of-turn delivery.
+    LIVE_INTERRUPT_ON_MESSAGE: bool = False
+    #: Optional cooldown (seconds) after ``session/cancel`` finishes before
+    #: sending the replacement prompt (e.g. to clear CLI cancel barriers).
+    LIVE_CANCEL_COOLDOWN_SECONDS: float = 0.0
 
     def __init__(self):
         self._process = None
@@ -825,6 +832,16 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             logger.warning("Failed to set model %s", model)
             return None
 
+    def _current_acp_model(self, opened) -> str | None:
+        """Read the model the agent itself selected for this ACP session."""
+        for option in getattr(opened, "config_options", None) or []:
+            if getattr(option, "id", None) != self.ACP_MODEL_CONFIG_ID:
+                continue
+            current = getattr(option, "current_value", None)
+            if isinstance(current, str) and current.strip():
+                return current.strip()
+        return None
+
     async def _configure_acp_effort(self, client, session_id: str, thinking_effort: str | None):
         effort = resolve_thinking_effort(thinking_effort)
         if not effort:
@@ -871,6 +888,35 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
         except Exception as exc:
             raise ACPSessionRestoreError(session_id, exc) from exc
 
+    def _acp_spawn_command(self, provider_runtime, config_overrides: dict | None, plan_mode: bool | None) -> list[str]:
+        """Build the final command list for an ACP turn."""
+        return self.get_turn_command(config_overrides, plan_mode)
+
+    async def _configure_acp_session(
+        self,
+        client,
+        session_id: str,
+        opened,
+        original_session_id: str | None,
+        model: str | None,
+        plan_mode: bool | None,
+        thinking_effort: str | None,
+    ) -> None:
+        """Apply model, permission mode, and effort options after opening a session."""
+        await self._configure_acp_model(client, session_id, model)
+        await self._configure_session_mode(client, session_id, plan_mode)
+        await self._configure_acp_effort(client, session_id, thinking_effort)
+
+    async def _finalize_acp_turn_error(
+        self,
+        error_event: InternalEvent,
+        session_id: str,
+        cmd: list[str],
+        process_env: dict[str, str],
+    ) -> InternalEvent:
+        """Hook for adapters to enrich an inline turn error before yielding."""
+        return error_event
+
     @exclusive_engine_run
     async def spawn(
         self,
@@ -912,7 +958,7 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             return (
                 provider_runtime,
                 self.project_skill_env(cwd),
-                self.get_turn_command(config_overrides, plan_mode),
+                self._acp_spawn_command(provider_runtime, config_overrides, plan_mode),
                 self.get_permission_mode(),
             )
 
@@ -952,18 +998,23 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
                 self._process = process
                 self._running = True
 
-                active_session_id, _, init_resp = await self._open_acp_turn_session(
+                active_session_id, opened, init_resp = await self._open_acp_turn_session(
                     client, cwd, session_id, add_dirs, config_overrides,
                 )
 
+                actual_model = model or self._current_acp_model(opened)
+                started_data: dict[str, Any] = {"session_id": active_session_id}
+                if actual_model:
+                    started_data["model"] = actual_model
                 yield InternalEvent(
                     type="session_started",
-                    data={"session_id": active_session_id},
+                    data=started_data,
                 )
 
-                await self._configure_acp_model(client, active_session_id, model)
-                await self._configure_session_mode(client, active_session_id, plan_mode)
-                await self._configure_acp_effort(client, active_session_id, thinking_effort)
+                await self._configure_acp_session(
+                    client, active_session_id, opened, session_id,
+                    model, plan_mode, thinking_effort,
+                )
 
                 yield InternalEvent(type="status", data={"status": "running"})
                 if images and not self._agent_capability(
@@ -973,40 +1024,106 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
                 prompt_blocks = await asyncio.to_thread(
                     self._acp_prompt_blocks, prompt, images
                 )
+
+                interrupt_state: dict[str, Any] = {
+                    "requested": False,
+                    "cancel_sent": False,
+                    "cancelled_at": None,
+                }
+
+                async def _drain_prompt(
+                    task: asyncio.Task,
+                    error_holder: list[InternalEvent],
+                ) -> AsyncIterator[InternalEvent]:
+                    while not task.done() or not handler.updates.empty():
+                        if (
+                            self.LIVE_INTERRUPT_ON_MESSAGE
+                            and live_message_queue is not None
+                            and not interrupt_state["requested"]
+                            and not task.done()
+                            and not live_message_queue.empty()
+                        ):
+                            interrupt_state["requested"] = True
+                            try:
+                                await client.cancel(session_id=active_session_id)
+                                interrupt_state["cancel_sent"] = True
+                                logger.info("%s prompt interrupted by live message", self.ENGINE_ID)
+                            except Exception:
+                                logger.warning(
+                                    "%s session/cancel failed, waiting for current turn to finish",
+                                    self.ENGINE_ID,
+                                    exc_info=True,
+                                )
+                        try:
+                            update = await asyncio.wait_for(
+                                handler.updates.get(),
+                                timeout=0.1,
+                            )
+                        except asyncio.TimeoutError:
+                            continue
+                        event = self._map_notification(update)
+                        if event:
+                            if event.type == "error":
+                                if not error_holder:
+                                    error_holder.append(event)
+                                continue
+                            yield event
+
+                async def _finish_prompt_turn(
+                    prompt_task: asyncio.Task,
+                    turn_errors: list[InternalEvent],
+                ) -> tuple[list[InternalEvent], bool]:
+                    """Emit usage/terminal events for one prompt turn; return (events, should_stop)."""
+                    out: list[InternalEvent] = []
+                    prompt_response = await prompt_task
+                    usage_event = self._map_prompt_response_usage(prompt_response)
+                    if usage_event:
+                        out.append(usage_event)
+                    if turn_errors:
+                        if hasattr(client, "success"):
+                            client.success = False
+                        out.append(await self._finalize_acp_turn_error(
+                            turn_errors[0], active_session_id, cmd, process_env,
+                        ))
+                        return out, True
+                    stop_reason = str(
+                        getattr(prompt_response, "stop_reason", "end_turn")
+                        or "end_turn"
+                    )
+                    if interrupt_state["cancel_sent"]:
+                        interrupt_state["cancelled_at"] = time.monotonic()
+                    if stop_reason == "cancelled":
+                        if (
+                            self.LIVE_INTERRUPT_ON_MESSAGE
+                            and interrupt_state["requested"]
+                            and live_message_queue is not None
+                            and not live_message_queue.empty()
+                        ):
+                            logger.info("%s prompt cancelled, re-prompting", self.ENGINE_ID)
+                        else:
+                            out.append(InternalEvent(type="status", data={"status": "stopped"}))
+                            return out, True
+                    if stop_reason in {"max_tokens", "max_turn_requests", "refusal"}:
+                        out.append(InternalEvent(type="error", data={
+                            "message": f"ACP Agent stopped prematurely: {stop_reason}",
+                            "stop_reason": stop_reason,
+                        }))
+                        return out, True
+                    return out, False
+
                 prompt_task = asyncio.create_task(
                     client.prompt(
                         session_id=active_session_id,
                         prompt=prompt_blocks,
                     )
                 )
-                while not prompt_task.done() or not handler.updates.empty():
-                    try:
-                        update = await asyncio.wait_for(
-                            handler.updates.get(),
-                            timeout=0.1,
-                        )
-                    except asyncio.TimeoutError:
-                        continue
-                    event = self._map_notification(update)
-                    if event:
-                        yield event
-
-                prompt_response = await prompt_task
-                usage_event = self._map_prompt_response_usage(prompt_response)
-                if usage_event:
-                    yield usage_event
-                stop_reason = str(
-                    getattr(prompt_response, "stop_reason", "end_turn")
-                    or "end_turn"
-                )
-                if stop_reason == "cancelled":
-                    yield InternalEvent(type="status", data={"status": "stopped"})
-                    return
-                if stop_reason in {"max_tokens", "max_turn_requests", "refusal"}:
-                    yield InternalEvent(type="error", data={
-                        "message": f"ACP Agent stopped prematurely: {stop_reason}",
-                        "stop_reason": stop_reason,
-                    })
+                turn_errors: list[InternalEvent] = []
+                async for event in _drain_prompt(prompt_task, turn_errors):
+                    yield event
+                terminal_events, should_stop = await _finish_prompt_turn(prompt_task, turn_errors)
+                for event in terminal_events:
+                    yield event
+                if should_stop:
                     return
                 if prompt.strip() == "/compact":
                     # The advertised ACP command has finished successfully.
@@ -1016,39 +1133,50 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
 
                 if live_message_queue is not None:
                     while True:
+                        if live_message_queue.empty():
+                            # 插入队列已空：回复即收尾，不等待未来消息。
+                            break
+                        cancelled_at = interrupt_state["cancelled_at"]
+                        if cancelled_at is not None and self.LIVE_CANCEL_COOLDOWN_SECONDS > 0:
+                            remaining = self.LIVE_CANCEL_COOLDOWN_SECONDS - (
+                                time.monotonic() - cancelled_at
+                            )
+                            if remaining > 0:
+                                await asyncio.sleep(remaining)
                         live_items: list[tuple[str, str]] = []
                         while not live_message_queue.empty():
                             live_items.append(live_message_queue.get_nowait())
                         if not live_items:
-                            # 插入队列已空：回复即收尾，不等待未来消息。
                             break
                         injected = "\n\n".join(
                             content for _, content in live_items
                         )
-                        prompt_task = asyncio.create_task(
-                            client.prompt(
-                                session_id=active_session_id,
-                                prompt=[acp.text_block(injected)],
-                            )
-                        )
-                        while not prompt_task.done() or not handler.updates.empty():
-                            try:
-                                update = await asyncio.wait_for(
-                                    handler.updates.get(),
-                                    timeout=0.1,
-                                )
-                            except asyncio.TimeoutError:
-                                continue
-                            event = self._map_notification(update)
-                            if event:
-                                yield event
-                        await prompt_task
+                        # 会话层收到 delivered 才封口旧回复并创建新回复，必须在发新 prompt 前发射。
                         for message_id, _ in live_items:
                             yield InternalEvent(type="live_message", data={
                                 "message_id": message_id,
                                 "status": "delivered",
                                 "detail": "",
                             })
+                        interrupt_state["requested"] = False
+                        interrupt_state["cancel_sent"] = False
+                        interrupt_state["cancelled_at"] = None
+                        prompt_task = asyncio.create_task(
+                            client.prompt(
+                                session_id=active_session_id,
+                                prompt=[acp.text_block(injected)],
+                            )
+                        )
+                        turn_errors = []
+                        async for event in _drain_prompt(prompt_task, turn_errors):
+                            yield event
+                        terminal_events, should_stop = await _finish_prompt_turn(
+                            prompt_task, turn_errors,
+                        )
+                        for event in terminal_events:
+                            yield event
+                        if should_stop:
+                            return
 
                 yield InternalEvent(type="status", data={"status": "done"})
 

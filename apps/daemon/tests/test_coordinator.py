@@ -1630,6 +1630,37 @@ async def test_archive_experience_reports_progress_before_engine_reply(
 
 
 @pytest.mark.anyio
+async def test_coordinator_persists_reported_model(api_context, monkeypatch):
+    """引擎自报的当前模型要写进任务消息，消息 footer 才能显示真实模型。"""
+    from engines.core.registry import ENGINE_REGISTRY
+
+    class Engine(CoordinatorFakeEngine):
+        async def spawn(self, prompt, cwd, model=None, session_id=None, **kwargs):
+            yield InternalEvent("session_started", {
+                "session_id": "reported-model-session",
+                "model": "codebuddy/reported-model",
+            })
+            async for event in super().spawn(
+                prompt, cwd, model=model, session_id=session_id, **kwargs,
+            ):
+                yield event
+
+    client, tmp_path = api_context
+    monkeypatch.setitem(ENGINE_REGISTRY, "claude", Engine)
+    project_id, task_id = await _create_task(client, tmp_path)
+    response = await client.post(
+        f"/api/task/{task_id}/chat?project_id={project_id}",
+        headers={"Idempotency-Key": "reported-model"},
+        json={"content": "当前用的什么模型"},
+    )
+    assert response.status_code == 200, response.text
+    reply = await _wait_for_reply(
+        client, project_id, task_id, response.json()["assistant_message_id"],
+    )
+    assert reply["model"] == "codebuddy/reported-model"
+
+
+@pytest.mark.anyio
 async def test_task_chat_message_ids_are_project_prefixed_and_monotonic(api_context, monkeypatch):
     """新消息 ID 自带时间，并且可直接按字符串还原创建顺序。"""
     from engines.core.registry import ENGINE_REGISTRY

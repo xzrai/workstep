@@ -206,3 +206,78 @@ async def test_native_plan_cannot_be_lifted_by_full_access_consent(module, name)
     await engine.set_permission_mode("danger-full-access")
     engine.configure_interaction_policy(engine.plan_config_overrides())
     assert engine.runtime_permission_decision() is False
+
+
+# Maximum native permission per engine: WorkStep must answer any approval
+# request that still reaches its bridge. Engines with no approval bridge never
+# prompt; Hermes answers every request unconditionally.
+FULL_ACCESS_CONFIG = {
+    "claude": {"permission_mode": "bypassPermissions"},
+    "claude_agent_sdk": {"permission_mode": "bypassPermissions"},
+    "qoder_sdk": {"permission_mode": "bypassPermissions"},
+    "antigravity": {"permission_mode": "bypassPermissions"},
+    "codebuddy": {"permission_mode": "bypassPermissions"},
+    "grok_build": {"permission_mode": "bypassPermissions"},
+    "codex": {"sandbox_mode": "danger-full-access", "approval_policy": "on-request"},
+    "codex_sdk": {"sandbox": "danger-full-access"},
+    "opencode": {"permission_mode": "allow"},
+    "tau": {"permission_mode": "allow"},
+    "pydantic_ai": {"permission_mode": "full"},
+}
+NO_PROMPT_ENGINES = {"hermes", "cursor", "deepseek_harness", "openclaw"}
+
+
+def test_every_builtin_declares_full_access_auto_answer():
+    from engines.core.registry import list_all_engines
+    missing = set(list_all_engines()) - set(FULL_ACCESS_CONFIG) - NO_PROMPT_ENGINES
+    assert not missing, f"engines without a full-access auto-answer rule: {missing}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("engine_id", sorted(FULL_ACCESS_CONFIG))
+async def test_full_access_config_auto_answers_residual_requests(engine_id):
+    from engines.core.permissions import encode_permission_selection
+    from engines.core.registry import list_all_engines
+    engine = list_all_engines()[engine_id]()
+    engine.configure_interaction_policy(FULL_ACCESS_CONFIG[engine_id])
+    if engine_id == "pydantic_ai":  # in-process engine: native mode arrives via the selection
+        await engine.set_permission_mode(
+            encode_permission_selection(engine_id, FULL_ACCESS_CONFIG[engine_id]))
+    assert engine.runtime_permission_decision() is True
+
+
+@pytest.mark.parametrize("engine_id,config", [
+    ("codex", {"sandbox_mode": "workspace-write", "approval_policy": "on-request"}),
+    ("codex", {"sandbox_mode": "read-only"}),
+    ("codex", {"sandbox_mode": "danger-full-access", "approval_policy": "never"}),
+    ("codex_sdk", {"sandbox": "workspace-write"}),
+    ("codex_sdk", {"sandbox": "danger-full-access", "approval_mode": "deny_all"}),
+    ("codebuddy", {"permission_mode": "default"}),
+    ("grok_build", {"permission_mode": "auto"}),
+])
+def test_non_full_access_is_not_auto_approved(engine_id, config):
+    from engines.core.registry import list_all_engines
+    engine = list_all_engines()[engine_id]()
+    engine.configure_interaction_policy(config)
+    assert engine.runtime_permission_decision() is not True
+
+
+@pytest.mark.parametrize("engine_id", ["codex", "codex_sdk"])
+def test_plan_mode_overrides_full_access(engine_id):
+    from engines.core.registry import list_all_engines
+    cls = list_all_engines()[engine_id]
+    engine = cls()
+    engine.configure_interaction_policy(cls.plan_config_overrides())
+    assert engine.runtime_permission_decision() is not True
+
+
+def test_automatic_response_uses_any_allow_option_when_standard_kinds_missing():
+    from engines.core.interaction_policy import automatic_response
+    request = {"method": "session/request_permission", "options": [
+        {"option_id": "no", "kind": "reject_once"},
+        {"option_id": "session", "kind": "allow_for_session"},
+    ]}
+    assert automatic_response(request, True) == {
+        "outcome": {"outcome": "selected", "option_id": "session"}}
+    assert automatic_response(request, False) == {
+        "outcome": {"outcome": "selected", "option_id": "no"}}

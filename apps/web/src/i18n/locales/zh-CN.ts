@@ -273,6 +273,7 @@ export const zhCN = {
     placeholder: "发送消息，输入 @ 点名",
   },
   engineLogin: {
+    methodLabel: '登录方式',
     quotaStart: '登录积分账号', quotaBrowserUnavailable: '请先安装本机浏览器组件',
     quotaLocalRequired: '请在安装引擎的电脑上打开 WorkStep 登录积分账号',
     waitingBrowser: '等待网页授权', deviceCode: '在授权网页输入验证码：',
@@ -1796,7 +1797,6 @@ export const zhCN = {
     quotaAll: '全部',
     quotaDefault: '默认额度',
     quotaUnavailable: '暂时无法查询',
-    quotaLastKnown: '显示上次成功查询的额度',
     quotaLogin: '请先登录',
     quotaTimeout: '额度查询超时，可重试',
     quotaCommandFailed: '额度查询命令执行失败',

@@ -14,7 +14,7 @@ from workstep_gateway_protocol import FrameType, ProxyFrame
 
 
 @pytest.mark.asyncio
-async def test_unified_quota_keeps_last_success_only_for_transient_failures_in_current_scope():
+async def test_unified_quota_never_shows_previous_quota_for_failed_refresh():
     from services.engine_quota import UnifiedQuotaService
 
     clock = [1000.0]
@@ -31,12 +31,11 @@ async def test_unified_quota_keeps_last_success_only_for_transient_failures_in_c
     await service.get(scope, collect)
     clock[0] += 300
     targets = [failed, other]
-    fallback = {**failed, "quota": good["quota"]}
     expired = await service.get(scope, collect)
-    assert expired["engines"] == [fallback, other]
+    assert expired["engines"] == [failed, other]
     assert expired["collected_at"] == 1300
     assert (await service.get(scope, collect))["cached"] is True
-    assert (await service.get(scope, collect, refresh=True))["engines"] == [fallback, other]
+    assert (await service.get(scope, collect, refresh=True))["engines"] == [failed, other]
     assert (await service.get(("host", "bob"), collect))["engines"] == [failed, other]
 
     targets = [{**failed, "status": "unauthenticated"}]
@@ -161,19 +160,19 @@ async def test_unified_quota_service_coalesces_concurrent_queries_and_preserves_
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("intervening", "expected_percent"), [
-    ("first_query", 75),
-    ("older_fallback", 75),
-    ("newer_success", 95),
-    ("unauthenticated", None),
-    ("unauthenticated_under_pressure", None),
-    ("late_unauthenticated", None),
-    ("removed", None),
-    ("current_unauthenticated", None),
-    ("current_removed", None),
-    ("invalidated", None),
+@pytest.mark.parametrize("intervening", [
+    "first_query",
+    "older_fallback",
+    "newer_success",
+    "unauthenticated",
+    "unauthenticated_under_pressure",
+    "late_unauthenticated",
+    "removed",
+    "current_unauthenticated",
+    "current_removed",
+    "invalidated",
 ])
-async def test_late_success_updates_only_the_eligible_engine_fallback(intervening, expected_percent):
+async def test_late_result_never_replaces_newer_failure_with_previous_quota(intervening):
     from services.engine_quota import _MAX_CACHE_ENTRIES, UnifiedQuotaService
 
     clock = [1000.0]
@@ -228,8 +227,7 @@ async def test_late_success_updates_only_the_eligible_engine_fallback(intervenin
         elif intervening == "current_removed":
             latest_engines = [other]
         failed = await refresh(latest_engines)
-        fallback = {**failure, "quota": success(expected_percent)["quota"] if expected_percent is not None else None}
-        expected = [fallback, other] if latest_engines[0] is failure else latest_engines
+        expected = [failure, other] if latest_engines[0] is failure else latest_engines
         clock[0] += 1
         release.set()
         if intervening == "invalidated":
@@ -244,7 +242,7 @@ async def test_late_success_updates_only_the_eligible_engine_fallback(intervenin
 
         cached = await service.get(scope, unexpected_collect)
         assert cached == {**failed, "cached": True, "engines": expected}
-        assert (await refresh([failure, other]))["engines"] == [fallback, other]
+        assert (await refresh([failure, other]))["engines"] == [failure, other]
     finally:
         release.set()
         await asyncio.gather(pending, return_exceptions=True)
@@ -510,7 +508,7 @@ async def test_unified_quota_api_queries_enabled_supported_engines_dynamically_w
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("adapter_failure", ["missing", "exception"])
-async def test_unified_quota_preserves_snapshot_when_catalog_adapter_cannot_initialize(monkeypatch, adapter_failure):
+async def test_unified_quota_drops_snapshot_when_catalog_adapter_cannot_initialize(monkeypatch, adapter_failure):
     import main
     from api import engine as engine_api
     from services.engine_quota import UnifiedQuotaService
@@ -543,7 +541,7 @@ async def test_unified_quota_preserves_snapshot_when_catalog_adapter_cannot_init
         initializing = True
         failure = await client.get("/api/engine/quota?refresh=1")
         assert failure.status_code == 200
-        assert failure.json()["engines"] == [{**success, "status": "unavailable"}]
+        assert failure.json()["engines"] == [{"engine_id": "codex_sdk", "supported": True, "status": "unavailable", "quota": None}]
         assert "private constructor diagnostic" not in failure.text
 
         reopened = (await client.get("/api/engine/quota")).json()
@@ -609,7 +607,7 @@ async def test_unified_quota_isolates_constructor_failure_during_real_registry_s
         monkeypatch.setattr(registry, "_SCAN_CACHE", None)
         response = await client.get("/api/engine/quota?refresh=1")
         assert response.status_code == 200
-        assert response.json()["engines"] == [{**first, "status": "unavailable"}, other]
+        assert response.json()["engines"] == [{**{k: v for k, v in first.items() if k != "quota"}, "status": "unavailable", "quota": None}, other]
         assert "private adapter diagnostic" not in response.text
         reopened = (await client.get("/api/engine/quota")).json()
         assert reopened["cached"] is True

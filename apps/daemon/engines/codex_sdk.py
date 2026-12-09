@@ -129,6 +129,7 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
         consent_key='approval_mode',
         consent_values={'': None, 'auto_review': None, 'deny_all': False},
         consent_default='',
+        full_access={'sandbox': 'danger-full-access'},
     )
     supports_mcp = True
     SYSTEM_PROMPT_MODE = "developer"
@@ -269,6 +270,7 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                     for level in CODEX_REASONING_EFFORTS
                 ),
                 placeholder="默认不覆盖",
+                affects_connection=False,
                 help="thread_start/thread_resume 的 config.model_reasoning_effort。",
             ),
             EngineConfigField(

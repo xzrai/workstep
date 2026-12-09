@@ -67,7 +67,7 @@ MCP 验收在隔离目录启动专用 stdio 服务，要求真实调用随机工
 }
 ```
 
-prompt 为真实请求，kwargs 原样传给 spawn；images 指向包内资源，live_messages 提供消息队列输入。公共检查核对对应事件，native_schema 还检查 JSON；审批场景显式选择需要审批的原生权限配置后拒绝动作，不能继承已保存的免审批配置来声称覆盖审批。视觉场景使用包内测试图，专属测试同时检查原生请求携带真实图片，不能只靠文本回复声称看图成功。事件出现只证明这条探测路径，参数是否正确传入及完整交互行为仍须专属测试覆盖。
+prompt 为真实请求，kwargs 原样传给 spawn；images 指向包内资源，live_messages 提供消息队列输入（`[[message_id, content], ...]`）。公共检查核对对应事件：native_schema 还检查 JSON；`supports_live_step_message` 要求非空 `live_messages`、每条消息均产出匹配的 `live_message(status="delivered")`、最后一个 `delivered` 之后存在非空 `agent_message_chunk` 正文且终态不为 `stopped`（拦住顺序写反或 cancel barrier 短路）。审批场景显式选择需要审批的原生权限配置后拒绝动作，不能继承已保存的免审批配置来声称覆盖审批。视觉场景使用包内测试图，专属测试同时检查原生请求携带真实图片，不能只靠文本回复声称看图成功。事件出现只证明这条探测路径，参数是否正确传入及完整交互行为（含连续二次插入、取消失败回退）仍须专属测试覆盖。
 
 ## 复用与共享验证
 

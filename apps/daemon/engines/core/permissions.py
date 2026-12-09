@@ -52,6 +52,10 @@ class EnginePermissionPolicy:
     consent_key: str | None = None
     consent_values: dict[str, bool | None] = field(default_factory=dict)
     consent_default: str | None = None
+    # Native settings that mean "maximum permission" for this engine. When any
+    # entry matches the merged config, WorkStep answers residual approval
+    # requests itself (a consent_values False still wins).
+    full_access: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
         if not isinstance(self.overrides, dict) or any(not isinstance(key, str) or not key for key in self.overrides):
@@ -67,6 +71,11 @@ class EnginePermissionPolicy:
             for key, value in self.consent_values.items()
         ):
             raise ValueError("Approval configuration mapping must be a boolean or null")
+        if not isinstance(self.full_access, dict) or any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in self.full_access.items()
+        ):
+            raise ValueError("Full-access mapping must map configuration fields to strings")
 
     def permission_overrides(self, mode: str) -> dict:
         if not mode:
@@ -76,7 +85,10 @@ class EnginePermissionPolicy:
         return deepcopy(self.overrides[mode])
 
     def configured_consent(self, config: dict) -> bool | None:
-        if self.consent_key is None:
-            return None
-        value = config.get(self.consent_key, self.consent_default)
-        return self.consent_values.get(value) if isinstance(value, str) else None
+        decision = None
+        if self.consent_key is not None:
+            value = config.get(self.consent_key, self.consent_default)
+            decision = self.consent_values.get(value) if isinstance(value, str) else None
+        if decision is None and any(config.get(key) == value for key, value in self.full_access.items()):
+            return True
+        return decision

@@ -231,7 +231,10 @@ class ACPStreamingClient:
                 if option.kind == preferred_kind
             ),
             None,
-        )
+        ) or (next(
+            (option for option in options if str(option.kind).startswith("allow")),
+            None,
+        ) if should_allow else None)
         if selected is None or not should_allow:
             return schema.RequestPermissionResponse(
                 outcome=schema.DeniedOutcome(outcome="cancelled")

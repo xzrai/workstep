@@ -35,9 +35,9 @@
 | 协调调用 | spawn_coordinator 必须禁用工具；实时消息通过 send_live_step_message 对接 |
 | 供应商 | supported_provider_protocols/provider_required 声明范围；resolve_provider_runtime 解析已保存供应商及本次 provider_id/model，不硬编码供应商 ID |
 
-`CustomEngineBase` 提供配置读取、脱敏和安装助手。声明的 schema/thinking_effort/system_prompt/live_message_queue 等参数必须实际进入原生执行，不支持的能力不声明；不修改中央引擎 ID 列表来接入能力。
+`CustomEngineBase` 提供配置读取、脱敏和安装助手。声明的 schema/thinking_effort/system_prompt/live_message_queue 等参数必须实际进入原生执行，不支持的能力不声明；不修改中央引擎 ID 列表来接入能力。支持 `live_message_queue`（`supports_live_step_message=True`）时，必须在**新回复产生任何事件之前**发射 `live_message(message_id, status="delivered")`（会话层据此先封口旧回复、切出新气泡），且不得在消费插入消息后提前静默返回 `status="stopped"`。
 
-接入原生 ACP 时，优先复用 `AcpEngineBase.spawn`。恢复方式、会话扩展字段与模型配置键可分别通过 `ACP_RESTORE_METHODS`、`acp_session_metadata`、`ACP_MODEL_CONFIG_ID` 和 `ACP_EFFORT_CONFIG_ID` 适配。验证时核对实际 ACP 请求和续聊结果。
+接入原生 ACP 时，优先复用 `AcpEngineBase.spawn`。恢复方式、会话扩展字段与模型配置键可分别通过 `ACP_RESTORE_METHODS`、`acp_session_metadata`、`ACP_MODEL_CONFIG_ID` 和 `ACP_EFFORT_CONFIG_ID` 适配。运行中插入消息在基类默认采用“等当前轮自然结束后追加”（`LIVE_INTERRUPT_ON_MESSAGE=False`）；已验证 `session/cancel` 后可同会话重发的 ACP 引擎可声明 `LIVE_INTERRUPT_ON_MESSAGE=True`，若 CLI 在 `session/cancel` 后存在取消屏障（cancel barrier），须通过 `LIVE_CANCEL_COOLDOWN_SECONDS` 声明冷却时长，避免重发被短路。验证时核对实际 ACP 请求和续聊结果。
 
 ## 权限与输入策略
 
@@ -58,7 +58,7 @@ def config_schema(cls):
 
 只支持非敏感 select/checkbox，可声明多个字段。worker describe 自动导出 ACP configOptions 形状的 `permission_config_options`；宿主绑定引擎并校验字段和值。空选择跟随保存的引擎配置，原生 default 是明确枚举，两者不能混用。没有权限声明就只显示引擎默认；无需硬映射其他引擎的模式。
 
-`spawn` 合并本次 config_overrides 并实际传给原生 SDK/CLI，以最终配置调用 configure_interaction_policy。`PERMISSION_POLICY` 继续声明计划上限和配置对应的审批决定；overrides 只用于旧权限值兼容。原生 auto 应保留引擎上报的审批，不等于宿主无条件批准。用户问题不能代答。计划配置最后合并，声明不等于宿主沙箱。
+`spawn` 合并本次 config_overrides 并实际传给原生 SDK/CLI，以最终配置调用 configure_interaction_policy。`PERMISSION_POLICY` 继续声明计划上限和配置对应的审批决定；overrides 只用于旧权限值兼容。原生 auto 应保留引擎上报的审批，不等于宿主无条件批准。用户问题不能代答。用户开到引擎最大权限（如 bypassPermissions、danger-full-access）时，残余的权限申请必须由宿主自动批准：用 `consent_values` 把最大权限值映射为 `True`，最大权限由其他字段表达时用 `full_access={字段: 值}`；明确拒绝与计划模式优先于全权限，表单字段提问与 URL 验证类交互仍交给用户。计划配置最后合并，声明不等于宿主沙箱。
 
 set_permission_mode 原样跨 worker；继承空值时也必须重新读取已保存设置。支持热切换才更新正在运行的原生客户端，否则下一轮应用；不能仅改变菜单而保留旧策略。旧元数据仍可运行，声明更新后重新 inspect/validate/register。
 

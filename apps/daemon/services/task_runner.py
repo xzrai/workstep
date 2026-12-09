@@ -46,7 +46,7 @@ from agent_assistants.event_journal import JournalRef, TurnEventJournal
 from engines.core.acp_base import AcpEngineBase
 from engines.core.registry import create_engine
 from engines.core.agui import AGUIContext, to_agui_events
-from engines.core.events import InternalEvent, is_commentary
+from engines.core.events import InternalEvent, is_commentary, reported_model
 from streaming.bus import EventBus
 
 logger = logging.getLogger(__name__)
@@ -1141,6 +1141,13 @@ class TaskRunner:
                     content = event.data.get("content") or {}
                     content_parts.append(content.get("text", ""))
                 elif event.type == "session_started":
+                    reported = reported_model(event.type, event.data)
+                    if reported:
+                        resolved_model = reported
+                        await self._run_db(
+                            lambda m=reported: Message.update(model=m)
+                            .where(Message.id == msg_id).execute()
+                        )
                     captured_session_id = (
                         str(event.data.get("session_id") or "") or None
                     )

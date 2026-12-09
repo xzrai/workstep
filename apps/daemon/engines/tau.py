@@ -22,6 +22,7 @@ from engines.core.permissions import EnginePermissionPolicy
 
 SDK_VERSION = '0.4.12'
 _CANCELLED = object()
+_SYSTEM_INSTRUCTIONS_NAMESPACE = 'workstep.session.instructions'
 
 
 class TauRoundtableBudget:
@@ -169,10 +170,10 @@ class TauEngine(AcpEngineBase):
         return [cls.provider_config_field(), EngineConfigField(key='permission_mode',label='工具权限',type='select',default='ask',category='mode',
                     options=(EngineConfigOption('ask','逐次审批'),EngineConfigOption('allow','允许工具'),EngineConfigOption('deny','禁用工具')),
                     help='ask 通过 WorkStep 审批后执行；deny 禁用全部工具。'),
-                EngineConfigField(key='max_turns',label='最大代理轮数',type='number',default=30),
-                EngineConfigField(key='request_timeout',label='单次模型请求总超时（秒）',type='number',default=900),
-                EngineConfigField(key='read_timeout',label='网络无数据超时（秒）',type='number',default=300),
-                EngineConfigField(key='tool_timeout',label='命令最长执行时间（秒）',type='number',default=300)]
+                EngineConfigField(key='max_turns',label='最大代理轮数',type='number',default=30,affects_connection=False),
+                EngineConfigField(key='request_timeout',label='单次模型请求总超时（秒）',type='number',default=900,affects_connection=False),
+                EngineConfigField(key='read_timeout',label='网络无数据超时（秒）',type='number',default=300,affects_connection=False),
+                EngineConfigField(key='tool_timeout',label='命令最长执行时间（秒）',type='number',default=300,affects_connection=False)]
 
     def is_configured(self):
         try:
@@ -222,6 +223,47 @@ class TauEngine(AcpEngineBase):
         # Lives outside versioned packages and survives adapter updates.
         root = CONFIG_DIR / 'runtime/engines/tau-sessions'
         return root / self._session_filename(session_id)
+
+    @staticmethod
+    def _saved_system_prompt(state):
+        for entry in reversed(state.custom_entries):
+            if entry.namespace == _SYSTEM_INSTRUCTIONS_NAMESPACE:
+                value = entry.data.get('system_prompt')
+                return value if isinstance(value, str) else ''
+        return ''
+
+    async def _prepare_prompt_input(self, kwargs, system_prompt, *, each_turn=False):
+        prepared = await super()._prepare_prompt_input(kwargs, system_prompt, each_turn=each_turn)
+        session_id = prepared.get('session_id')
+        if not session_id or prepared.get('roundtable_request_budget') is not None:
+            return prepared
+
+        def load_session():
+            path = self.session_path(session_id)
+            if not path.is_file():
+                return None
+            sdk_path = str(dependency_path())
+            if sdk_path not in sys.path:
+                sys.path.append(sdk_path)
+            from tau_agent.session import JsonlSessionStorage, SessionState
+            storage = JsonlSessionStorage(path)
+            return storage, SessionState.from_entries(asyncio.run(storage.read_all()))
+
+        try:
+            session = await self.io(load_session)
+        except (ImportError, OSError, ValueError):
+            # Let spawn report resume and SDK errors through its normal path.
+            return prepared
+        if session is None:
+            return prepared
+        prepared['_tau_session'] = session
+        saved = self._saved_system_prompt(session[1])
+        instruction = prepared.get('system_prompt', '')
+        if saved and not instruction:
+            prepared['system_prompt'] = ''  # Clear previously configured instructions.
+        elif not each_turn and instruction == saved:
+            prepared.pop('system_prompt', None)
+        return prepared
 
     async def resume_session(self, session_id, cwd, add_dirs=None, mcp_servers=None):
         if add_dirs or mcp_servers:
@@ -273,13 +315,13 @@ class TauEngine(AcpEngineBase):
         from engines._tau_runtime import CheckedProvider, guard_response
         from tau_ai.http import create_async_client
         from tau_agent.harness import AgentHarness, AgentHarnessConfig
-        from tau_agent.session import JsonlSessionStorage, SessionState, SessionInfoEntry, MessageEntry
+        from tau_agent.session import CustomEntry, JsonlSessionStorage, SessionState, SessionInfoEntry, MessageEntry
         from tau_coding.tools import create_coding_tools
         from tau_ai.env import OpenAICompatibleConfig, AnthropicConfig
         from tau_ai.openai_compatible import OpenAICompatibleProvider
         from tau_ai.anthropic import AnthropicProvider
         return (CheckedProvider, guard_response, create_async_client, AgentHarness, AgentHarnessConfig,
-                JsonlSessionStorage, SessionState, SessionInfoEntry, MessageEntry, create_coding_tools,
+                CustomEntry, JsonlSessionStorage, SessionState, SessionInfoEntry, MessageEntry, create_coding_tools,
                 OpenAICompatibleConfig, AnthropicConfig, OpenAICompatibleProvider, AnthropicProvider)
 
     @staticmethod
@@ -366,10 +408,14 @@ class TauEngine(AcpEngineBase):
                 events.append(InternalEvent(type='error', data={'message': 'Tau output truncated by a token limit'}))
             usage = message.get('usage') or {}
             if any(isinstance(usage.get(k),int) and usage[k] > 0 for k in ('input','output','totalTokens','total_tokens','cacheRead','cacheWrite')):
+                # Tau providers report Usage.input as fresh (uncached) tokens; cache reads
+                # and writes are counted separately and must not be included in the input
+                # denominator (footer cache rate, statistics and cost estimation).
                 data = {'input_tokens':max(0,usage.get('input',0)), 'output_tokens':max(0,usage.get('output',0)),
                         'total_tokens':max(0,usage.get('totalTokens',usage.get('total_tokens',0))),
                         'cache_read_tokens':max(0,usage.get('cacheRead',usage.get('cache_read',0))),
-                        'cache_write_tokens':max(0,usage.get('cacheWrite',usage.get('cache_write',0)))}
+                        'cache_write_tokens':max(0,usage.get('cacheWrite',usage.get('cache_write',0))),
+                        'cache_input_included':False}
                 events.append(usage_update_event(data))
             return events
         return []
@@ -391,7 +437,7 @@ class TauEngine(AcpEngineBase):
                 if path not in sys.path:
                     sys.path.append(path)
                 (CheckedProvider, guard_response, create_async_client, AgentHarness, AgentHarnessConfig,
-                 JsonlSessionStorage, SessionState, SessionInfoEntry, MessageEntry, create_coding_tools,
+                 CustomEntry, JsonlSessionStorage, SessionState, SessionInfoEntry, MessageEntry, create_coding_tools,
                  OpenAICompatibleConfig, AnthropicConfig, OpenAICompatibleProvider, AnthropicProvider) = await self.io(self.load_sdk)
                 overrides = config_overrides or {}
                 runtime = await self.io(lambda: self.resolve_provider_runtime(provider_id=overrides.get('provider_id'),model=model))
@@ -440,10 +486,14 @@ class TauEngine(AcpEngineBase):
                             raise ValueError('Roundtable context cannot be a symlink')
                         return path
                     storage_path = await self.io(ensure_roundtable_directory)
-                if session_id and not await asyncio.to_thread(storage_path.is_file):
-                    raise ValueError('Tau session does not exist')
-                storage = JsonlSessionStorage(storage_path)
-                state = await self.read_state(storage, SessionState)
+                prepared_session = kwargs.get('_tau_session')
+                if prepared_session is not None:
+                    storage, state = prepared_session
+                else:
+                    if session_id and not await asyncio.to_thread(storage_path.is_file):
+                        raise ValueError('Tau session does not exist')
+                    storage = JsonlSessionStorage(storage_path)
+                    state = await self.read_state(storage, SessionState)
                 has_session = state.session_info is not None
                 if not has_session:
                     first = SessionInfoEntry(cwd=resolved_cwd)
@@ -453,6 +503,13 @@ class TauEngine(AcpEngineBase):
                 if state.session_info and state.session_info.cwd != resolved_cwd:
                     raise ValueError('Tau session belongs to a different working directory')
                 parent = state.active_leaf_id
+                saved_instruction = self._saved_system_prompt(state) if budget is None else ''
+                instruction = kwargs.get('system_prompt', saved_instruction) or ''
+                if budget is None and instruction != saved_instruction:
+                    entry = CustomEntry(parent_id=parent, namespace=_SYSTEM_INSTRUCTIONS_NAMESPACE,
+                                        data={'system_prompt': instruction})
+                    await self.append_entry(storage, entry)
+                    parent = entry.id
                 self._active_session = sid
                 await queue.put(InternalEvent(type='session_started',data={'session_id':sid}))
                 permission = values.get('permission_mode', 'ask')
@@ -473,7 +530,7 @@ class TauEngine(AcpEngineBase):
                 if not 1 <= max_turns <= 1000:
                     raise ValueError('max_turns must be between 1 and 1000')
                 self._harness = AgentHarness(AgentHarnessConfig(provider=CheckedProvider(provider, request_timeout),model=runtime.model,
-                          system=kwargs.get('system_prompt') or 'You are a coding agent. Use the available tools to complete the user request. Report failures accurately.',
+                          system=instruction or 'You are a coding agent. Use the available tools to complete the user request. Report failures accurately.',
                           tools=tools,max_turns=max_turns,session_id=sid,before_tool_call=before_tool),messages=state.messages)
                 async def persist(event):
                     nonlocal parent

@@ -63,6 +63,7 @@ export interface EngineConfigFormState {
   canSave: boolean
   canTest: boolean
   dirty: boolean
+  connectionDirty: boolean
 }
 
 /**
@@ -209,12 +210,17 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
   }
 
   useEffect(() => {
+    const baseline = permissionFormValues(engineId, config?.values ?? {})
+    const isFieldDirty = (field: EngineConfigField) =>
+      Boolean(clearKeys[field.key])
+      || String(values[field.key] ?? '') !== String(baseline[field.key] ?? '')
     const next = {
       saving,
       canSave: Boolean(config && fields.length > 0) && !saving && validFields,
       canTest: !saving && canTest,
-      dirty: fields.some(({ key }) => Boolean(clearKeys[key])
-        || String(values[key] ?? '') !== String(config?.values[key] ?? '')),
+      dirty: fields.some(isFieldDirty),
+      connectionDirty: fields.some((field) =>
+        (field.affects_connection ?? field.category !== 'mode') && isFieldDirty(field)),
     }
     const prev = reportedSaveState.current
     if (
@@ -223,6 +229,7 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
       || prev.canSave !== next.canSave
       || prev.canTest !== next.canTest
       || prev.dirty !== next.dirty
+      || prev.connectionDirty !== next.connectionDirty
     ) {
       reportedSaveState.current = next
       onFormStateChange?.(next)

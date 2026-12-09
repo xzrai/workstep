@@ -16,7 +16,8 @@ ANTIGRAVITY_LOGIN = ProviderAuth('antigravity-login', 'Antigravity · Google', '
 def _supports_file_storage(binary, stamp):
     version = binary_version(Path(binary))
     match = re.fullmatch(r'1\.5\.(\d+)', version or '')
-    return bool(match and 22 <= int(match[1]) <= 25)
+    # Only enable versions verified to honor the isolated file-storage settings.
+    return bool(match and int(match[1]) in {22, 23, 24, 25, 27})
 
 
 def supports_isolated_account(binary):

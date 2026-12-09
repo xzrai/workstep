@@ -4,20 +4,22 @@ The CLI owns keyring access. WorkStep neither reads IDE credential databases
 nor copies tokens; account models arrive through ACP session configuration.
 """
 import os
+import json
 import shutil
+import sqlite3
 import sys
 import asyncio
 import logging
 import re
 from contextlib import aclosing, suppress
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import acp
 from engines.antigravity_account import (
     ANTIGRAVITY_LOGIN, account_runtime, has_account, supports_isolated_account,
 )
-from engines.core.acp_base import AcpEngineBase, ACPSessionRestoreError
+from engines.core.acp_base import AcpEngineBase
 from engines.core.acp_streaming_client import ACPStreamingClient as _StreamingClient
 from engines.core.base import (
     EngineConfigField,
@@ -25,14 +27,12 @@ from engines.core.base import (
     EngineModel,
     resolve_thinking_effort,
 )
-from engines.core.events import InternalEvent, compacted_event
+from engines.core.events import InternalEvent
 from engines.core.packages import RuntimePackage
 from engines.core.permissions import EnginePermissionPolicy
 from engines.core.plans import plan_event, subagent_event
 from engines.core.login import EngineLoginSession
 from engines.core.process_cleanup import finish_cleanup, terminate_owned_process
-from engines.core.schema import EngineImage
-from engines.core.session_pool import exclusive_engine_run
 from engines.core.stream_lines import iter_stream_chunks
 from services import antigravity_runtime
 from services.config import config_store
@@ -56,19 +56,32 @@ _STEP_STATUS_MAP = {
     "failed": "completed",
 }
 _ANTIGRAVITY_WARNING_BANNER_RE = re.compile(r"^\n?⚠\ufe0f?[ \t]+([^\r\n]+)\n?$")
+_ANTIGRAVITY_VERIFICATION_ERROR_RE = re.compile(
+    r"\b(?:verification\s+required|verify\s+your\s+account)\b",
+    re.IGNORECASE,
+)
 _ANTIGRAVITY_INLINE_ERROR_RE = re.compile(
     r"(?:"
     r"\b(?:quota|rate\s+limit|usage\s+limit)\s+(?:reached|exceeded)\b"
     r"|\bplease\s+upgrade\s+your\s+subscription\b"
     r"|\byou(?:'ve|\s+have)\s+(?:reached|exceeded)\s+(?:your\s+)?(?:[\w-]+\s+)*(?:quota|limit)\b"
     r"|\b(?:model|service|server)\s+(?:is\s+)?(?:currently\s+)?(?:overloaded|at\s+capacity|unavailable)\b"
+    r"|\bverification\s+required\b"
+    r"|\bverify\s+your\s+account\b"
     r")",
     re.IGNORECASE,
 )
 _ANTIGRAVITY_NON_RETRYABLE_ERROR_RE = re.compile(
-    r"(?:\b(?:quota|usage\s+limit)\s+(?:reached|exceeded)\b|\bplease\s+upgrade\s+your\s+subscription\b)",
+    r"(?:"
+    r"\b(?:quota|usage\s+limit)\s+(?:reached|exceeded)\b"
+    r"|\bplease\s+upgrade\s+your\s+subscription\b"
+    r"|\bverification\s+required\b"
+    r"|\bverify\s+your\s+account\b"
+    r")",
     re.IGNORECASE,
 )
+_AGY_ERROR_STEP_TYPE = 17
+_VERIFICATION_PAYLOAD_HINTS = (b"validation_url", b"appeal_url", b"google.rpc.Help")
 
 
 def _antigravity_inline_error_message(text: str) -> str | None:
@@ -79,6 +92,170 @@ def _antigravity_inline_error_message(text: str) -> str | None:
     if not message or _ANTIGRAVITY_INLINE_ERROR_RE.search(message) is None:
         return None
     return message
+
+
+def _safe_google_verification_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    url = value.strip()
+    if not url:
+        return None
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    if (
+        parsed.scheme != "https"
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 443)
+        or not (host == "google.com" or host.endswith(".google.com"))
+    ):
+        return None
+    return url
+
+
+def _collect_verification_fields(
+    obj: object,
+    found: dict[str, str | None],
+) -> None:
+    if isinstance(obj, list):
+        for item in obj:
+            _collect_verification_fields(item, found)
+        return
+    if not isinstance(obj, dict):
+        return
+
+    meta = obj.get("metadata")
+    if isinstance(meta, dict):
+        if found["validation_url"] is None:
+            found["validation_url"] = _safe_google_verification_url(meta.get("validation_url"))
+        if found["appeal_url"] is None:
+            found["appeal_url"] = _safe_google_verification_url(meta.get("appeal_url"))
+        if found["detail_message"] is None:
+            for key in ("validation_error_message", "uiMessage"):
+                msg = meta.get(key)
+                if isinstance(msg, str) and msg.strip():
+                    found["detail_message"] = msg.strip()
+                    break
+
+    if obj.get("@type") == "type.googleapis.com/google.rpc.Help" and isinstance(obj.get("links"), list):
+        for link in obj["links"]:
+            if not isinstance(link, dict):
+                continue
+            url = _safe_google_verification_url(link.get("url"))
+            if url is None:
+                continue
+            host = (urlsplit(url).hostname or "").lower()
+            desc = str(link.get("description") or "").lower()
+            if found["help_url"] is None and (
+                host != "support.google.com" or "verify" in desc or "appeal" in desc
+            ):
+                found["help_url"] = url
+
+    for key in ("error", "details"):
+        child = obj.get(key)
+        if isinstance(child, (dict, list)):
+            _collect_verification_fields(child, found)
+
+
+def _extract_verification_detail_from_payload(payload: bytes) -> tuple[str | None, str | None]:
+    if not payload or not any(hint in payload for hint in _VERIFICATION_PAYLOAD_HINTS):
+        return None, None
+    text = payload.decode("utf-8", errors="replace")
+    decoder = json.JSONDecoder()
+    found: dict[str, str | None] = {
+        "validation_url": None,
+        "appeal_url": None,
+        "help_url": None,
+        "detail_message": None,
+    }
+    pos = 0
+    length = len(text)
+    while pos < length:
+        start = text.find("{", pos)
+        if start == -1:
+            break
+        try:
+            obj, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            pos = start + 1
+            continue
+        _collect_verification_fields(obj, found)
+        if found["validation_url"] and found["detail_message"]:
+            break
+        pos = end
+    best_url = found["validation_url"] or found["appeal_url"] or found["help_url"]
+    return best_url, (found["detail_message"] if best_url else None)
+
+
+def _cli_flag_value(cmd: list[str] | tuple[str, ...], *names: str) -> str | None:
+    for idx, arg in enumerate(cmd):
+        for name in names:
+            if arg == name and idx + 1 < len(cmd):
+                return cmd[idx + 1]
+            prefix = f"{name}="
+            if arg.startswith(prefix):
+                return arg[len(prefix):]
+    return None
+
+
+def _antigravity_conversation_db_path(
+    session_id: str,
+    cmd: list[str] | tuple[str, ...],
+    env: dict[str, str],
+) -> Path | None:
+    sid = str(session_id or "").strip()
+    if not sid or "/" in sid or "\\" in sid or ".." in sid:
+        return None
+    raw_gemini = _cli_flag_value(cmd, "--gemini-dir", "--gemini_dir")
+    gemini_dir: Path | None = None
+    if raw_gemini:
+        candidate = Path(raw_gemini)
+        if candidate.is_absolute():
+            gemini_dir = candidate
+    if gemini_dir is None:
+        env_gemini = str(env.get("GEMINI_HOME") or "").strip()
+        if env_gemini:
+            gemini_dir = Path(env_gemini)
+        else:
+            env_home = str(env.get("HOME") or "").strip()
+            gemini_dir = (Path(env_home) if env_home else Path.home()) / ".gemini"
+    raw_app_data = _cli_flag_value(cmd, "--app-data-dir", "--app_data_dir") or "antigravity-cli"
+    app_data_path = Path(raw_app_data)
+    if not app_data_path.is_absolute():
+        app_data_path = gemini_dir / app_data_path
+    return app_data_path / "conversations" / f"{sid}.db"
+
+
+def _read_antigravity_verification_detail(db_path: Path | None) -> tuple[str | None, str | None]:
+    if db_path is None or not db_path.is_file():
+        return None, None
+    uri = f"file:{quote(str(db_path))}?mode=ro"
+    try:
+        conn = sqlite3.connect(uri, uri=True, timeout=1.0)
+        try:
+            row = conn.execute(
+                "SELECT step_payload FROM steps WHERE step_type = ? ORDER BY idx DESC LIMIT 1",
+                (_AGY_ERROR_STEP_TYPE,),
+            ).fetchone()
+        finally:
+            conn.close()
+    except (sqlite3.Error, OSError):
+        return None, None
+    if not row or not isinstance(row[0], (bytes, bytearray)):
+        return None, None
+    return _extract_verification_detail_from_payload(bytes(row[0]))
+
+
+def _enrich_verification_message(
+    message: str,
+    url: str | None,
+    detail_message: str | None,
+) -> str:
+    if not url or "https://" in message:
+        return message
+    if detail_message and detail_message.lower() not in message.lower():
+        return f"{message}: {detail_message}\n{url}"
+    return f"{message}\n{url}"
 
 
 def _extract_thought_levels(config_options) -> tuple[bool, list[str]]:
@@ -198,6 +375,7 @@ class AntigravityEngine(AcpEngineBase):
     )
     # session/load replays historical content; WorkStep already owns that history.
     DROP_REPLAYED_HISTORY_ON_RESUME = True
+    LIVE_INTERRUPT_ON_MESSAGE = True
     QUOTA_TIMEOUT_SECONDS = 12
 
     @staticmethod
@@ -237,7 +415,7 @@ class AntigravityEngine(AcpEngineBase):
                 'WORKSTEP_ENGINE_LOGIN_REVISION': str(self._login_revision)}
 
     async def get_quota(self, cwd=""):
-        from engines.core.antigravity_quota import read_quota
+        from engines.antigravity_quota import read_quota
         from engines.core.quota import QuotaUnavailable
         binary = await asyncio.to_thread(self.resolve_binary)
         if not binary:
@@ -245,7 +423,7 @@ class AntigravityEngine(AcpEngineBase):
         return await read_quota(binary, cwd, self.QUOTA_TIMEOUT_SECONDS)
 
     async def get_provider_quota(self, cwd, provider):
-        from engines.core.antigravity_quota import read_quota
+        from engines.antigravity_quota import read_quota
 
         binary = await asyncio.to_thread(self.resolve_binary)
         runtime = await asyncio.to_thread(account_runtime, binary, provider)
@@ -333,6 +511,7 @@ class AntigravityEngine(AcpEngineBase):
                     for level in cls.THINKING_EFFORTS
                 ),
                 placeholder="默认不覆盖",
+                affects_connection=False,
                 help="默认思考深度（thought_level）；未选择时跟随模型默认。",
             ),
         ]
@@ -474,7 +653,7 @@ class AntigravityEngine(AcpEngineBase):
         self.configure_interaction_policy(config)
         try:
             async with aclosing(
-                self._spawn_with_live_interrupt(
+                super().spawn(
                     *args,
                     config_overrides=config_overrides,
                     plan_mode=plan_mode,
@@ -489,237 +668,34 @@ class AntigravityEngine(AcpEngineBase):
             self._interaction_effective_config = previous_interaction
             self._subagent_calls = previous_subagents
 
-    @exclusive_engine_run
-    async def _spawn_with_live_interrupt(
-        self,
-        prompt: str,
-        cwd: str,
-        model: str | None = None,
-        add_dirs: list[str] | None = None,
-        session_id: str | None = None,
-        images: list[EngineImage] | None = None,
-        live_message_queue: asyncio.Queue | None = None,
-        config_overrides: dict | None = None,
-        thinking_effort: str | None = None,
-        plan_mode: bool | None = None,
-        goal_action: str | None = None,
-    ):
-        """Antigravity ACP execution with native thought_level and mid-run live-message interrupt."""
-        if goal_action and not self.supports_goal_mode:
-            yield InternalEvent(type="error", data={
-                "message": f"Current engine does not support target mode: {self.ENGINE_ID}",
-            })
-            return
-        if prompt.strip() == "/compact":
-            if not session_id:
-                yield InternalEvent(type="error", data={"message": "No compressible ACP session"})
-                return
-            commands = await self._inspect_acp_commands(cwd)
-            if not any(command["name"] == "compact" for command in commands):
-                yield InternalEvent(type="error", data={
-                    "message": "ACP engine does not declare the /compact command",
-                })
-                return
+    def _acp_spawn_command(self, provider_runtime, config_overrides, plan_mode) -> list[str]:
+        return [*self.get_command(), *provider_runtime.engine_config]
 
-        def prepare_spawn():
-            provider_runtime = self.resolve_provider_runtime(
-                provider_id=str((config_overrides or {}).get("provider_id") or ""),
-                model=model,
-            )
-            return (
-                provider_runtime,
-                self.project_skill_env(cwd),
-                [*self.get_command(), *provider_runtime.engine_config],
-                self.get_permission_mode(),
-            )
+    async def _configure_acp_session(
+        self, client, session_id, opened, original_session_id, model, plan_mode, thinking_effort,
+    ) -> None:
+        session_options_cache = getattr(self, "_session_config_options", None)
+        if session_options_cache is None:
+            session_options_cache = self._session_config_options = {}
+        session_config_options = getattr(opened, "config_options", None)
+        if original_session_id and not session_config_options:
+            session_config_options = session_options_cache.get(session_id)
+        if session_config_options is not None:
+            session_options_cache[session_id] = session_config_options
 
-        provider_runtime, skill_env, cmd, permission_mode = await asyncio.to_thread(prepare_spawn)
-        model = provider_runtime.model
-        if not cmd:
-            yield InternalEvent(type="error", data={"message": f"{self.ENGINE_ID}: no command configured"})
-            return
+        model_response = await self._configure_acp_model(client, session_id, model)
+        updated_options = getattr(model_response, "config_options", None)
+        if updated_options is not None:
+            session_config_options = updated_options
+            session_options_cache[session_id] = updated_options
 
-        logger.info("ACP spawn: %s (cwd=%s)", " ".join(cmd), cwd)
-        yield InternalEvent(type="status", data={"status": "initializing"})
-
-        handler = _StreamingClient(
-            self.runtime_permission_mode() or permission_mode,
-            permission_decision=self.runtime_permission_decision,
+        await self._configure_session_mode(client, session_id, plan_mode)
+        await self._configure_session_thinking_effort(
+            client, session_id, thinking_effort, session_config_options,
         )
-        self._handler = handler
-        self._last_cwd = cwd
-        try:
-            process_env = (
-                provider_runtime.child_env()
-                if provider_runtime.provider_id or provider_runtime.has_execution_context or provider_runtime.env
-                else dict(os.environ)
-            )
-            process_env.update(skill_env)
-            from engines.core.acp_reuse import pooled_acp_process
 
-            async with pooled_acp_process(
-                self, handler, cmd, cwd=cwd, env=process_env, session_id=session_id,
-                settings=(add_dirs, config_overrides, permission_mode),
-            ) as (client, process):
-                handler = self._handler
-                self._process = process
-                self._running = True
-
-                active_session_id, opened, init_resp = await self._open_acp_turn_session(
-                    client, cwd, session_id, add_dirs, config_overrides,
-                )
-
-                session_options_cache = getattr(self, "_session_config_options", None)
-                if session_options_cache is None:
-                    session_options_cache = self._session_config_options = {}
-                session_config_options = getattr(opened, "config_options", None)
-                if session_id and not session_config_options:
-                    session_config_options = session_options_cache.get(active_session_id)
-                if session_config_options is not None:
-                    session_options_cache[active_session_id] = session_config_options
-
-                yield InternalEvent(type="session_started", data={"session_id": active_session_id})
-
-                model_response = await self._configure_acp_model(client, active_session_id, model)
-                updated_options = getattr(model_response, "config_options", None)
-                if updated_options is not None:
-                    session_config_options = updated_options
-                    session_options_cache[active_session_id] = updated_options
-
-                await self._configure_session_mode(client, active_session_id, plan_mode)
-                await self._configure_session_thinking_effort(
-                    client, active_session_id, thinking_effort, session_config_options,
-                )
-
-                yield InternalEvent(type="status", data={"status": "running"})
-                if images and not self._agent_capability(init_resp, "prompt_capabilities", "image"):
-                    raise RuntimeError("ACP Agent does not declare support for image prompts")
-                prompt_blocks = await asyncio.to_thread(self._acp_prompt_blocks, prompt, images)
-
-                interrupt_state = {"requested": False}
-
-                async def _drain_prompt(task: asyncio.Task, error_holder: list[InternalEvent]):
-                    while not task.done() or not handler.updates.empty():
-                        if (
-                            live_message_queue is not None
-                            and not interrupt_state["requested"]
-                            and not task.done()
-                            and not live_message_queue.empty()
-                        ):
-                            interrupt_state["requested"] = True
-                            try:
-                                await client.cancel(session_id=active_session_id)
-                                logger.info("Antigravity prompt interrupted by live message")
-                            except Exception:
-                                logger.warning(
-                                    "Antigravity session/cancel failed, waiting for current turn to finish",
-                                    exc_info=True,
-                                )
-                        try:
-                            update = await asyncio.wait_for(handler.updates.get(), timeout=0.1)
-                        except asyncio.TimeoutError:
-                            continue
-                        event = self._map_notification(update)
-                        if event:
-                            if event.type == "error":
-                                if not error_holder:
-                                    error_holder.append(event)
-                                continue
-                            yield event
-
-                prompt_task = asyncio.create_task(
-                    client.prompt(session_id=active_session_id, prompt=prompt_blocks)
-                )
-                turn_errors: list[InternalEvent] = []
-                async for event in _drain_prompt(prompt_task, turn_errors):
-                    yield event
-
-                prompt_response = await prompt_task
-                usage_event = self._map_prompt_response_usage(prompt_response)
-                if usage_event:
-                    yield usage_event
-                if turn_errors:
-                    if hasattr(client, "success"):
-                        client.success = False
-                    yield turn_errors[0]
-                    return
-                stop_reason = str(getattr(prompt_response, "stop_reason", "end_turn") or "end_turn")
-                if stop_reason == "cancelled":
-                    if not (
-                        interrupt_state["requested"]
-                        and live_message_queue is not None
-                        and not live_message_queue.empty()
-                    ):
-                        yield InternalEvent(type="status", data={"status": "stopped"})
-                        return
-                if stop_reason in {"max_tokens", "max_turn_requests", "refusal"}:
-                    yield InternalEvent(type="error", data={
-                        "message": f"ACP Agent stopped prematurely: {stop_reason}",
-                        "stop_reason": stop_reason,
-                    })
-                    return
-                if prompt.strip() == "/compact":
-                    yield compacted_event()
-                    yield InternalEvent(type="status", data={"status": "done"})
-                    return
-
-                if live_message_queue is not None:
-                    while True:
-                        live_items: list[tuple[str, str]] = []
-                        while not live_message_queue.empty():
-                            live_items.append(live_message_queue.get_nowait())
-                        if not live_items:
-                            break
-                        injected = "\n\n".join(content for _, content in live_items)
-                        for message_id, _ in live_items:
-                            yield InternalEvent(type="live_message", data={
-                                "message_id": message_id,
-                                "status": "delivered",
-                                "detail": "",
-                            })
-                        interrupt_state["requested"] = False
-                        prompt_task = asyncio.create_task(
-                            client.prompt(
-                                session_id=active_session_id,
-                                prompt=[acp.text_block(injected)],
-                            )
-                        )
-                        turn_errors = []
-                        async for event in _drain_prompt(prompt_task, turn_errors):
-                            yield event
-                        prompt_response = await prompt_task
-                        usage_event = self._map_prompt_response_usage(prompt_response)
-                        if usage_event:
-                            yield usage_event
-                        if turn_errors:
-                            if hasattr(client, "success"):
-                                client.success = False
-                            yield turn_errors[0]
-                            return
-                        stop_reason = str(getattr(prompt_response, "stop_reason", "end_turn") or "end_turn")
-                        if stop_reason == "cancelled" and not (
-                            interrupt_state["requested"] and not live_message_queue.empty()
-                        ):
-                            yield InternalEvent(type="status", data={"status": "stopped"})
-                            return
-                        if stop_reason in {"max_tokens", "max_turn_requests", "refusal"}:
-                            yield InternalEvent(type="error", data={
-                                "message": f"ACP Agent stopped prematurely: {stop_reason}",
-                                "stop_reason": stop_reason,
-                            })
-                            return
-
-                yield InternalEvent(type="status", data={"status": "done"})
-        except ACPSessionRestoreError as exc:
-            logger.warning("%s", exc)
-            yield exc.as_event()
-        except Exception as exc:
-            logger.exception("ACP session error")
-            yield InternalEvent(type="error", data={"message": str(exc)})
-        finally:
-            self._running = False
-            self._process = None
-            self._handler = None
+    async def _finalize_acp_turn_error(self, error_event, session_id, cmd, process_env):
+        return await self._enrich_turn_error(error_event, session_id, cmd, process_env)
 
     async def _configure_session_mode(self, client, session_id, plan_mode):
         mode = self._active_permission_config["permission_mode"]
@@ -777,6 +753,25 @@ class AntigravityEngine(AcpEngineBase):
                 except Exception:
                     pass
             logger.warning("Antigravity session rejected thought_level=%s", mapped)
+
+    async def _enrich_turn_error(
+        self,
+        error_event: InternalEvent,
+        session_id: str | None,
+        cmd: list[str] | tuple[str, ...],
+        env: dict[str, str],
+    ) -> InternalEvent:
+        message = str(error_event.data.get("message") or "")
+        if not session_id or "https://" in message or _ANTIGRAVITY_VERIFICATION_ERROR_RE.search(message) is None:
+            return error_event
+        db_path = _antigravity_conversation_db_path(session_id, cmd, env)
+        url, detail_message = await asyncio.to_thread(_read_antigravity_verification_detail, db_path)
+        if not url:
+            return error_event
+        enriched_data = dict(error_event.data)
+        enriched_data["message"] = _enrich_verification_message(message, url, detail_message)
+        enriched_data["verification_url"] = url
+        return InternalEvent(type="error", data=enriched_data)
 
     def _execution_retry_delays(self, message: str) -> tuple[float, ...]:
         if _ANTIGRAVITY_NON_RETRYABLE_ERROR_RE.search(message or ""):

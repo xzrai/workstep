@@ -45,6 +45,13 @@ class EngineConfigField:
     model_capability: str = ""
     # ACP session config category. Permission controls belong to the adapter.
     category: str = ""
+    # Whether editing this field invalidates connectivity verification.
+    # Defaults to False for permission/mode fields and True for other fields.
+    affects_connection: bool | None = None
+
+    def __post_init__(self) -> None:
+        if self.affects_connection is None:
+            object.__setattr__(self, "affects_connection", self.category != "mode")
 
 
 @dataclass(frozen=True, slots=True)

@@ -346,6 +346,157 @@ async def test_conversation_worktree_archive_and_delete(chat_module, monkeypatch
 
 
 @pytest.mark.anyio
+async def test_conversation_worktree_preserves_session_provider_and_keeps_health_responsive(
+    chat_module, monkeypatch,
+):
+    import subprocess
+
+    import main
+
+    module, _bus, manager, project, config = chat_module
+    config.values["providers"] = [
+        {"id": "provider-a", "protocol": "openai_compatible"},
+        {"id": "provider-b", "protocol": "openai_compatible"},
+    ]
+    calls = []
+
+    class ResumeEngine(FakeEngine):
+        supports_resume = True
+
+        def resolve_provider_id(self, provider_id):
+            return provider_id or ""
+
+    async def invoke(engine, model, cwd, prompt, session_id, on_event, **kwargs):
+        provider = (kwargs.get("config_overrides") or {}).get("provider_id", "")
+        calls.append((provider, session_id, Path(cwd).resolve(), prompt))
+        new_id = session_id or f"thread-{len(calls)}"
+        await on_event(InternalEvent("session_started", {"session_id": new_id}))
+        return "ok", [{"type": "engine_state", "data": {"state": [provider, len(calls)]}}], new_id
+
+    for module_name in ("base", "chat_session", "chat_session_transitions"):
+        monkeypatch.setattr(f"agent_assistants.{module_name}.create_engine", lambda _: ResumeEngine())
+    monkeypatch.setattr("agent_assistants.base.invoke_engine", invoke)
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+
+    def git(*args, cwd=project.path, check=True):
+        return subprocess.run(["git", "-C", str(cwd), *args], check=check, capture_output=True, text=True)
+
+    git("init", "-b", "main")
+    (project.path / "tracked.txt").write_text("base", encoding="utf-8")
+    git("add", "tracked.txt")
+    git("-c", "user.name=WorkStep", "-c", "user.email=tests@example.invalid", "commit", "-m", "base")
+
+    session = module.create_session(project.id, provider_id="provider-a")
+    session_id = session["id"]
+    session_route = f"/api/chat-sessions/{session_id}"
+    params = {"project_id": project.id}
+
+    async with AsyncClient(transport=ASGITransport(app=main.app, client=("127.0.0.1", 1234)), base_url="http://localhost") as client:
+        sequence = 0
+
+        async def send(content, *, expected="completed", provider_id=None):
+            nonlocal sequence
+            sequence += 1
+            body = {"project_id": project.id, "content": content}
+            if provider_id is not None:
+                body["provider_id"] = provider_id
+            response = await client.post(
+                f"{session_route}/chat",
+                json=body,
+                headers={"Idempotency-Key": f"wt-prov-{sequence}"},
+            )
+            assert response.status_code == 200, response.text
+            assert await _wait_turn(module, response.json()["turn_id"]) == expected
+
+        await send("第一轮")
+        assert calls[-1][:2] == ("provider-a", None)
+        assert calls[-1][2] == project.path.resolve()
+
+        entered = threading.Event()
+        release = threading.Event()
+        original_save = ChatSession.save
+
+        def slow_save(self, *args, **kwargs):
+            if self.id == session_id and kwargs.get("only") and ChatSession.worktree_json in kwargs["only"] and not entered.is_set():
+                entered.set()
+                release.wait(timeout=2)
+            return original_save(self, *args, **kwargs)
+
+        monkeypatch.setattr(ChatSession, "save", slow_save)
+        creating = asyncio.create_task(
+            client.post(f"{session_route}/worktree", params=params, json={"base_branch": "main"})
+        )
+        try:
+            assert await asyncio.to_thread(entered.wait, 2)
+            health = await asyncio.wait_for(client.get("/api/health"), timeout=0.2)
+            assert health.status_code == 200
+        finally:
+            release.set()
+        created = await creating
+        assert created.status_code == 200, created.text
+        binding = created.json()["worktree"]
+        tree = (project.path / binding["relative_path"]).resolve()
+
+        def read_row(_project):
+            row = ChatSession.get_by_id(session_id)
+            return row.engine_session_id, row.engine_state_json, row.session_provider
+
+        assert await manager.run_db(project.id, read_row) == (None, None, "provider-a")
+
+        # 同引擎同供应商继续发送，不应误触发「供应商已变更」交接拦截。
+        await send("在哪个目录")
+        assert calls[-1][:3] == ("provider-a", None, tree)
+
+        # 清空内存缓存后也能继续在同一 Worktree 会话中恢复。
+        module._sessions.clear()
+        await send("确认目录")
+        assert calls[-1][:3] == ("provider-a", "thread-2", tree)
+
+        # 移除 Worktree 后仍保留原供应商绑定，同供应商可正常在主目录重建会话。
+        snapshot = (await client.get(f"{session_route}/worktree", params=params)).json()["worktree"]["snapshot"]
+        removed = await client.post(
+            f"{session_route}/worktree/remove",
+            params=params,
+            json={"mode": "keep", "snapshot": snapshot},
+        )
+        assert removed.status_code == 200, removed.text
+        assert await manager.run_db(project.id, read_row) == (None, None, "provider-a")
+
+        # 刚移除 Worktree（engine_session_id 为空）时更换供应商仍须要求智能交接。
+        with pytest.raises(ValueError, match="供应商已变更"):
+            await manager.run_db(project.id, lambda _: module.submit_message(
+                project.id, session_id, "切供应商", "wt-switch-provider",
+                provider_id="provider-b", schedule=False,
+            ))
+
+        await send("回到主目录")
+        assert calls[-1][:3] == ("provider-a", None, project.path.resolve())
+
+        # 模拟旧代码已把显式绑定供应商且无原生会话状态的记录误清成 session_provider=None：
+        # 重载后同供应商续聊应自动恢复，不再误报「供应商已变更」；切换其他供应商仍须交接。
+        def simulate_legacy_worktree_damage(_project):
+            ChatSession.update(
+                engine_session_id=None,
+                engine_state_json=None,
+                session_provider=None,
+            ).where(ChatSession.id == session_id).execute()
+
+        await manager.run_db(project.id, simulate_legacy_worktree_damage)
+        module._sessions.clear()
+        with pytest.raises(ValueError, match="供应商已变更"):
+            await manager.run_db(project.id, lambda _: module.submit_message(
+                project.id, session_id, "换到别的供应商", "wt-damaged-switch-provider",
+                provider_id="provider-b", schedule=False,
+            ))
+
+        module._sessions.clear()
+        await send("受损会话同供应商续聊")
+        assert calls[-1][:3] == ("provider-a", None, project.path.resolve())
+        assert (await manager.run_db(project.id, read_row))[2] == "provider-a"
+
+
+@pytest.mark.anyio
 async def test_compact_requires_existing_engine_session(chat_module):
     module, _, _, project, _ = chat_module
     session = module.create_session(project.id)

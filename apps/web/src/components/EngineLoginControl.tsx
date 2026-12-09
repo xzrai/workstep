@@ -4,6 +4,7 @@ import { ApiError } from '../api/transport'
 import { useI18n } from '../i18n'
 import Button, { ButtonLink } from './Button'
 import Input from './Input'
+import Select from './Select'
 import Spinner from './Spinner'
 import './EngineLoginControl.css'
 
@@ -21,6 +22,7 @@ export default function EngineLoginControl({ engineId, providerId, quota = false
   const { t } = useI18n()
   const codeId = useId()
   const [state, setState] = useState<EngineLoginState | null>(null)
+  const [selectedMethod, setSelectedMethod] = useState('')
   const [code, setCode] = useState('')
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -83,7 +85,8 @@ export default function EngineLoginControl({ engineId, providerId, quota = false
     setCode('')
     try {
       const next = action === 'start' ? await (quota ? engineApi.startQuotaLogin(engineId)
-        : providerId ? engineApi.startLogin(engineId, providerId) : engineApi.startLogin(engineId))
+        : providerId ? engineApi.startLogin(engineId, providerId, selectedMethod || undefined)
+          : engineApi.startLogin(engineId, undefined, selectedMethod || undefined))
         : action === 'cancel' ? await (quota ? engineApi.cancelQuotaLogin(engineId, state!.id)
           : engineApi.cancelLogin(engineId, state!.id, ...(providerId ? [providerId] : [])))
           : await engineApi.submitLoginCode(engineId, state!.id, value, ...(providerId ? [providerId] : []))
@@ -118,10 +121,26 @@ export default function EngineLoginControl({ engineId, providerId, quota = false
     {(!accountBrowserStep || children) && <div className="engine-login-row">
       {children && <div className="engine-login-provider">{children}</div>}
       <div className="engine-login-heading">
+        {!quota && !running && ready && !error && state?.methods && state.methods.length > 0 && (
+          <Select
+            aria-label={t('engineLogin.methodLabel')}
+            value={selectedMethod || state.methods[0].id}
+            disabled={busy}
+            onChange={event => setSelectedMethod(event.target.value)}
+            className="engine-login-method-select"
+          >
+            {state.methods.map(method => (
+              <option key={method.id} value={method.id} title={method.description || undefined}>{method.name}</option>
+            ))}
+          </Select>
+        )}
         {!running && ready && !error && <Button disabled={busy} loading={busy} onClick={() => void run('start')}>
-          {t(quota ? 'engineLogin.quotaStart' : authenticated ? 'engineLogin.again' : 'engineLogin.start')}
+          {authenticated ? t('engineLogin.again') : t(quota ? 'engineLogin.quotaStart' : 'engineLogin.start')}
         </Button>}
         {running && !accountBrowserStep && cancelButton}
+        {!quota && authenticated && state?.account_name && (
+          <span className="engine-login-account">{state.account_name}</span>
+        )}
       </div>
     </div>}
     {!ready && !error && <div role="status"><Spinner /> {t('engineLogin.loading')}</div>}

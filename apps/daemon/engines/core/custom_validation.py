@@ -209,7 +209,26 @@ async def validate_adapter(engine, root, manifest):
                     raise AssertionError("Missing real detection of declared capabilities")
                 kwargs = dict(scenario.get("kwargs") or {})
                 seen = set()
-                if "live_messages" in scenario:
+                expected_live_ids: list[str] = []
+                if capability == "supports_live_step_message":
+                    raw_live = scenario.get("live_messages")
+                    if not isinstance(raw_live, list) or not raw_live:
+                        raise AssertionError("supports_live_step_message requires non-empty live_messages")
+                    queue = asyncio.Queue()
+                    for item in raw_live:
+                        if (
+                            not isinstance(item, (list, tuple))
+                            or len(item) != 2
+                            or not isinstance(item[0], str)
+                            or not item[0].strip()
+                            or not isinstance(item[1], str)
+                            or not item[1].strip()
+                        ):
+                            raise AssertionError("live_messages entries must be non-empty [message_id, content] pairs")
+                        expected_live_ids.append(item[0])
+                        await queue.put((item[0], item[1]))
+                    kwargs["live_message_queue"] = queue
+                elif "live_messages" in scenario:
                     queue = asyncio.Queue()
                     for item in scenario["live_messages"]:
                         await queue.put(item)
@@ -219,17 +238,38 @@ async def validate_adapter(engine, root, manifest):
                     from engines.core.custom_package import safe_file
                     kwargs["images"] = [EngineImage(path=str(safe_file(root, item))) for item in kwargs["images"]]
                 chunks = []
+                delivered_live_ids: list[str] = []
+                chunks_after_delivered: list[str] = []
+                stopped = False
                 async for event in engine.spawn(prompt=scenario["prompt"], cwd=cwd, **kwargs):
                     check_event(event, declared_events(engine))
                     observed.add(event.type)
                     seen.add(event.type)
                     if event.type == "error":
                         raise AssertionError("Capability detection failed")
+                    if event.type == "status" and (event.data or {}).get("status") == "stopped":
+                        stopped = True
+                    if event.type == "live_message":
+                        data = event.data or {}
+                        if data.get("status") == "delivered" and data.get("message_id"):
+                            delivered_live_ids.append(str(data["message_id"]))
+                            chunks_after_delivered.clear()
                     if event.type == "interaction_request":
                         await engine.respond_interaction(event.data, {"outcome": {"outcome": "cancelled"}})
                     if event.type == "agent_message_chunk":
-                        chunks.append(event.data["content"]["text"])
+                        text = str((event.data.get("content") or {}).get("text") or "")
+                        chunks.append(text)
+                        if delivered_live_ids:
+                            chunks_after_delivered.append(text)
                 assert expected in seen
+                if capability == "supports_live_step_message":
+                    assert not stopped, "Live message scenario ended in stopped state"
+                    assert set(expected_live_ids).issubset(delivered_live_ids), (
+                        "Every injected live message must emit live_message(status='delivered')"
+                    )
+                    assert "".join(chunks_after_delivered).strip(), (
+                        "live_message(delivered) must precede non-empty replacement reply chunks"
+                    )
                 if capability == "supports_native_schema":
                     assert isinstance(json.loads("".join(chunks)), dict)
 

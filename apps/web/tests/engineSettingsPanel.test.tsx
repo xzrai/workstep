@@ -4,7 +4,7 @@ import { access } from 'node:fs/promises'
 import test from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { engineApi, fetchEngineModels, invalidateEngineModels, type EngineInfo, type EngineModelsResult } from '../src/api/client'
+import { engineApi, fetchEngineModels, getCachedEngineModels, invalidateEngineModels, type EngineInfo, type EngineModelsResult } from '../src/api/client'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
 import EngineSettingsPanel from '../src/components/EngineSettingsPanel'
 import EngineSelect from '../src/components/EngineSelect'
@@ -533,6 +533,351 @@ test('card order is partitioned on entry and frozen through saves, refreshes and
   } finally {
     Object.assign(engineApi, originals)
     await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('engine test failure renders clickable verification link without toggling the card', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originals = {
+    list: engineApi.list,
+    executionConfig: engineApi.executionConfig,
+    test: engineApi.test,
+  }
+  const verifyUrl = 'https://accounts.google.com/v3/signin/continue?plt=tok123&sarp=1'
+  engineApi.list = async () => ({
+    engines: [{ id: 'antigravity', installed: true, enabled: true, config: null } as EngineInfo],
+  })
+  engineApi.executionConfig = async () => ({ engine: 'antigravity' })
+  engineApi.test = async () => ({
+    engine_id: 'antigravity',
+    success: false,
+    message: `Verification Required: Verify your account to continue.\n${verifyUrl}`,
+    duration_ms: 420,
+  })
+  try {
+    await act(async () => root.render(
+      <I18nProvider>
+        <EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" />
+      </I18nProvider>,
+    ))
+    const card = container.querySelector('[data-engine-id="antigravity"]')!
+    const testButton = card.querySelector<HTMLButtonElement>('.engine-settings-test-button')!
+    await act(async () => testButton.click())
+
+    const link = card.querySelector<HTMLAnchorElement>('.engine-settings-test-result a')
+    assert.equal(Boolean(link), true)
+    assert.equal(link?.getAttribute('href'), verifyUrl)
+    assert.equal(link?.getAttribute('target'), '_blank')
+    assert.equal(link?.getAttribute('rel'), 'noopener noreferrer')
+
+    const summary = card.querySelector<HTMLDivElement>('.engine-settings-card-summary')!
+    assert.equal(summary.getAttribute('aria-expanded'), 'false')
+    await act(async () => link!.click())
+    assert.equal(summary.getAttribute('aria-expanded'), 'false')
+  } finally {
+    Object.assign(engineApi, originals)
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+test('quota login completion clears the cached models and refreshes the engine model list', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originals = {
+    list: engineApi.list,
+    executionConfig: engineApi.executionConfig,
+    models: engineApi.models,
+    quotaLoginStatus: engineApi.quotaLoginStatus,
+    startQuotaLogin: engineApi.startQuotaLogin,
+  }
+  let listCalls = 0
+  let configChanged = 0
+  const modelCalls: Array<[string, boolean]> = []
+  let authenticated = false
+  engineApi.list = async () => {
+    listCalls += 1
+    return {
+      engines: [{
+        id: 'codebuddy',
+        installed: true,
+        enabled: true,
+        supports_quota_login: true,
+        config: null,
+      } as EngineInfo],
+    }
+  }
+  engineApi.executionConfig = async () => ({ engine: '' })
+  engineApi.models = async (id, _providerId = '', refresh = false) => {
+    modelCalls.push([id, refresh])
+    return {
+      engine_id: id,
+      models: authenticated ? [{ id: 'hy4std', label: 'Hy4' }] : [],
+      default_model: '',
+      error: null,
+    }
+  }
+  engineApi.quotaLoginStatus = async () => ({
+    id: 'credits',
+    phase: authenticated ? 'succeeded' : 'idle',
+    authenticated,
+    authorization_url: null,
+    error: null,
+  })
+  engineApi.startQuotaLogin = async () => {
+    authenticated = true
+    return {
+      id: 'credits-login',
+      phase: 'succeeded',
+      authenticated: true,
+      authorization_url: null,
+      error: null,
+    }
+  }
+  try {
+    await act(async () => root.render(
+      <I18nProvider>
+        <EngineSettingsPanel
+          hidden={false}
+          refreshRevision={0}
+          preferredProviderProtocol=""
+          onConfigurationChanged={() => { configChanged += 1 }}
+        />
+      </I18nProvider>,
+    ))
+    const card = container.querySelector('[data-engine-id="codebuddy"]')!
+    await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
+    assert.deepEqual(modelCalls, [['codebuddy', false]])
+    assert.deepEqual(getCachedEngineModels('codebuddy')?.models, [])
+
+    const loginButton = card.querySelector<HTMLButtonElement>('.engine-login-control button')!
+    assert.equal(loginButton.textContent, '登录积分账号')
+    await act(async () => loginButton.click())
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+
+    assert.equal(listCalls, 2)
+    assert.equal(configChanged, 1)
+    assert.deepEqual(modelCalls, [['codebuddy', false], ['codebuddy', true]])
+    assert.deepEqual(getCachedEngineModels('codebuddy')?.models.map((item) => item.id), ['hy4std'])
+    const options = [...card.querySelectorAll<HTMLOptionElement>('#default-model-codebuddy option')].map((o) => o.value)
+    assert.equal(options.includes('hy4std'), true)
+  } finally {
+    Object.assign(engineApi, originals)
+    invalidateEngineModels('codebuddy')
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+test('passing engine test refreshes native models only when cache is empty', async () => {
+  invalidateEngineModels('grok_build')
+  invalidateEngineModels('antigravity')
+  invalidateEngineModels('codebuddy')
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originals = {
+    list: engineApi.list,
+    executionConfig: engineApi.executionConfig,
+    models: engineApi.models,
+    test: engineApi.test,
+  }
+  const modelCalls: Array<[string, boolean]> = []
+  engineApi.list = async () => ({
+    engines: [
+      { id: 'grok_build', installed: true, enabled: true, config: null },
+      { id: 'antigravity', installed: true, enabled: true, config: null },
+      { id: 'codebuddy', installed: true, enabled: true, config: null },
+    ] as EngineInfo[],
+  })
+  engineApi.executionConfig = async () => ({ engine: '' })
+  engineApi.models = async (id, _providerId = '', refresh = false) => {
+    modelCalls.push([id, refresh])
+    if (id === 'grok_build') {
+      return {
+        engine_id: id,
+        models: refresh ? [{ id: 'grok-4', label: 'Grok 4' }] : [],
+        default_model: '',
+        error: null,
+      }
+    }
+    if (id === 'antigravity') {
+      return {
+        engine_id: id,
+        models: [{ id: 'gemini-3', label: 'Gemini 3' }],
+        default_model: '',
+        error: null,
+      }
+    }
+    return { engine_id: id, models: [], default_model: '', error: null }
+  }
+  engineApi.test = async (id) => ({
+    engine_id: id,
+    success: id !== 'codebuddy',
+    message: id === 'codebuddy' ? 'auth failed' : 'ok',
+    duration_ms: 120,
+  })
+  try {
+    await act(async () => root.render(
+      <I18nProvider>
+        <EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" />
+      </I18nProvider>,
+    ))
+    // Simulate a chat page having cached an empty list for grok_build under a project scope.
+    await fetchEngineModels('grok_build', false, '', 'proj-1')
+    assert.deepEqual(getCachedEngineModels('grok_build', '', 'proj-1')?.models, [])
+    modelCalls.length = 0
+
+    // 1. Collapsed native engine with empty cache: test pass triggers refresh=true and clears stale chat cache.
+    const grokCard = container.querySelector('[data-engine-id="grok_build"]')!
+    await act(async () => grokCard.querySelector<HTMLButtonElement>('.engine-settings-test-button')!.click())
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    assert.deepEqual(modelCalls, [['grok_build', false], ['grok_build', true]])
+    assert.equal(getCachedEngineModels('grok_build', '', 'proj-1'), null)
+    assert.deepEqual(getCachedEngineModels('grok_build')?.models.map((item) => item.id), ['grok-4'])
+
+    // 2. Collapsed native engine with existing cache: test pass reads cache and skips refresh=true.
+    modelCalls.length = 0
+    const agCard = container.querySelector('[data-engine-id="antigravity"]')!
+    await act(async () => agCard.querySelector<HTMLButtonElement>('.engine-settings-test-button')!.click())
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    assert.deepEqual(modelCalls, [['antigravity', false]])
+
+    // 3. Failed test does not fetch models.
+    modelCalls.length = 0
+    const cbCard = container.querySelector('[data-engine-id="codebuddy"]')!
+    await act(async () => cbCard.querySelector<HTMLButtonElement>('.engine-settings-test-button')!.click())
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    assert.deepEqual(modelCalls, [])
+  } finally {
+    Object.assign(engineApi, originals)
+    invalidateEngineModels('grok_build')
+    invalidateEngineModels('antigravity')
+    invalidateEngineModels('codebuddy')
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+test('non-connection fields like permission mode do not turn a verified engine into needs-test', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.getState().setLocale('zh-CN')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const originals = {
+    list: engineApi.list,
+    executionConfig: engineApi.executionConfig,
+    models: engineApi.models,
+  }
+  const item = {
+    id: 'codebuddy',
+    installed: true,
+    configured: true,
+    enabled: true,
+    verified: true,
+    config: {
+      fields: [
+        {
+          key: 'provider_id',
+          label: '供应商',
+          type: 'select',
+          required: false,
+          placeholder: '沿用引擎本机配置',
+          help: '',
+          default: '',
+          sensitive: false,
+          confirm_values: [],
+          affects_connection: true,
+          options: [
+            { value: 'acct-1', label: '账号一' },
+            { value: 'acct-2', label: '账号二' },
+          ],
+        },
+        {
+          key: 'permission_mode',
+          category: 'mode',
+          label: '权限模式',
+          type: 'select',
+          required: true,
+          placeholder: '',
+          help: '',
+          default: 'default',
+          sensitive: false,
+          confirm_values: ['bypassPermissions'],
+          affects_connection: false,
+          options: [
+            { value: 'default', label: '标准' },
+            { value: 'auto', label: '自动审查' },
+          ],
+        },
+        {
+          key: 'thinking_effort',
+          label: '思考强度',
+          type: 'select',
+          required: false,
+          placeholder: '',
+          help: '',
+          default: '',
+          sensitive: false,
+          confirm_values: [],
+          affects_connection: false,
+          options: [
+            { value: 'medium', label: '中' },
+            { value: 'high', label: '高' },
+          ],
+        },
+      ],
+      step_fields: [],
+      values: { provider_id: 'acct-1', permission_mode: 'default', thinking_effort: 'medium' },
+      secrets: {},
+    },
+  } as EngineInfo
+  engineApi.list = async () => ({ engines: [structuredClone(item)] })
+  engineApi.executionConfig = async () => ({ engine: '' })
+  engineApi.models = async (id) => ({ engine_id: id, models: [], default_model: '', error: null })
+  const statusState = () =>
+    container.querySelector('[data-engine-id="codebuddy"] .engine-settings-status')?.getAttribute('data-state')
+  const changeSelect = async (selector: string, value: string) => {
+    await act(async () => {
+      const select = container.querySelector<HTMLSelectElement>(selector)!
+      select.value = value
+      select.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+  }
+  try {
+    await act(async () => root.render(
+      <I18nProvider>
+        <EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" />
+      </I18nProvider>,
+    ))
+    assert.equal(statusState(), 'verified')
+    await act(async () => container.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
+
+    await changeSelect('#engine-config-codebuddy-permission_mode', 'auto')
+    assert.equal(statusState(), 'verified', 'changing permission_mode must not mark engine as needs-test')
+
+    await changeSelect('#engine-config-codebuddy-thinking_effort', 'high')
+    assert.equal(statusState(), 'verified', 'changing non-connection behavior field must not mark engine as needs-test')
+
+    await changeSelect('#engine-config-codebuddy-provider_id', 'acct-2')
+    assert.equal(statusState(), 'needs-test', 'changing provider_id must mark engine as needs-test')
+
+    await changeSelect('#engine-config-codebuddy-provider_id', 'acct-1')
+    assert.equal(statusState(), 'verified', 'restoring provider_id must restore verified status')
+  } finally {
+    Object.assign(engineApi, originals)
+    invalidateEngineModels('codebuddy')
+    await act(async () => root.unmount())
+    container.remove()
     await window.happyDOM.close()
   }
 })

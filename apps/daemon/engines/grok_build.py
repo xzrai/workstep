@@ -42,7 +42,7 @@ class GrokBuildEngine(AcpEngineBase):
         overrides={"ask": {"permission_mode": "default"}, "auto": {"permission_mode": "auto"}},
         plan_overrides={"permission_mode": "plan"},
         consent_key="permission_mode",
-        consent_values={"dontAsk": False},
+        consent_values={"dontAsk": False, "bypassPermissions": True},
     )
 
     @staticmethod
@@ -92,10 +92,10 @@ class GrokBuildEngine(AcpEngineBase):
             EngineConfigField(
                 key="sandbox", label="沙箱", type="select", step_hidden=True,
                 options=tuple(EngineConfigOption(value, label) for value, label in cls.SANDBOX_PROFILES.items()),
-                confirm_values=("off",),
+                confirm_values=("off",), affects_connection=False,
             ),
-            EngineConfigField(key="allow_rules", label="工具允许规则", type="textarea", placeholder="每行一条", step_hidden=True),
-            EngineConfigField(key="deny_rules", label="工具拒绝规则", type="textarea", placeholder="每行一条", step_hidden=True),
+            EngineConfigField(key="allow_rules", label="工具允许规则", type="textarea", placeholder="每行一条", step_hidden=True, affects_connection=False),
+            EngineConfigField(key="deny_rules", label="工具拒绝规则", type="textarea", placeholder="每行一条", step_hidden=True, affects_connection=False),
         ]
 
     def permission_config_options(self) -> list[dict]:

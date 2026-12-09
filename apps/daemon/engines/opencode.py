@@ -22,7 +22,6 @@ WorkStep 通过 ``OPENCODE_CONFIG`` 环境变量（**文件路径**，env JSON �
 
 from contextlib import aclosing
 from engines.core.permissions import EnginePermissionPolicy
-from engines.core.session_pool import exclusive_engine_run
 import asyncio
 import json
 import logging
@@ -32,16 +31,14 @@ import subprocess
 import sys
 from typing import AsyncIterator, ClassVar
 
-import acp
-from engines.core.acp_base import AcpEngineBase, ACPSessionRestoreError
-from engines.core.acp_streaming_client import ACPStreamingClient as _StreamingClient
+from engines.core.acp_base import AcpEngineBase
 from engines.core.base import (
     EngineConfigField,
     EngineConfigOption,
     EngineModel,
     ProviderRuntimeConfig,
 )
-from engines.core.events import InternalEvent, compacted_event
+from engines.core.events import InternalEvent
 from engines.core.packages import RuntimePackage
 from engines.core.plans import subagent_event
 from engines.core.subagents import delegation_prompt
@@ -162,6 +159,7 @@ class OpencodeEngine(AcpEngineBase):
     ENGINE_ID = "opencode"
     # session/load replays old output into the new turn.
     ACP_RESTORE_METHODS = ("resume",)
+    LIVE_INTERRUPT_ON_MESSAGE = True
     PERMISSION_POLICY = EnginePermissionPolicy(
         overrides={
             'read-only': {'permission_mode': 'deny'},
@@ -415,7 +413,7 @@ class OpencodeEngine(AcpEngineBase):
         if override_runtime in OPENCODE_PERMISSION_MODES:
             await self.set_permission_mode(runtime_map[override_runtime])
         try:
-            async with aclosing(self._spawn_with_live_interrupt(
+            async with aclosing(super().spawn(
                 prompt=prompt,
                 cwd=cwd,
                 model=model,
@@ -432,250 +430,6 @@ class OpencodeEngine(AcpEngineBase):
                     yield event
         finally:
             await self.set_permission_mode(previous or "")
-
-    @exclusive_engine_run
-    async def _spawn_with_live_interrupt(
-        self,
-        prompt: str,
-        cwd: str,
-        model: str | None = None,
-        add_dirs: list[str] | None = None,
-        session_id: str | None = None,
-        images: list[EngineImage] | None = None,
-        live_message_queue: asyncio.Queue | None = None,
-        config_overrides: dict | None = None,
-        thinking_effort: str | None = None,
-        plan_mode: bool | None = None,
-        goal_action: str | None = None,
-    ) -> AsyncIterator[InternalEvent]:
-        """ACP 标准建连/恢复/配置流程；仅 prompt 等待与插入消费为打断语义."""
-        if goal_action and not self.supports_goal_mode:
-            yield InternalEvent(type="error", data={
-                "message": f"Current engine does not support target mode: {self.ENGINE_ID}",
-            })
-            return
-        if prompt.strip() == "/compact":
-            if not session_id:
-                yield InternalEvent(type="error", data={
-                    "message": "No compressible ACP session",
-                })
-                return
-            commands = await self._inspect_acp_commands(cwd)
-            if not any(command["name"] == "compact" for command in commands):
-                yield InternalEvent(type="error", data={
-                    "message": "ACP engine does not declare the /compact command",
-                })
-                return
-
-        def prepare_spawn():
-            provider_runtime = self.resolve_provider_runtime(
-                provider_id=str((config_overrides or {}).get("provider_id") or ""),
-                model=model,
-            )
-            return (
-                provider_runtime,
-                self.project_skill_env(cwd),
-                self.get_command(),
-                self.get_permission_mode(),
-            )
-
-        provider_runtime, skill_env, cmd, permission_mode = await asyncio.to_thread(
-            prepare_spawn
-        )
-        model = provider_runtime.model
-        if not cmd:
-            yield InternalEvent(type="error", data={"message": f"{self.ENGINE_ID}: no command configured"})
-            return
-
-        if self.REQUIRES_PERMISSION_MODE and not permission_mode:
-            yield InternalEvent(type="error", data={
-                "message": "Claude Code permission mode is not yet confirmed. Please select a permission mode in settings first.",
-            })
-            return
-
-        logger.info("ACP spawn: %s (cwd=%s)", " ".join(cmd), cwd)
-        yield InternalEvent(type="status", data={"status": "initializing"})
-
-        handler = _StreamingClient(self.runtime_permission_mode() or permission_mode, permission_decision=self.runtime_permission_decision)
-        self._handler = handler
-        self._last_cwd = cwd
-        try:
-            process_env = (
-                provider_runtime.child_env()
-                if provider_runtime.provider_id or provider_runtime.has_execution_context or provider_runtime.env
-                else dict(os.environ)
-            )
-            process_env.update(skill_env)
-            from engines.core.acp_reuse import pooled_acp_process
-            async with pooled_acp_process(
-                self, handler, cmd, cwd=cwd, env=process_env, session_id=session_id,
-                settings=(add_dirs, config_overrides, permission_mode),
-            ) as (client, process):
-                handler = self._handler
-                self._process = process
-                self._running = True
-
-                active_session_id, _, init_resp = await self._open_acp_turn_session(
-                    client, cwd, session_id, add_dirs, config_overrides,
-                )
-
-                yield InternalEvent(
-                    type="session_started",
-                    data={"session_id": active_session_id},
-                )
-
-                await self._configure_acp_model(client, active_session_id, model)
-                await self._configure_session_mode(client, active_session_id, plan_mode)
-                await self._configure_acp_effort(client, active_session_id, thinking_effort)
-
-                yield InternalEvent(type="status", data={"status": "running"})
-                if images and not self._agent_capability(
-                    init_resp, "prompt_capabilities", "image"
-                ):
-                    raise RuntimeError("ACP Agent does not declare support for image prompts")
-                prompt_blocks = await asyncio.to_thread(
-                    self._acp_prompt_blocks, prompt, images
-                )
-                interrupt_state = {"requested": False}
-
-                async def _drain_prompt(
-                    task: asyncio.Task,
-                ) -> AsyncIterator[InternalEvent]:
-                    """消费一轮 prompt 的实时 update；轮询间隙检查插入队列，
-                    有新消息就 session/cancel 打断本轮（失败则回退等待）."""
-                    while not task.done() or not handler.updates.empty():
-                        try:
-                            update = await asyncio.wait_for(
-                                handler.updates.get(),
-                                timeout=0.1,
-                            )
-                        except asyncio.TimeoutError:
-                            if (
-                                live_message_queue is not None
-                                and not interrupt_state["requested"]
-                                and not live_message_queue.empty()
-                            ):
-                                interrupt_state["requested"] = True
-                                try:
-                                    await client.cancel(
-                                        session_id=active_session_id,
-                                    )
-                                    logger.info(
-                                        "opencode prompt interrupted by live message"
-                                    )
-                                except Exception:
-                                    logger.warning(
-                                        "opencode session/cancel failed, fallback to waiting",
-                                        exc_info=True,
-                                    )
-                            continue
-                        event = self._map_notification(update)
-                        if event:
-                            yield event
-
-                interrupt_state["requested"] = False
-                prompt_task = asyncio.create_task(
-                    client.prompt(
-                        session_id=active_session_id,
-                        prompt=prompt_blocks,
-                    )
-                )
-                async for event in _drain_prompt(prompt_task):
-                    yield event
-
-                prompt_response = await prompt_task
-                usage_event = self._map_prompt_response_usage(prompt_response)
-                if usage_event:
-                    yield usage_event
-                stop_reason = str(
-                    getattr(prompt_response, "stop_reason", "end_turn")
-                    or "end_turn"
-                )
-                if stop_reason == "cancelled":
-                    if (
-                        interrupt_state["requested"]
-                        and live_message_queue is not None
-                        and not live_message_queue.empty()
-                    ):
-                        # 插入打断：不收尾，落入下方插入队列处理，
-                        # 用新消息重开一轮。
-                        logger.info("opencode prompt cancelled, re-prompting")
-                    else:
-                        yield InternalEvent(type="status", data={"status": "stopped"})
-                        return
-                if stop_reason in {"max_tokens", "max_turn_requests", "refusal"}:
-                    yield InternalEvent(type="error", data={
-                        "message": f"ACP Agent stopped prematurely: {stop_reason}",
-                        "stop_reason": stop_reason,
-                    })
-                    return
-                if prompt.strip() == "/compact":
-                    # The advertised ACP command has finished successfully.
-                    yield compacted_event()
-                    yield InternalEvent(type="status", data={"status": "done"})
-                    return
-
-                if live_message_queue is not None:
-                    while True:
-                        live_items: list[tuple[str, str]] = []
-                        while not live_message_queue.empty():
-                            live_items.append(live_message_queue.get_nowait())
-                        if not live_items:
-                            # 插入队列已空：回复即收尾，不等待未来消息。
-                            break
-                        injected = "\n\n".join(
-                            content for _, content in live_items
-                        )
-                        # 会话层收到 delivered 才封口旧回复并创建新回复。
-                        # 必须在新 prompt 产出任何事件前切段，不能等它结束。
-                        for message_id, _ in live_items:
-                            yield InternalEvent(type="live_message", data={
-                                "message_id": message_id,
-                                "status": "delivered",
-                                "detail": "",
-                            })
-                        interrupt_state["requested"] = False
-                        prompt_task = asyncio.create_task(
-                            client.prompt(
-                                session_id=active_session_id,
-                                prompt=[acp.text_block(injected)],
-                            )
-                        )
-                        async for event in _drain_prompt(prompt_task):
-                            yield event
-                        prompt_response = await prompt_task
-                        usage_event = self._map_prompt_response_usage(prompt_response)
-                        if usage_event:
-                            yield usage_event
-                        stop_reason = str(
-                            getattr(prompt_response, "stop_reason", "end_turn")
-                            or "end_turn"
-                        )
-                        if stop_reason == "cancelled" and not (
-                            interrupt_state["requested"]
-                            and not live_message_queue.empty()
-                        ):
-                            yield InternalEvent(type="status", data={"status": "stopped"})
-                            return
-                        if stop_reason in {"max_tokens", "max_turn_requests", "refusal"}:
-                            yield InternalEvent(type="error", data={
-                                "message": f"ACP Agent stopped prematurely: {stop_reason}",
-                                "stop_reason": stop_reason,
-                            })
-                            return
-
-                yield InternalEvent(type="status", data={"status": "done"})
-
-        except ACPSessionRestoreError as exc:
-            logger.warning("%s", exc)
-            yield exc.as_event()
-        except Exception as e:
-            logger.exception("ACP session error")
-            yield InternalEvent(type="error", data={"message": str(e)})
-        finally:
-            self._running = False
-            self._process = None
-            self._handler = None
 
     async def list_models(self, cwd: str | None = None) -> list[EngineModel]:
         """经 ACP session configOptions 读取真实模型列表（按需，带超时）。"""

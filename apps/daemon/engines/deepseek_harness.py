@@ -306,6 +306,7 @@ class DeepSeekHarnessEngine(AcpEngineBase):
                 label="最大输出 Token",
                 type="number",
                 placeholder="留空使用 Harness 默认值",
+                affects_connection=False,
             ),
             EngineConfigField(
                 key="preset",
@@ -313,6 +314,7 @@ class DeepSeekHarnessEngine(AcpEngineBase):
                 type="select",
                 options=(EngineConfigOption("standard", "标准（推荐）"),),
                 required=True,
+                affects_connection=False,
                 help=(
                     "SDK 标准组合：命令、文件、技能、后台任务、子代理、Todo、"
                     "会话恢复与上下文压缩。"

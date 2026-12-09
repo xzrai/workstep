@@ -13,6 +13,7 @@ import EngineLoginControl from './EngineLoginControl'
 import { engineApi, fetchEngineModels, invalidateEngineModels, type EngineInfo, type EngineModel, type EngineTestResult } from '../api/client'
 import { engineLabel, engineDescription, sortExecutionEngines } from '../engineMeta'
 import { useI18n } from '../i18n'
+import LinkifiedText from './LinkifiedText'
 import { publishEngineCatalog } from '../stores/engineAvailabilityStore'
 import { useEngineSettingsOrder } from '../hooks/useEngineSettingsOrder'
 import './EngineSettingsPanel.css'
@@ -176,6 +177,24 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
 
 
 
+  const ensureTestedModels = async (engineId: string) => {
+    if (resolveEngineProvider(engineId)) return
+    if (models[engineId]?.length) return
+    const engine = engines.find((item) => item.id === engineId)
+    const nativeProvider = Boolean(engine?.config?.fields.some((field) => field.key === 'provider_id'))
+    try {
+      const current = await fetchEngineModels(engineId, false, '', '', nativeProvider)
+      if (current.models.length > 0) {
+        setModels((prev) => (prev[engineId]?.length ? prev : { ...prev, [engineId]: current.models }))
+        return
+      }
+    } catch {
+      // Fall through to force refresh after a successful connection test.
+    }
+    clearEngineModelCache(engineId)
+    await loadEngineModels(engineId, true, '')
+  }
+
   const testEngine = async (engineId: string) => {
     setTestingEngine(engineId)
     setTestResults((current) => {
@@ -192,6 +211,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
           engine.id === engineId ? { ...result.engine as EngineInfo, config: engine.config } : engine
         ))
       }
+      if (result.success) void ensureTestedModels(engineId)
     } catch (testError) {
       setTestResults((current) => ({
         ...current,
@@ -359,7 +379,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                 const modelValue = modelDrafts[engine.id] ?? defaultModels[engine.id] ?? ''
                 const formState = engineFormState[engine.id]
                 const modelSaving = savingModel === engine.id || Boolean(formState?.saving)
-                const verified = engine.verified && !formState?.dirty && formState?.canTest !== false
+                const verified = engine.verified && !formState?.connectionDirty && formState?.canTest !== false
                   && selectedModel(engine.id) === (defaultModels[engine.id] || '')
                 const usesCustomModel = Boolean(
                   customModelMode[engine.id]
@@ -425,14 +445,15 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                   </>
                 )
                 const isExpanded = expandedConfigs[engine.id] === true
+                const onEngineAuthenticated = async () => {
+                  clearEngineModelCache(engine.id)
+                  await loadEngines(false)
+                  if (isExpanded) await loadEngineModels(engine.id, true)
+                  onConfigurationChanged?.()
+                }
                 const loginControl = (control?: ReactNode) => (
                   <EngineLoginControl engineId={engine.id} active={!hidden && isExpanded}
-                    onAuthenticated={async () => {
-                      clearEngineModelCache(engine.id)
-                      await loadEngines(false)
-                      if (isExpanded) await loadEngineModels(engine.id, true)
-                      onConfigurationChanged?.()
-                    }}>{control}</EngineLoginControl>
+                    onAuthenticated={onEngineAuthenticated}>{control}</EngineLoginControl>
                 )
                 const showLogin = engine.installed && engine.supports_login && !resolveEngineProvider(engine.id)
                 const standaloneLogin = showLogin && !engine.config?.fields.some(field => field.key === 'provider_id')
@@ -495,7 +516,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                     </div>
                     {testResult && (
                       <div role="status" className="engine-settings-test-result" data-success={testResult.success}>
-                        {testResult.success ? '✓' : '×'} {testResult.message}
+                        {testResult.success ? '✓' : '×'} <LinkifiedText text={testResult.message} />
                         {testResult.duration_ms > 0 && ` · ${testResult.duration_ms}ms`}
                       </div>
                     )}
@@ -539,7 +560,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                     <div className="engine-settings-account-logins">
                       {standaloneLogin && loginControl()}
                       <EngineLoginControl engineId={engine.id} quota active={!hidden && isExpanded}
-                        onAuthenticated={() => onConfigurationChanged?.()} />
+                        onAuthenticated={onEngineAuthenticated} />
                     </div>
                   ) : standaloneLogin && loginControl()}
                   {engine.config && (

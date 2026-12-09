@@ -39,6 +39,7 @@ class Script:
         self.block = None
         self.entered = asyncio.Event()
         self.release = asyncio.Event()
+        self.reported_model = None
 
     def select(self, stage=None, channel="execution"):
         return [call for call in self.calls if call["channel"] == channel
@@ -90,7 +91,10 @@ class Script:
                         "model": kwargs.get("model"), "paths": paths}
                 script.calls.append(call)
                 ordinal = len(script.select(stage, channel))
-                yield InternalEvent(type="session_started", data={"session_id": active})
+                started_data = {"session_id": active}
+                if script.reported_model:
+                    started_data["model"] = script.reported_model
+                yield InternalEvent(type="session_started", data=started_data)
                 if script.block == (stage, channel, ordinal):
                     script.entered.set()
                     waiter = asyncio.create_task(script.release.wait())

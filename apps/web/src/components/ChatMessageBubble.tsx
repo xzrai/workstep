@@ -5,6 +5,7 @@ import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
 import type { A2uiClientAction } from '@a2ui/web_core/v0_9'
 import A2uiMessage from './A2uiMessage'
 import MarqueeText from './MarqueeText'
+import LinkifiedText from './LinkifiedText'
 import MarkdownMessage from './MarkdownMessage'
 import { MarkdownPlanCard } from './ProposedPlanMessage'
 import UserMessageContent from './UserMessageContent'
@@ -389,7 +390,9 @@ export default function ChatMessageBubble({
             </div>
           )}
           {!isUser && error && (
-            <div style={{ color: 'var(--danger)', fontSize: 'calc(13px * var(--font-scale))', marginTop: 4 }}>{errorText(error)}</div>
+            <div className="chat-message-error" style={{ color: 'var(--danger)', fontSize: 'calc(13px * var(--font-scale))', marginTop: 4 }}>
+              <LinkifiedText text={errorText(error)} />
+            </div>
           )}
           {!isUser && error && errorActions}
           {!isUser && markdownPlan && (

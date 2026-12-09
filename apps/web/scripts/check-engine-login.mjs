@@ -120,6 +120,39 @@ try {
       results.push({width,engine,deviceCode:true,providerVisibility:true,completion:true})
       await device.close()
     }
+    // CodeBuddy exposes two independent entries: CLI account and WorkBuddy credits.
+    for (const width of [320, 390, 1023, 1440]) {
+      const cb = await browser.newPage({viewport:{width,height:900}})
+      await cb.route('https://login.invalid/**', async route => {
+        const pathname = new URL(route.request().url()).pathname
+        if (pathname.startsWith('/api/')) return route.fulfill({json:{}})
+        const file = pathname === '/' ? path.join(output,'tests/fixtures/engine-login/index.html') : path.join(output,pathname)
+        try { return route.fulfill({body:await fs.readFile(file),contentType:pathname.endsWith('.js')?'text/javascript':pathname.endsWith('.css')?'text/css':'text/html'}) }
+        catch { return route.fulfill({status:404}) }
+      })
+      await cb.goto('https://login.invalid/?engine=codebuddy&methods=1')
+      await cb.locator('.engine-settings-expand-button').click()
+      const controls = cb.locator('.engine-login-control')
+      assert.equal(await controls.count(),2,'codebuddy must render native and credits entries')
+      const native = controls.first()
+      const credits = controls.last()
+      await native.getByRole('button',{name:'登录',exact:true}).waitFor()
+      const method = native.locator('select').first()
+      await method.waitFor()
+      assert.deepEqual(await method.locator('option').allTextContents(),['Google / GitHub','微信','Login with iOA'])
+      await native.getByRole('button',{name:'登录',exact:true}).click()
+      assert.equal(await native.locator('a').getAttribute('href'),'https://accounts.google.com/o/oauth2/auth?state=fixture')
+      await cb.evaluate(()=>window.engineLoginFixture.succeed())
+      await native.getByRole('button',{name:'重新登录',exact:true}).waitFor()
+      await credits.getByRole('button',{name:'登录积分账号',exact:true}).waitFor()
+      assert.ok(await cb.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`codebuddy overflow at ${width}`)
+      await cb.screenshot({path:path.join(output,`codebuddy-two-entries-${width}.png`)})
+      await cb.goto('https://login.invalid/?engine=codebuddy&methods=1&authenticated=1')
+      await cb.locator('.engine-settings-expand-button').click()
+      await cb.locator('.engine-login-control').first().locator('.engine-login-account').getByText('tester').waitFor()
+      results.push({width,engine:'codebuddy',twoEntries:true,methodSelect:true,accountName:true})
+      await cb.close()
+    }
     for (const engine of ['claude', 'claude_agent_sdk']) {
       const native = await browser.newPage({viewport:{width,height:900}})
       await native.route('https://login.invalid/**', async route => {

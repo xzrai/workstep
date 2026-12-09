@@ -67,6 +67,11 @@ export interface EngineInfo {
   configured_path: string | null
 }
 
+export interface EngineLoginMethod {
+  id: string
+  name: string
+  description?: string | null
+}
 export interface EngineLoginState {
   id: string
   phase: 'idle' | 'starting' | 'waiting_code' | 'waiting_browser' | 'submitting' | 'succeeded' | 'failed' | 'cancelled'
@@ -75,6 +80,8 @@ export interface EngineLoginState {
   authorization_url: string | null
   verification_code?: string | null
   error: string | null
+  methods?: EngineLoginMethod[]
+  account_name?: string | null
 }
 
 export interface EngineRuntimeCatalog {
@@ -225,6 +232,7 @@ export interface EngineConfigField {
   step_hidden?: boolean
   model_capability?: string
   category?: string
+  affects_connection?: boolean
 }
 
 export interface EngineConfigSchema {
@@ -503,12 +511,32 @@ export function invalidateEngineModels(engineId?: string): void {
   }
 }
 
+export async function ensureNativeEngineModels(
+  engineId: string,
+  nativeProvider = false,
+): Promise<EngineModelsResult | null> {
+  try {
+    const current = await fetchEngineModels(engineId, false, '', '', nativeProvider)
+    if (current.models.length > 0) return current
+  } catch {
+    // Fall through to force refresh after a verified native connection.
+  }
+  invalidateEngineModels(engineId)
+  try {
+    return await fetchEngineModels(engineId, true, '', '', nativeProvider)
+  } catch {
+    return null
+  }
+}
+
 const loginPath = (engineId: string, providerId?: string, action = '', quota = false) =>
   `/engine/${encodeURIComponent(engineId)}${quota ? '/quota' : ''}/login${action}${providerId ? `?provider_id=${encodeURIComponent(providerId)}` : ''}`
 
 export const engineApi = {
   loginStatus: (engineId: string, providerId?: string) => request<EngineLoginState | null>(loginPath(engineId, providerId)),
-  startLogin: (engineId: string, providerId?: string) => request<EngineLoginState>(loginPath(engineId, providerId), { method: 'POST' }),
+  startLogin: (engineId: string, providerId?: string, methodId?: string) => request<EngineLoginState>(loginPath(engineId, providerId), {
+    method: 'POST', body: methodId ? JSON.stringify({ method_id: methodId }) : undefined,
+  }),
   submitLoginCode: (engineId: string, id: string, code: string, providerId?: string) => request<EngineLoginState>(loginPath(engineId, providerId, '/code'), {
     method: 'POST', body: JSON.stringify({ id, code }),
   }),

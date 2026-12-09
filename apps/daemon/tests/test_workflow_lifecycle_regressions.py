@@ -294,3 +294,20 @@ async def test_terminate_paused_parallel_reviews_closes_all_pending_work(scenari
     assert any(event.get('step_key') == 'develop'
                and (event.get('status') or (event.get('value') or {}).get('status')) == 'cancelled'
                for event in events)
+
+
+@pytest.mark.anyio
+async def test_step_execution_persists_reported_model(scenario):
+    """执行步骤要把引擎自报的当前模型写进消息，消息 footer 才能显示真实模型。"""
+    from models import Message
+
+    s = scenario
+    s.script.reported_model = "codebuddy/step-reported"
+    assert await s.start("requirements") == "completed"
+    models = await s.db(lambda _p: [
+        row.model for row in Message.select().where(
+            (Message.task == s.task_id) & (Message.channel == "execution")
+        )
+    ])
+    assert models
+    assert all(model == "codebuddy/step-reported" for model in models)

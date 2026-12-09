@@ -16,8 +16,11 @@ import httpx
 from engines.core.login import EngineLoginSession
 from engines.core.process_cleanup import finish_cleanup
 from engines.core.quota import QuotaAuthenticationRequired, QuotaUnavailable
+from engines.provider_accounts import ProviderAuth, account_directory
 from services.config import CONFIG_DIR, config_store
 
+
+CODEBUDDY_LOGIN = ProviderAuth('codebuddy-workbuddy', 'CodeBuddy · WorkBuddy', 'login', quota=True)
 
 _ORIGIN = 'https://copilot.tencent.com'
 # WorkBuddy's login page uses this version to decide which sign-in methods to offer.
@@ -27,7 +30,18 @@ _BALANCE_PATH = '/billing/meter/get-user-resource-summary'
 _REFRESH_PATH = '/v2/plugin/auth/token/refresh'
 _MAX_REPORT_BYTES = 64 * 1024
 _credentials_lock = asyncio.Lock()
+_account_locks: dict[str, asyncio.Lock] = {}
 _NO_ACCOUNT = {'X-No-User-Id': 'true', 'X-No-Enterprise-Id': 'true'}
+
+
+def _lock_for(provider_id: str | None = None) -> asyncio.Lock:
+    if not provider_id:
+        return _credentials_lock
+    lock = _account_locks.get(provider_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _account_locks[provider_id] = lock
+    return lock
 
 
 class _RedactDeviceState(logging.Filter):
@@ -49,13 +63,15 @@ def _client() -> httpx.AsyncClient:
     return httpx.AsyncClient(base_url=_ORIGIN, timeout=8, follow_redirects=False)
 
 
-def _credential_path() -> Path:
+def _credential_path(provider_id: str | None = None) -> Path:
+    if provider_id:
+        return account_directory('codebuddy', provider_id) / 'credentials.json'
     return CONFIG_DIR / 'runtime' / 'codebuddy-quota' / 'credentials.json'
 
 
-def _load_credentials(*, allow_missing=False) -> dict | None:
+def _load_credentials(*, allow_missing=False, provider_id: str | None = None) -> dict | None:
     try:
-        value = json.loads(_credential_path().read_text(encoding='utf-8'))
+        value = json.loads(_credential_path(provider_id).read_text(encoding='utf-8'))
     except FileNotFoundError:
         if allow_missing:
             return None
@@ -69,8 +85,8 @@ def _load_credentials(*, allow_missing=False) -> dict | None:
     return value
 
 
-def _save_credentials(value: dict) -> None:
-    path = _credential_path()
+def _save_credentials(value: dict, *, provider_id: str | None = None) -> None:
+    path = _credential_path(provider_id)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)
@@ -206,7 +222,7 @@ def _expires_within(credentials, key, seconds=0):
     return type(expires) in (int, float) and 0 < expires <= time.time() + seconds
 
 
-async def _refresh(client, credentials):
+async def _refresh(client, credentials, *, provider_id: str | None = None):
     refresh = _text(credentials, 'refresh')
     if not refresh or _expires_within(credentials, 'refresh_expires'):
         raise QuotaAuthenticationRequired()
@@ -215,28 +231,35 @@ async def _refresh(client, credentials):
     })
     credentials = _tokens(data, credentials)
     # A refresh token can be single-use. Finish persisting it before releasing the lock.
-    await finish_cleanup(asyncio.to_thread(_save_credentials, credentials))
+    await finish_cleanup(asyncio.to_thread(_save_credentials, credentials, provider_id=provider_id))
     return credentials
 
 
-async def execution_env() -> dict[str, str]:
+async def execution_env(provider_id: str | None = None) -> dict[str, str]:
     """Use the selected account in the child only; a legacy CLI login needs no override."""
     try:
-        async with _credentials_lock:
-            credentials = await asyncio.to_thread(_load_credentials, allow_missing=True)
+        async with _lock_for(provider_id):
+            credentials = await asyncio.to_thread(
+                _load_credentials, allow_missing=not bool(provider_id), provider_id=provider_id,
+            )
             if credentials is None:
                 return {}
             if _expires_within(credentials, 'expires', 60) and _text(credentials, 'refresh'):
                 try:
                     async with _client() as client:
-                        credentials = await _refresh(client, credentials)
+                        credentials = await _refresh(client, credentials, provider_id=provider_id)
                 except (QuotaAuthenticationRequired, QuotaUnavailable):
                     if _expires_within(credentials, 'expires'):
                         raise
             if _expires_within(credentials, 'expires'):
                 raise QuotaAuthenticationRequired()
     except QuotaAuthenticationRequired:
-        raise RuntimeError('WorkBuddy authentication required') from None
+        message = (
+            'Sign in to this CodeBuddy supplier first'
+            if provider_id
+            else 'WorkBuddy authentication required'
+        )
+        raise RuntimeError(message) from None
     headers = {**_account_headers(credentials), 'X-User-Id': quote(credentials['uid'], safe='')}
     headers.pop('User-Agent', None)
     return {
@@ -259,13 +282,13 @@ async def _balance(client, credentials) -> dict:
     return {'credits': {'balance': balance, 'has_credits': Decimal(balance) > 0}}
 
 
-async def read_quota() -> dict:
+async def read_quota(provider_id: str | None = None) -> dict:
     try:
-        async with asyncio.timeout(20), _credentials_lock, _client() as client:
-            credentials = await asyncio.to_thread(_load_credentials)
+        async with asyncio.timeout(20), _lock_for(provider_id), _client() as client:
+            credentials = await asyncio.to_thread(_load_credentials, provider_id=provider_id)
             if _expires_within(credentials, 'expires', 60) and _text(credentials, 'refresh'):
                 try:
-                    credentials = await _refresh(client, credentials)
+                    credentials = await _refresh(client, credentials, provider_id=provider_id)
                 except (QuotaAuthenticationRequired, QuotaUnavailable):
                     if _expires_within(credentials, 'expires'):
                         raise
@@ -274,7 +297,7 @@ async def read_quota() -> dict:
             try:
                 return await _balance(client, credentials)
             except QuotaAuthenticationRequired:
-                return await _balance(client, await _refresh(client, credentials))
+                return await _balance(client, await _refresh(client, credentials, provider_id=provider_id))
     except TimeoutError:
         raise QuotaUnavailable('timeout') from None
     except OSError:
@@ -292,8 +315,9 @@ async def _poll(client, path, state, pending_code, headers=None):
 
 
 class WorkBuddyLogin(EngineLoginSession):
-    def __init__(self):
+    def __init__(self, provider: dict | None = None):
         super().__init__()
+        self._provider_id: str | None = str(provider['id']) if provider else None
         self.task: asyncio.Task | None = None
         self._failure: dict[str, str] | None = None
 
@@ -302,6 +326,13 @@ class WorkBuddyLogin(EngineLoginSession):
         if self._failure is not None:
             state['diagnostics'] = self._failure
         return state
+
+    def is_authenticated(self):
+        """Read persisted WorkBuddy credentials off-loop; no network required."""
+        try:
+            return _load_credentials(allow_missing=True, provider_id=self._provider_id) is not None
+        except QuotaAuthenticationRequired:
+            return False
 
     def _fail(self, stage, reason, error='login_failed'):
         self._failure = {'stage': stage, 'reason': reason}
@@ -340,11 +371,14 @@ class WorkBuddyLogin(EngineLoginSession):
                 credentials.update(uid=_text(account, 'uid'), enterprise=_text(account, 'enterpriseId'))
                 if not credentials['uid']:
                     raise QuotaUnavailable('invalid_report')
-                async with _credentials_lock:
+                async with _lock_for(self._provider_id):
                     stage = 'credential_storage'
                     async def commit():
-                        await asyncio.to_thread(config_store.clear_engine_models, 'codebuddy')
-                        await asyncio.to_thread(_save_credentials, credentials)
+                        if self._provider_id:
+                            await asyncio.to_thread(config_store.clear_provider_models, self._provider_id)
+                        else:
+                            await asyncio.to_thread(config_store.clear_engine_models, 'codebuddy')
+                        await asyncio.to_thread(_save_credentials, credentials, provider_id=self._provider_id)
                         self.state.phase = 'succeeded'
 
                     await finish_cleanup(commit())
@@ -358,7 +392,10 @@ class WorkBuddyLogin(EngineLoginSession):
             self._fail(stage, 'invalid_data' if stage != 'credential_storage' else 'write_failed')
         finally:
             self.state.authorization_url = None
-            unified_quota_service.invalidate()
+            if self._provider_id:
+                unified_quota_service.invalidate_account(self._provider_id)
+            else:
+                unified_quota_service.invalidate()
 
     async def submit(self, code: str):
         raise ValueError('Complete WorkBuddy sign-in in the browser')

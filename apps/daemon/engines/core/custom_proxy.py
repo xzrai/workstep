@@ -105,6 +105,7 @@ class CustomEngineProxy(AcpEngineBase):
         def save():
             with config_store._lock:
                 previous = raw_config(self.ENGINE_ID)
+                before = dict(previous)
                 declared = {field.key: field for field in self.config_schema()}
                 if set(values) - declared.keys():
                     raise ValueError("Unknown engine configuration field")
@@ -130,10 +131,15 @@ class CustomEngineProxy(AcpEngineBase):
                     previous[key] = value
                 if any(field.required and not previous.get(field.key, field.default) for field in declared.values()):
                     raise ValueError("Please complete the required configuration")
+                connection_changed = any(
+                    field.affects_connection and before.get(key) != previous.get(key)
+                    for key, field in declared.items()
+                )
                 all_values = dict(config_store.get("custom_engine_config", {}))
                 all_values[self.ENGINE_ID] = previous
                 config_store.set("custom_engine_config", all_values)
-                config_store.set_engine_verified(self.ENGINE_ID, False)
+                if connection_changed:
+                    config_store.set_engine_verified(self.ENGINE_ID, False)
         await asyncio.to_thread(save)
 
     @property

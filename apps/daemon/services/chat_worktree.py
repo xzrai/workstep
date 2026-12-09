@@ -69,10 +69,9 @@ async def _save(manager, module, project_id, session_id, binding):
             row = session_row(project_id, session_id)
             row.worktree_json = json.dumps(binding) if binding else None
             row.engine_session_id = None
-            row.session_provider = None
             row.engine_state_json = None
             row.save(only=[ChatSession.worktree_json, ChatSession.engine_session_id,
-                           ChatSession.session_provider, ChatSession.engine_state_json])
+                           ChatSession.engine_state_json])
             if row.kind == "roundtable":
                 from agent_assistants import roundtable_store
                 _, record, state = roundtable_store.load(project_id, session_id)
@@ -84,7 +83,6 @@ async def _save(manager, module, project_id, session_id, binding):
     session = module._sessions.get(module._session_identity(project_id, session_id)[0])
     if session:
         session.resolved_session_id = None
-        session.session_provider = None
         session.engine_state = None
 
 

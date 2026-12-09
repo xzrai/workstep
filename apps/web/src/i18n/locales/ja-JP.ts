@@ -276,6 +276,7 @@ export const jaJP: Messages = {
   },
   projectConnection: zhCN.projectConnection,
   engineLogin: {
+    methodLabel: 'ログイン方法',
     quotaStart: 'クレジットアカウントにログイン', quotaBrowserUnavailable: '先にローカルブラウザーコンポーネントをインストールしてください',
     quotaLocalRequired: 'エンジンをインストールしたパソコンで WorkStep を開き、クレジットアカウントにログインしてください。',
     "waitingBrowser": "ブラウザの認可を待つ",
@@ -3335,7 +3336,6 @@ export const jaJP: Messages = {
     quotaAll: 'すべて',
     quotaDefault: 'デフォルトの利用枠',
     quotaUnavailable: '現在取得できません',
-    quotaLastKnown: '前回取得した利用枠を表示',
     quotaLogin: 'ログインしてください',
     quotaTimeout: '取得がタイムアウトしました。再試行してください。',
     quotaCommandFailed: '取得コマンドに失敗しました',

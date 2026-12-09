@@ -58,3 +58,70 @@ test('renders only the danger-colored error line when content duplicates it', as
     await window.happyDOM.close()
   }
 })
+
+test('renders clickable external verification links inside error messages without bubbling clicks', async () => {
+  const { window } = installDomEnvironment()
+  const root = createRoot(window.document.body.appendChild(window.document.createElement('div')))
+  const verifyUrl =
+    'https://accounts.google.com/v3/signin/continue?plt=abc123&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1'
+  let parentClicks = 0
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <div onClick={() => { parentClicks += 1 }}>
+            <ChatMessageBubble
+              role="assistant"
+              sender="Agent"
+              initials="AI"
+              color="var(--ai-assistant)"
+              content=""
+              error={`Verification Required: Verify your account to continue.\n${verifyUrl}.`}
+            />
+          </div>
+        </I18nProvider>,
+      )
+    })
+
+    const links = Array.from(window.document.querySelectorAll('a'))
+    assert.equal(links.length, 1)
+    assert.equal(links[0]?.getAttribute('href'), verifyUrl)
+    assert.equal(links[0]?.getAttribute('target'), '_blank')
+    assert.equal(links[0]?.getAttribute('rel'), 'noopener noreferrer')
+    assert.equal(links[0]?.textContent, verifyUrl)
+
+    await act(async () => {
+      links[0]?.click()
+    })
+    assert.equal(parentClicks, 0)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('does not turn unsafe schemes in error messages into links', async () => {
+  const { window } = installDomEnvironment()
+  const root = createRoot(window.document.body.appendChild(window.document.createElement('div')))
+  try {
+    await act(async () => {
+      root.render(
+        <I18nProvider>
+          <ChatMessageBubble
+            role="assistant"
+            sender="Agent"
+            initials="AI"
+            color="var(--ai-assistant)"
+            content=""
+            error="Failed: javascript:alert(1)"
+          />
+        </I18nProvider>,
+      )
+    })
+
+    assert.equal(window.document.querySelectorAll('a').length, 0)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})

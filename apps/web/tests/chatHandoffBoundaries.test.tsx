@@ -63,6 +63,52 @@ test('provider handoff error offers confirmation for the current selection', asy
   }
 })
 
+test('provider handoff error also offers confirmation when an explicit provider is selected', async () => {
+  const { window } = installDomEnvironment()
+  const originalApi = chatSessionApi.handoff
+  const originalFetch = useChatListStore.getState().fetchSessions
+  const detail = { id: 's', engine: 'tau', provider_id: 'prov-explicit', model: 'qwen' } as ChatSessionDetail
+  const error = '供应商已变更。请确认智能交接后继续，或开启新会话。'
+  const failed = { id: 'failed', role: 'assistant', status: 'error', content: '', error } as const
+  const requests: ChatSessionHandoffInput[] = []
+  const root = createRoot(window.document.body.appendChild(window.document.createElement('div')))
+  function Harness() {
+    const controls = useChatSessionTransitions({
+      project: { id: 'p', routeName: 'P' }, sessionId: 's', sessionTitle: 'S',
+      messageIds: ['failed'], running: false,
+      current: { engine: 'tau', providerId: 'prov-explicit', model: 'qwen', fastModel: '', visionModel: '', thinkingEffort: '' },
+      defaultEngine: 'tau', engines: [],
+      providers: [{ id: 'prov-explicit', name: 'Local Qwen', protocol: 'openai_compatible', enabled: true } as never],
+      permissionMode: '',
+      onHandoffApplied: () => {}, navigate: () => {},
+    })
+    return <>{controls.renderProviderHandoffRecovery?.(failed, true)}{controls.dialogs}</>
+  }
+  const recovery = () => window.document.querySelector<HTMLButtonElement>('.chat-message-action')
+  try {
+    chatSessionApi.handoff = async (_id, input) => {
+      requests.push(input)
+      return detail
+    }
+    useChatListStore.setState({ fetchSessions: (async () => {}) as never })
+    await act(async () => root.render(<I18nProvider><Harness /></I18nProvider>))
+    assert.equal(Boolean(recovery()), true)
+    await act(async () => recovery()?.click())
+    assert.equal(window.document.querySelector('[role="dialog"]')?.textContent?.includes('Local Qwen'), true)
+    await act(async () => window.document.querySelector<HTMLButtonElement>('[role="dialog"] .btn-primary')?.click())
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].engine, 'tau')
+    assert.equal(requests[0].provider_id, 'prov-explicit')
+    assert.equal(requests[0].context_mode, 'smart')
+    assert.equal(Boolean(recovery()), false)
+  } finally {
+    await act(async () => root.unmount())
+    chatSessionApi.handoff = originalApi
+    useChatListStore.setState({ fetchSessions: originalFetch })
+    await window.happyDOM.close()
+  }
+})
+
 for (const scenario of ['return', 'older-history', 'reload', 'provider-cycle', 'cancel', 'silent-failure', 'silent-none-failure', 'busy', 'double-submit', 'reset']) {
   test(`handoff boundary: ${scenario}`, async () => {
     const { window } = installDomEnvironment()

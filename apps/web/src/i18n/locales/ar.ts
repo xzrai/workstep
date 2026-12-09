@@ -3713,6 +3713,7 @@ export const ar: Messages = {
 
 
   engineLogin: {
+    methodLabel: 'طريقة تسجيل الدخول',
     quotaStart: 'تسجيل الدخول لعرض الرصيد', quotaBrowserUnavailable: 'ثبّت مكوّنات المتصفح المحلي أولًا',
     quotaLocalRequired: 'افتح WorkStep على الكمبيوتر الذي ثُبّت عليه المحرك لتسجيل الدخول إلى حساب الرصيد.',
     "waitingBrowser": "في انتظار إذن المتصفح",

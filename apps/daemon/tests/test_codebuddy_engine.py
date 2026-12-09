@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 
 from engines.codebuddy import CodeBuddyEngine
-from engines.core import codebuddy_quota
+from engines import codebuddy_quota
 from engines.core.permissions import encode_permission_selection
 from engines.core.quota import query_quota
 from engines.core.session_pool import close_session_pools
@@ -100,6 +100,71 @@ async def test_codebuddy_sends_native_permission_before_prompt_and_blocks_on_rej
 @pytest.mark.asyncio
 async def test_native_cli_credentials_are_left_alone_before_workbuddy_login():
     assert await codebuddy_quota.execution_env() == {}
+
+
+@pytest.mark.asyncio
+async def test_native_login_lists_methods_selects_and_hides_tokens(monkeypatch):
+    from types import SimpleNamespace
+    from engines import codebuddy_login
+
+    class FakeClient:
+        def __init__(self):
+            self.selected = None
+        async def ext_method(self, method, params):
+            assert method == 'codebuddy.ai/getUserInfo'
+            # Includes a token; only the account name may reach the snapshot.
+            return {'userInfo': {'userName': 'tester', 'token': 'secret-token'}}
+        async def authenticate(self, method_id):
+            self.selected = method_id
+            return SimpleNamespace(field_meta={
+                'codebuddy.ai/userinfo': {'userName': 'tester', 'token': 'secret-token'},
+            })
+
+    client = FakeClient()
+    init = SimpleNamespace(auth_methods=[
+        SimpleNamespace(id='external', name='Google / GitHub', description=None),
+        SimpleNamespace(id='internal', name='WeChat', description=None),
+    ])
+
+    async def connect(self):
+        return client, init
+
+    async def close(self):
+        return None
+
+    monkeypatch.setattr(codebuddy_login.CodeBuddyLogin, '_connect', connect)
+    monkeypatch.setattr(codebuddy_login.CodeBuddyLogin, '_close', close)
+
+    session = codebuddy_login.CodeBuddyLogin(['codebuddy', '--acp'])
+    await session.refresh_status()
+    snapshot = session.snapshot()
+    assert snapshot['authenticated'] is True
+    assert snapshot['account_name'] == 'tester'
+    assert [method['id'] for method in snapshot['methods']] == ['external', 'internal']
+    assert 'secret-token' not in json.dumps(snapshot)
+
+    session.select_method('internal')
+    await session.start()
+    await asyncio.wait_for(session.task, 3)
+    assert session.state.phase == 'succeeded'
+    assert client.selected == 'internal'
+    assert 'secret-token' not in json.dumps(session.snapshot())
+
+
+@pytest.mark.asyncio
+async def test_quota_login_status_reports_persisted_authentication(monkeypatch):
+    import api.engine_login as api
+    from services.engine_login import EngineLoginManager
+
+    manager = EngineLoginManager()
+    monkeypatch.setattr(api, 'login_manager', manager)
+    monkeypatch.setattr(api, 'create_engine', lambda _: CodeBuddyEngine())
+    assert json.loads((await api.quota_login_status('codebuddy')).body)['authenticated'] is False
+    codebuddy_quota._save_credentials({'access': 'private-access', 'uid': 'fixture-user'})
+    state = json.loads((await api.quota_login_status('codebuddy')).body)
+    assert state['authenticated'] is True
+    assert state['phase'] == 'idle'
+    await manager.shutdown()
 
 
 @pytest.mark.asyncio
@@ -208,7 +273,7 @@ async def test_one_login_supplies_the_same_account_to_acp_and_quota(quota_transp
     assert session.state.phase == 'succeeded'
     assert session.state.authorization_url is None
     assert '/billing/meter/get-user-resource-summary' not in calls
-    assert not CodeBuddyEngine.SUPPORTS_LOGIN
+    assert CodeBuddyEngine.SUPPORTS_LOGIN and CodeBuddyEngine.SUPPORTS_QUOTA_LOGIN
     assert 'private-' not in str(session.snapshot())
     assert codebuddy_quota._credential_path().stat().st_mode & 0o777 == 0o600
     result = await query_quota(CodeBuddyEngine(), '')
@@ -318,8 +383,278 @@ async def test_shared_workbuddy_login_uses_the_existing_local_quota_route(monkey
             session_id = response.json()['id']
             await asyncio.wait_for(manager.sessions['quota:codebuddy'].task, 3)
             assert (await client.get(path)).json()['phase'] == 'succeeded'
-            assert (await client.post('/api/engine/codebuddy/login')).status_code == 400
+            class _NativeLogin:
+                def __init__(self):
+                    from engines.core.login import EngineLoginState
+                    self.state = EngineLoginState()
+                async def start(self):
+                    self.state.phase = 'succeeded'
+                def snapshot(self):
+                    from dataclasses import asdict
+                    return asdict(self.state)
+                async def submit(self, code):
+                    raise ValueError('unused')
+                async def cancel(self):
+                    self.state.phase = 'cancelled'
+            monkeypatch.setattr(CodeBuddyEngine, 'create_login_session', lambda self, provider=None: _NativeLogin())
+            assert (await client.post('/api/engine/codebuddy/login')).status_code == 200
+            assert 'codebuddy' in manager.sessions and 'quota:codebuddy' in manager.sessions
             response = await client.post(path + '/cancel', json={'id': session_id})
             assert response.json()['phase'] == 'succeeded'
     finally:
         await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_reports_current_model_on_session_started(monkeypatch, tmp_path):
+    """ACP 会话自报的当前模型要随 session_started 上报，显式配置优先。"""
+    from types import SimpleNamespace
+    from engines.core.acp_base import AcpEngineBase
+
+    peer = Path(__file__).parent / 'fixtures/acp_session_stub.py'
+    monkeypatch.setattr(CodeBuddyEngine, 'get_command', lambda self: [sys.executable, str(peer), str(tmp_path)])
+
+    real_open = AcpEngineBase._open_acp_turn_session
+
+    async def fake_open(self, client, cwd, session_id, add_dirs, config_overrides):
+        real_sid, _real_opened, response = await real_open(
+            self, client, cwd, session_id, add_dirs, config_overrides,
+        )
+        option = SimpleNamespace(
+            id='model', current_value='codebuddy/current-default',
+            options=[SimpleNamespace(value='codebuddy/current-default', name='Current')],
+        )
+        opened = SimpleNamespace(session_id=real_sid, config_options=[option])
+        return real_sid, opened, response
+
+    monkeypatch.setattr(AcpEngineBase, '_open_acp_turn_session', fake_open)
+    try:
+        events = [event async for event in CodeBuddyEngine().spawn('hello', str(tmp_path))]
+        started = next(event for event in events if event.type == 'session_started')
+        assert started.data['model'] == 'codebuddy/current-default'
+
+        events = [
+            event async for event in CodeBuddyEngine().spawn(
+                'hello', str(tmp_path), model='explicit/model',
+            )
+        ]
+        started = next(event for event in events if event.type == 'session_started')
+        assert started.data['model'] == 'explicit/model'
+    finally:
+        await close_session_pools()
+
+
+def _codebuddy_chunk(text, message_id=None, phase=None):
+    from acp import schema
+    extra = {}
+    if message_id:
+        extra['message_id'] = message_id
+    if phase:
+        extra['field_meta'] = {'codebuddy.ai/phase': phase}
+    return schema.AgentMessageChunk(
+        session_update='agent_message_chunk',
+        content=schema.TextContentBlock(type='text', text=text),
+        **extra,
+    )
+
+
+async def _classify(engine, events):
+    async def stream():
+        for event in events:
+            yield event
+    return [event async for event in engine._classify_codebuddy_messages(stream())]
+
+
+def _chunk_text(events, phase=None):
+    return ''.join(
+        str((event.data.get('content') or {}).get('text', ''))
+        for event in events
+        if event.type == 'agent_message_chunk'
+        and (phase is None or event.data.get('phase') == phase)
+    )
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_maps_acp_message_id_to_source_item_id():
+    engine = CodeBuddyEngine()
+    mapped = engine._map_notification(_codebuddy_chunk('我先查一下', 'm1'))
+    assert mapped.data['source_item_id'] == 'm1'
+    assert 'phase' not in mapped.data
+    # 没有 messageId 的流式块保持原样，兼容不含 id 的 ACP 流。
+    assert 'source_item_id' not in engine._map_notification(
+        _codebuddy_chunk('旧流')
+    ).data
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_demotes_progress_narration_to_commentary():
+    """一轮里除最后一条 message 外都是小正文，参考 Codex 的分类语义。"""
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+    events = await _classify(engine, [
+        engine._map_notification(_codebuddy_chunk('我先读取', 'm1')),
+        engine._map_notification(_codebuddy_chunk('相关文件', 'm1')),
+        InternalEvent('tool_call', {'tool_call_id': 't1', 'title': 'read'}),
+        engine._map_notification(_codebuddy_chunk('再确认', 'm2')),
+        engine._map_notification(_codebuddy_chunk('一下', 'm2')),
+        engine._map_notification(_codebuddy_chunk('结论是 OK', 'm3')),
+        InternalEvent('status', {'status': 'done'}),
+    ])
+    assert _chunk_text(events, 'commentary') == '我先读取相关文件再确认一下'
+    assert _chunk_text(events, 'final_answer') == '结论是 OK'
+    assert _chunk_text(events) == '我先读取相关文件再确认一下结论是 OK'
+    # 同一条 message 的所有 chunk 共用稳定的 source_item_id。
+    groups = {}
+    for event in events:
+        if event.type == 'agent_message_chunk':
+            groups.setdefault(event.data.get('phase'), set()).add(event.data.get('source_item_id'))
+    assert groups['commentary'] == {'m1', 'm2'}
+    assert groups['final_answer'] == {'m3'}
+    # 每条 message 合并成一个事件，事件数不随流式 chunk 数增长。
+    assert len([e for e in events if e.type == 'agent_message_chunk']) == 3
+    # 每条叙述在其后的工具调用／答案之前收口，答案在终态事件之前。
+    assert [
+        (e.type, e.data.get('phase'), e.data.get('source_item_id'))
+        for e in events
+    ] == [
+        ('agent_message_chunk', 'commentary', 'm1'),
+        ('tool_call', None, None),
+        ('agent_message_chunk', 'commentary', 'm2'),
+        ('agent_message_chunk', 'final_answer', 'm3'),
+        ('status', None, None),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_keeps_single_message_as_answer():
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+    events = await _classify(engine, [
+        engine._map_notification(_codebuddy_chunk('答', 'only')),
+        engine._map_notification(_codebuddy_chunk('案', 'only')),
+        InternalEvent('status', {'status': 'done'}),
+    ])
+    assert _chunk_text(events, 'final_answer') == '答案'
+    assert _chunk_text(events, 'commentary') == ''
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_honours_explicit_phase_meta():
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+    events = await _classify(engine, [
+        engine._map_notification(_codebuddy_chunk('过程', 'm1', phase='commentary')),
+        engine._map_notification(_codebuddy_chunk('结论', 'm2', phase='final_answer')),
+        InternalEvent('status', {'status': 'done'}),
+    ])
+    assert _chunk_text(events, 'commentary') == '过程'
+    assert _chunk_text(events, 'final_answer') == '结论'
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_closes_reply_before_live_message_reprompt():
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+    events = await _classify(engine, [
+        engine._map_notification(_codebuddy_chunk('旧回复', 'm1')),
+        InternalEvent('live_message', {'message_id': 'l1', 'status': 'delivered'}),
+        engine._map_notification(_codebuddy_chunk('先查', 'm2')),
+        InternalEvent('tool_call', {'tool_call_id': 't1', 'title': 'read'}),
+        engine._map_notification(_codebuddy_chunk('新回复', 'm3')),
+        InternalEvent('status', {'status': 'done'}),
+    ])
+    assert _chunk_text(events, 'final_answer') == '旧回复新回复'
+    assert _chunk_text(events, 'commentary') == '先查'
+    assert [
+        (e.type, e.data.get('phase')) for e in events
+    ] == [
+        ('agent_message_chunk', 'final_answer'),
+        ('live_message', None),
+        ('agent_message_chunk', 'commentary'),
+        ('tool_call', None),
+        ('agent_message_chunk', 'final_answer'),
+        ('status', None),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_keeps_answer_when_turn_errors():
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+    events = await _classify(engine, [
+        engine._map_notification(_codebuddy_chunk('部分', 'm1')),
+        engine._map_notification(_codebuddy_chunk('结果', 'm1')),
+        InternalEvent('error', {'message': 'boom'}),
+    ])
+    assert _chunk_text(events, 'final_answer') == '部分结果'
+    assert events[-1].type == 'error'
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_merges_large_message_into_one_event():
+    """逐字流式不能按 chunk 数放大内存与事件量。"""
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+    chunks = [
+        engine._map_notification(_codebuddy_chunk('字', 'big'))
+        for _ in range(20000)
+    ]
+    events = await _classify(engine, [
+        *chunks,
+        InternalEvent('status', {'status': 'done'}),
+    ])
+    body = [e for e in events if e.type == 'agent_message_chunk']
+    assert len(body) == 1
+    assert body[0].data['phase'] == 'final_answer'
+    assert body[0].data['source_item_id'] == 'big'
+    assert body[0].data['content']['text'] == '字' * 20000
+    assert events[-1].type == 'status'
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_classification_yields_to_event_loop():
+    """大批量 chunk 分批到达时事件循环仍可被调度，且输出事件数不放大。"""
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+
+    async def stream():
+        for i in range(20000):
+            if i % 1000 == 0:
+                await asyncio.sleep(0)  # 模拟 ACP 分批 I/O 到达
+            yield engine._map_notification(_codebuddy_chunk('字', 'big'))
+        yield InternalEvent('status', {'status': 'done'})
+
+    ticks = 0
+    done = asyncio.Event()
+
+    async def ticker():
+        nonlocal ticks
+        while not done.is_set():
+            await asyncio.sleep(0)
+            ticks += 1
+
+    task = asyncio.create_task(ticker())
+    await asyncio.sleep(0)
+    try:
+        events = [e async for e in engine._classify_codebuddy_messages(stream())]
+    finally:
+        done.set()
+        await task
+    assert ticks > 1
+    assert len(events) == 2
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_passes_through_unidentified_chunks():
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+    events = await _classify(engine, [
+        engine._map_notification(_codebuddy_chunk('A')),
+        engine._map_notification(_codebuddy_chunk('B')),
+        InternalEvent('status', {'status': 'done'}),
+    ])
+    assert _chunk_text(events) == 'AB'
+    assert all(
+        'phase' not in event.data for event in events
+        if event.type == 'agent_message_chunk'
+    )

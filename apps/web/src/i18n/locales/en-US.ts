@@ -282,6 +282,7 @@ export const enUS: Messages = {
     remoteHint: 'Paste the project share string provided by the other device.',
   },
   engineLogin: {
+    methodLabel: 'Sign-in method',
     quotaStart: 'Sign in for credits', quotaBrowserUnavailable: 'Install the local browser components first',
     quotaLocalRequired: 'Open WorkStep on the computer where the engine is installed to sign in for credits.',
     waitingBrowser: 'Waiting for browser authorization', deviceCode: 'Enter this code on the authorization page:',
@@ -3267,7 +3268,6 @@ export const enUS: Messages = {
     quotaAll: 'All',
     quotaDefault: 'Default quota',
     quotaUnavailable: 'Temporarily unavailable',
-    quotaLastKnown: 'Showing last known quota',
     quotaLogin: 'Sign in required',
     quotaTimeout: 'Quota check timed out. Try again.',
     quotaCommandFailed: 'Quota command failed',

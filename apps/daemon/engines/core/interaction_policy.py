@@ -19,6 +19,11 @@ def automatic_response(data: dict, decision: bool | None) -> dict | None:
             for option in options:
                 if option.get("kind") == kind and option.get("option_id"):
                     return {"outcome": {"outcome": "selected", "option_id": option["option_id"]}}
+        # Nonstandard kinds (e.g. allow_for_session): still answer with the same intent.
+        prefix = "allow" if decision else "reject"
+        for option in options:
+            if str(option.get("kind", "")).startswith(prefix) and option.get("option_id"):
+                return {"outcome": {"outcome": "selected", "option_id": option["option_id"]}}
         return {"outcome": {"outcome": "cancelled"}}
     if data.get("method") != "elicitation/create" or data.get("mode", "form") != "form":
         return None

@@ -559,14 +559,14 @@ WorkStep 因此定义一个 SDK 可独立启动的 `standard` preset，基于官
 
 | 引擎 | 原生权限配置 | 执行边界 |
 | --- | --- | --- |
-| Codex CLI | sandbox_mode、approval_policy | 原生沙箱与审批独立配置；空值沿用 Codex 配置 |
-| Codex SDK | sandbox、approval_mode | auto_review 由原生审查决定，deny_all 禁止提权审批，不表示禁止所有工具 |
+| Codex CLI | sandbox_mode、approval_policy | 原生沙箱与审批独立配置；空值沿用 Codex 配置；`danger-full-access` 沙箱由审批桥自动放行残余申请（`never`／`deny_all` 仍拒绝） |
+| Codex SDK | sandbox、approval_mode | auto_review 由原生审查决定，deny_all 禁止提权审批，不表示禁止所有工具；`danger-full-access` 沙箱由审批桥自动放行残余申请 |
 | Claude CLI／Claude Agent SDK | permission_mode | manual（SDK 转 default）、acceptEdits、plan、auto、dontAsk、bypassPermissions，按适配器 schema 展示 |
 | Qoder SDK | permission_mode | 使用其 SDK 自身枚举 |
-| CodeBuddy | permission_mode | 使用 CLI 声明的六种模式，每轮通过 ACP `session/set_config_option` 设置 `mode`。计划开关优先，设置模式失败时结束本轮。 |
+| CodeBuddy | permission_mode | 使用 CLI 声明的六种模式，每轮通过 ACP `session/set_config_option` 设置 `mode`。计划开关优先，设置模式失败时结束本轮。`bypassPermissions` 同时由审批桥自动放行残余申请。 |
 | OpenCode | permission_mode | allow／ask／deny，控制已接入的工具审批，不提供宿主目录沙箱 |
 | Pydantic AI | permission_mode | 仅官方 full／auto／read-only，不展示兼容模式 |
-| Grok Build | permission_mode、sandbox | 启动 `agent stdio` 前传入原生参数。沙箱在引擎设置维护，会话／步骤可覆盖权限模式，跳过权限检查须在引擎设置确认。计划开关覆盖本轮权限模式，启动参数变化时用新进程恢复原会话。非空工具允许／拒绝规则在保存和运行前报错，原因及实测范围见[引擎运行时管理](engine-runtime-management.md#grok-build-本机接入)。 |
+| Grok Build | permission_mode、sandbox | 启动 `agent stdio` 前传入原生参数。沙箱在引擎设置维护，会话／步骤可覆盖权限模式，跳过权限检查须在引擎设置确认。计划开关覆盖本轮权限模式，启动参数变化时用新进程恢复原会话。`bypassPermissions` 同时由审批桥自动放行残余申请。非空工具允许／拒绝规则在保存和运行前报错，原因及实测范围见[引擎运行时管理](engine-runtime-management.md#grok-build-本机接入)。 |
 | Hermes／Cursor／OpenClaw／DeepSeek Harness | 当前没有可静态声明的原生权限字段 | 继续原生默认和既有审批通道，不生成虚构的模式 |
 
 Pydantic 使用官方 Harness `Permissions` 与 deferred handler：full 直接执行、auto 对风险命令请求批准、read-only 对写入和命令请求批准。官方审批通过 ACP 请求交给用户。WorkStep 业务工具与连接器继续走自身审批；计划模式硬只读优先，子代理共享策略。文件工具根目录限制独立于审批；命令没有新增操作系统沙箱。旧会话保存的五档覆盖继续按旧读法执行；旧全局 sandbox 配置和此前保存的 legacy 选择内部转换为三种原生模式（只读→read-only、工作区→auto、完全访问→full），不再展示旧字段。聊天菜单中 Codex CLI／SDK 只发布沙箱权限这一个单选字段（只读／工作区写入／完全访问），另有跟随引擎的空覆盖；审批保持引擎设置，不在聊天权限菜单里同时选择。旧保存的审批覆盖仍可读取，新选择只保存当前可见字段，避免留下旧的隐藏覆盖。名称与短说明由前端 enginePermission 词典呈现，底层原生值保持不变。权限展示不请求单独接口；模型列表按引擎／供应商／项目缓存并合并并发读取，配置失效后旧请求不能回填缓存。
@@ -598,7 +598,7 @@ Pydantic 使用官方 Harness `Permissions` 与 deferred handler：full 直接�
 |---|---|---|
 | `status` | `status` | `initializing`、`running`、`done`、`cancelled` 等生命周期状态。 |
 | `session_started` | `session_id` | 本次运行的会话标识。**所有引擎必须产出**（真实会话 ID，或本次运行生成的 UUID）；支持恢复的引擎用它做 Session 复用。 |
-| `live_message` | `message_id`、`status` | 执行中补充消息的送达状态（`delivered` / `error`）。 |
+| `live_message` | `message_id`、`status` | 执行中补充消息的送达状态（`delivered` / `error`）。`delivered` 必须在替换或追加回复产出任何正文/工具事件**之前**发射（会话层据此先封口旧回复、切出新气泡），且不得在消费插入消息后以 `status=stopped` 短路结束。ACP 原生引擎默认 `LIVE_INTERRUPT_ON_MESSAGE=False`（等整轮结束追发）；已验证 `session/cancel` 重发的引擎声明 `LIVE_INTERRUPT_ON_MESSAGE=True`（存在 CLI cancel barrier 时另设 `LIVE_CANCEL_COOLDOWN_SECONDS`）。 |
 | `interaction_request` | `interaction_id`、`method` | 暂停执行并请求用户确认或输入；载荷采用 ACP `session/request_permission` 或 `elicitation/create` 形状。 |
 | `interaction_response` | `interaction_id`、`method`、`response` | 用户响应已送回引擎；与请求一起持久化，供消息历史恢复交互状态。 |
 | `subagent` | `task_id`、`status`、`stage` | 所有引擎共用的子代理生命周期。可选 `agent_name`（短名称）、`agent_path`（层级标识，非磁盘路径）、`prompt`（真实委派输入）、`started_at/ended_at`（Unix 毫秒）、`result`（最终输出）；兼容 `description/summary/usage/tool_use_id` 和嵌套 `event`。`status` 为 `pending/running/paused/completed/failed/stopped/killed`，`stage` 保留原生阶段。适配器自行使用原生事件、工具输入、回调或异步子线程查询提取字段；未知字段缺省，不拼造提示词或完成结果。`AcpEngineBase.normalize_event` 的共享 tracker 记录已观察到的生命周期时间并冻结终态，晚到结果不延长耗时。独立于 `plan` 展示，对外统一转换为 `CUSTOM workstep.subagent`。 |
@@ -649,6 +649,8 @@ yield InternalEvent("status", {"status": "done"})
 - `total_tokens`
 
 没有真实数据时填 `0`，禁止伪造估算值。`usage_update` 应在消息完成前产出，前端只在完成后展示统计。
+
+缓存口径与自定义引擎相同：原生协议的输入若不含缓存读取／写入（如 Tau、OpenCode、Antigravity 分别计数），适配器必须显式传布尔值 `cache_input_included: False`，不能依赖 `normalize_token_usage()` 的默认值 `True`；输入已含缓存时才用 `True`。消息页脚、`services/usage_accounting.py` 与统计报表按此标记选择缓存率分母和成本口径，漏标会把缓存读取算进普通输入分母，导致缓存率虚高至 100% 且新鲜输入按 0 计费。完整字段约束与验收要求见自定义引擎契约[Token 与缓存用量口径](../apps/daemon/data/skills/workstep-cli/references/custom-engine-contract.md#token-与缓存用量口径)；各内置引擎的口径记录在 `docs/code-map/engines.md`。
 
 #### 累计用量与当前上下文快照
 
@@ -817,6 +819,8 @@ Codex CLI 的执行中插入消息（`live_message_queue`）不写入进程，�
 ### 7.2 执行中交互
 
 WorkStep 后台通过 `core/interaction_policy.py` 和 `AcpEngineBase.request_interaction` 兜底处理授权。适配器读取全局配置并合并本次 `config_overrides` 后，调用 `configure_interaction_policy(effective_config)`；不得只读取全局默认值。助手通过共用 `run_engine_turn` 传入的显式 `permission_mode` 优先，具体覆盖语义由引擎适配器决定。Codex SDK 使用默认自动审批或显式选择 `auto_review` 时自动同意 MCP 无字段确认，任务、步骤或会话的通用 `ask` 也沿用该引擎设置，命令与文件审批仍由原生审查处理。Codex CLI 的 `full-auto`/`never`、Claude/Qoder 的 `auto`/`bypassPermissions`、OpenCode 的 `allow` 映射为后台自动确认；明确拒绝模式返回拒绝。未识别或局部授权模式不推断为全部允许。原生 ACP 客户端使用实际生效的权限模式，并复用相同空表单判断。
+
+**全权限自动应答规范（所有引擎必须遵守）**：用户为引擎开到其最大权限（Claude／Qoder／Antigravity／CodeBuddy／Grok Build 的 `bypassPermissions`，Codex CLI／SDK 的 `danger-full-access` 沙箱，OpenCode／Tau 的 `allow`，Pydantic AI 的 `full`）后，即使底层原生引擎仍发来权限申请，WorkStep 审批桥也必须自动批准，不得弹窗等待。适配器须在 `PERMISSION_POLICY` 声明：`consent_values` 把最大权限值映射为 `True`；最大权限不由 `consent_key` 表达（如 Codex 的沙箱与审批策略分字段）时用 `full_access={字段: 值}`，匹配即视为 `True`。优先级：明确拒绝（`False`，含 `deny`／`dontAsk`／`never`／`deny_all`）与计划模式始终高于全权限；`auto`／`default` 等由原生判断的模式保持 `None`，不由 WorkStep 代批。新增引擎若接入审批回调，必须声明最大权限映射并在 `tests/test_engine_permission_policy.py` 的 `FULL_ACCESS_CONFIG` 登记；确无审批桥的引擎列入 `NO_PROMPT_ENGINES` 并保持 `supports_tool_approval=False`，不得发出权限申请。自动放行选项依次取 `allow_always`／`allow_once`，再取任意 `allow*` 类型，不能因选项命名不同而取消请求。**例外（不得代答）**：带输入字段的表单与 `ask_user` 提问，以及 URL 类交互（登录、账号／风控验证，如 Antigravity 的 `Verification Required`），始终交给用户。
 
 自动处理仅适用于工具权限请求和无字段、无额外约束的确认表单；选择账号、文本/多选问题、URL 登录交互仍交给用户。自动响应在创建人工等待前直接返回，不伪造用户回答，也不保存为永久授权。没有原生交互回调的引擎不能仅靠此机制新增审批能力。
 
@@ -1146,6 +1150,7 @@ corepack yarn build
 - [ ] 已按 9.2 核对原生权限和专属参数，验证了实际传入与生效路径，并注明未接入或未验证的选项。
 - [ ] 密钥在列表接口中始终掩码，只在 reveal 接口显式返回。
 - [ ] 危险配置值（如 `bypassPermissions`）保存前要求显式确认。
+- [ ] 已按 7.2 声明最大权限的自动应答映射（`consent_values` 或 `full_access`），并登记到 `FULL_ACCESS_CONFIG`；无审批桥的引擎登记到 `NO_PROMPT_ENGINES`。
 - [ ] SDK 引擎使用完整事件流（正文、思考、工具、用量），不重复文本。
 - [ ] Session 能力声明与实际行为一致。
 - [ ] `supports_coordinator` 按统一协调器接口能力声明，不与 ACP 原生性或审批能力混淆。
@@ -1161,7 +1166,7 @@ Pydantic AI 的 `_prepare_prompt_input` 在输入捕获前异步检查持久化�
 
 ### 原生系统指令的恢复与重复设置
 
-ACP 统一接受固定配置，各引擎按自己的恢复约定决定是否传入；Codex SDK 依据 session ID 与 `supports_resume`，Pydantic AI 依据持久化系统消息，Claude/Qoder SDK 每轮核对启动配置指纹，相同配置复用，变化则重建。
+ACP 统一接受固定配置，各引擎按自己的恢复约定决定是否传入。
 
 | 引擎 | 同会话固定规则的处理 |
 |---|---|
@@ -1169,6 +1174,10 @@ ACP 统一接受固定配置，各引擎按自己的恢复约定决定是否传�
 | Codex SDK | 有 session ID 且支持恢复时不覆盖固定指令，不读取原生日志；首次、无恢复能力或显式每轮注入时设置。已有会话继续使用原指令，变更新会话生效 |
 | Claude Agent SDK | 相同启动配置保留原生双向客户端；preset append 属于启动配置，变化时重建，不向历史重复追加。SDK 未设置 system_prompt 时可生成空 `--system-prompt`；较新 Claude 的 snapshot 是版本相关能力，尚未在本适配器接入 |
 | Qoder SDK | 相同启动配置保留原生双向客户端；原生恢复或配置变化重建时仍设置 preset append，不能将聊天历史恢复视作系统配置恢复 |
+| Tau | 从原生会话的应用元数据恢复上一份指令；旧会话首次设置、规则变化或显式刷新时传入独立指令，清空恢复引擎默认规则 |
+| 正文兼容传输 | 支持原生恢复时，固定规则只在新会话加入正文；显式刷新或动态规则变更仍按现有正文传输策略降级。不支持恢复的引擎每次建立独立上下文 |
+
+Tau 的 `_prepare_prompt_input` 在执行器读取原生会话，并将同一次恢复的状态交给 `spawn`，避免重复读取历史。用原生 `CustomEntry` 保存指令变更，作为会话元数据供 Harness 恢复，模型历史中不会追加指令消息。普通续聊的输入快照不再记录相同的独立指令；显式刷新仍传入本轮指令，值相同则复用元数据。新的指令全文替换上一份有效值，随后没有本轮通知或渠道来源时按当前全文更新。外部预算控制的专家团调用仍随每轮传入本轮指令。无状态供应商请求仍收到有效系统指令，实际缓存由供应商处理。回归见 `test_tau_native.py::LifecycleTests::test_system_instructions_restore_replace_clear_and_reset`。
 
 Codex 的恢复判断在 `codex_sdk.py::_prepare_prompt_input` 中、输入捕获之前完成，无配置或原生日志 I/O。内部空字符串标记表示不重新覆盖 developer 配置，实际 SDK 的 `thread_resume` 不携带新的 `developer_instructions`，`config` 中也不携带自定义 developer 覆盖；原生会话负责恢复规则。首次和 `system_prompt_each_turn=True` 仍传递独立规则。恢复失败沿用引擎错误处理，不通过读取日志猜测或补写指令。此逻辑不另建数据库字段，不写入原生会话文件。
 
@@ -1197,11 +1206,11 @@ CodeBuddy 使用官方 `@tencent-ai/codebuddy-code` 的 stdio ACP。执行引擎
 
 `GET /api/engine/quota`（支持 `project_id` 与 `refresh=1`）是统一多引擎额度查询入口，保留宿主／项目范围授权，按注册目录动态发现所有已启用、已安装且声明 `supports_quota` 的引擎并发采集并返回 `{ engines, cached, collected_at, expires_at }`；单个引擎失败（`unauthenticated` / `unavailable`）不影响其他引擎返回。`services/engine_quota.py::UnifiedQuotaService` 按授权范围（宿主／项目／身份／设备）维护 5 分钟内存缓存并合并并发在途查询；`refresh=1` 绕过缓存真实采集并重置有效期；引擎启停、配置、登录、二进制路径及自定义引擎变更时失效缓存并阻止旧在途结果回写。单引擎兼容路由 `GET /api/engine/{id}/quota` 保留原契约，通过 `query_quota` 返回 `supported/status/quota`：unsupported、ok、unauthenticated、unavailable。支持的引擎返回 None、超时、错误或畸形数据均为 unavailable；需登录时抛 `QuotaAuthenticationRequired`。公共查询默认限时 20 秒，传播调用方取消，不返回原始异常及未知字段。引擎使用异步 I/O，负责在取消／超时时回收自有客户端和进程。
 
-统一接口中，仍符合查询条件的引擎返回 `unavailable` 时，若同授权范围、同配置代次内有上次成功的 `quota`，则保留该额度及原 `quota.collected_at`，同时返回本次失败的 `status` 和 `reason`。没有历史值或引擎明确要求登录时，`quota` 仍为空。浮层将保留值标为上次成功查询的额度；批次 `collected_at` 仍表示最近一次采集完成时间。
+统一接口中，仍符合查询条件的引擎返回 `unavailable` 时，只返回本次失败的 `status` 和 `reason`，`quota` 为空，不沿用此前成功的额度；前端查询失败时同样清空快照，浮层只显示失败原因。批次 `collected_at` 表示最近一次采集完成时间。
 
 并发普通查询和手动刷新按发起顺序确定最新批次。如果刷新先失败、较早发起的普通查询随后成功，仍可补齐该引擎的回退额度，但不改变最新批次的失败状态、刷新时间或有效期。迟到的请求返回补齐后的当前快照，不会覆盖更新的成功额度，也不会恢复已移除或已失效授权的额度。
 
-目录扫描期间如果某个适配器构造失败，仍保留该引擎的安装状态和静态 `SUPPORTS_QUOTA` 声明，继续扫描其他引擎，不缓存不完整目录。已安装、已启用且支持额度的引擎若仍无法初始化，统一接口返回该引擎的 `unavailable` 状态并应用回退，不透传内部异常。前端只有收到合法结果且没有符合条件的引擎时才显示空目录；缺少 `engines` 数组的响应按失败处理，保留当前范围已有快照。
+目录扫描期间如果某个适配器构造失败，仍保留该引擎的安装状态和静态 `SUPPORTS_QUOTA` 声明，继续扫描其他引擎，不缓存不完整目录。已安装、已启用且支持额度的引擎若仍无法初始化，统一接口返回该引擎的 `unavailable` 状态，不透传内部异常。前端只有收到合法结果且没有符合条件的引擎时才显示空目录；缺少 `engines` 数组的响应按失败处理并清空快照。
 
 现有 Codex SDK 和 Antigravity 分别在其引擎内调用原生额度接口／命令，其他符合能力的内置或自定义引擎声明 `SUPPORTS_QUOTA=True` 后自动纳入统一查询范围。前端所有共用 `ChatInput` 的消息输入框（会话、任务创建、任务详情、AI 流程、原型助手、数字中枢等；公开分享路由除外）均通过 `ChatInputUsage` + `EngineQuotaPopover` 展示额度按钮与浮层：按选中引擎和供应商展示对应额度并提供「全部」切换与手动刷新；桌面与移动端浮层均可滚动且受视口边界约束。余额单独存在也可展示。
 
@@ -1293,6 +1302,6 @@ Antigravity 的具体命令、Google URL 校验、交互输出解析、授权码
 Antigravity 权限由适配器的原生 `permission_mode` 控制：`default` 沿用 CLI 规则，`auto` 由原生引擎判断安全编辑和命令，`accept-edits` 自动批准工作区编辑；三者仍把需要审批的操作交给用户。`plan` 接入既有聊天计划开关，不在权限菜单或设置页重复提供；打开时覆盖本轮权限并移除免审批标志，关闭后恢复选定权限（显式旧 plan 配置回到 default）。计划模式是先规划再执行的原生行为，不承诺强制只读。每轮新建、复用、恢复会话后，`_configure_session_mode` 通过 `session/set_config_option(mode)` 设置真实模式，失败时不发送提示词；CLI 全局 `--mode` 在实测 ACP 会话中不会生效。`bypassPermissions` 传递官方 `--dangerously-skip-permissions`，设置页保存需确认，并自动通过对应 ACP 工具请求。步骤覆盖优先于会话覆盖和引擎默认，运行后清理临时覆盖；仅全权限自动批准审批桥请求。公共 ACP 模型／命令发现和短连接在执行器内读取本机配置。官方 CLI 1.5.16 已验证同一会话内 auto→accept-edits→plan→default→accept-edits 的配置回执，无模型请求；受控子进程验证续轮、恢复和模式拒绝时停止。
 
 
-Antigravity 账户额度通过独立 `agy -p /usage` 原生命令查询（非模型请求，非当前轮 token 用量），保留每个模型分组的周／5小时限额及重置时间。CLI 报告结构变化、未登录或超时返回不可用，不猜测余额；额度子进程无绕过审批参数，继承本机官方登录，取消和超时只回收自有进程。`groups` 扩展已有 quota 响应，旧引擎 primary／secondary 展示保持原逻辑。
+Antigravity 账户额度通过独立的 `agy usage --json` 原生命令查询，保留各模型分组的周／5 小时额度、精确百分比和可选重置时间。默认账号继承本机官方登录，仅在 CLI 明确拒绝 `usage` 子命令或 `--json` 参数时回退到旧版 `agy -p /usage` 制表符报告。具名供应商始终使用自己的凭据目录与 JSON 查询，可用版本由 `engines/antigravity_account.py` 的凭据隔离检查限定。认证失败映射为 `unauthenticated`，命令失败、报告无效和超时各返回固定原因，CLI 诊断不进入 API 响应。查询不发起模型轮次，超时或取消时回收自有进程。
 
 恢复 ACP 会话时 `session/load` 可能重放完整历史。声明 `DROP_REPLAYED_HISTORY_ON_RESUME` 的引擎由公共池在恢复开始至新 prompt 发出前屏蔽历史内容型通知，状态通知照常保留；RPC 分发的异步通知任务在新 prompt 前完成一次就绪回调调度，避免恢复响应先返回造成旧正文漏出。真正新轮中的相同文本必须保留；既存消息不自动改写。

@@ -2,7 +2,19 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import Icon from './Icon'
 import { useI18n } from '../i18n'
 import { engineLabel } from '../engineMeta'
-import type { EngineQuotaWindow, QuotaResult } from '../api/client'
+import type { EngineQuota, EngineQuotaWindow, QuotaResult } from '../api/client'
+
+/** 余额型额度在触发按钮上只保留整数位，避免小数位挤占按钮宽度。 */
+function balanceSummary(credits?: EngineQuota['credits']): string | undefined {
+  if (!credits || credits.unlimited) return undefined
+  const raw = credits.balance?.trim()
+  if (!raw) return undefined
+  const value = Number(raw)
+  if (!Number.isFinite(value)) return undefined
+  const rounded = Math.round(value)
+  const unit = credits.unit?.trim()
+  return unit ? `${rounded} ${unit}` : String(rounded)
+}
 
 export default function EngineQuotaPopover({ entries, selectedEngine = '', compact, refreshing = false, error = false,
   alwaysVisible = false, inline = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
@@ -30,7 +42,9 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     return () => window.clearInterval(timer)
   }, [showCountdown])
   const changeTab = (value: boolean) => { setAll(value); onShowAll?.(value) }
-  const triggerPrimary = selected?.quota?.primary
+  const primaryRemaining = selected?.quota?.primary?.remaining_percent
+  const triggerRemaining = primaryRemaining === undefined ? undefined : Math.round(primaryRemaining)
+  const triggerBalance = balanceSummary(selected?.quota?.credits)
   const tabbed = Boolean(onShowAll) || (Boolean(focused) && entries.length > 1)
   const tabs = tabbed ? [
     { key: 'focused', all: false, label: focused?.name || (onShowAll
@@ -46,7 +60,14 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     changeTab(tabs[next].all)
     ref.current?.querySelector<HTMLButtonElement>(`[data-quota-tab="${tabs[next].key}"]`)?.focus()
   }
-  const label = triggerPrimary ? t('chatInput.quotaCompact', {remaining: triggerPrimary.remaining_percent}) : t('chatInput.quotaShort')
+  const label = triggerRemaining === undefined
+    ? triggerBalance === undefined
+      ? t('chatInput.quotaShort')
+      : t('chatInput.quotaCredits', {balance: triggerBalance})
+    : t('chatInput.quotaCompact', {remaining: triggerRemaining})
+  const triggerValue = triggerRemaining === undefined
+    ? triggerBalance ?? t('chatInput.quotaShort')
+    : `${triggerRemaining}%`
   useEffect(() => { setAll(false); onShowAll?.(false) }, [selectedEngine, selectedProvider, onShowAll])
   useLayoutEffect(() => {
     if (!open) return
@@ -124,7 +145,7 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
       <span>{windowLabel(window)}</span>
       <span className="engine-quota-window-value">
         {resetCountdown(window.resets_at)}
-        <strong>{window.remaining_percent}%</strong>
+        <strong>{Math.round(window.remaining_percent)}%</strong>
       </span>
     </span>
     <span className="engine-quota-meter" role="progressbar" aria-label={windowLabel(window)}
@@ -144,8 +165,7 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     </button>}
   </span>
   const cards = <span className="engine-quota-cards" id={`${uid}-panel`} {...(tabbed ? { role: 'tabpanel', 'aria-labelledby': `${uid}-${all ? 'all' : 'focused'}` } : {})}>
-    {error && <span className="engine-quota-status" role="status">{t('chatInput.quotaUnavailable')}
-      {visible.some(entry => entry.quota) && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
+    {error && <span className="engine-quota-status" role="status">{t('chatInput.quotaUnavailable')}</span>}
     {!visible.length && (refreshing || !error) && <span className="engine-quota-status" role="status">{refreshing
       ? <><span className="task-status-spinner" />{t('chatInput.quotaLoading')}</> : t('chatInput.quotaEmpty')}</span>}
     {visible.map(entry => {
@@ -164,8 +184,7 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
         {updated && all && <time className="engine-quota-updated" dateTime={updated.toISOString()}>
           {t('chatInput.quotaLastRefresh', {time: updated.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
         </time>}
-        {(entry.status !== 'ok' || !entry.quota) && <span className="engine-quota-status">{failureText(entry)}
-          {entry.quota && <> · {t('chatInput.quotaLastKnown')}</>}</span>}
+        {(entry.status !== 'ok' || !entry.quota) && <span className="engine-quota-status">{failureText(entry)}</span>}
         {entry.quota && <>
           {entry.quota.limit_name && entry.quota.limit_name !== title && <span className="engine-quota-limit-name">{entry.quota.limit_name}</span>}
           {(entry.quota.groups?.length ? entry.quota.groups : [{name: '', windows: [
@@ -178,7 +197,7 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
           {entry.quota.individual_limit && <span className="engine-quota-balance">{resetCountdown(entry.quota.individual_limit.resets_at)}
             {t('chatInput.quotaIndividual', {
             used: entry.quota.individual_limit.used, limit: entry.quota.individual_limit.limit,
-            remaining: entry.quota.individual_limit.remaining_percent,
+            remaining: Math.round(entry.quota.individual_limit.remaining_percent),
           })}</span>}
         </>}
       </span>
@@ -192,7 +211,7 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(value => !value) }}>
     <button className="engine-quota-trigger" type="button" aria-label={label} aria-expanded={open}
       onClick={() => setOpen(value => !value)}>
-      {compact ? <><Icon name="circle-dollar-sign" size={14} /><span>{triggerPrimary ? `${triggerPrimary.remaining_percent}%` : label}</span></> : label}
+      {compact ? <><Icon name="circle-dollar-sign" size={14} /><span>{triggerRemaining === undefined ? label : `${triggerRemaining}%`}</span></> : label}
     </button>
     <span className="chat-input-quota-tip engine-quota-panel" style={position} role="dialog" aria-label={t('chatInput.quotaTitle')}
       hidden={!open} onClick={event => event.stopPropagation()}>

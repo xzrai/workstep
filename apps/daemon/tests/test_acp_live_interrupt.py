@@ -1,22 +1,29 @@
-"""opencode 运行中插入打断 prompt 的回归测试（引擎本地实现）。
+"""ACP 运行中插入消息收敛到 AcpEngineBase（默认等整轮结束，opt-in 打断重发）。
 
-opencode 的 spawn 在等待 prompt 时轮询插入队列，有新消息就
-``session/cancel`` 打断本轮；cancelled 且队列非空时不收尾，
-直接用新消息重开一轮（Codex CLI 终止重开的 ACP 等价）。
-cancel 失败则回退为等整轮结束。其它 ACP 引擎仍走基类实现，
-本文件同时断言基类默认行为未被改动。
+- 基类 ``AcpEngineBase.LIVE_INTERRUPT_ON_MESSAGE`` 默认为 ``False``：不发
+  ``session/cancel``，等当前轮自然结束后再发插入消息，且在新 prompt 之前
+  发射 ``live_message(delivered)``。
+- OpenCode / Antigravity / CodeBuddy 显式声明 ``LIVE_INTERRUPT_ON_MESSAGE = True``：
+  运行中收到插入消息即 ``session/cancel`` 打断本轮，``cancelled`` 且队列非空时
+  不收尾，先发 ``live_message(delivered)`` 切段再同会话重发；cancel 失败则回退
+  等待当前轮结束。
+- CodeBuddy 额外声明 ``LIVE_CANCEL_COOLDOWN_SECONDS``，跨越 CLI 500ms cancel barrier。
 """
 
 import asyncio
 from contextlib import asynccontextmanager
+import time
 from types import SimpleNamespace
 
 import pytest
 
 import acp
+from engines.antigravity import AntigravityEngine
 from engines.core.acp_base import AcpEngineBase
 from engines.core.base import ProviderRuntimeConfig
 from engines.core.events import InternalEvent
+from engines.codebuddy import CodeBuddyEngine
+from engines import codebuddy_quota
 from engines.opencode import OpencodeEngine
 
 
@@ -254,12 +261,241 @@ async def test_opencode_replacement_prompt_preserves_terminal_reason(monkeypatch
     assert not any(e.type == "status" and e.data.get("status") == "done" for e in events)
 
 
-def test_acp_base_spawn_has_no_interrupt_logic():
-    """其它引擎走基类：基类 spawn 不轮询队列、不发 cancel、不改 cancelled 语义。"""
-    import inspect
+class _WaitingAcpProbe(AcpEngineBase):
+    ENGINE_ID = "waiting_acp_probe"
+    COMMAND = ["waiting-acp"]
 
-    source = inspect.getsource(AcpEngineBase.spawn)
-    assert ".cancel(" not in source
-    assert "session/cancel" not in source
-    assert "interrupt" not in source
-    assert "live_message_queue" in source  # 等整轮结束再消费的逻辑仍在
+    @staticmethod
+    def resolve_binary():
+        return "waiting-acp"
+
+    @staticmethod
+    def is_installed():
+        return True
+
+    @staticmethod
+    def get_version():
+        return "1.0.0"
+
+    def get_command(self):
+        return list(self.COMMAND)
+
+    def project_skill_env(self, cwd: str):
+        return {}
+
+    def resolve_provider_runtime(self, provider_id="", model=None, protocol=None):
+        return ProviderRuntimeConfig()
+
+    def _validate_session_inputs(self, init_resp, add_dirs, mcp_servers):
+        return None
+
+    def _acp_prompt_blocks(self, prompt, images=None):
+        return []
+
+
+class _AntigravityProbe(AntigravityEngine):
+    def get_command(self):
+        return ["agy", "acp"]
+
+    def project_skill_env(self, cwd: str):
+        return {}
+
+    def get_config_values(self):
+        return {"permission_mode": "default", "thinking_effort": ""}
+
+    def resolve_provider_runtime(self, provider_id="", model=None, protocol=None):
+        return ProviderRuntimeConfig()
+
+    def _validate_session_inputs(self, init_resp, add_dirs, mcp_servers):
+        return None
+
+    def _acp_prompt_blocks(self, prompt, images=None):
+        return []
+
+
+class _CodeBuddyProbe(CodeBuddyEngine):
+    def get_command(self):
+        return ["codebuddy", "--acp"]
+
+    def project_skill_env(self, cwd: str):
+        return {}
+
+    def resolve_provider_runtime(self, provider_id="", model=None, protocol=None):
+        return ProviderRuntimeConfig()
+
+    def _validate_session_inputs(self, init_resp, add_dirs, mcp_servers):
+        return None
+
+    def _acp_prompt_blocks(self, prompt, images=None):
+        return []
+
+
+class _ConfigOptionClient(_FakeClient):
+    async def set_config_option(self, **kwargs):
+        return SimpleNamespace()
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_live_message_cancels_waits_barrier_and_delivers_before_reply(monkeypatch):
+    async def no_env():
+        return {}
+
+    monkeypatch.setattr(codebuddy_quota, "execution_env", no_env)
+    assert CodeBuddyEngine.LIVE_INTERRUPT_ON_MESSAGE is True
+    assert CodeBuddyEngine.LIVE_CANCEL_COOLDOWN_SECONDS >= 0.55
+
+    engine = _CodeBuddyProbe()
+    # 加速单测，同时保留真实 barrier 门槛校验（0.08s 屏障 vs 0.12s 冷却）。
+    monkeypatch.setattr(engine, "LIVE_CANCEL_COOLDOWN_SECONDS", 0.12)
+    client = _ConfigOptionClient()
+    _install_fake(monkeypatch, client)
+    monkeypatch.setattr(engine, "_map_notification", lambda event: event)
+
+    cancel_at: list[float] = []
+    barrier_seconds = 0.08
+
+    async def cancel(session_id: str, **kwargs):
+        client.cancels.append(session_id)
+        cancel_at.append(time.monotonic())
+        client.cancel_event.set()
+
+    async def prompt(session_id: str, prompt: list, **kwargs):
+        client.prompts.append(list(prompt))
+        number = len(client.prompts)
+        if number == 1:
+            await client.handler.updates.put(InternalEvent(
+                "agent_message_chunk", {"content": {"text": "回复1"}},
+            ))
+            await asyncio.wait_for(client.cancel_event.wait(), timeout=5)
+            return SimpleNamespace(stop_reason="cancelled")
+        # 复现 CodeBuddy CLI 的 cancel barrier：冷却不足直接短路返回 cancelled。
+        if cancel_at and (time.monotonic() - cancel_at[-1]) < barrier_seconds:
+            return SimpleNamespace(stop_reason="cancelled")
+        await client.handler.updates.put(InternalEvent(
+            "agent_message_chunk", {"content": {"text": f"回复{number}"}},
+        ))
+        return SimpleNamespace(stop_reason="end_turn")
+
+    client.cancel = cancel  # type: ignore[method-assign]
+    client.prompt = prompt  # type: ignore[method-assign]
+
+    queue = asyncio.Queue()
+    queue.put_nowait(("live-1", "新消息打断上一轮"))
+    events = [event async for event in engine.spawn(
+        prompt="原问题", cwd="/tmp", live_message_queue=queue,
+    )]
+
+    assert client.cancels == ["sess-1"]
+    assert len(client.prompts) == 2
+    assert any("新消息打断上一轮" in _block_text(block) for block in client.prompts[1])
+    ordered = [
+        event.data["content"]["text"] if event.type == "agent_message_chunk"
+        else event.data["message_id"]
+        for event in events if event.type in {"agent_message_chunk", "live_message"}
+    ]
+    assert ordered == ["回复1", "live-1", "回复2"]
+    assert not any(
+        event.type == "status" and event.data.get("status") == "stopped"
+        for event in events
+    )
+    assert events[-1].type == "status" and events[-1].data.get("status") == "done"
+
+
+@pytest.mark.asyncio
+async def test_antigravity_cancels_and_delivers_before_replacement_reply(monkeypatch):
+    assert AntigravityEngine.LIVE_INTERRUPT_ON_MESSAGE is True
+    engine = _AntigravityProbe()
+    client = _ConfigOptionClient()
+    _install_fake(monkeypatch, client)
+    monkeypatch.setattr(engine, "_map_notification", lambda event: event)
+
+    async def prompt(session_id: str, prompt: list, **kwargs):
+        client.prompts.append(list(prompt))
+        number = len(client.prompts)
+        await client.handler.updates.put(InternalEvent(
+            "agent_message_chunk", {"content": {"text": f"回复{number}"}},
+        ))
+        if number == 1:
+            await asyncio.wait_for(client.cancel_event.wait(), timeout=5)
+            return SimpleNamespace(stop_reason="cancelled")
+        return SimpleNamespace(stop_reason="end_turn")
+
+    client.prompt = prompt  # type: ignore[method-assign]
+    queue = asyncio.Queue()
+    queue.put_nowait(("live-1", "打断反重力"))
+    events = [event async for event in engine.spawn(
+        prompt="原问题", cwd="/tmp", live_message_queue=queue,
+    )]
+
+    assert client.cancels == ["sess-1"]
+    ordered = [
+        event.data["content"]["text"] if event.type == "agent_message_chunk"
+        else event.data["message_id"]
+        for event in events if event.type in {"agent_message_chunk", "live_message"}
+    ]
+    assert ordered == ["回复1", "live-1", "回复2"]
+    assert events[-1].type == "status" and events[-1].data.get("status") == "done"
+
+
+@pytest.mark.asyncio
+async def test_acp_base_default_waits_without_cancel_and_delivers_before_reply(monkeypatch):
+    """未启用打断的 ACP 引擎走基类默认：绝不发 cancel，等整轮结束后先发 delivered 再追发。"""
+    assert AcpEngineBase.LIVE_INTERRUPT_ON_MESSAGE is False
+    engine = _WaitingAcpProbe()
+    client = _FakeClient()
+    client.wait_for_cancel = False
+
+    async def prompt(session_id: str, prompt: list, **kwargs):
+        client.prompts.append(list(prompt))
+        number = len(client.prompts)
+        if number == 1:
+            await asyncio.sleep(0.15)
+        await client.handler.updates.put(InternalEvent(
+            "agent_message_chunk", {"content": {"text": f"回复{number}"}},
+        ))
+        return SimpleNamespace(stop_reason="end_turn")
+
+    client.prompt = prompt  # type: ignore[method-assign]
+    _install_fake(monkeypatch, client)
+    monkeypatch.setattr(engine, "_map_notification", lambda event: event)
+
+    queue = asyncio.Queue()
+    queue.put_nowait(("live-1", "等整轮结束再追发"))
+    events = [event async for event in engine.spawn(
+        prompt="第一轮", cwd="/tmp", live_message_queue=queue,
+    )]
+
+    assert client.cancels == []
+    assert len(client.prompts) == 2
+    ordered = [
+        event.data["content"]["text"] if event.type == "agent_message_chunk"
+        else event.data["message_id"]
+        for event in events if event.type in {"agent_message_chunk", "live_message"}
+    ]
+    assert ordered == ["回复1", "live-1", "回复2"]
+    assert events[-1].type == "status" and events[-1].data.get("status") == "done"
+
+
+@pytest.mark.asyncio
+async def test_acp_base_default_stops_on_cancelled_without_consuming_queue(monkeypatch):
+    """未启用打断时，若首轮返回 cancelled，直接 stopped，不消费插入队列。"""
+    engine = _WaitingAcpProbe()
+    client = _FakeClient()
+
+    async def prompt(session_id: str, prompt: list, **kwargs):
+        client.prompts.append(list(prompt))
+        return SimpleNamespace(stop_reason="cancelled")
+
+    client.prompt = prompt  # type: ignore[method-assign]
+    _install_fake(monkeypatch, client)
+
+    queue = asyncio.Queue()
+    queue.put_nowait(("live-1", "不应被发送"))
+    events = [event async for event in engine.spawn(
+        prompt="第一轮", cwd="/tmp", live_message_queue=queue,
+    )]
+
+    assert client.cancels == []
+    assert len(client.prompts) == 1
+    assert events[-1].type == "status" and events[-1].data.get("status") == "stopped"
+    assert not queue.empty()

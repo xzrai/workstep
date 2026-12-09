@@ -276,6 +276,7 @@ export const zhTW: Messages = {
   },
   projectConnection: zhCN.projectConnection,
   engineLogin: {
+    methodLabel: '登入方式',
     quotaStart: '登入積分帳號', quotaBrowserUnavailable: '請先安裝本機瀏覽器元件',
     quotaLocalRequired: '請在安裝引擎的電腦上開啟 WorkStep 登入積分帳號',
     "waitingBrowser": "等待網頁授權",
@@ -3370,7 +3371,6 @@ export const zhTW: Messages = {
     quotaAll: '全部',
     quotaDefault: '預設額度',
     quotaUnavailable: '暫時無法查詢',
-    quotaLastKnown: '顯示上次成功查詢的額度',
     quotaLogin: '請先登入',
     quotaTimeout: '額度查詢逾時，可重試',
     quotaCommandFailed: '額度查詢命令執行失敗',

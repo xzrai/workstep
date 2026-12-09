@@ -113,7 +113,7 @@ export function useChatSessionTransitions({
   }, [])
 
   const renderProviderHandoffRecovery = useCallback((message: AssistantChatMessage, canEdit: boolean) => {
-    if (!canEdit || !sessionId || current.providerId || message.id !== tailMessageId
+    if (!canEdit || !sessionId || message.id !== tailMessageId
       || message.role !== 'assistant' || message.status !== 'error'
       || (message.error || resolveMessageError(message.events)) !== PROVIDER_HANDOFF_REQUIRED) return
     const recovered = recoveredEndpoint.current
@@ -121,7 +121,7 @@ export function useChatSessionTransitions({
     return <div><Button size="sm" variant="primary" className="chat-message-action chat-message-action--recovery"
       aria-haspopup="dialog"
       disabled={running || handingOff}
-      onClick={() => openHandoff({ engine: sourceEngine, providerId: '', recovery: true })}>
+      onClick={() => openHandoff({ engine: sourceEngine, providerId: current.providerId, recovery: true })}>
       {t('chatSession.handoffConfirm')}
     </Button></div>
   }, [sessionId, current.providerId, tailMessageId, endpointKey, running, handingOff, openHandoff, sourceEngine, t])

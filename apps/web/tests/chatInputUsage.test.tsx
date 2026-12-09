@@ -77,7 +77,7 @@ test('account quota displays named windows, classified failures, and the server 
   engineApi.quotas = async (_project, refresh) => ({
     engines: [
       {engine_id: 'codex_sdk', supported: true, status: refresh ? 'unavailable' : 'ok',
-        reason: refresh ? 'timeout' : undefined, quota: {engine_id: 'codex_sdk',
+        reason: refresh ? 'timeout' : undefined, quota: refresh ? null : {engine_id: 'codex_sdk',
         primary: {window_duration_mins: 10080, used_percent: 0, remaining_percent: 100},
         secondary: {window_duration_mins: 300, used_percent: 5, remaining_percent: 95}}},
       {engine_id: 'antigravity', supported: true, status: 'unavailable', reason: 'invalid_report', quota: null},
@@ -102,9 +102,7 @@ test('account quota displays named windows, classified failures, and the server 
     assert.equal(refreshTime(), new Date((collectedAt + 60) * 1000).toISOString())
     const codex = container.querySelector('[data-quota-engine="codex_sdk"]')!
     assert.match(codex.textContent || '', /timed out|超时/i)
-    assert.match(codex.textContent || '', /last known quota|上次成功查询的额度/i)
-    assert.equal(codex.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'), '100')
-    assert.doesNotMatch(container.querySelector('[data-quota-engine="antigravity"]')?.textContent || '', /last known quota|上次成功查询的额度/i)
+    assert.ok(!codex.querySelector('[role="progressbar"]'), 'a failed refresh must not display a previous quota meter')
   } finally {
     engineApi.quotas = original
     await act(async () => root.unmount())
@@ -112,7 +110,7 @@ test('account quota displays named windows, classified failures, and the server 
   }
 })
 
-test('quota keeps old values on malformed responses but clears them on explicit invalidation', async () => {
+test('quota clears old values on malformed responses and explicit invalidation', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
@@ -136,8 +134,8 @@ test('quota keeps old values on malformed responses but clears them on explicit 
     await refresh()
     response = {} as typeof response
     await refresh()
-    assert.match(status(), /last known quota|上次成功查询的额度/i)
-    assert.equal(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'), '75')
+    assert.match(status(), /unavailable|暂时无法查询/i)
+    assert.ok(!container.querySelector('[role="progressbar"]'), 'a malformed response must not display a previous quota meter')
     invalidated = true
     await refresh()
     assert.match(status(), /unavailable|暂时无法查询/i)
@@ -187,17 +185,17 @@ test('Antigravity quota shows each model group and native time window', async ()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   try {
+    const weekly = {kind:'weekly',used_percent:73.2019931078,remaining_percent:26.7980068922,resets_at:1796181626}
     await act(async () => root.render(<I18nProvider><ChatInputUsage compact={false} selectedEngine="antigravity" quota={{
-      engine_id:'antigravity',primary:{used_percent:15,remaining_percent:85},
-      groups:[{name:'Gemini Models',windows:[{kind:'weekly',used_percent:15,remaining_percent:85,resets_at:1796181626}]},
+      engine_id:'antigravity',primary:weekly,
+      groups:[{name:'Gemini Models',windows:[weekly]},
         {name:'Claude and GPT models',windows:[{kind:'weekly',used_percent:27,remaining_percent:73},
-          {kind:'five-hour',used_percent:27,remaining_percent:73}]}],
+          {kind:'five-hour',used_percent:13.333940506,remaining_percent:86.666059494}]}],
     }} /></I18nProvider>))
     assert.deepEqual([...container.querySelectorAll('.chat-input-quota-group > strong')].map(e=>e.textContent), ['Gemini Models','Claude and GPT models'])
-    assert.equal(container.querySelectorAll('.chat-input-quota-group > span').length, 3)
-    assert.match(container.querySelector('.chat-input-quota')?.getAttribute('aria-label') || '', /85%/)
-    assert.match(container.textContent || '', /85%/)
-    assert.match(container.textContent || '', /73%/)
+    assert.deepEqual([...container.querySelectorAll('.engine-quota-window-value > strong')].map(e => e.textContent), ['27%', '73%', '87%'])
+    assert.match(container.querySelector('.chat-input-quota')?.getAttribute('aria-label') || '', /27%/)
+    assert.equal(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'), String(weekly.remaining_percent))
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()
@@ -212,7 +210,7 @@ test('compact quota uses an icon and percentage while retaining an accessible la
     const render = (compact: boolean) => <I18nProvider><ChatInputUsage
       compact={compact}
       selectedEngine="codex_sdk"
-      quota={{ engine_id: 'codex_sdk', primary: { used_percent: 25, remaining_percent: 75 } }}
+      quota={{ engine_id: 'codex_sdk', primary: { used_percent: 25.4, remaining_percent: 74.6 } }}
     /></I18nProvider>
     await act(async () => root.render(render(true)))
     const quota = container.querySelector('.chat-input-quota') as HTMLElement
@@ -248,7 +246,7 @@ test('chat usage owns quota and context details in toolbar order', async () => {
           engine_id: 'codex_sdk',
           primary: { used_percent: 25, remaining_percent: 75 },
           secondary: { used_percent: 50, remaining_percent: 50 },
-          individual_limit: { used: 2, limit: 10, remaining_percent: 80 },
+          individual_limit: { used: 2, limit: 10, remaining_percent: 79.6 },
         }}
         context={{ used: 250, total: 1000, percent: 25 }}
       /></I18nProvider>)
@@ -260,7 +258,7 @@ test('chat usage owns quota and context details in toolbar order', async () => {
     assert.ok(quota.compareDocumentPosition(context) & window.Node.DOCUMENT_POSITION_FOLLOWING)
     assert.match(quota.textContent || '', /75/)
     assert.match(quota.textContent || '', /50/)
-    assert.match(quota.textContent || '', /80/)
+    assert.match(quota.querySelector('.engine-quota-balance')?.textContent || '', /80%/)
     assert.equal(context.querySelector('.chat-input-context-ring-value')?.getAttribute('stroke-dasharray'), '25 100')
 
     await act(async () => quota.click())
