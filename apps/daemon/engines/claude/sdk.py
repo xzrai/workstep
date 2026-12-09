@@ -476,6 +476,10 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
             # Claude 的 effort 取值 low/medium/high/xhigh/max：
             # 极简映射到最低档，其余原样传递。
             options.effort = "low" if effort == "minimal" else effort
+        # 启用 extended thinking，让推理内容走 thinking_delta 而不是混入正文。
+        # 不设置时，Claude 的推理过程会作为 text_delta 发送，被前端当作正文显示。
+        if not hasattr(options, "thinking") or options.thinking is None:
+            options.thinking = {"type": "adaptive"}
 
         logger.info(
             "ClaudeAgentSDKEngine spawn: binary=%s cwd=%s model=%s provider_id=%s",

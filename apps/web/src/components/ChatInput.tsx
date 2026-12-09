@@ -1523,7 +1523,9 @@ function ChatInput({
                 <Icon name="sparkles" size={11} strokeWidth={1.8} color="var(--accent)" />
                 <span className="chat-input-config-engine">{engineLabel(engineId)}</span>
                 <span className="chat-input-config-separator">·</span>
-                <span className="chat-input-config-model">{config.model || t('chatInput.defaultModel')}</span>
+                <span className="chat-input-config-model" title={config.model || undefined}>
+                  {config.model || t('chatInput.defaultModel')}
+                </span>
                 {(config.thinkingEffort || effectiveDefaultThinkingEffort) && (
                   <>
                     <span className="chat-input-config-separator">·</span>

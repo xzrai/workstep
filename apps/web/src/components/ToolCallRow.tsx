@@ -9,8 +9,10 @@ import './git/git.css'
 import { useI18n, type TFunction } from '../i18n'
 import { durationMilliseconds, formatDuration } from '../utils/datetime'
 import type { ToolActivity } from '../utils/messageTimeline'
-import { extractToolTarget, isMemorySearchCommand, toolKind, type ToolKind, type ToolTargetInfo } from '../utils/toolInput'
+import { editReplacement, extractToolTarget, isMemorySearchCommand, replacementPatch, toolKind, type ToolKind, type ToolTargetInfo } from '../utils/toolInput'
 import { classifyProjectFileLink, type ProjectFileLink } from '../utils/markdownFilePreview'
+import { parseGitPatch } from './git/gitDiff'
+import GitDiffHunks from './git/GitDiffHunks'
 
 /**
  * 展开时单段（输入/结果）显示上限。子代理一次读取/编辑的 raw_output 可达数十 MB，
@@ -41,13 +43,27 @@ function cappedText(value: unknown): { text: string; truncated: boolean } {
  * 工具详情（输入/结果）——只在 <details> 展开时挂载。
  * 折叠状态下完全不计算/不渲染这段，巨型 raw_output 因此不会拖垮每次渲染。
  */
-function ToolCallDetail({ input, result, t }: {
+function ToolCallDetail({ input, result, t, kind }: {
   input: unknown
   result: unknown
   t: TFunction
+  kind: ToolKind
 }) {
   const inputText = useMemo(() => cappedText(input), [input])
   const resultText = useMemo(() => cappedText(result), [result])
+  // 编辑工具的字符串替换入参（old_string/new_string）展示为代码对比，
+  // 保留原始 JSON 便于核对未识别的字段；无法构造补丁时回退为纯文本。
+  const replacement = useMemo(
+    () => kind === 'edit' ? editReplacement(input) : undefined,
+    [kind, input],
+  )
+  const diffHunks = useMemo(
+    () => replacement
+      ? parseGitPatch(replacementPatch(replacement.before, replacement.after))
+        .map(hunk => ({ ...hunk, header: '', label: '' }))
+      : [],
+    [replacement],
+  )
   const truncatedHint = (
     <div className="process-trace-empty">
       {t('trace.outputTruncated', { count: MAX_DETAIL_CHARS })}
@@ -61,7 +77,13 @@ function ToolCallDetail({ input, result, t }: {
             <span>{t('trace.input')}</span>
             <MessageCopyButton content={inputText.text} title={t('trace.copyInput')} />
           </div>
-          <pre>{inputText.text}</pre>
+          {diffHunks.length > 0 ? (
+            <div className="llm-tool-call-diff">
+              <GitDiffHunks hunks={diffHunks} idPrefix="tool-call-diff" />
+            </div>
+          ) : (
+            <pre>{inputText.text}</pre>
+          )}
           {inputText.truncated && truncatedHint}
         </div>
       )}
@@ -92,9 +114,16 @@ function recordedFileDiff(input: unknown, path: string, sourcePath?: string): Gi
   const changes = Array.isArray(args.changes) ? args.changes : [args]
   const change = changes.find(item => item && typeof item === 'object' &&
     [item.path, item.file_path, item.filePath].some(value => value === path || value === sourcePath))
-  if (!change || typeof change.diff !== 'string' || !/^@@ -\d+/m.test(change.diff)) return
-  return { path, old_path: path, base: null, target: null, patch: change.diff,
-    before: '', after: '', binary: false, truncated: false, submodule: false }
+  if (change && typeof change.diff === 'string' && /^@@ -\d+/m.test(change.diff)) {
+    return { path, old_path: path, base: null, target: null, patch: change.diff,
+      before: '', after: '', binary: false, truncated: false, submodule: false }
+  }
+  const replacement = editReplacement(input)
+  if (replacement) {
+    return { path, old_path: path, base: null, target: null,
+      patch: replacementPatch(replacement.before, replacement.after),
+      before: '', after: '', binary: false, truncated: false, submodule: false }
+  }
 }
 
 function basename(path: string): string {
@@ -226,6 +255,7 @@ export default function ToolCallRow({
           input={activity.input}
           result={activity.result}
           t={t}
+          kind={kind}
         />
       )}
       {previewFile && projectId && (

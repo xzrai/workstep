@@ -12,6 +12,23 @@ from engines.core.events import (
 )
 from engines.core.plans import route_subagent_message, subagent_event_from_message
 
+_QODER_PRICING_URL_RE = re.compile(r"https://qoder\.com/pricing[^\s\"'\\)\]]*")
+
+
+def normalize_qoder_error_message(message: str) -> str:
+    """Turn Qoder quota rejections (403 + pricingUrl) into actionable text.
+
+    The raw ``inference.remoteChat.stream failed (403): {"pricingUrl":...}``
+    dump is unhelpful in chat; surface the quota cause and upgrade link.
+    """
+    if "pricingUrl" not in message and not re.search(
+        r"\bquota\b", message, re.IGNORECASE
+    ):
+        return message
+    match = _QODER_PRICING_URL_RE.search(message)
+    link = f"：{match.group(0)}" if match else ""
+    return f"Qoder 额度不足或已用尽，请升级套餐或等待额度重置后重试{link}"
+
 
 class QoderSDKEventMapper:
     """Own SDK message decoding and internal event projection."""
@@ -142,7 +159,10 @@ class QoderSDKEventMapper:
                     or "Qoder 启动失败"
                 )
                 events.append(
-                    InternalEvent(type="error", data={"message": str(message)})
+                    InternalEvent(
+                        type="error",
+                        data={"message": normalize_qoder_error_message(str(message))},
+                    )
                 )
             elif "compact" in subtype.lower():
                 data = getattr(msg, "data", {}) or {}
@@ -281,7 +301,10 @@ class QoderSDKEventMapper:
                 errors = getattr(msg, "errors", None) or []
                 message = str(errors[0]) if errors else (subtype or "Qoder 执行失败")
                 events.append(
-                    InternalEvent(type="error", data={"message": message})
+                    InternalEvent(
+                        type="error",
+                        data={"message": normalize_qoder_error_message(message)},
+                    )
                 )
             else:
                 events.append(InternalEvent(type="status", data={"status": "done"}))

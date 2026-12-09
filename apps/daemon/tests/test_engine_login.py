@@ -1,6 +1,7 @@
 """Native login through the generic host-only engine contract."""
 import asyncio
 import stat
+import sys
 import time
 
 import httpx
@@ -8,6 +9,7 @@ import pytest
 from fastapi import FastAPI
 
 from engines.antigravity import AntigravityEngine
+from engines.core.quota import QuotaUnavailable
 from services.engine_login import EngineLoginManager
 
 
@@ -51,6 +53,66 @@ async def phase(manager, target):
             if state and state['phase'] == target:
                 return state
             await asyncio.sleep(.01)
+
+
+def fake_status_binary(monkeypatch, tmp_path, name, source, commands):
+    script = tmp_path / name
+    script.write_text(source)
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    original = asyncio.create_subprocess_exec
+
+    async def start(*command, **kwargs):
+        commands.append(command[1:])
+        return await original(sys.executable, str(script), **kwargs)
+
+    monkeypatch.setattr(AntigravityEngine, 'resolve_binary', staticmethod(lambda: '/managed/agy'))
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', start)
+
+
+def test_default_native_login_status_uses_official_account_usage(monkeypatch, tmp_path):
+    commands = []
+    report = {
+        'status': 'SUCCESS',
+        'command': {'name': 'usage', 'data': {'groups': [{
+            'name': 'Gemini Models',
+            'buckets': [{'window': 'weekly', 'remaining_fraction': .5}],
+        }]}},
+    }
+    fake_status_binary(
+        monkeypatch, tmp_path, 'agy-authenticated',
+        f'import json; print(json.dumps({report!r}))', commands,
+    )
+    session = AntigravityEngine().create_login_session()
+
+    assert session.is_authenticated() is True
+    assert commands == [('usage', '--json')]
+
+
+@pytest.mark.parametrize('stream', ['stdout', 'stderr'])
+def test_default_native_login_status_reports_signed_out(monkeypatch, tmp_path, stream):
+    commands = []
+    fake_status_binary(
+        monkeypatch, tmp_path, 'agy-signed-out',
+        f'import sys; print("Authentication required", file=sys.{stream}); raise SystemExit(1)',
+        commands,
+    )
+    session = AntigravityEngine().create_login_session()
+
+    assert session.is_authenticated() is False
+    assert commands == [('usage', '--json')]
+
+
+def test_default_native_login_status_failure_is_not_reported_as_signed_out(monkeypatch, tmp_path):
+    commands = []
+    fake_status_binary(
+        monkeypatch, tmp_path, 'agy-status-failed',
+        'import sys; print("private diagnostic", file=sys.stderr); raise SystemExit(1)',
+        commands,
+    )
+    session = AntigravityEngine().create_login_session()
+
+    with pytest.raises(QuotaUnavailable):
+        session.is_authenticated()
 
 
 @pytest.mark.asyncio

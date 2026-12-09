@@ -33,8 +33,10 @@ from engines.core.permissions import EnginePermissionPolicy
 from engines.core.plans import plan_event, subagent_event
 from engines.core.login import EngineLoginSession
 from engines.core.process_cleanup import finish_cleanup, terminate_owned_process
+from engines.core.quota import QuotaAuthenticationRequired
 from engines.core.stream_lines import iter_stream_chunks
 from engines.antigravity import runtime as antigravity_runtime
+from engines.antigravity.quota import read_quota
 from services.config import config_store
 from settings import settings
 
@@ -363,6 +365,7 @@ class AntigravityEngine(AcpEngineBase):
     SUPPORTS_LOGIN = True
     SUPPORTS_MANUAL_COMPACTION = True
     LOGIN_TIMEOUT_SECONDS = 300
+    LOGIN_STATUS_TIMEOUT_SECONDS = 12
     _login_revision = 0
     PERMISSION_MODES = {"default", "auto", "accept-edits", "plan", "bypassPermissions"}
     THINKING_EFFORTS = ("low", "medium", "high", "xhigh")
@@ -406,7 +409,10 @@ class AntigravityEngine(AcpEngineBase):
         if not binary:
             raise ValueError('Antigravity is not installed')
         runtime = account_runtime(binary, provider, require_login=False) if provider else None
-        return _AntigravityLogin(binary, self.LOGIN_TIMEOUT_SECONDS, self._login_completed, runtime)
+        return _AntigravityLogin(
+            binary, self.LOGIN_TIMEOUT_SECONDS, self._login_completed, runtime,
+            status_timeout=self.LOGIN_STATUS_TIMEOUT_SECONDS,
+        )
 
     @staticmethod
     def _login_completed():
@@ -902,12 +908,13 @@ class _AntigravityLogin(EngineLoginSession):
     """
     MAX_OUTPUT_BYTES = 256 * 1024
 
-    def __init__(self, binary, timeout, on_success, runtime=None):
+    def __init__(self, binary, timeout, on_success, runtime=None, *, status_timeout=12):
         super().__init__()
         self.binary = binary
         self.timeout = timeout
         self.on_success = on_success
         self.runtime = runtime
+        self.status_timeout = status_timeout
         self.process = None
         self.task = None
 
@@ -915,7 +922,15 @@ class _AntigravityLogin(EngineLoginSession):
         self.task = asyncio.create_task(self._run())
 
     def is_authenticated(self):
-        return has_account(self.runtime) if self.runtime else None
+        if self.runtime:
+            return has_account(self.runtime)
+        try:
+            asyncio.run(read_quota(
+                self.binary, '', self.status_timeout, account=True,
+            ))
+        except QuotaAuthenticationRequired:
+            return False
+        return True
 
     async def _launch(self):
         args = self.runtime.engine_config if self.runtime else ()

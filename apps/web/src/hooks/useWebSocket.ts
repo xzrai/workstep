@@ -199,6 +199,24 @@ export function useWebSocket() {
       let heartbeatNonce = 0
       let heartbeatStartedAt: number | null = null
       let disconnectedAt = 0
+      // 流式输出时 token 事件每秒可达数十条，逐条同步 setState 会让 ChatPage
+      // 每个 token 全量 re-render（实测平均帧 58ms、最重 159ms）。把会话事件
+      // 攒到下一帧一次性同步应用：同一任务内的多次 set 被 React 18 自动批处理，
+      // 每帧只 commit 一次。隐藏页/卸载时立即 flush，事件不丢。
+      let chatEventQueue: object[] = []
+      let chatFlushFrame = 0
+      const flushChatEvents = () => {
+        chatFlushFrame = 0
+        const queued = chatEventQueue
+        chatEventQueue = []
+        for (const item of queued) handleChatSessionEvent(item as Parameters<typeof handleChatSessionEvent>[0])
+      }
+      const queueChatEvent = (parsed: object) => {
+        chatEventQueue.push(parsed)
+        if (chatFlushFrame) return
+        if (document.hidden || typeof requestAnimationFrame === 'undefined') { flushChatEvents(); return }
+        chatFlushFrame = requestAnimationFrame(flushChatEvents)
+      }
       const clearSocketTimers = () => {
         if (heartbeatTimer) clearInterval(heartbeatTimer)
         if (heartbeatTimeout) clearTimeout(heartbeatTimeout)
@@ -364,7 +382,7 @@ export function useWebSocket() {
             if (parsed.session_id && parsed.channel === 'flow_gen') handleGenEvent(parsed)
             if (parsed.session_id && parsed.channel === 'task_create') handleTaskDraftEvent(parsed)
             if (parsed.channel === ROUNDTABLE_CHANNEL) handleRoundtableEvent(parsed)
-            if (parsed.session_id && CHAT_SESSION_CHANNELS.includes(parsed.channel || '')) handleChatSessionEvent(parsed)
+            if (parsed.session_id && CHAT_SESSION_CHANNELS.includes(parsed.channel || '')) queueChatEvent(parsed)
             void useRecentActivityStore.getState().handleWsEvent(parsed)
             handleEvent(parsed)
             if (isCustom(parsed, CUSTOM.taskCreated)
@@ -424,6 +442,8 @@ export function useWebSocket() {
         if (document.visibilityState === 'hidden' || resumeTimer) return
         resumeTimer = setTimeout(() => {
           resumeTimer = null
+          // 回到前台时 rAF 可能还在排队，先应用已收到的会话事件再探测连接。
+          if (chatFlushFrame) { cancelAnimationFrame(chatFlushFrame); flushChatEvents() }
           checkConnection()
         }, 0)
       }
@@ -450,6 +470,7 @@ export function useWebSocket() {
       connect()
       return () => {
         active = false
+        if (chatFlushFrame) { cancelAnimationFrame(chatFlushFrame); flushChatEvents() }
         clearSocketTimers()
         if (reconnectTimer) clearTimeout(reconnectTimer)
         if (resumeTimer) clearTimeout(resumeTimer)

@@ -84,6 +84,7 @@ class TauEngine(AcpEngineBase):
     UPDATE_PACKAGE = 'tau-ai'
     SYSTEM_PROMPT_MODE = 'native'
     SUPPORTS_MANUAL_COMPACTION = False
+    supports_mcp = True
     PERMISSION_POLICY = EnginePermissionPolicy(
         overrides={'auto': {'permission_mode': 'allow'}, 'ask': {'permission_mode': 'ask'}},
         consent_key='permission_mode', consent_values={'ask': None, 'allow': True, 'deny': False},
@@ -273,7 +274,8 @@ class TauEngine(AcpEngineBase):
         return prepared
 
     async def resume_session(self, session_id, cwd, add_dirs=None, mcp_servers=None):
-        if add_dirs or mcp_servers:
+        # MCP servers are consumed per run by spawn; extra directories remain unsupported.
+        if add_dirs:
             return False
         def read():
             try:
@@ -438,6 +440,7 @@ class TauEngine(AcpEngineBase):
         async def execute():
             provider = None
             client = None
+            mcp_stack = None
             try:
                 # Load optional SDKs only when the user executes an installed engine.
                 path = str(await self.io(dependency_path))
@@ -525,6 +528,11 @@ class TauEngine(AcpEngineBase):
                     raise ValueError('Invalid permission mode')
                 tools_disabled = kwargs.get('_disable_tools') or kwargs.get('disable_tools') or permission == 'deny'
                 tools = [] if tools_disabled else await self.io(lambda: create_coding_tools(cwd=cwd))
+                servers = [s for s in (overrides.get('mcp_servers') or []) if isinstance(s, dict)]
+                if servers and not tools_disabled:
+                    from engines.tau.mcp_bridge import connect_mcp_tools
+                    mcp_stack, mcp_tools = await connect_mcp_tools(servers)
+                    tools = [*tools, *mcp_tools]
                 async def before_tool(call):
                     if call.name == 'bash':
                         call.arguments['timeout'] = min(float(call.arguments.get('timeout', tool_timeout)), tool_timeout)
@@ -575,6 +583,9 @@ class TauEngine(AcpEngineBase):
                 if client:
                     with suppress(Exception):
                         await client.aclose()
+                if mcp_stack:
+                    with suppress(Exception):
+                        await mcp_stack.aclose()
                 await queue.put(None)
         self._task = asyncio.create_task(execute())
         live_task = None

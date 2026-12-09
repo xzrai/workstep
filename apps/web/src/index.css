@@ -2151,6 +2151,28 @@ details[open] > summary > .process-trace-chevron {
   overflow-wrap: anywhere;
 }
 
+/* 编辑工具的字符串替换入参：在调用详情里直接展示代码对比 */
+.llm-tool-call-diff {
+  width: 100%;
+  max-height: 260px;
+  margin-top: 4px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+}
+
+.llm-tool-call-diff .git-code-cell {
+  min-height: 20px;
+  line-height: 20px;
+}
+
+.llm-tool-call-diff .git-code-cell code {
+  font-size: calc(11px * var(--font-scale));
+}
+
 .subagent-last-tool {
   display: flex;
   align-items: center;
@@ -4875,10 +4897,19 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .chat-input-pill-chevron { opacity: 0.6; transition: transform 0.15s; }
 .chat-input-pill[data-open="true"] .chat-input-pill-chevron { transform: rotate(180deg); }
 .chat-input-toolbar-spacer { flex: 1; }
-.chat-input-config-anchor { position: relative; display: flex; }
+.chat-input-config-anchor { position: relative; display: flex; min-width: 0; }
+.chat-input-pill[data-kind="config"] { min-width: 0; white-space: nowrap; }
+.chat-input-pill[data-kind="config"] > :not(.chat-input-config-model) { flex-shrink: 0; }
 .chat-input-config-engine { color: var(--accent); font-weight: 600; }
 .chat-input-config-separator { color: var(--meta); opacity: 0.7; }
-.chat-input-config-model { color: var(--fg); opacity: 0.9; }
+.chat-input-config-model {
+  min-width: 0;
+  max-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg);
+  opacity: 0.9;
+}
 .chat-input-config-effort { color: var(--fg); opacity: 0.75; }
 .chat-input-config-menu {
   position: absolute;

@@ -4889,6 +4889,268 @@ def test_qoder_sdk_resume():
     assert engine.supports_live_step_message is True
 
 
+def _install_fake_qoder_sdk(monkeypatch, client_factory):
+    """Inject a minimal qoder_agent_sdk module for list_models discovery."""
+    import sys
+    import types
+
+    fake = types.ModuleType("qoder_agent_sdk")
+    fake.QoderSDKClient = client_factory
+    fake.QoderAgentOptions = lambda **kwargs: kwargs
+    fake.access_token = lambda token: ("token", token)
+    fake.access_token_from_env = lambda: "env"
+    fake.qodercli_auth = lambda: "cli"
+    monkeypatch.setitem(sys.modules, "qoder_agent_sdk", fake)
+    monkeypatch.setattr(
+        QoderSDKEngine, "resolve_binary", staticmethod(lambda: "/fake/qodercli")
+    )
+
+
+@pytest.mark.anyio
+async def test_qoder_sdk_list_models_uses_available_models(monkeypatch):
+    """模型发现必须走 SDK 实时 get_available_models() 目录（model-policy）。"""
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, options=None):
+            captured["options"] = options
+
+        async def connect(self):
+            captured["connected"] = True
+
+        async def get_available_models(self):
+            return [
+                {
+                    "value": "performance",
+                    "displayName": "Performance",
+                    "description": "high performance",
+                    "isEnabled": True,
+                    "thinking_config": {
+                        "enabled": {"efforts": {"low": {}, "high": {}}},
+                    },
+                },
+                {
+                    "value": "lite",
+                    "displayName": "Lite",
+                    "description": "",
+                    "isEnabled": False,
+                },
+            ]
+
+        async def disconnect(self):
+            captured["disconnected"] = True
+
+    _install_fake_qoder_sdk(monkeypatch, FakeClient)
+    monkeypatch.setattr(
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
+        lambda: {"personal_access_token": "test-token"},
+    )
+
+    models = await QoderSDKEngine().list_models("/tmp/project")
+
+    # isEnabled=False 的模型被过滤；efforts 映射为推理强度。
+    assert [model.id for model in models] == ["performance"]
+    assert models[0].label == "Performance"
+    assert models[0].description == "high performance"
+    assert models[0].supported_reasoning_efforts == ["low", "high"]
+    assert captured["options"]["auth"] == ("token", "test-token")
+    assert captured["options"]["cli_path"] == "/fake/qodercli"
+    assert captured["options"]["cwd"] == "/tmp/project"
+    assert captured.get("connected") is True
+    assert captured.get("disconnected") is True
+
+
+@pytest.mark.anyio
+async def test_qoder_sdk_list_models_prefers_provider_key(monkeypatch):
+    """供应商 PAT 优先于本地配置，且缺省 isEnabled 的模型按可用处理。"""
+
+    class FakeClient:
+        def __init__(self, options=None):
+            captured["options"] = options
+
+        async def connect(self):
+            return None
+
+        async def get_available_models(self):
+            return [{"value": "auto", "displayName": "Auto", "description": ""}]
+
+        async def disconnect(self):
+            return None
+
+    captured = {}
+    _install_fake_qoder_sdk(monkeypatch, FakeClient)
+    monkeypatch.setattr(
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
+        lambda: {"personal_access_token": "stored-token"},
+    )
+
+    models = await QoderSDKEngine().list_models(
+        "/tmp/project", provider={"api_key": "provider-token"}
+    )
+
+    assert [model.id for model in models] == ["auto"]
+    assert captured["options"]["auth"] == ("token", "provider-token")
+    # isEnabled 缺省 → 按可用处理。
+    assert models[0].supported_reasoning_efforts is None
+
+
+@pytest.mark.anyio
+async def test_qoder_sdk_list_models_propagates_sdk_errors(monkeypatch):
+    """模型发现失败必须交给 API 呈现，不能伪装成成功的空列表。"""
+
+    class FailingClient:
+        def __init__(self, options=None):
+            pass
+
+        async def connect(self):
+            return None
+
+        async def get_available_models(self):
+            raise RuntimeError("model discovery failed")
+
+        async def disconnect(self):
+            return None
+
+    _install_fake_qoder_sdk(monkeypatch, FailingClient)
+    monkeypatch.setattr(
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
+        lambda: {"personal_access_token": ""},
+    )
+    monkeypatch.delenv("QODER_PERSONAL_ACCESS_TOKEN", raising=False)
+
+    with pytest.raises(RuntimeError, match="model discovery failed"):
+        await QoderSDKEngine().list_models("/tmp/project")
+
+
+@pytest.mark.anyio
+async def test_qoder_sdk_list_models_falls_back_without_runtime(monkeypatch):
+    """运行时未安装时回退官方别名目录，不抛错。"""
+    monkeypatch.setattr(
+        QoderSDKEngine, "_sdk_available", staticmethod(lambda: False)
+    )
+
+    models = await QoderSDKEngine().list_models("/tmp/project")
+
+    assert [model.id for model in models] == [
+        "auto", "performance", "efficient", "lite", "ultimate",
+    ]
+
+
+def test_qoder_sdk_quota_snapshot_maps_usage_info():
+    """UsageInfo → EngineQuota：userQuota 主窗口 + Add-on/组织资源包分组。"""
+    from engines.core.quota import EngineQuota
+
+    engine = QoderSDKEngine()
+    usage = {
+        "userType": "pro",
+        "userQuota": {
+            "total": 1000, "used": 425, "remaining": 575,
+            "percentage": 42.5, "unit": "credits",
+        },
+        "addOnQuota": {
+            "total": 500, "used": 100, "remaining": 400,
+            "percentage": 20.0, "unit": "credits",
+        },
+        "orgResourcePackage": {
+            "used": 50, "cap": 200, "remaining": 150,
+            "percentage": 25.0, "available": True, "unit": "credits",
+        },
+    }
+    quota = EngineQuota.model_validate(engine._quota_snapshot(usage))
+
+    assert quota.plan_type == "pro"
+    assert quota.primary.used_percent == 42.5
+    assert quota.primary.remaining_percent == 57.5
+    assert [(group.name, group.windows[0].used_percent) for group in quota.groups] == [
+        ("Add-on", 20.0), ("组织资源包", 25.0),
+    ]
+    # 空数据与不可用组织包不产出快照/分组。
+    assert engine._quota_snapshot({}) is None
+    snapshot = engine._quota_snapshot({
+        "userQuota": {"percentage": 10},
+        "orgResourcePackage": {"percentage": 0, "available": False},
+    })
+    assert snapshot is not None and "groups" not in snapshot
+
+
+def test_qoder_quota_error_message_normalized():
+    """403 + pricingUrl 的额度拒绝转换为可操作的提示。"""
+    from engines.qoder.events import normalize_qoder_error_message
+
+    raw = (
+        'inference.remoteChat.stream failed (403): '
+        '{"pricingUrl":"https://qoder.com/pricing?client=qoder"} · 1726ms'
+    )
+    message = normalize_qoder_error_message(raw)
+    assert "额度不足" in message
+    assert "https://qoder.com/pricing?client=qoder" in message
+    # 非额度错误原样透传。
+    other = "connection reset by peer"
+    assert normalize_qoder_error_message(other) == other
+
+
+@pytest.mark.anyio
+async def test_qoder_sdk_collect_quota_uses_usage_info(monkeypatch):
+    """额度采集走短时连接的 get_usage_info()，失败返回 None 不抛错。"""
+
+    class FakeClient:
+        def __init__(self, options=None):
+            pass
+
+        async def connect(self):
+            return None
+
+        async def get_usage_info(self):
+            return {
+                "userType": "pro",
+                "userQuota": {"total": 100, "used": 30, "percentage": 30.0},
+            }
+
+        async def disconnect(self):
+            return None
+
+    _install_fake_qoder_sdk(monkeypatch, FakeClient)
+    monkeypatch.setattr(
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
+        lambda: {"personal_access_token": "test-token"},
+    )
+
+    snapshot = await QoderSDKEngine().get_quota("/tmp/project")
+
+    assert snapshot is not None
+    assert snapshot["plan_type"] == "pro"
+    assert snapshot["primary"]["used_percent"] == 30.0
+
+    # get_usage_info 返回 None → 暂不可用（None），不是异常。
+    class EmptyClient(FakeClient):
+        async def get_usage_info(self):
+            return None
+
+    _install_fake_qoder_sdk(monkeypatch, EmptyClient)
+    assert await QoderSDKEngine().get_quota("/tmp/project") is None
+
+    # SDK 异常不外泄（可能带账号信息），统一返回 None。
+    class FailingClient(FakeClient):
+        async def get_usage_info(self):
+            raise RuntimeError("usage api exploded with token=secret")
+
+    _install_fake_qoder_sdk(monkeypatch, FailingClient)
+    assert await QoderSDKEngine().get_quota("/tmp/project") is None
+
+
+@pytest.mark.anyio
+async def test_qoder_sdk_quota_unavailable_without_runtime(monkeypatch):
+    """运行时未安装时额度返回 None（暂不可用），不抛错。"""
+    monkeypatch.setattr(
+        QoderSDKEngine, "_sdk_available", staticmethod(lambda: False)
+    )
+
+    assert await QoderSDKEngine().get_quota("/tmp/project") is None
+    assert await QoderSDKEngine().get_provider_quota(
+        "/tmp/project", {"api_key": "k"}
+    ) is None
+
+
 def test_qoder_sdk_maps_system_init():
     engine = QoderSDKEngine()
     msg = _QoderSystemMessage(

@@ -137,6 +137,11 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
     supports_mcp = True
     RUNTIME_PACKAGE = RuntimePackage('@anthropic-ai/claude-code', 'npm')
 
+    @property
+    def supports_thinking_effort(self) -> bool:
+        """CLI --effort 映射到 per-turn thinking effort。"""
+        return True
+
     @classmethod
     def supported_provider_protocols(cls) -> set[str]:
         return {"anthropic_messages"}
@@ -348,6 +353,7 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
         live_mode: bool = False,
         plugin_dir: str | None = None,
         skill_settings: str | None = None,
+        effort: str | None = None,
     ) -> list[str]:
         cmd = [
             binary,
@@ -372,6 +378,9 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
             cmd.extend(["--plugin-dir", plugin_dir, "--setting-sources", ""])
         if skill_settings:
             cmd.extend(["--settings", skill_settings])
+        # 传递 effort 以启用 extended thinking，让推理内容走 thinking_delta
+        if effort:
+            cmd.extend(["--effort", effort])
         return cmd
 
     @exclusive_engine_run
@@ -385,6 +394,7 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
         live_message_queue: asyncio.Queue | None = None,
         images: list[EngineImage] | None = None,
         config_overrides: dict | None = None,
+        thinking_effort: str | None = None,
     ) -> AsyncIterator[InternalEvent]:
         """Spawn claude CLI and stream events.
 
@@ -446,6 +456,9 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
         custom_env = claude_custom_settings_env(custom_settings, protected_env_keys)
         from engines.claude.login import runtime_env
         custom_env.update(runtime_env())
+        # 解析 thinking effort 并传递给 CLI
+        from engines.core.base import resolve_thinking_effort
+        effort = resolve_thinking_effort(thinking_effort)
         cmd = self.build_command(
             binary,
             permission_mode,
@@ -455,6 +468,7 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
             live_mode=stream_input,
             plugin_dir=str(plugin_dir),
             skill_settings=skill_settings,
+            effort=effort,
         )
 
         from services.connectors.runtime import claude_mcp_config

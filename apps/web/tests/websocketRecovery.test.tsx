@@ -390,15 +390,21 @@ test('foreground recovery replaces stale sockets, restores subscriptions and ref
       value: { project_id: 'p', status: 'connected' } }))
     assert.equal(recoveries, 2, 'remote transport recovery must restore conversation history even when the browser socket stays open')
     assert.equal(refreshes, 2, 'remote transport recovery also refreshes independent chat sessions')
+    // 会话事件按帧合并应用（见 useWebSocket 的 chatEventQueue），断言前先放行一帧。
+    const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
     await act(async () => {
       second.receive({ type: 'TEXT_MESSAGE_CHUNK', channel: 'session_chat', session_id: 'channel-chat', messageId: 'm', delta: '实时正文' })
       first.onclose?.() // A delayed callback from the old socket must not reconnect again.
       context.mock.timers.tick(1000)
+      await nextFrame()
     })
     assert.equal(Socket.instances.length, 2)
     assert.equal(useChatSessionStore.getState().sessions['channel-chat'].messages[0].content, '实时正文')
-    await act(async () => second.receive({ type: 'TEXT_MESSAGE_CHUNK', channel: 'channel_chat',
-      session_id: 'channel-chat', messageId: 'channel-reply', delta: '渠道实时正文' }))
+    await act(async () => {
+      second.receive({ type: 'TEXT_MESSAGE_CHUNK', channel: 'channel_chat',
+        session_id: 'channel-chat', messageId: 'channel-reply', delta: '渠道实时正文' })
+      await nextFrame()
+    })
     assert.equal(useChatSessionStore.getState().sessions['channel-chat'].messages[1]?.content, '渠道实时正文',
       'channel assistant events must reach the currently displayed conversation without reloading')
     await act(async () => context.mock.timers.tick(20000))

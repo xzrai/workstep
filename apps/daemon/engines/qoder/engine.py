@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import time
 import uuid
+from collections.abc import Mapping
 from typing import Any, AsyncIterator
 
 from engines.core.image_input import render_image_prompt
@@ -35,8 +36,8 @@ from services.config import config_store
 
 logger = logging.getLogger(__name__)
 
-# Qoder 官方模型别名；账号实际可用的模型以
-# ``QoderSDKClient.get_available_models()`` 实时返回为准。
+# Qoder 官方模型别名，仅在运行时未安装/二进制缺失时作为兜底目录；
+# 账号实际可用的模型以 ``QoderSDKClient.get_available_models()`` 实时返回为准。
 QODER_MODEL_ALIASES: tuple[tuple[str, str], ...] = (
     ("auto", "Auto（按任务自动选择）"),
     ("performance", "Performance（高性能）"),
@@ -80,7 +81,9 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
     COORDINATOR_PRIORITY = 50
     ENGINE_ICON = "qoder"
     ENGINE_COLOR = "#0891b2"
-    PROVIDER_AUTH = (ProviderAuth('qoder-pat', 'Qoder · PAT', 'key'),)
+    PROVIDER_AUTH = (ProviderAuth('qoder-pat', 'Qoder · PAT', 'key', quota=True),)
+    SUPPORTS_QUOTA = True
+    QUOTA_TIMEOUT_SECONDS = 12
     SKILL_POLICY = EngineSkillPolicy.QODER_PLUGIN
     PERMISSION_POLICY = EnginePermissionPolicy(
         overrides={
@@ -366,11 +369,201 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             include_partial_messages=include_partial,
         )
 
+    async def _connected_sdk_client(self, cwd: str, provider=None):
+        """Build and connect a short-lived client for control-plane reads.
+
+        Shared by model-catalog and quota collection. Returns ``None`` when
+        the runtime is unavailable; the caller owns ``disconnect()``.
+        """
+        from qoder_agent_sdk import (
+            QoderAgentOptions,
+            QoderSDKClient,
+            access_token,
+            access_token_from_env,
+            qodercli_auth,
+        )
+        binary = await asyncio.to_thread(self.resolve_binary)
+        if not binary:
+            return None
+        config = await asyncio.to_thread(config_store.get_qoder_sdk_config)
+        token = str(
+            (provider or {}).get("api_key")
+            or config.get("personal_access_token")
+            or ""
+        ).strip()
+        # 鉴权优先级与 spawn 一致：供应商 PAT → 配置 PAT → 环境变量 → 本机登录。
+        if token:
+            auth = access_token(token)
+        elif os.environ.get("QODER_PERSONAL_ACCESS_TOKEN"):
+            auth = access_token_from_env()
+        else:
+            auth = qodercli_auth()
+        client = QoderSDKClient(QoderAgentOptions(
+            auth=auth,
+            cwd=cwd or None,
+            cli_path=binary,
+            setting_sources=[],
+        ))
+        try:
+            await client.connect()
+        except BaseException:
+            # 半开的连接会留下 qodercli 子进程；失败路径尽力断开。
+            try:
+                await client.disconnect()
+            except Exception:
+                pass
+            raise
+        return client
+
     async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
-        return [
+        """Real-time model catalog via the SDK's ``get_available_models()``.
+
+        Falls back to the official alias list only when the runtime is not
+        installed; CLI/account failures propagate for the API to present.
+        """
+        aliases = [
             EngineModel(model_id, label)
             for model_id, label in QODER_MODEL_ALIASES
         ]
+        if not QoderSDKEngine._sdk_available():
+            return aliases
+        try:
+            client = await self._connected_sdk_client(cwd, provider)
+        except ImportError:
+            return aliases
+        if client is None:
+            return aliases
+        try:
+            infos = await client.get_available_models()
+        finally:
+            await client.disconnect()
+        models: list[EngineModel] = []
+        for info in infos or []:
+            if not isinstance(info, dict):
+                continue
+            # isEnabled 缺省时按可用处理（CLI 未提供的旧版本不会给出该字段）。
+            if not info.get("isEnabled", True):
+                continue
+            model_id = str(info.get("value") or "").strip()
+            if not model_id:
+                continue
+            thinking = info.get("thinking_config") or {}
+            efforts = (thinking.get("enabled") or {}).get("efforts") or {}
+            models.append(EngineModel(
+                id=model_id,
+                label=str(info.get("displayName") or model_id),
+                description=str(info.get("description") or "").strip() or None,
+                supported_reasoning_efforts=list(efforts) or None,
+            ))
+        return models
+
+    # --- Account quota (SDK get_usage_info) ---
+
+    @staticmethod
+    def _quota_window(
+        bucket: Any, *, kind: str | None = None, label: str | None = None,
+    ) -> dict[str, Any] | None:
+        """UsageQuotaBucket → QuotaWindow dict (used/total or percentage)."""
+        if not isinstance(bucket, Mapping):
+            return None
+
+        def number(key: str) -> float | None:
+            value = bucket.get(key)
+            return (
+                float(value)
+                if isinstance(value, (int, float)) and not isinstance(value, bool)
+                else None
+            )
+
+        total, used = number("total"), number("used")
+        if total is None:
+            total = number("cap")
+        percentage = number("percentage")
+        if total and used is not None:
+            used_percent = used / total * 100
+        elif percentage is not None:
+            used_percent = percentage
+        else:
+            return None
+        used_percent = min(100.0, max(0.0, used_percent))
+        window: dict[str, Any] = {
+            "used_percent": round(used_percent, 4),
+            "remaining_percent": round(100.0 - used_percent, 4),
+        }
+        if kind:
+            window["kind"] = kind
+        if label:
+            window["label"] = label
+        return window
+
+    def _quota_snapshot(self, usage: Mapping[str, Any]) -> dict[str, Any] | None:
+        """UsageInfo → EngineQuota-shaped snapshot; None when empty."""
+        data: dict[str, Any] = {"engine_id": self.ENGINE_ID}
+        user_type = usage.get("userType")
+        if isinstance(user_type, str) and user_type.strip():
+            data["plan_type"] = user_type.strip()
+        primary = self._quota_window(usage.get("userQuota"))
+        if primary is not None:
+            data["primary"] = primary
+        groups: list[dict[str, Any]] = []
+        add_on = self._quota_window(
+            usage.get("addOnQuota"), kind="addon", label="Add-on",
+        )
+        if add_on is not None:
+            groups.append({"name": "Add-on", "windows": [add_on]})
+        org = usage.get("orgResourcePackage")
+        if isinstance(org, Mapping) and org.get("available", True):
+            org_window = self._quota_window(
+                org, kind="org", label="组织资源包",
+            )
+            if org_window is not None:
+                groups.append({"name": "组织资源包", "windows": [org_window]})
+        if groups:
+            data["groups"] = groups
+        if primary is None and not groups:
+            return None
+        return data
+
+    async def get_quota(self, cwd: str = "") -> dict[str, Any] | None:
+        return await self._collect_quota(cwd)
+
+    async def get_provider_quota(self, cwd, provider) -> dict[str, Any] | None:
+        return await self._collect_quota(cwd, provider=provider)
+
+    async def _collect_quota(self, cwd, provider=None) -> dict[str, Any] | None:
+        """Account quota through a short-lived SDK connection.
+
+        None means temporarily unavailable; SDK/CLI exceptions stay local
+        because they can carry account identifiers or endpoints.
+        """
+        if not QoderSDKEngine._sdk_available():
+            return None
+        client = None
+
+        async def build():
+            nonlocal client
+            client = await self._connected_sdk_client(cwd, provider)
+            return client
+
+        try:
+            built = await asyncio.wait_for(
+                build(), timeout=self.QUOTA_TIMEOUT_SECONDS,
+            )
+            usage = await asyncio.wait_for(
+                built.get_usage_info(), timeout=self.QUOTA_TIMEOUT_SECONDS,
+            )
+        except Exception:
+            logger.debug("Qoder quota collection failed", exc_info=True)
+            return None
+        finally:
+            if client is not None:
+                try:
+                    await client.disconnect()
+                except Exception:
+                    pass
+        if not isinstance(usage, Mapping):
+            return None
+        return self._quota_snapshot(usage)
 
     # --- Execution ---
 

@@ -225,6 +225,51 @@ test('process trace previews file rows inertly and enables links after expanding
 })
 
 
+test('string replacement edit expands to an inline code diff', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><ToolCallRow projectId="project-1" activity={activity({
+      name: 'Edit', kind: 'edit',
+      input: { file_path: 'src/app.py', old_string: 'def old():\n    return 1', new_string: 'def new():\n    return 2' },
+    })} /></I18nProvider>))
+    await act(async () => (container.querySelector('.llm-tool-call > summary') as HTMLElement).click())
+    const diff = container.querySelector('.llm-tool-call-diff')
+    assert.ok(diff)
+    assert.equal(diff.querySelector('.removed code')?.textContent, 'def old():')
+    assert.equal(diff.querySelector('.added code')?.textContent, 'def new():')
+    assert.equal(diff.querySelector('.removed + .added code')?.textContent, 'def new():')
+    assert.doesNotMatch(diff.textContent || '', /old_string/)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+test('string replacement edit opens the Git diff dialog on file click', async () => {
+  const { window } = installDomEnvironment()
+  Object.defineProperty(globalThis, 'history', { configurable: true, value: window.history })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><ToolCallRow projectId="project-1" activity={activity({
+      name: 'Edit', kind: 'edit',
+      input: { file_path: 'src/app.py', old_string: 'old', new_string: 'new' },
+    })} /></I18nProvider>))
+    await act(async () => (container.querySelector('[data-file-preview-link]') as HTMLElement).click())
+    const dialog = document.querySelector('.git-diff-dialog')
+    assert.ok(dialog)
+    assert.equal(dialog.querySelector('.removed code')?.textContent, 'old')
+    assert.equal(dialog.querySelector('.added code')?.textContent, 'new')
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
 test('clicking an edited file opens the Git diff dialog with the recorded patch', async () => {
   const { window } = installDomEnvironment()
   Object.defineProperty(globalThis, 'history', { configurable: true, value: window.history })

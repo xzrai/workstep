@@ -243,3 +243,38 @@ export function extractToolTarget(input: unknown): ToolTargetInfo {
   }
   return EMPTY
 }
+
+/** 字符串替换型编辑工具（Claude Edit / ACP）的 old→new 文本对。 */
+export function editReplacement(input: unknown, maxChars = 50_000): { before: string; after: string } | undefined {
+  const record = extractToolTarget(input).record
+  if (!record) return undefined
+  const before = record.oldText ?? record.old_text ?? record.old_string
+  const after = record.newText ?? record.new_text ?? record.new_string
+  if (typeof before !== 'string' || typeof after !== 'string' || before === after) return undefined
+  // 超大内容不在渲染期构造 diff，避免主线程卡顿；回退到原始 JSON 展示。
+  if (before.length > maxChars || after.length > maxChars) return undefined
+  return { before, after }
+}
+
+/**
+ * 把一次字符串替换构造成 unified diff（仅 hunk，无文件头）。共同前后缀作为
+ * 上下文，中间为删除/新增行；替换场景下 old/new 起始行号一致。供 GitDiffHunks
+ * / GitDiffDialog 复用，避免再实现一套 diff 渲染。
+ */
+export function replacementPatch(before: string, after: string, context = 3): string {
+  const oldLines = before.split('\n')
+  const newLines = after.split('\n')
+  let prefix = 0
+  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix++
+  let oldEnd = oldLines.length, newEnd = newLines.length
+  while (oldEnd > prefix && newEnd > prefix && oldLines[oldEnd - 1] === newLines[newEnd - 1]) { oldEnd--; newEnd-- }
+  const start = Math.max(0, prefix - context)
+  const oldStop = Math.min(oldLines.length, oldEnd + context)
+  const newStop = Math.min(newLines.length, newEnd + context)
+  const out: string[] = [`@@ -${start + 1},${oldStop - start} +${start + 1},${newStop - start} @@`]
+  for (let i = start; i < prefix; i++) out.push(` ${oldLines[i]}`)
+  for (let i = prefix; i < oldEnd; i++) out.push(`-${oldLines[i]}`)
+  for (let i = prefix; i < newEnd; i++) out.push(`+${newLines[i]}`)
+  for (let i = oldEnd; i < oldStop; i++) out.push(` ${oldLines[i]}`)
+  return out.join('\n')
+}
