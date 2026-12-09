@@ -18,6 +18,12 @@ updates:
     groups:
       landing-runtime: { patterns: ["*"] }
     open-pull-requests-limit: 1
+  - package-ecosystem: npm
+    directory: /apps/desktop
+    schedule: { interval: monthly }
+    groups:
+      desktop-runtime: { patterns: ["*"] }
+    open-pull-requests-limit: 1
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }

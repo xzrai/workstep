@@ -34,9 +34,9 @@
   "resolutions": {
     "tar": "8.1.0",
     "node-gyp": "12.4.0",
-    "cross-spawn": "7.1.0",
-    "**/app-builder-lib/minimatch": "^11.0.1",
-    "**/@electron/universal/minimatch": "^11.0.1"
+    "cross-spawn": "^7.1.1",
+    "**/app-builder-lib/minimatch": "^11.0.10",
+    "**/@electron/universal/minimatch": "^11.0.10"
   },
   "volta": {
     "node": "24.18.0",
