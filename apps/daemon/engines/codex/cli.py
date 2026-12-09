@@ -36,7 +36,12 @@ from engines.core.packages import RuntimePackage
 from engines.core.plans import codex_subagent_events
 from engines.core.schema import EngineConfigField, EngineConfigOption, EngineImage
 from engines.core.stream_lines import ChunkedLineReader
-from engines.codex.account import CODEX_LOGIN, codex_account_runtime, read_cli_account_quota
+from engines.codex.account import (
+    CODEX_LOGIN,
+    codex_account_runtime,
+    codex_api_home,
+    read_cli_account_quota,
+)
 from services import providers as provider_service
 from services.config import config_store
 from engines.codex.config import (
@@ -138,11 +143,16 @@ class CodexEngine(CodexCLIEventMapper, AcpEngineBase):
         web_search = codex_hosted_web_search_override(base_url)
         if web_search:
             engine_config.append(web_search)
+        home = codex_api_home(provider)
         return ProviderRuntimeConfig(
             provider_id=str(provider.get("id") or ""),
             model=model,
             protocol=selected_protocol,
-            env={"WORKSTEP_LLM_API_KEY": str(provider.get("api_key") or "")},
+            env={
+                "WORKSTEP_LLM_API_KEY": str(provider.get("api_key") or ""),
+                "CODEX_HOME": home,
+                "CODEX_SQLITE_HOME": home,
+            },
             engine_config=tuple(engine_config),
         )
 

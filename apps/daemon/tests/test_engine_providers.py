@@ -4,6 +4,7 @@ import json
 import asyncio
 
 import pytest
+from pathlib import Path
 from fastapi import HTTPException
 
 import services.config as config_module
@@ -428,7 +429,12 @@ def test_codex_provider_runtime_uses_ephemeral_model_provider(provider_store):
         provider_id="responses", model="gpt-custom"
     )
 
-    assert runtime.env == {"WORKSTEP_LLM_API_KEY": "secret-responses"}
+    home = str(Path.home() / ".workstep" / "provider-homes" / "codex" / "api-responses")
+    assert runtime.env == {
+        "WORKSTEP_LLM_API_KEY": "secret-responses",
+        "CODEX_HOME": home,
+        "CODEX_SQLITE_HOME": home,
+    }
     assert runtime.engine_config == (
         'model_provider="workstep"',
         'model_providers.workstep.name="WorkStep"',
@@ -768,3 +774,18 @@ def test_codex_withholds_hosted_web_search_off_openai_endpoints(engine_class, ba
     entries = engine.build_provider_runtime(provider, "local-model").engine_config
     assert ('web_search="disabled"' in entries) is withheld
     assert 'model_providers.workstep.wire_api="responses"' in entries
+
+
+@pytest.mark.parametrize("engine_class", [CodexEngine, CodexSDKEngine])
+def test_codex_api_provider_uses_isolated_home(engine_class, tmp_path, monkeypatch):
+    """API providers must not inherit the desktop Codex configuration."""
+    from engines.core import provider_accounts
+
+    monkeypatch.setattr(provider_accounts, "CONFIG_DIR", tmp_path)
+    provider = _provider("api-provider", "openai_responses")
+    engine = engine_class()
+    env = engine.build_provider_runtime(provider, "local-model").env
+    assert env["CODEX_HOME"] == str(
+        tmp_path / "provider-homes" / "codex" / "api-api-provider"
+    )
+    assert env["CODEX_SQLITE_HOME"] == env["CODEX_HOME"]

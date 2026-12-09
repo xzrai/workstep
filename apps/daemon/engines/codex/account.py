@@ -6,6 +6,18 @@ from engines.core.provider_accounts import ProviderAuth, account_directory
 CODEX_LOGIN = ProviderAuth('codex-login', 'Codex · ChatGPT', 'login', quota=True)
 
 
+def codex_api_home(provider):
+    """Isolated Codex home for API providers.
+
+    The default home carries desktop configuration -- MCP servers, plugins and
+    features -- which Codex forwards to the model as an ``additional_tools``
+    item. Responses endpoints that validate input items strictly reject it, so
+    API sessions start from a home holding nothing but WorkStep's own provider
+    configuration. ChatGPT logins keep the default home untouched.
+    """
+    return str(account_directory('codex', f"api-{provider['id']}"))
+
+
 def codex_account_runtime(provider, model=None):
     directory = account_directory('codex', provider['id'])
     return ProviderRuntimeConfig(

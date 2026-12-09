@@ -52,7 +52,7 @@ from engines.core.interactions import (
 from engines.core.input_items import workstep_input_commands
 from engines.core.packages import RuntimePackage
 from engines.core.schema import EngineConfigField, EngineConfigOption, EngineImage
-from engines.codex.account import CODEX_LOGIN, codex_account_runtime
+from engines.codex.account import CODEX_LOGIN, codex_account_runtime, codex_api_home
 from services import providers as provider_service
 from services.config import config_store
 from services.engine_packages import managed_package_version
@@ -213,11 +213,16 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
         web_search = codex_hosted_web_search_override(base_url)
         if web_search:
             engine_config.append(web_search)
+        home = codex_api_home(provider)
         return ProviderRuntimeConfig(
             provider_id=str(provider.get("id") or ""),
             model=model,
             protocol=selected_protocol,
-            env={"WORKSTEP_LLM_API_KEY": str(provider.get("api_key") or "")},
+            env={
+                "WORKSTEP_LLM_API_KEY": str(provider.get("api_key") or ""),
+                "CODEX_HOME": home,
+                "CODEX_SQLITE_HOME": home,
+            },
             engine_config=tuple(engine_config),
         )
 
