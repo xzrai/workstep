@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from engines.codex_sdk_clients import CodexClientPool
+from engines.codex.sdk_clients import CodexClientPool
 
 
 class Client:

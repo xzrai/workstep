@@ -11,7 +11,7 @@ import CustomEngineControls from './CustomEngineControls'
 import EngineRuntimeControl from './EngineRuntimeControl'
 import EngineLoginControl from './EngineLoginControl'
 import { engineApi, fetchEngineModels, invalidateEngineModels, type EngineInfo, type EngineModel, type EngineTestResult } from '../api/client'
-import { engineLabel, engineDescription, sortExecutionEngines } from '../engineMeta'
+import { DEFAULT_EXECUTION_ENGINE, engineLabel, engineDescription, isBuiltInEngine, publishEngineMetadata, sortExecutionEngines } from '../engineMeta'
 import { useI18n } from '../i18n'
 import LinkifiedText from './LinkifiedText'
 import { publishEngineCatalog } from '../stores/engineAvailabilityStore'
@@ -33,6 +33,8 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
   const { t } = useI18n()
   const initialized = useRef(false)
   const [engines, setEngines] = useState<EngineInfo[]>([])
+  const enginesRef = useRef<EngineInfo[]>([])
+  enginesRef.current = engines
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [visibilitySaving, setVisibilitySaving] = useState<string | null>(null)
@@ -157,6 +159,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
       const result = rescan
         ? await engineApi.refresh()
         : await engineApi.list()
+      publishEngineMetadata(result.engines)
       setEngines(result.engines)
       setDefaultModels((current) => ({
         ...current,
@@ -323,7 +326,12 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
   useEffect(() => {
     if (previousRefreshRevision.current === refreshRevision) return
     previousRefreshRevision.current = refreshRevision
-    clearEngineModelCache('pydantic_ai')
+    const providerEngines = enginesRef.current.filter((engine) => engine.supports_provider || isBuiltInEngine(engine))
+    if (providerEngines.length > 0) {
+      for (const engine of providerEngines) clearEngineModelCache(engine.id)
+    } else {
+      clearEngineModelCache(DEFAULT_EXECUTION_ENGINE)
+    }
     void loadEngines(false)
   }, [refreshRevision])
 
@@ -482,7 +490,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                   >
                     <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} size={14} />
                   </Button>
-                  <EngineAvatar id={engine.id} mode={engine.mode} />
+                  <EngineAvatar id={engine.id} mode={engine.mode} icon={engine.icon} />
                   <div
                     className="engine-settings-card-summary"
                     role="button"
@@ -576,7 +584,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                       footerSlot={engine.installed ? (
                         <>
                           {modelSelectRow}
-                          {engine.id !== 'pydantic_ai' && (
+                          {!isBuiltInEngine(engine) && (
                             <Button
                               variant="ghost"
                               className="engine-settings-small-action"
@@ -619,7 +627,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                       {!engine.config && (
                         <div className="engine-settings-model-row">
                           {modelSelectRow}
-                          {engine.id !== 'pydantic_ai' && (
+                          {!isBuiltInEngine(engine) && (
                             <Button
                               variant="ghost"
                               className="engine-settings-small-action"
@@ -637,7 +645,7 @@ export default function EngineSettingsPanel({ hidden, refreshRevision, preferred
                       )}
                     </div>
                   )}
-                  {!engine.installed && engine.id !== 'pydantic_ai' && (
+                  {!engine.installed && !isBuiltInEngine(engine) && (
                     <div className="engine-settings-model-footer engine-settings-footer-rounded">
                       <Button
                         variant="ghost"

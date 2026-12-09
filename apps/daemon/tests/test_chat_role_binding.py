@@ -393,7 +393,7 @@ async def test_role_uses_engine_instruction_transport_and_updates_on_resume(
     chat_module, role_library, monkeypatch, transport,
 ):
     from engines.core.acp_base import AcpEngineBase
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     module, _, _, project, _ = chat_module
     _, a, b = role_library

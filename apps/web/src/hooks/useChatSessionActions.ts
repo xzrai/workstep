@@ -1,6 +1,7 @@
 import { clearChatSend, markChatSend, moveChatSend } from '../utils/runtimeDiagnostics'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, chatSessionApi } from '../api/client'
+import { engineSupportsGoalMode } from '../engineMeta'
 import { useI18n } from '../i18n'
 import { useChatListStore, useChatSessionStore } from '../stores/chatSessionStore'
 import { useChatExecutionConfigStore } from '../stores/chatExecutionConfigStore'
@@ -65,7 +66,7 @@ export function useChatSessionActions({
         ...(facePersonIds.length&&recentFaces?{face_context_recent:true}:{}),
         permission_mode: permissionMode || undefined,
         plan_mode: goalCommand ? false : planMode || undefined,
-        goal_mode: goalCommand ? false : goalMode && effectiveEngine === 'codex_sdk' || undefined,
+        goal_mode: goalCommand ? false : goalMode && engineSupportsGoalMode(effectiveEngine) || undefined,
       })
       if (accepted.session_id && accepted.session_id !== sessionId) {
         moveChatSend(sessionId, accepted.session_id, sendStarted)

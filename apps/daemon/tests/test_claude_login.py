@@ -10,7 +10,7 @@ from fastapi import FastAPI
 
 @pytest.fixture
 def native(tmp_path, monkeypatch):
-    from engines import _claude_login
+    from engines.claude import login as _claude_login
     monkeypatch.setattr(_claude_login, '_revision', 0)
     home = tmp_path / 'sandbox'
     home.mkdir()
@@ -51,15 +51,15 @@ async def phase(manager, engine_id, expected):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('engine_id,module,name', [
-    ('claude', 'claude_code', 'ClaudeCodeEngine'),
-    ('claude_agent_sdk', 'claude_agent_sdk', 'ClaudeAgentSDKEngine'),
+    ('claude', 'claude.cli', 'ClaudeCodeEngine'),
+    ('claude_agent_sdk', 'claude.sdk', 'ClaudeAgentSDKEngine'),
 ])
 async def test_native_login_api_pastes_code_and_shares_credentials(native, monkeypatch, engine_id, module, name):
     from importlib import import_module
     import api.engine_login as api
     from services.engine_login import EngineLoginManager
     from services.config import config_store
-    from engines import _claude_login
+    from engines.claude import login as _claude_login
     engine_type = getattr(import_module(f'engines.{module}'), name)
     binary, home = native
     monkeypatch.setattr(engine_type, 'resolve_binary', staticmethod(lambda: str(binary)))
@@ -100,7 +100,7 @@ async def test_slow_native_auth_status_keeps_health_responsive(native, monkeypat
     import time
     import subprocess
     import api.engine_login as api
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     from services.engine_login import EngineLoginManager
     binary, _ = native
     monkeypatch.setattr(ClaudeCodeEngine, 'resolve_binary', staticmethod(lambda: str(binary)))
@@ -124,7 +124,7 @@ async def test_slow_native_auth_status_keeps_health_responsive(native, monkeypat
 @pytest.mark.asyncio
 @pytest.mark.parametrize('outcome', ['cancel', 'timeout', 'failure', 'evil'])
 async def test_native_login_cleans_up_and_never_exposes_secret(native, monkeypatch, outcome):
-    from engines._claude_login import ClaudeLogin
+    from engines.claude.login import ClaudeLogin
     from services.engine_login import EngineLoginManager
     from types import SimpleNamespace
     binary, _ = native

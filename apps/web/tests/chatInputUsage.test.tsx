@@ -8,7 +8,7 @@ import EngineQuotaPopover from '../src/components/EngineQuotaPopover'
 import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { ApiError, engineApi } from '../src/api/client'
 
-test('quota trigger uses a short label when the selected engine has no quota', async () => {
+test('quota trigger keeps its icon and drops the short label when the selected engine has no quota', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
@@ -17,27 +17,26 @@ test('quota trigger uses a short label when the selected engine has no quota', a
     primary: {used_percent: 25, remaining_percent: 75}}}, {engine_id: 'antigravity', supported: true, quota: null}]
   try {
     useLocaleStore.getState().setLocale('zh-CN')
-    for (const compact of [false, true]) {
-      await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries}
-        compact={compact} selectedEngine="antigravity" /></I18nProvider>))
-      const trigger = container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!
-      assert.equal(trigger.textContent, '额度')
-      assert.equal(trigger.getAttribute('aria-label'), '额度')
-      await act(async () => trigger.click())
-      assert.equal(container.querySelector('.chat-input-quota-heading > strong')?.textContent, '账户额度')
-      await act(async () => trigger.click())
-      await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries.slice(0, 1)}
-        compact={compact} selectedEngine="pydantic_ai" /></I18nProvider>))
-      assert.equal(trigger.textContent, '额度')
-      assert.equal(trigger.getAttribute('aria-label'), '额度')
-      await act(async () => trigger.click())
-      assert.equal(container.querySelector('[data-quota-engine="codex_sdk"] [role="progressbar"]')?.getAttribute('aria-valuenow'), '75')
-      assert.equal(trigger.textContent, '额度')
-      await act(async () => trigger.click())
-      await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries}
-        compact={compact} selectedEngine="codex_sdk" /></I18nProvider>))
-      assert.match(trigger.textContent || '', /75%/)
-    }
+    await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries}
+      selectedEngine="antigravity" /></I18nProvider>))
+    const trigger = container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!
+    assert.equal(trigger.textContent, '')
+    assert.ok(trigger.querySelector('svg[aria-hidden="true"]'), 'the trigger keeps its quota icon instead of the short label')
+    assert.equal(trigger.getAttribute('aria-label'), '额度')
+    await act(async () => trigger.click())
+    assert.equal(container.querySelector('.chat-input-quota-heading > strong')?.textContent, '账户额度')
+    await act(async () => trigger.click())
+    await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries.slice(0, 1)}
+      selectedEngine="pydantic_ai" /></I18nProvider>))
+    assert.equal(trigger.textContent, '')
+    assert.equal(trigger.getAttribute('aria-label'), '额度')
+    await act(async () => trigger.click())
+    assert.equal(container.querySelector('[data-quota-engine="codex_sdk"] [role="progressbar"]')?.getAttribute('aria-valuenow'), '75')
+    assert.equal(trigger.textContent, '')
+    await act(async () => trigger.click())
+    await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries}
+      selectedEngine="codex_sdk" /></I18nProvider>))
+    assert.equal(trigger.textContent, '75%')
   } finally {
     await act(async () => root.unmount())
     useLocaleStore.getState().setLocale(previousLocale)
@@ -180,6 +179,32 @@ test('balance-only engines display actual credit balance without inventing a per
   }
 })
 
+test('balance-only quota trigger shows the icon with the balance truncated to the ones digit', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [{ balance: '667.55', unlimited: false }, '667'],
+    [{ balance: '12.50', unit: 'USD', unlimited: false }, '12 USD'],
+    [{ balance: '900', unlimited: false }, '900'],
+    [{ balance: '0', unlimited: true }, ''],
+  ]
+  try {
+    for (const [credits, shown] of cases) {
+      await act(async () => root.render(<I18nProvider><ChatInputUsage compact={false} selectedEngine="codebuddy" quota={{
+        engine_id: 'codebuddy', credits,
+      }} /></I18nProvider>))
+      const trigger = container.querySelector('.engine-quota-trigger')
+      assert.ok(trigger)
+      assert.ok(trigger.querySelector('svg[aria-hidden="true"]'), 'the balance trigger keeps the quota icon')
+      assert.equal(trigger.textContent, shown)
+    }
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
 test('Antigravity quota shows each model group and native time window', async () => {
   const { window } = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
@@ -202,7 +227,7 @@ test('Antigravity quota shows each model group and native time window', async ()
   }
 })
 
-test('compact quota uses an icon and percentage while retaining an accessible label and details', async () => {
+test('quota trigger uses one icon and percentage on desktop and mobile while retaining an accessible label and details', async () => {
   const { window } = installDomEnvironment()
   const container = window.document.body.appendChild(window.document.createElement('div'))
   const root = createRoot(container as never)
@@ -226,8 +251,8 @@ test('compact quota uses an icon and percentage while retaining an accessible la
     await act(async () => root.render(render(false)))
     const desktopLabel = quota.cloneNode(true) as HTMLElement
     desktopLabel.querySelector('.chat-input-quota-tip')?.remove()
-    assert.match(desktopLabel.textContent || '', /\S+ 75%/)
-    assert.ok(desktopLabel.querySelector('svg') === null)
+    assert.equal(desktopLabel.textContent, '75%')
+    assert.ok(desktopLabel.querySelector('svg[aria-hidden="true"]'))
   } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()
@@ -383,9 +408,9 @@ test('ChatInput without an engine configuration keeps the only returned quota in
           onSend={() => {}} projectId="proj-no-engine" sessionId="session-no-engine" /></I18nProvider>)
       })
       const trigger = container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!
-      assert.equal(trigger.textContent, '额度')
+      assert.equal(trigger.textContent, '')
       assert.equal(trigger.getAttribute('aria-label'), '额度')
-      assert.equal(Boolean(trigger.querySelector('svg')), width === 390)
+      assert.ok(trigger.querySelector('svg[aria-hidden="true"]'), 'the quota icon shows at every composer width')
       await act(async () => trigger.click())
       assert.equal(trigger.getAttribute('aria-expanded'), 'true')
       assert.equal(container.querySelector('[data-quota-engine="codex_sdk"] [role="progressbar"]')?.getAttribute('aria-valuenow'), '75')
@@ -490,7 +515,7 @@ test('inline and chat quota show only remaining reset units before the percentag
     useLocaleStore.getState().setLocale('zh-CN')
     for (const inline of [false, true]) {
       await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries}
-        selectedEngine="codex" compact={false} inline={inline} /></I18nProvider>))
+        selectedEngine="codex" inline={inline} /></I18nProvider>))
       if (!inline) await act(async () => container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!.click())
       const resets = [...container.querySelectorAll('.engine-quota-window-info')].map(row => {
         const reset = row.querySelector('.engine-quota-reset')

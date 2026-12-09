@@ -11,10 +11,22 @@ def compact(value):
     return f'{value / 1_000_000:.1f}M' if value >= 1_000_000 else f'{value / 1000:.1f}k' if value >= 1000 else str(value)
 
 
+def _card_display_name(engine: str) -> str:
+    if not engine:
+        return ''
+    try:
+        from engines.core.registry import get_engine_class
+
+        cls = get_engine_class(engine)
+    except Exception:
+        cls = None
+    if cls is None:
+        return engine
+    return getattr(cls, 'CARD_DISPLAY_NAME', None) or engine
+
+
 def execution_header(metadata):
-    engine = metadata.get('engine', '')
-    if engine in ('codex', 'codex_sdk'):
-        engine = 'Codex'
+    engine = _card_display_name(metadata.get('engine', ''))
     return ' * '.join(value for value in (engine, metadata.get('model', '')) if value)
 
 

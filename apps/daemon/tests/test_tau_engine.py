@@ -8,7 +8,7 @@ import pytest
 
 
 def test_builtin_discovery_does_not_require_tau_sdk(tmp_path, monkeypatch):
-    from engines import tau
+    from engines.tau import engine as tau
     from engines.core import registry
     monkeypatch.setattr(tau, 'dependency_path', lambda: tmp_path / 'missing')
     def absent(*args, **kwargs):
@@ -22,7 +22,7 @@ def test_builtin_discovery_does_not_require_tau_sdk(tmp_path, monkeypatch):
 
 
 async def test_install_is_explicit_and_uses_optional_package_directory(tmp_path, monkeypatch):
-    from engines import tau
+    from engines.tau import engine as tau
     from engines.core.base import EngineInstallResult
     prepare = lambda: tmp_path
     install = AsyncMock(return_value=EngineInstallResult(True, 'installed'))
@@ -33,7 +33,7 @@ async def test_install_is_explicit_and_uses_optional_package_directory(tmp_path,
 
 
 def test_previous_custom_config_and_session_location_survive(monkeypatch, tmp_path):
-    from engines import tau
+    from engines.tau import engine as tau
     from services.config import config_store
     monkeypatch.setattr(tau, 'CONFIG_DIR', tmp_path)
     with config_store._lock:
@@ -46,7 +46,7 @@ def test_previous_custom_config_and_session_location_survive(monkeypatch, tmp_pa
 
 
 async def test_builtin_configuration_can_be_saved_without_custom_proxy(monkeypatch):
-    from engines import tau
+    from engines.tau import engine as tau
     from services.config import config_store
     saved = []
     monkeypatch.setattr(config_store, 'set', lambda key, value: saved.append((key, value)))

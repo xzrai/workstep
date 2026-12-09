@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from engines.claude_code import ClaudeCodeEngine
+from engines.claude.cli import ClaudeCodeEngine
 from engines.core.base import ProviderRuntimeConfig
 from engines.core.session_pool import get_session_pool, close_session_pools
 

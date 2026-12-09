@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 
 from engines.codebuddy import CodeBuddyEngine
-from engines import codebuddy_quota
+from engines.codebuddy import quota as codebuddy_quota
 from engines.core.permissions import encode_permission_selection
 from engines.core.quota import query_quota
 from engines.core.session_pool import close_session_pools
@@ -105,7 +105,7 @@ async def test_native_cli_credentials_are_left_alone_before_workbuddy_login():
 @pytest.mark.asyncio
 async def test_native_login_lists_methods_selects_and_hides_tokens(monkeypatch):
     from types import SimpleNamespace
-    from engines import codebuddy_login
+    from engines.codebuddy import login as codebuddy_login
 
     class FakeClient:
         def __init__(self):

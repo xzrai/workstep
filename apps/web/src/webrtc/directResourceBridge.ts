@@ -36,12 +36,34 @@ export async function serveDirectResource(
   let mediaRange: ReturnType<typeof resumableMediaRange>
   let offset = 0, retried = false
   let reading = false, closed = false, started = false
+  let credits = 0
   const close = () => {
     if (closed) return
     closed = true
+    credits = 0
     abort.abort()
     void reader?.cancel().catch(() => undefined)
     port.close()
+  }
+  const drain = async () => {
+    if (reading || closed || !reader || credits <= 0) return
+    reading = true
+    try {
+      while (!closed && reader && credits > 0) {
+        credits -= 1
+        const value = await read(reader)
+        if (closed) return
+        if (!value) { port.postMessage({done:true}); close(); return }
+        const chunk = value.slice().buffer
+        port.postMessage({chunk}, [chunk])
+      }
+    } catch {
+      if (!closed) port.postMessage({error:'Direct resource interrupted'})
+      close()
+    } finally {
+      reading = false
+      if (!closed && reader && credits > 0) void drain()
+    }
   }
   const read = async (body: ReadableStreamDefaultReader<Uint8Array>): Promise<Uint8Array | undefined> => {
     if (!mediaRange) return (await body.read()).value
@@ -75,17 +97,13 @@ export async function serveDirectResource(
   port.onmessageerror = close
   port.onmessage = event => {
     if (event.data?.type === 'cancel') { close(); return }
-    if (event.data?.type !== 'pull' || reading || closed || !reader) return
-    reading = true
-    void read(reader).then(value => {
-      if (closed) return
-      if (!value) { port.postMessage({done:true}); close(); return }
-      const chunk = value.slice().buffer
-      port.postMessage({chunk}, [chunk])
-    }).catch(() => {
-      if (!closed) port.postMessage({error:'Direct resource interrupted'})
-      close()
-    }).finally(() => { reading = false })
+    if (event.data?.type !== 'pull' || closed || !reader) return
+    const rawCount = event.data.count
+    const grant = typeof rawCount === 'number' && Number.isSafeInteger(rawCount) && rawCount > 0
+      ? Math.min(32, rawCount)
+      : 1
+    credits = Math.min(32, credits + grant)
+    void drain()
   }
   try {
     if (!request.path.startsWith('/') || request.path.startsWith('//')) throw new Error('Invalid direct resource path')

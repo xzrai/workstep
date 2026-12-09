@@ -1,7 +1,6 @@
 """LLM engine discovery and connectivity API."""
 
 import asyncio
-from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -186,7 +185,7 @@ def _coordinator_engine_options() -> list[dict]:
         if item.get("installed")
         and (
             item.get("supports_coordinator")
-            or item.get("id") == "pydantic_ai"
+            or item.get("built_in")
         )
     ]
 
@@ -869,7 +868,7 @@ async def reveal_engine_config(engine_id: str, req: EngineConfigRevealRequest):
 def _engine_config_response(engine_id: str, engine: BaseLLMEngine) -> dict:
     return {
         "engine_id": engine_id,
-        "fields": [asdict(field) for field in engine.full_config_schema()],
+        "fields": [field.to_dict() for field in engine.full_config_schema()],
         "values": engine.get_full_config_values(),
         "secrets": engine.get_config_secrets(),
         "configured": engine.is_configured(),

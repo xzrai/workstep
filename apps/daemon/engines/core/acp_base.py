@@ -201,8 +201,8 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             if not storage_root.is_relative_to(code_root):
                 kwargs["add_dirs"] = list(dict.fromkeys([*(kwargs.get("add_dirs") or []), str(storage_root)]))
         retry_session_id = kwargs.get("session_id")
-        fresh_codex_thread = (
-            self.ENGINE_ID in {"codex", "codex_sdk"} and not retry_session_id
+        fresh_session_retry = (
+            self.RETRY_FRESH_SESSION_ON_ERROR and not retry_session_id
         )
         has_turn_events = False
         attempt_index = 0
@@ -267,8 +267,8 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
                 yield failed_event
                 return
             delay = retry_delays[attempt_index]
-            if fresh_codex_thread and not has_turn_events:
-                # A thread id alone does not prove a resumable rollout exists.
+            if fresh_session_retry and not has_turn_events:
+                # A session id alone does not prove a resumable rollout exists.
                 # Keep the original prompt and rules when retrying from scratch.
                 retry_session_id = None
             retry_wait = asyncio.create_task(asyncio.sleep(delay)) if delay else None

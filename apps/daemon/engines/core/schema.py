@@ -23,6 +23,16 @@ ASSISTANT_THINKING_EFFORTS = (
 class EngineConfigOption:
     value: str
     label: str
+    label_key: str = ""
+    native_label: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        item: dict[str, Any] = {"value": self.value, "label": self.label}
+        if self.label_key:
+            item["label_key"] = self.label_key
+        if self.native_label:
+            item["native_label"] = self.native_label
+        return item
 
 
 @dataclass(frozen=True)
@@ -48,10 +58,55 @@ class EngineConfigField:
     # Whether editing this field invalidates connectivity verification.
     # Defaults to False for permission/mode fields and True for other fields.
     affects_connection: bool | None = None
+    # Declarative UI localization & menu visibility metadata.
+    label_key: str = ""
+    show_native_value: bool = False
+    settings_hidden_values: tuple[str, ...] = ()
+    chat_menu_hidden_values: tuple[str, ...] = ()
+    chat_menu_visible: bool = True
+    chat_menu_include_default: bool = True
+    settings_hidden: bool = False
 
     def __post_init__(self) -> None:
         if self.affects_connection is None:
             object.__setattr__(self, "affects_connection", self.category != "mode")
+
+    def to_dict(self) -> dict[str, Any]:
+        item: dict[str, Any] = {
+            "key": self.key,
+            "label": self.label,
+            "type": self.type,
+            "placeholder": self.placeholder,
+            "options": (
+                tuple(option.to_dict() for option in self.options)
+                if self.options is not None
+                else None
+            ),
+            "required": self.required,
+            "help": self.help,
+            "default": self.default,
+            "sensitive": self.sensitive,
+            "confirm_values": self.confirm_values,
+            "step_hidden": self.step_hidden,
+            "model_capability": self.model_capability,
+            "category": self.category,
+            "affects_connection": self.affects_connection,
+        }
+        if self.label_key:
+            item["label_key"] = self.label_key
+        if self.show_native_value:
+            item["show_native_value"] = True
+        if self.settings_hidden_values:
+            item["settings_hidden_values"] = list(self.settings_hidden_values)
+        if self.chat_menu_hidden_values:
+            item["chat_menu_hidden_values"] = list(self.chat_menu_hidden_values)
+        if not self.chat_menu_visible:
+            item["chat_menu_visible"] = False
+        if not self.chat_menu_include_default:
+            item["chat_menu_include_default"] = False
+        if self.settings_hidden:
+            item["settings_hidden"] = True
+        return item
 
 
 @dataclass(frozen=True, slots=True)

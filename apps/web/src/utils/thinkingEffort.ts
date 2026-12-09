@@ -22,7 +22,14 @@ function isThinkingEffortField(field: EngineConfigField) {
 }
 
 export function engineConfigOptionLabel(field: EngineConfigField, option: EngineConfigOption, t: TFunction, engineId = '') {
-  if (field.category === 'mode' && engineId) return permissionChoice(engineId, { id: field.key }, { value: option.value, name: option.label }, t).name
+  if (option.label_key || (field.category === 'mode' && engineId)) {
+    return permissionChoice(
+      engineId,
+      { id: field.key, show_native_value: field.show_native_value },
+      { value: option.value, name: option.label, label_key: option.label_key, native_label: option.native_label },
+      t,
+    ).name
+  }
   // Legacy schemas have no model_capability. Translate their raw effort
   // values while retaining explicit labels supplied by custom engines.
   return isThinkingEffortField(field)
@@ -42,6 +49,14 @@ export function engineEffortOptions(
 
 
 export function engineConfigOptionDescription(field: EngineConfigField, option: EngineConfigOption, t: TFunction, engineId: string) {
-  if (!['claude', 'claude_agent_sdk'].includes(engineId) || field.key !== 'permission_mode') return undefined
-  return permissionChoice(engineId, {id: field.key}, {value: option.value, name: option.label}, t).description
+  const showNative = typeof field.show_native_value === 'boolean'
+    ? field.show_native_value
+    : ['claude', 'claude_agent_sdk'].includes(engineId) && field.key === 'permission_mode'
+  if (!showNative) return undefined
+  return permissionChoice(
+    engineId,
+    { id: field.key, show_native_value: true },
+    { value: option.value, name: option.label, label_key: option.label_key, native_label: option.native_label },
+    t,
+  ).description
 }

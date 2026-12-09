@@ -12,7 +12,7 @@ from pathlib import Path
 import uuid
 from typing import Any, AsyncIterator, Awaitable, Callable
 
-from engines._config.pydantic_ai import resolve_native_permission_mode
+from engines.pydantic_ai.config import resolve_native_permission_mode
 from engines.core.base import EngineSkillPolicy
 from engines.core.permissions import EnginePermissionPolicy
 from engines.core.image_input import render_image_prompt
@@ -79,6 +79,12 @@ PYDANTIC_PLANNING_TOOL_NAMES = frozenset({
 
 class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
     ENGINE_ID = "pydantic_ai"
+    ENGINE_MODE = "agent"
+    IS_BUILT_IN = True
+    COORDINATOR_PRIORITY = 20
+    DISPLAY_ORDER = 0
+    ENGINE_ICON = "pydantic_ai"
+    ENGINE_COLOR = "#db2777"
     SUPPORTS_HOST_SESSION_IDS = True
     SKILL_POLICY = EngineSkillPolicy.PROJECT_REGISTRY
     SUPPORTS_MANUAL_COMPACTION = False
@@ -256,10 +262,12 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
             ),
             EngineConfigField(
                 key="permission_mode", category="mode", label="权限审批", type="select", required=True,
+                label_key="approval",
+                settings_hidden_values=("legacy",),
                 options=(
-                    EngineConfigOption("full", "直接执行（full）"),
-                    EngineConfigOption("auto", "风险命令需批准（auto）"),
-                    EngineConfigOption("read-only", "写入和命令需批准（read-only）"),
+                    EngineConfigOption("full", "直接执行（full）", label_key="direct"),
+                    EngineConfigOption("auto", "风险命令需批准（auto）", label_key="riskAsk"),
+                    EngineConfigOption("read-only", "写入和命令需批准（read-only）", label_key="writeAsk"),
                 ),
                 default="full",
                 help="使用官方 Permissions；这是审批策略，不提供操作系统沙箱。",

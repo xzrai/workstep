@@ -956,7 +956,7 @@ async def test_create_session_slow_engine_setup_keeps_health_responsive(chat_mod
 async def test_restarted_chat_rechecks_missing_engine_without_blocking_health(chat_module, monkeypatch, engine_id):
     import main
     import engines.core.registry as registry
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     module, bus, manager, project, store = chat_module
     session = module.create_session(project.id, engine=engine_id)
@@ -4649,7 +4649,7 @@ async def test_invoke_engine_plan_mode_injects_instruction(monkeypatch):
 async def test_invoke_engine_uses_native_plan_mode_without_prompt_injection(monkeypatch):
     """原生计划模式由引擎参数承载，不再重复污染用户提示词。"""
     import agent_assistants.base as base
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     captured: dict = {}
 

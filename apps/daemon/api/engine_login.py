@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from api.project_scope import require_catalog_project
 from api.workspace_access import require_local_device
 from engines.core.registry import create_engine
-from engines.provider_accounts import auth_method
+from engines.core.provider_accounts import auth_method
 from services.config import config_store
 from services.engine_login import login_manager
 

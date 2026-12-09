@@ -17,7 +17,7 @@ def test_native_permission_values_are_engine_bound_and_field_validated():
     assert CodexEngine.permission_config_overrides(value) == {
         "sandbox_mode": "workspace-write", "approval_policy": "on-request",
     }
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     with pytest.raises(ValueError, match='current engine'):
         ClaudeCodeEngine.permission_config_overrides(value)
     for invalid in ({"provider_id": "unrelated"}, {"sandbox_mode": "invented"}):
@@ -39,7 +39,7 @@ def test_permission_options_follow_saved_engine_settings(monkeypatch):
 
 
 def test_native_default_is_not_inherit():
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     value = encode_permission_selection("claude", {"permission_mode": "manual"})
     assert ClaudeCodeEngine.permission_config_overrides(value) == {"permission_mode": "manual"}
     assert ClaudeCodeEngine.permission_config_overrides("") == {}
@@ -251,9 +251,9 @@ async def test_saved_compatibility_choice_resolves_to_native_permission(monkeypa
 def test_primary_engines_have_binary_defaults_before_catalog_initialization():
     script = """
 from engines.codex import CodexEngine
-from engines.codex_sdk import CodexSDKEngine
-from engines.claude_code import ClaudeCodeEngine
-from engines.claude_agent_sdk import ClaudeAgentSDKEngine
+from engines.codex.sdk import CodexSDKEngine
+from engines.claude.cli import ClaudeCodeEngine
+from engines.claude.sdk import ClaudeAgentSDKEngine
 from engines.pydantic_ai import PydanticAIEngine
 for cls in (CodexEngine, CodexSDKEngine, ClaudeCodeEngine, ClaudeAgentSDKEngine, PydanticAIEngine):
     assert cls.get_binary_override() is None
@@ -271,7 +271,7 @@ def test_pydantic_only_advertises_three_native_modes_and_no_legacy_field():
 
 @pytest.mark.parametrize("sandbox,expected", [("read-only", "read-only"), ("workspace-write", "auto"), ("danger-full-access", "full")])
 def test_old_global_permission_resolves_to_native_mode(sandbox, expected):
-    from engines._config.pydantic_ai import get_pydantic_ai_engine_config
+    from engines.pydantic_ai.config import get_pydantic_ai_engine_config
     from types import SimpleNamespace
     store = SimpleNamespace(get=lambda key, default=None: {"sandbox": sandbox, "permission_mode": "legacy"} if key == "pydantic_ai_engine" else default,
         get_engine_default_model=lambda _: "", get_coordinator_default_fast_model=lambda: "")

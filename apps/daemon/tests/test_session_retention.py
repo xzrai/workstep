@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from engines.core.session_pool import SessionClientPool
-from engines.codex_sdk_clients import CodexClientPool
+from engines.codex.sdk_clients import CodexClientPool
 from engines.core.session_retention import session_retention, release_session_retention
 
 pytestmark = pytest.mark.asyncio

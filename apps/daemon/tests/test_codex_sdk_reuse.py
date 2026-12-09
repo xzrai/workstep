@@ -4,11 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from engines.codex_sdk_clients import CodexClientPool
+from engines.codex.sdk_clients import CodexClientPool
 
 
 def test_fingerprint_tracks_runtime_identity_and_files_without_exposing_secrets(tmp_path):
-    from engines.codex_sdk_clients import client_fingerprint
+    from engines.codex.sdk_clients import client_fingerprint
     config = SimpleNamespace(codex_bin=None, cwd=str(tmp_path), config_overrides=('skills=[]',),
                              env={'CODEX_HOME': str(tmp_path), 'API_KEY': 'synthetic-secret'})
     kwargs = {'config': {}, 'developer_instructions': 'initial rules'}
@@ -161,10 +161,10 @@ def fake_sdk(monkeypatch):
     openai_codex.ApprovalMode = lambda value: value
     openai_codex.Sandbox = SimpleNamespace(read_only='read-only', workspace_write='workspace-write', full_access='full')
     monkeypatch.setitem(sys.modules, 'openai_codex', openai_codex)
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.base import ProviderRuntimeConfig
     pool = CodexClientPool()
-    monkeypatch.setattr('engines.codex_sdk.get_codex_client_pool', lambda: pool)
+    monkeypatch.setattr('engines.codex.sdk.get_codex_client_pool', lambda: pool)
 
     clients = []
     gate = asyncio.Event()
@@ -233,7 +233,7 @@ def fake_sdk(monkeypatch):
     monkeypatch.setattr(CodexSDKEngine, 'get_binary_override', staticmethod(lambda: None))
     monkeypatch.setattr(CodexSDKEngine, 'resolve_provider_runtime', lambda *args, **kwargs: ProviderRuntimeConfig())
     monkeypatch.setattr('services.skill_runtime.prepare_codex_skills', lambda *args: ([], 'skills=[]'))
-    monkeypatch.setattr('engines.codex_sdk.config_store.get_codex_sdk_config', lambda: {
+    monkeypatch.setattr('engines.codex.sdk.config_store.get_codex_sdk_config', lambda: {
         'sandbox': 'read-only', 'approval_mode': '', 'model_reasoning_effort': '',
     })
     return SimpleNamespace(clients=clients, gate=gate, pool=pool)
@@ -245,7 +245,7 @@ async def collect(engine, cwd, prompt='hello', session_id=None, **kwargs):
 
 @pytest.mark.anyio
 async def test_adapter_reuses_across_engine_instances_and_rebinds_approval_handler(fake_sdk, tmp_path):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     try:
         first = CodexSDKEngine()
@@ -274,7 +274,7 @@ async def test_adapter_reuses_across_engine_instances_and_rebinds_approval_handl
 
 @pytest.mark.anyio
 async def test_adapter_rebinds_questions_and_waiting_approval_does_not_block_other_session(fake_sdk, tmp_path):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     queue = asyncio.Queue()
     async def consume(engine):
@@ -317,7 +317,7 @@ async def test_adapter_rebinds_questions_and_waiting_approval_does_not_block_oth
 
 @pytest.mark.anyio
 async def test_adapter_early_stream_close_and_same_instance_concurrency(fake_sdk, tmp_path):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     engine = CodexSDKEngine()
     stream = engine.spawn(prompt='wait', cwd=str(tmp_path), session_id='a')
@@ -340,8 +340,8 @@ async def test_adapter_early_stream_close_and_same_instance_concurrency(fake_sdk
 @pytest.mark.anyio
 async def test_slow_config_probe_and_close_leave_loop_responsive(fake_sdk, monkeypatch, tmp_path):
     import time
-    from engines.codex_sdk import CodexSDKEngine
-    from engines.codex_sdk_clients import client_fingerprint
+    from engines.codex.sdk import CodexSDKEngine
+    from engines.codex.sdk_clients import client_fingerprint
 
     entered = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -349,7 +349,7 @@ async def test_slow_config_probe_and_close_leave_loop_responsive(fake_sdk, monke
         loop.call_soon_threadsafe(entered.set)
         time.sleep(0.15)
         return client_fingerprint(*args)
-    monkeypatch.setattr('engines.codex_sdk.client_fingerprint', slow_probe)
+    monkeypatch.setattr('engines.codex.sdk.client_fingerprint', slow_probe)
     try:
         task = asyncio.create_task(collect(CodexSDKEngine(), tmp_path))
         await asyncio.wait_for(entered.wait(), 1)
@@ -373,15 +373,15 @@ async def test_slow_config_probe_and_close_leave_loop_responsive(fake_sdk, monke
 @pytest.mark.anyio
 async def test_stop_during_preparation_does_not_start_a_late_client(fake_sdk, monkeypatch, tmp_path):
     import threading
-    from engines.codex_sdk import CodexSDKEngine
-    from engines.codex_sdk_clients import client_fingerprint
+    from engines.codex.sdk import CodexSDKEngine
+    from engines.codex.sdk_clients import client_fingerprint
     entered = threading.Event()
     unblock = threading.Event()
     def slow_probe(*args):
         entered.set()
         unblock.wait(2)
         return client_fingerprint(*args)
-    monkeypatch.setattr('engines.codex_sdk.client_fingerprint', slow_probe)
+    monkeypatch.setattr('engines.codex.sdk.client_fingerprint', slow_probe)
     engine = CodexSDKEngine()
     task = asyncio.create_task(collect(engine, tmp_path))
     try:
@@ -398,7 +398,7 @@ async def test_stop_during_preparation_does_not_start_a_late_client(fake_sdk, mo
 
 @pytest.mark.anyio
 async def test_native_tool_approval_on_reused_client_uses_current_engine(fake_sdk, monkeypatch, tmp_path):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     try:
         await collect(CodexSDKEngine(), tmp_path, session_id='a')
         current = CodexSDKEngine()
@@ -418,7 +418,7 @@ async def test_native_tool_approval_on_reused_client_uses_current_engine(fake_sd
 
 @pytest.mark.anyio
 async def test_adapter_failure_stop_and_different_sessions_are_isolated(fake_sdk, tmp_path):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     try:
         a, b = CodexSDKEngine(), CodexSDKEngine()

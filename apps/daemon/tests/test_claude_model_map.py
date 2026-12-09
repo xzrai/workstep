@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from engines._config.claude import (
+from engines.claude.config import (
     claude_model_map_env,
     normalize_claude_model_map,
 )

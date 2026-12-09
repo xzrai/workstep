@@ -93,7 +93,7 @@ async def test_shared_backend_approval_uses_effective_engine_config(engine_id, c
 ])
 async def test_assistant_ask_overrides_engine_auto(runtime, config):
     engine = InteractionEngine()
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     engine.PERMISSION_POLICY = CodexSDKEngine.PERMISSION_POLICY
     engine._runtime_permission_mode = runtime
     engine.configure_interaction_policy(config)

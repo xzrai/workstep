@@ -7,15 +7,15 @@ import pytest
 from fastapi import HTTPException
 
 import services.config as config_module
-from engines.claude_agent_sdk import ClaudeAgentSDKEngine
-from engines.claude_code import ClaudeCodeEngine
+from engines.claude.sdk import ClaudeAgentSDKEngine
+from engines.claude.cli import ClaudeCodeEngine
 from engines.codex import CodexEngine
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.deepseek_harness import DeepSeekHarnessEngine
 from engines.hermes import HermesEngine
 from engines.openclaw import OpenClawEngine
 from engines.pydantic_ai import PydanticAIEngine
-from engines.qoder_sdk import QoderSDKEngine
+from engines.qoder.engine import QoderSDKEngine
 from services.config import ConfigStore
 from api.workflow import _validate_steps
 
@@ -28,10 +28,10 @@ def provider_store(tmp_path, monkeypatch):
     store = ConfigStore()
     monkeypatch.setattr(config_module, "config_store", store)
     for module_name in (
-        "engines.claude_code",
-        "engines.claude_agent_sdk",
-        "engines.codex",
-        "engines.codex_sdk",
+        "engines.claude.cli",
+        "engines.claude.sdk",
+        "engines.codex.cli",
+        "engines.codex.sdk",
         "engines.hermes",
         "engines.pydantic_ai.engine",
     ):
@@ -435,6 +435,7 @@ def test_codex_provider_runtime_uses_ephemeral_model_provider(provider_store):
         'model_providers.workstep.base_url="https://responses.example.com/v1"',
         'model_providers.workstep.env_key="WORKSTEP_LLM_API_KEY"',
         'model_providers.workstep.wire_api="responses"',
+        'web_search="disabled"',
     )
     assert sdk_runtime.env == runtime.env
     assert sdk_runtime.engine_config == runtime.engine_config
@@ -752,3 +753,18 @@ async def test_claude_code_spawn_passes_conversation_identity_without_provider(p
             pass
     assert captured["env"]["WORKSTEP_PROJECT_ID"] == "project-current"
     assert captured["env"]["WORKSTEP_SESSION_ID"] == "session-current"
+
+
+@pytest.mark.parametrize("engine_class", [CodexEngine, CodexSDKEngine])
+@pytest.mark.parametrize("base_url,withheld", [
+    ("https://splash.example.com/v1", True),
+    ("http://127.0.0.1:12345/v1", True),
+    ("https://api.openai.com/v1", False),
+])
+def test_codex_withholds_hosted_web_search_off_openai_endpoints(engine_class, base_url, withheld):
+    """Codex's built-in web_search only runs on OpenAI's own servers."""
+    provider = {**_provider("local-responses", "openai_responses"), "base_url": base_url}
+    engine = engine_class()
+    entries = engine.build_provider_runtime(provider, "local-model").engine_config
+    assert ('web_search="disabled"' in entries) is withheld
+    assert 'model_providers.workstep.wire_api="responses"' in entries

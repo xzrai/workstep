@@ -629,7 +629,7 @@ def test_remote_actor_uses_only_providers_installed_and_authorized_on_device(tmp
 @pytest.mark.parametrize('engine_id', ['openclaw', 'qoder_sdk', 'cursor_sdk'])
 async def test_native_credentials_engines_remain_available_in_managed_mode(engine_id, tmp_path, monkeypatch):
     from engines.openclaw import OpenClawEngine
-    from engines.qoder_sdk import QoderSDKEngine
+    from engines.qoder.engine import QoderSDKEngine
     from engines.cursor_sdk import CursorSdkEngine
     store = config_module.ConfigStore()
     store.set_managed_gateway_id('gateway', provider_guard=lambda _id: True)

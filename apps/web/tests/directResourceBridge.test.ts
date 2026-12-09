@@ -78,3 +78,54 @@ for (const changed of [false, true]) {
     } finally { port1.close(); port2.close() }
   })
 }
+
+test('serveDirectResource pipelines batched pull credits without extra roundtrips', async () => {
+  const { port1, port2 } = new MessageChannel()
+  let produced = 0
+  const totalChunks = 6
+  const upstream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (produced < totalChunks) {
+        controller.enqueue(new Uint8Array([produced, produced + 10]))
+        produced += 1
+      } else {
+        controller.close()
+      }
+    },
+  })
+  const messages: Record<string, unknown>[] = []
+  port1.on('message', value => messages.push(value))
+  try {
+    await serveDirectResource(
+      port2 as unknown as MessagePort,
+      { path: '/assets/web-bigbundle.js', streaming: true },
+      async () => new Response(upstream, { status: 200, headers: { 'Content-Type': 'application/javascript' } }),
+    )
+    const waitFor = async (count: number) => {
+      for (let i = 0; i < 100 && messages.length < count; i += 1) await new Promise(r => setTimeout(r, 2))
+      assert.equal(messages.length, count)
+    }
+    await waitFor(1)
+    assert.equal(messages[0].stream, true)
+
+    // A single batched pull request with count=4 delivers 4 chunks immediately without waiting for 4 separate pulls.
+    port1.postMessage({ type: 'pull', count: 4 })
+    await waitFor(5)
+    assert.deepEqual(
+      messages.slice(1, 5).map(m => [...new Uint8Array(m.chunk as ArrayBuffer)]),
+      [[0, 10], [1, 11], [2, 12], [3, 13]],
+    )
+
+    // Remaining 2 chunks + done arrive from one more batched pull.
+    port1.postMessage({ type: 'pull', count: 4 })
+    await waitFor(8)
+    assert.deepEqual(
+      messages.slice(5, 7).map(m => [...new Uint8Array(m.chunk as ArrayBuffer)]),
+      [[4, 14], [5, 15]],
+    )
+    assert.equal(messages[7].done, true)
+  } finally {
+    port1.close()
+    port2.close()
+  }
+})

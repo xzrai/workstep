@@ -85,7 +85,7 @@ def test_native_auth_has_no_key_gate(monkeypatch, tmp_path):
 
 
 def test_default_cli_location_and_override(monkeypatch, tmp_path):
-    import engines.antigravity as module
+    import engines.antigravity.engine as module
     monkeypatch.setattr(module.Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.setattr(module.shutil, "which", lambda _: None)
     monkeypatch.delenv("ANTIGRAVITY_BIN", raising=False)
@@ -120,7 +120,7 @@ async def test_native_account_models_come_from_acp_and_keep_host_environment(mon
 @pytest.mark.asyncio
 async def test_permission_setting_requires_confirmation_and_uses_native_flag(monkeypatch):
     from engines.core.permissions import encode_permission_selection
-    import engines.antigravity as module
+    import engines.antigravity.engine as module
     values = {}
     monkeypatch.setattr(module.config_store, 'get', lambda key, default=None: values.get(key, default))
     monkeypatch.setattr(module.config_store, 'set', lambda key, value: values.__setitem__(key, value))
@@ -147,7 +147,7 @@ async def test_permission_setting_requires_confirmation_and_uses_native_flag(mon
 async def test_step_permission_override_reaches_command_and_does_not_leak(monkeypatch):
     from engines.core.acp_base import AcpEngineBase
     from engines.core.events import InternalEvent
-    import engines.antigravity as module
+    import engines.antigravity.engine as module
     monkeypatch.setattr(module.config_store, 'get', lambda key, default=None: 'default')
     monkeypatch.setattr(AntigravityEngine, 'resolve_binary', staticmethod(lambda: '/managed/agy'))
     seen = []
@@ -194,7 +194,7 @@ async def test_native_modes_keep_approval_bridge_and_plan_toggle(monkeypatch, mo
     from engines.core.acp_base import AcpEngineBase
     from engines.core.events import InternalEvent
     from engines.core.permissions import encode_permission_selection
-    import engines.antigravity as module
+    import engines.antigravity.engine as module
     values = {}
     monkeypatch.setattr(module.config_store, 'get', lambda key, default=None: values.get(key, default))
     monkeypatch.setattr(module.config_store, 'set', lambda key, value: values.__setitem__(key, value))
@@ -225,7 +225,7 @@ async def test_native_modes_keep_approval_bridge_and_plan_toggle(monkeypatch, mo
 async def test_plan_downgrades_full_access_and_restores_it(monkeypatch):
     from engines.core.acp_base import AcpEngineBase
     from engines.core.events import InternalEvent
-    import engines.antigravity as module
+    import engines.antigravity.engine as module
     monkeypatch.setattr(module.config_store, 'get', lambda key, default=None: 'bypassPermissions')
     monkeypatch.setattr(AntigravityEngine, 'resolve_binary', staticmethod(lambda: '/managed/agy'))
     seen = []
@@ -242,7 +242,7 @@ async def test_plan_downgrades_full_access_and_restores_it(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_thinking_effort_config_persists_and_resolves_for_assistants(monkeypatch):
-    import engines.antigravity as module
+    import engines.antigravity.engine as module
     values = {}
     monkeypatch.setattr(module.config_store, 'get', lambda key, default=None: values.get(key, default))
     monkeypatch.setattr(module.config_store, 'set', lambda key, value: values.__setitem__(key, value))
@@ -504,7 +504,7 @@ async def test_antigravity_spawn_attaches_verification_url_from_conversation_db_
     import time
     from contextlib import asynccontextmanager
     from acp import schema
-    from engines import antigravity as agy_module
+    from engines.antigravity import engine as agy_module
     from engines.core.base import ProviderRuntimeConfig
 
     session_id = "23e2f5b4-6f70-4b58-b617-2fa79b97d606"
@@ -629,7 +629,7 @@ async def test_antigravity_spawn_attaches_verification_url_from_conversation_db_
 
 
 def test_antigravity_verification_url_extraction_edge_cases(tmp_path):
-    from engines.antigravity import (
+    from engines.antigravity.engine import (
         _antigravity_conversation_db_path,
         _enrich_verification_message,
         _extract_verification_detail_from_payload,

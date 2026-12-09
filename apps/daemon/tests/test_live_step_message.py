@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from engines.core.acp_base import AcpEngineBase
-from engines.claude_code import ClaudeCodeEngine
+from engines.claude.cli import ClaudeCodeEngine
 from engines.core.events import InternalEvent
 from models import CoordinatorTurn, Message, StepSupplement, Task, TaskStep, init_db
 from models.fields import utc_now

@@ -738,7 +738,7 @@ async def test_custom_provider_capabilities_survive_registration_and_worker_rest
     path = custom_environment / 'engine.py'
     imports = '''
 from engines.core.login import EngineLoginSession
-from engines.provider_accounts import ProviderAuth, account_directory
+from engines.core.provider_accounts import ProviderAuth, account_directory
 
 class FixtureLogin(EngineLoginSession):
     def __init__(self, provider):

@@ -76,8 +76,8 @@ async def test_codex_requests_replace_standing_memory_and_refresh_same_thread(ch
     import main
     from api.digital_person import router
     from agent_assistants.session_state import PROVIDER_HANDOFF_REQUIRED
-    from engines.codex_sdk import CodexSDKEngine
-    from engines.codex_sdk_clients import CodexClientPool
+    from engines.codex.sdk import CodexSDKEngine
+    from engines.codex.sdk_clients import CodexClientPool
     from engines.core.base import ProviderRuntimeConfig
     from services import customization_workspace, digital_person
     from services.digital_person_runtime import read_state, write_state
@@ -107,11 +107,11 @@ async def test_codex_requests_replace_standing_memory_and_refresh_same_thread(ch
     for owner in ("agent_assistants.base", "agent_assistants.chat_session", "agent_assistants.chat_roles"):
         monkeypatch.setattr(f"{owner}.create_engine", lambda _: CodexSDKEngine())
     pool = CodexClientPool(keep_warm=False)
-    monkeypatch.setattr("engines.codex_sdk.get_codex_client_pool", lambda: pool)
+    monkeypatch.setattr("engines.codex.sdk.get_codex_client_pool", lambda: pool)
     monkeypatch.setattr(CodexSDKEngine, "get_binary_override", staticmethod(lambda: binary))
     monkeypatch.setattr(CodexSDKEngine, "project_skills", lambda *args: [])
     monkeypatch.setattr("services.skill_runtime.prepare_codex_skills", lambda *args: ([], "skills=[]"))
-    monkeypatch.setattr("engines.codex_sdk.config_store.get_codex_sdk_config", lambda: {
+    monkeypatch.setattr("engines.codex.sdk.config_store.get_codex_sdk_config", lambda: {
         "sandbox": "read-only", "approval_mode": "", "model_reasoning_effort": "",
     })
     monkeypatch.setattr(CodexSDKEngine, "resolve_provider_runtime", lambda *args, **kwargs: ProviderRuntimeConfig(model="gpt-5.4"))

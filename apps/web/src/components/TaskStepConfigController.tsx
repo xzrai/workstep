@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { taskApi, type StepExecutionConfig, type StepExecutionSelection } from '../api/client'
+import { publishEngineMetadata } from '../engineMeta'
 import { useEngineRevision } from '../stores/engineAvailabilityStore'
 import { initialStepConfig } from '../utils/stepConfig'
 import type { ChatInputEngineConfig } from './ChatInput'
@@ -59,7 +60,11 @@ export default function TaskStepConfigController({
     if (!projectId || !taskId || !stepKey) return () => { active = false }
     setLoading(true)
     taskApi.stepExecutionConfig(taskId, stepKey, projectId)
-      .then((value) => { if (active) setDetail(value) })
+      .then((value) => {
+        if (!active) return
+        publishEngineMetadata(value.available_engines)
+        setDetail(value)
+      })
       .catch((reason) => {
         if (active) setError(reason instanceof Error ? reason.message : String(reason))
       })

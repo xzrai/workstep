@@ -40,7 +40,7 @@ uv run --no-sync pytest
 
 ## 领域约束与必读入口
 
-- 引擎必须继承 `AcpEngineBase`；能力声明必须与实际一致，不能用 resume 模拟 fork。子进程 stdout 必须使用 `engines/core/stream_lines.py` 分块读取。修改引擎、会话、审批、流式协议或 Harness 前，必须阅读[引擎开发指南](../../docs/llm-engine-development-guide.md)，尤其[多引擎支持](../../docs/llm-engine-development-guide.md#多引擎支持)。
+- 引擎必须继承 `AcpEngineBase`；能力声明必须与实际一致，不能用 resume 模拟 fork。子进程 stdout 必须使用 `engines/core/stream_lines.py` 分块读取。**引擎目录与零外部硬编码规范**：`engines/core/` 只放全引擎共用层（含 `provider_accounts.py`），`engines/` 根目录只放单文件引擎（`<id>.py`）或惰性导出目录包引擎（`<id_or_family>/`，`__init__.py` 定义 `ENGINE_MODULES` + `__getattr__`，零重量级导入），严禁在根目录平铺辅助文件、新建 `_config/` 或在 `services/` 建单引擎 `*_runtime.py`；外部层（`registry.py`、`engine_runtime.py`、`engine_packages.py`、`shutdown.py`、`main.py`、`api/skills.py`、`usage_accounting.py`、`card_status.py`、`acp_base.py`）禁止按引擎 ID 硬编码分支，一律消费 `BaseLLMEngine` 声明式属性与钩子（由 `tests/test_engine_layout_contract.py` 守卫）。修改引擎、会话、审批、流式协议或 Harness 前，必须阅读[引擎开发指南](../../docs/llm-engine-development-guide.md)，尤其[引擎目录与接入规范](../../docs/llm-engine-development-guide.md#引擎目录与接入规范)与[多引擎支持](../../docs/llm-engine-development-guide.md#多引擎支持)。
 - 内部事件用 ACP，对外实时与历史回放共用 AG-UI 翻译层。修改 WebSocket、订阅或事件日志前必须阅读[技术架构与订阅](../../docs/architecture.md#技术架构已确定)及[数据模型](../../docs/architecture.md#数据模型)。
 - 项目数据路径必须通过 `Project.workstep_dir` 或线程内 `data_directory` 解析，不得写死根目录 `.workstep`。修改存储前必须阅读[数据模型](../../docs/architecture.md#数据模型)与[存储迁移](../../docs/project-storage.md)。
 - 新增或扩展助手必须复用 `AssistantConfig` / `AssistantRuntime`，不得复制会话、流式、停止及审批基础设施；修改前必须阅读[助手开发约束](../../docs/architecture.md#助手开发约束)，覆盖会话隔离和既有助手回归。

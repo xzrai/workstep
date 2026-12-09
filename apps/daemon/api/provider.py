@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from engines.core.registry import list_all_engines, refresh_registry
-from engines.provider_accounts import available_auth_methods
+from engines.core.provider_accounts import available_auth_methods
 from services import providers as provider_service
 from services.config import config_store, default_provider_protocol
 from services.engine_login import login_manager

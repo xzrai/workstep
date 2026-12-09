@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.core.agui import AGUIContext, to_agui_events
 
 SubAgentActivityThreadItem = pytest.importorskip(
@@ -164,7 +164,7 @@ async def test_spawn_drains_three_child_results_without_delaying_parent(tmp_path
 
     monkeypatch.setattr("openai_codex.AsyncCodex", Client)
     monkeypatch.setattr("openai_codex.AsyncThread", Child)
-    monkeypatch.setattr("engines.codex_sdk.config_store.get_codex_sdk_config", lambda: {
+    monkeypatch.setattr("engines.codex.sdk.config_store.get_codex_sdk_config", lambda: {
         "model_reasoning_effort": "", "approval_mode": "", "sandbox": "workspace-write",
     })
     engine = CodexSDKEngine()

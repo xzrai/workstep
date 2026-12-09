@@ -4,7 +4,7 @@ from types import SimpleNamespace as N
 
 import pytest
 
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 
 
 def test_model_reroute_reports_actual_destination_to_verification():

@@ -5,7 +5,7 @@ from types import SimpleNamespace as N
 
 import pytest
 
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.core.events import InternalEvent
 
 CAPACITY = "Selected model is at capacity. Please try a different model."

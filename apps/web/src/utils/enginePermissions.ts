@@ -11,7 +11,10 @@ export interface PermissionConfigOption {
   description?: string
   type: 'select' | 'boolean'
   currentValue: string | boolean
-  options?: { value: string; name: string; description?: string }[]
+  label_key?: string
+  show_native_value?: boolean
+  chat_menu_hidden_values?: string[]
+  options?: { value: string; name: string; description?: string; label_key?: string; native_label?: string }[]
 }
 
 const prefix = 'native-permissions:v1:'
@@ -33,18 +36,31 @@ export function nativePermissionMenu(
   engine: string, fields: PermissionConfigOption[], value: string, inheritLabel: string,
   fieldId?: string | null, t?: TFunction,
 ): { options: FloatingMenuOption[]; label: string; title?: string } {
-  // Older running services may still advertise the retired compatibility choice.
-  if (engine === 'pydantic_ai') fields = fields.map(field => field.id === 'permission_mode'
-    ? { ...field, options: field.options?.filter(option => ['full', 'auto', 'read-only'].includes(option.value)) } : field)
-  if (['claude', 'claude_agent_sdk', 'qoder_sdk', 'antigravity'].includes(engine)) fields = fields.map(field => field.id === 'permission_mode'
-    ? { ...field, options: field.options?.filter(option => option.value !== 'plan') } : field)
-  const codex = engine === 'codex' || engine === 'codex_sdk'
-  if (codex) fields = fields.filter(field => field.id === (engine === 'codex' ? 'sandbox_mode' : 'sandbox'))
-    .map(field => ({ ...field, options: field.options?.filter(option => option.value !== '') }))
+  const legacyCodex = (engine === 'codex' || engine === 'codex_sdk')
+    && fields.some(field => field.chat_menu_hidden_values === undefined)
+  if (legacyCodex) {
+    fields = fields.filter(field => field.id === (engine === 'codex' ? 'sandbox_mode' : 'sandbox'))
+      .map(field => ({ ...field, options: field.options?.filter(option => option.value !== '') }))
+  }
+  fields = fields.map((field) => {
+    if (Array.isArray(field.chat_menu_hidden_values)) {
+      if (field.chat_menu_hidden_values.length === 0 || !field.options) return field
+      const hidden = new Set(field.chat_menu_hidden_values)
+      return { ...field, options: field.options.filter(option => !hidden.has(option.value)) }
+    }
+    // Older running services may still advertise retired or separate-control choices.
+    if (engine === 'pydantic_ai' && field.id === 'permission_mode') {
+      return { ...field, options: field.options?.filter(option => ['full', 'auto', 'read-only'].includes(option.value)) }
+    }
+    if (['claude', 'claude_agent_sdk', 'qoder_sdk', 'antigravity'].includes(engine) && field.id === 'permission_mode') {
+      return { ...field, options: field.options?.filter(option => option.value !== 'plan') }
+    }
+    return field
+  })
   const saved = permissionSelection(engine, value)
   if (value.startsWith(prefix) && !saved) value = ''
   const selected = saved ? Object.fromEntries(Object.entries(saved).filter(([key]) => fields.some(field => field.id === key))) : null
-  const options: FloatingMenuOption[] = [{ value: '', label: inheritLabel, selected: !value || Boolean(codex && saved && Object.keys(selected ?? {}).length === 0) }]
+  const options: FloatingMenuOption[] = [{ value: '', label: inheritLabel, selected: !value || Boolean(saved && Object.keys(selected ?? {}).length === 0) }]
   const labels = fields.flatMap(field => {
     const option = field.options?.find(option => option.value === selected?.[field.id])
     return option ? [permissionChoice(engine, field, option, t).name] : []

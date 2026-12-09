@@ -48,26 +48,96 @@ export interface WebRtcPairResponse {
   stun_urls: string[]
 }
 
-const WEBRTC_CONFIG_CACHE_TTL_MS = 5 * 60 * 1000
+const WEBRTC_CONFIG_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const WEBRTC_CONFIG_STORAGE_PREFIX = 'workstep-p2p-config:'
 const webrtcConfigCache = new Map<string, { config: WebRtcConfigSummary; cachedAt: number }>()
 
+function configStorage(): Storage | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null
+  } catch {
+    return null
+  }
+}
+
+function isUsableCachedConfig(value: unknown, deviceId: string): value is WebRtcConfigSummary {
+  if (!value || typeof value !== 'object') return false
+  const cfg = value as Partial<WebRtcConfigSummary>
+  return cfg.online === true
+    && typeof cfg.pair_key_salt === 'string'
+    && cfg.pair_key_salt.length > 0
+    && Array.isArray(cfg.stun_urls)
+    && (!cfg.device_id || cfg.device_id === deviceId)
+}
+
+function saveWebRtcDeviceConfig(deviceId: string, config: WebRtcConfigSummary): void {
+  const entry = {
+    cachedAt: Date.now(),
+    config: {
+      online: true,
+      device_id: config.device_id || deviceId,
+      device_name: config.device_name || '',
+      stun_urls: Array.isArray(config.stun_urls) ? [...config.stun_urls] : [],
+      direct_only: Boolean(config.direct_only),
+      pair_key_salt: config.pair_key_salt,
+    },
+  }
+  webrtcConfigCache.set(deviceId, entry)
+  try {
+    configStorage()?.setItem(`${WEBRTC_CONFIG_STORAGE_PREFIX}${deviceId}`, JSON.stringify(entry))
+  } catch {
+    /* ignore storage quota or private-mode restrictions */
+  }
+}
+
 function getCachedWebRtcDeviceConfig(deviceId: string): WebRtcConfigSummary | null {
+  const now = Date.now()
   const entry = webrtcConfigCache.get(deviceId)
-  if (!entry) return null
-  if (Date.now() - entry.cachedAt >= WEBRTC_CONFIG_CACHE_TTL_MS) {
-    webrtcConfigCache.delete(deviceId)
+  if (entry) {
+    if (now - entry.cachedAt < WEBRTC_CONFIG_CACHE_TTL_MS && isUsableCachedConfig(entry.config, deviceId)) {
+      return entry.config
+    }
+    invalidateWebRtcDeviceConfigCache(deviceId)
     return null
   }
-  if (!entry.config.online || !entry.config.pair_key_salt) {
-    webrtcConfigCache.delete(deviceId)
-    return null
+  try {
+    const raw = configStorage()?.getItem(`${WEBRTC_CONFIG_STORAGE_PREFIX}${deviceId}`)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { cachedAt?: unknown; config?: unknown }
+    if (
+      typeof parsed?.cachedAt === 'number'
+      && now - parsed.cachedAt < WEBRTC_CONFIG_CACHE_TTL_MS
+      && isUsableCachedConfig(parsed.config, deviceId)
+    ) {
+      webrtcConfigCache.set(deviceId, { config: parsed.config, cachedAt: parsed.cachedAt })
+      return parsed.config
+    }
+    configStorage()?.removeItem(`${WEBRTC_CONFIG_STORAGE_PREFIX}${deviceId}`)
+  } catch {
+    /* ignore corrupt or restricted storage */
   }
-  return entry.config
+  return null
 }
 
 export function invalidateWebRtcDeviceConfigCache(deviceId?: string): void {
-  if (deviceId) webrtcConfigCache.delete(deviceId)
-  else webrtcConfigCache.clear()
+  const storage = configStorage()
+  if (deviceId) {
+    webrtcConfigCache.delete(deviceId)
+    try { storage?.removeItem(`${WEBRTC_CONFIG_STORAGE_PREFIX}${deviceId}`) } catch { /* ignore */ }
+    return
+  }
+  webrtcConfigCache.clear()
+  if (!storage) return
+  try {
+    const keys: string[] = []
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i)
+      if (key && key.startsWith(WEBRTC_CONFIG_STORAGE_PREFIX)) keys.push(key)
+    }
+    for (const key of keys) storage.removeItem(key)
+  } catch {
+    /* ignore storage restrictions */
+  }
 }
 
 export async function fetchWebRtcDeviceConfig(
@@ -88,9 +158,9 @@ export async function fetchWebRtcDeviceConfig(
   }
   const config = await response.json() as WebRtcConfigSummary
   if (config.online && config.pair_key_salt) {
-    webrtcConfigCache.set(deviceId, { config, cachedAt: Date.now() })
+    saveWebRtcDeviceConfig(deviceId, config)
   } else {
-    webrtcConfigCache.delete(deviceId)
+    invalidateWebRtcDeviceConfigCache(deviceId)
   }
   return config
 }
@@ -283,6 +353,42 @@ export async function connectWebRtcDirect(options: {
   }
 
   try {
+    let sentOffer = false
+    const pendingCandidates: (RTCIceCandidate | null)[] = []
+    const sendCandidate = (candidate: RTCIceCandidate | null) => {
+      if (sigWs.readyState !== WebSocket.OPEN) return
+      if (candidate?.candidate && (!candidateMatchesFamily(candidate.candidate, addressFamily) || !candidateMatchesPath(candidate.candidate, testPath))) return
+      sigWs.send(JSON.stringify({
+        type: 'ice_candidate',
+        candidate: candidate?.candidate || null,
+        sdpMid: candidate?.sdpMid ?? '0',
+        sdpMLineIndex: candidate?.sdpMLineIndex ?? 0,
+      }))
+    }
+    pc.onicecandidate = (event) => {
+      if (event.candidate?.candidate) diagnostics.candidate('local', event.candidate.candidate)
+      diagnostics.observe()
+      if (event.candidate?.candidate && /\btyp\s+relay\b/i.test(event.candidate.candidate)) {
+        cleanup('relay_not_allowed')
+        return
+      }
+      if (!sentOffer) {
+        pendingCandidates.push(event.candidate)
+        return
+      }
+      sendCandidate(event.candidate)
+    }
+
+    // Overlap SDP offer generation and local host/STUN ICE gathering with signaling WebSocket setup.
+    const offerReady = (async () => {
+      const offer = await pc.createOffer()
+      if (closed) return offer
+      await pc.setLocalDescription(offer)
+      pc.sctp?.transport.addEventListener('statechange', observeDiagnostics)
+      return offer
+    })()
+    void offerReady.catch(() => undefined)
+
     await abortable(new Promise<void>((resolve, reject) => {
       sigWs.onopen = () => diagnostics.socketOpened()
       const timer = window.setTimeout(() => reject(new Error('Signaling connection timed out')), 10000)
@@ -381,36 +487,7 @@ export async function connectWebRtcDirect(options: {
       }
     })
 
-    let sentOffer = false
-    const pendingCandidates: (RTCIceCandidate | null)[] = []
-    const sendCandidate = (candidate: RTCIceCandidate | null) => {
-      if (sigWs.readyState !== WebSocket.OPEN) return
-      if (candidate?.candidate && (!candidateMatchesFamily(candidate.candidate, addressFamily) || !candidateMatchesPath(candidate.candidate, testPath))) return
-      sigWs.send(JSON.stringify({
-        type: 'ice_candidate',
-        candidate: candidate?.candidate || null,
-        sdpMid: candidate?.sdpMid ?? '0',
-        sdpMLineIndex: candidate?.sdpMLineIndex ?? 0,
-      }))
-    }
-    pc.onicecandidate = (event) => {
-      if (event.candidate?.candidate) diagnostics.candidate('local', event.candidate.candidate)
-      diagnostics.observe()
-      if (event.candidate?.candidate && /\btyp\s+relay\b/i.test(event.candidate.candidate)) {
-        cleanup('relay_not_allowed')
-        return
-      }
-      if (!sentOffer) {
-        pendingCandidates.push(event.candidate)
-        return
-      }
-      sendCandidate(event.candidate)
-    }
-
-    const offer = await pc.createOffer()
-    await pc.setLocalDescription(offer)
-    pc.sctp?.transport.addEventListener('statechange', observeDiagnostics)
-
+    const offer = await abortable(offerReady)
     const localSdp = pc.localDescription?.sdp || offer.sdp || ''
     if (/\btyp\s+relay\b/i.test(localSdp)) {
       throw new Error('Relay candidate detected in local SDP')

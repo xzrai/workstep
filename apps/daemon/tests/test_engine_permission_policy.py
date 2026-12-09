@@ -187,7 +187,7 @@ def test_engines_without_approval_bridge_do_not_advertise_modes(module, name):
 def test_session_allocation_and_service_tier_are_adapter_capabilities():
     from engines.pydantic_ai import PydanticAIEngine
     from engines.codex import CodexEngine
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     assert PydanticAIEngine().supports_host_session_ids
     assert not CodexEngine().supports_host_session_ids
     assert CodexEngine().supports_service_tier
@@ -197,8 +197,8 @@ def test_session_allocation_and_service_tier_are_adapter_capabilities():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("module,name", [
-    ("claude_code", "ClaudeCodeEngine"), ("claude_agent_sdk", "ClaudeAgentSDKEngine"),
-    ("qoder_sdk", "QoderSDKEngine"),
+    ("claude.cli", "ClaudeCodeEngine"), ("claude.sdk", "ClaudeAgentSDKEngine"),
+    ("qoder.engine", "QoderSDKEngine"),
 ])
 async def test_native_plan_cannot_be_lifted_by_full_access_consent(module, name):
     from importlib import import_module

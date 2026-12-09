@@ -4,7 +4,7 @@ import asyncio
 import psutil
 import pytest
 
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.core.session_retention import session_retention, release_session_retention
 from tests.test_codex_sdk_transport_lifecycle import transport, collect, session, text, wire
 

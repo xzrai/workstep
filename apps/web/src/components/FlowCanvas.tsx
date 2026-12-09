@@ -17,7 +17,7 @@ import {
   type EngineInfo,
 } from '../api/client'
 import { DEFAULT_OUTPUT_TYPE } from '../config/outputTypes'
-import { DEFAULT_EXECUTION_ENGINE } from '../engineMeta'
+import { DEFAULT_EXECUTION_ENGINE, publishEngineMetadata } from '../engineMeta'
 import { copyText } from '../utils/clipboard'
 import { useI18n } from '../i18n'
 import { useEngineRevision } from '../stores/engineAvailabilityStore'
@@ -281,6 +281,7 @@ function FlowCanvasInner({
     setEnginesLoading(true)
     engineApi.list()
       .then(({ engines }) => {
+        publishEngineMetadata(engines)
         setAvailableEngines(engines)
         setEnginesError('')
       })

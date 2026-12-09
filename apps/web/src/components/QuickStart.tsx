@@ -15,7 +15,7 @@ import {
   type EngineModel,
   providerProtocolsMatch,
 } from '../api/client'
-import { DEFAULT_EXECUTION_ENGINE, engineLabel } from '../engineMeta'
+import { DEFAULT_EXECUTION_ENGINE, engineLabel, publishEngineMetadata } from '../engineMeta'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { useProjectStore } from '../stores/projectStore'
 import { useUserSettingsStore } from '../stores/userSettingsStore'
@@ -200,6 +200,7 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
   function scan() {
     return run(async () => {
       const result = await engineApi.refresh()
+      publishEngineMetadata(result.engines)
       const available = detectedEngines(result.engines)
       setEngines(available)
       if (!available.length) {
@@ -356,7 +357,7 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
     })
   }
   const brand = <img className="brand-logo" src="/favicon.svg" alt="" />
-  const avatar = engine && <EngineAvatar id={engine.id} mode={engine.mode} />
+  const avatar = engine && <EngineAvatar id={engine.id} mode={engine.mode} icon={engine.icon} />
   function action(text: string, callback: () => void, disabled = false) {
     return (
       <div className="inline-actions">
@@ -453,7 +454,7 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
                       aria-pressed={engine?.id === item.id}
                       onClick={() => selectEngine(item)}
                     >
-                      <EngineAvatar id={item.id} mode={item.mode} />
+                      <EngineAvatar id={item.id} mode={item.mode} icon={item.icon} />
                       <span>
                         <strong>{item.name || engineLabel(item.id, t)}</strong>
                         <small>{t('quickStart.detected')}</small>

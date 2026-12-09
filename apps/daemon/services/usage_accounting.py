@@ -6,6 +6,20 @@ import json
 from typing import Any
 
 
+def _default_cache_input_included(engine: str | None) -> bool:
+    if not engine:
+        return True
+    try:
+        from engines.core.registry import get_engine_class
+
+        cls = get_engine_class(engine)
+    except Exception:
+        cls = None
+    if cls is None:
+        return True
+    return bool(getattr(cls, "USAGE_CACHE_INPUT_INCLUDED", True))
+
+
 def parse_usage(raw: str | None, engine: str | None = None) -> dict[str, Any] | None:
     if not raw:
         return None
@@ -37,7 +51,7 @@ def parse_usage(raw: str | None, engine: str | None = None) -> dict[str, Any] | 
         "cache_input_included": (
             cache_input_included
             if isinstance(cache_input_included, bool)
-            else engine not in {"claude", "claude_agent_sdk"}
+            else _default_cache_input_included(engine)
         ),
         "total_tokens": total_tokens,
     }

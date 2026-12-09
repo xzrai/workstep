@@ -633,7 +633,7 @@ class ConfigStore:
     # Legacy entry points delegate to engine-owned adapters. New engines use
     # generic get/set storage or CustomEngineBase; do not add adapters here.
     def get_pydantic_ai_engine_config(self) -> dict[str, Any]:
-        from engines._config.pydantic_ai import get_pydantic_ai_engine_config
+        from engines.pydantic_ai.config import get_pydantic_ai_engine_config
         return get_pydantic_ai_engine_config(self)
 
     def set_pydantic_ai_engine_config(
@@ -647,7 +647,7 @@ class ConfigStore:
         fast_model: str = "",
         permission_mode: str | None = None,
     ) -> None:
-        from engines._config.pydantic_ai import set_pydantic_ai_engine_config
+        from engines.pydantic_ai.config import set_pydantic_ai_engine_config
         return set_pydantic_ai_engine_config(
             self,
             provider_id=provider_id,
@@ -660,7 +660,7 @@ class ConfigStore:
         )
 
     def get_deepseek_harness_config(self) -> dict[str, Any]:
-        from engines._config.deepseek_harness import get_deepseek_harness_config
+        from engines.deepseek_harness.config import get_deepseek_harness_config
         return get_deepseek_harness_config(self)
 
     def set_deepseek_harness_config(
@@ -671,7 +671,7 @@ class ConfigStore:
         max_tokens: str = "",
         preset: str = "standard",
     ) -> None:
-        from engines._config.deepseek_harness import set_deepseek_harness_config
+        from engines.deepseek_harness.config import set_deepseek_harness_config
         return set_deepseek_harness_config(
             self,
             provider_id=provider_id,
@@ -681,21 +681,21 @@ class ConfigStore:
         )
 
     def get_claude_permission_mode(self) -> str:
-        from engines._config.claude import get_claude_permission_mode
+        from engines.claude.config import get_claude_permission_mode
         return get_claude_permission_mode(self)
 
     def set_claude_permission_mode(self, mode: str):
-        from engines._config.claude import set_claude_permission_mode
+        from engines.claude.config import set_claude_permission_mode
         return set_claude_permission_mode(self, mode)
 
     # --- Claude Code CLI config ---
 
     def get_claude_code_config(self) -> dict[str, str]:
-        from engines._config.claude import get_claude_code_config
+        from engines.claude.config import get_claude_code_config
         return get_claude_code_config(self)
 
     def set_claude_code_model_map(self, model_map: Any) -> None:
-        from engines._config.claude import set_claude_code_model_map
+        from engines.claude.config import set_claude_code_model_map
         return set_claude_code_model_map(self, model_map)
 
     def set_claude_code_config(
@@ -703,13 +703,13 @@ class ConfigStore:
         model_map: Any = None,
         custom_settings: Any = None,
     ) -> None:
-        from engines._config.claude import set_claude_code_config
+        from engines.claude.config import set_claude_code_config
         return set_claude_code_config(self, model_map, custom_settings)
 
     # --- Claude Agent SDK config ---
 
     def get_claude_agent_sdk_config(self) -> dict[str, Any]:
-        from engines._config.claude import get_claude_agent_sdk_config
+        from engines.claude.config import get_claude_agent_sdk_config
         return get_claude_agent_sdk_config(self)
 
     def set_claude_agent_sdk_config(
@@ -720,7 +720,7 @@ class ConfigStore:
         model_map: str | dict[str, Any] | None = None,
         custom_settings: str | dict[str, Any] | None = None,
     ) -> None:
-        from engines._config.claude import set_claude_agent_sdk_config
+        from engines.claude.config import set_claude_agent_sdk_config
         return set_claude_agent_sdk_config(
             self,
             max_turns,
@@ -733,7 +733,7 @@ class ConfigStore:
     # --- Codex CLI config ---
 
     def get_codex_config(self) -> dict[str, str]:
-        from engines._config.codex import get_codex_config
+        from engines.codex.config import get_codex_config
         return get_codex_config(self)
 
     def set_codex_config(
@@ -743,7 +743,7 @@ class ConfigStore:
         approval_policy: str = "",
         custom_config: str = "",
     ) -> None:
-        from engines._config.codex import set_codex_config
+        from engines.codex.config import set_codex_config
         return set_codex_config(
             self,
             sandbox_mode,
@@ -755,7 +755,7 @@ class ConfigStore:
     # --- Qoder Agent SDK config ---
 
     def get_qoder_sdk_config(self) -> dict[str, Any]:
-        from engines._config.qoder import get_qoder_sdk_config
+        from engines.qoder.config import get_qoder_sdk_config
         return get_qoder_sdk_config(self)
 
     def set_qoder_sdk_config(
@@ -768,7 +768,7 @@ class ConfigStore:
         max_turns: str = "",
         include_partial_messages: bool = True,
     ) -> None:
-        from engines._config.qoder import set_qoder_sdk_config
+        from engines.qoder.config import set_qoder_sdk_config
         return set_qoder_sdk_config(
             self,
             personal_access_token=personal_access_token,
@@ -782,17 +782,17 @@ class ConfigStore:
     # --- OpenCode engine config ---
 
     def get_opencode_config(self) -> dict[str, Any]:
-        from engines._config.opencode import get_opencode_config
+        from engines.opencode.config import get_opencode_config
         return get_opencode_config(self)
 
     def set_opencode_config(self, permission_mode: str = "ask") -> None:
-        from engines._config.opencode import set_opencode_config
+        from engines.opencode.config import set_opencode_config
         return set_opencode_config(self, permission_mode)
 
     # --- Codex Agent SDK config ---
 
     def get_codex_sdk_config(self) -> dict[str, str]:
-        from engines._config.codex import get_codex_sdk_config
+        from engines.codex.config import get_codex_sdk_config
         return get_codex_sdk_config(self)
 
     def set_codex_sdk_config(
@@ -802,7 +802,7 @@ class ConfigStore:
         sandbox: str = "",
         custom_config: str = "",
     ) -> None:
-        from engines._config.codex import set_codex_sdk_config
+        from engines.codex.config import set_codex_sdk_config
         return set_codex_sdk_config(
             self,
             model_reasoning_effort,

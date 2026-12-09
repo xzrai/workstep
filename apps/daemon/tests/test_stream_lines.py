@@ -184,7 +184,7 @@ def _message_text(events, event_types=("agent_message_chunk", "agent_message")) 
 
 
 async def test_claude_code_parses_assistant_line_larger_than_64kib(monkeypatch):
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     from services.config import config_store
 
     long_text = "claude " * 30000  # 约 200KB 单行 JSONL
@@ -230,7 +230,7 @@ async def test_codex_parses_agent_message_line_larger_than_64kib(tmp_path, monke
     monkeypatch.setattr(asyncio, "create_subprocess_exec", _process_factory(process))
     monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
     monkeypatch.setattr(
-        "engines.codex.config_store.get_codex_config",
+        "engines.codex.cli.config_store.get_codex_config",
         lambda: {"sandbox_mode": "", "model_reasoning_effort": "", "approval_policy": ""},
     )
 

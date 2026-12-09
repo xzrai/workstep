@@ -47,7 +47,7 @@ def cli_transport(monkeypatch, tmp_path):
     monkeypatch.setattr(CodexEngine, "resolve_provider_runtime", lambda self, **kw: ProviderRuntimeConfig())
     monkeypatch.setattr(CodexEngine, "project_skills", lambda self, cwd: [])
     monkeypatch.setattr("services.skill_runtime.prepare_codex_skills", lambda skills: ([], "skills=[]"))
-    monkeypatch.setattr("engines.codex.config_store.get_codex_config", lambda: {
+    monkeypatch.setattr("engines.codex.cli.config_store.get_codex_config", lambda: {
         "sandbox_mode": "workspace-write", "model_reasoning_effort": "", "approval_policy": "",
     })
     return commands, processes
@@ -141,7 +141,7 @@ async def test_sdk_plan_mode_keeps_native_local_and_url_images(monkeypatch, publ
     import sys
     from dataclasses import dataclass
     from types import ModuleType
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     @dataclass
     class TextInput:

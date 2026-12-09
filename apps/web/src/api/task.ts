@@ -263,6 +263,11 @@ export interface CoordinatorEngineSummary {
   permission_modes?: string[]
   permission_config_options?: PermissionConfigOption[]
   supports_service_tier?: boolean
+  supports_goal_mode?: boolean
+  usage_cache_input_included?: boolean
+  icon?: string | null
+  color?: string | null
+  display_order?: number | null
   config?: EngineConfigPayload | null
   name?: string
   description?: string

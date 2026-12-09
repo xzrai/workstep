@@ -348,10 +348,10 @@ async def _application_lifespan(app: FastAPI):
         from services.engine_runtime import runtime_manager
         from services.custom_engines import custom_engine_manager
         from services.action_runtime import action_runtime
-        from engines.codex_sdk_clients import close_codex_clients
+        from engines.core.registry import engine_shutdown_steps
         from engines.core.session_pool import close_session_pools
         from services.engine_login import login_manager
-        from services.shutdown import run_shutdown, close_deepseek_pool
+        from services.shutdown import run_shutdown
 
         from services.digital_browser_panel import browser_panel
 
@@ -396,9 +396,8 @@ async def _application_lifespan(app: FastAPI):
             ("wake_audio", wake_audio.close),
             ("speech_output", speech_output_service.close),
             ("decision_models", decision_model_service.close),
-            ("codex_clients", close_codex_clients),
             ("engine_session_clients", close_session_pools),
-            ("deepseek_pool", close_deepseek_pool),
+            *engine_shutdown_steps(),
             ("event_bus", event_bus.close),
             ("project_databases", lambda: asyncio.to_thread(project_manager.close_all)),
         ])

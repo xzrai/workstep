@@ -4,7 +4,7 @@ import './AssistantEngineSettings.css'
 import { useEffect, useRef, useState } from 'react'
 import { assistantApi, providerApi, systemSettingsApi, type ModelSetting, fetchEngineModels, getCachedEngineModels, type AssistantConfigInfo, type AssistantConfiguredDefaults, type EngineInfo, type EngineModel, type ProviderInfo } from '../api/client'
 import EngineSelect from './EngineSelect'
-import { engineLabel } from '../engineMeta'
+import { engineLabel, publishEngineMetadata } from '../engineMeta'
 import { engineEffortOptions, thinkingEffortLabel } from '../utils/thinkingEffort'
 import Button from './Button'
 import Select from './Select'
@@ -67,6 +67,7 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
     setSelectedName(info.name)
     setFields(info.fields)
     setResolvedDefaults(info.resolved || null)
+    publishEngineMetadata(info.available_engines)
     setEngines(info.available_engines as EngineInfo[])
     setEngine(info.configured.engine || '')
     setModel(info.configured.model || '')

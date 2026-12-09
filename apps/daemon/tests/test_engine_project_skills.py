@@ -1,6 +1,6 @@
 import pytest
 
-from engines.claude_code import ClaudeCodeEngine
+from engines.claude.cli import ClaudeCodeEngine
 from engines.codex import CodexEngine
 from engines.openclaw import OpenClawEngine
 from engines.pydantic_ai.engine import PydanticAIEngine

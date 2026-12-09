@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from engines import provider_accounts
+from engines.core import provider_accounts
 from engines.codex import CodexEngine
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.pydantic_ai.engine import PydanticAIEngine
 
 
@@ -95,7 +95,7 @@ async def test_named_quota_shared_between_engine_and_all_views(tmp_path, monkeyp
     ('1.5.27', True), ('1.5.28', False), ('1.5.27-beta.1', False),
 ])
 def test_antigravity_offers_login_only_for_verified_file_storage(monkeypatch, tmp_path, version, supported):
-    from engines import antigravity_account
+    from engines.antigravity import account as antigravity_account
     from engines.antigravity import AntigravityEngine
 
     binary = tmp_path / 'agy'
@@ -106,7 +106,7 @@ def test_antigravity_offers_login_only_for_verified_file_storage(monkeypatch, tm
 
 
 def test_antigravity_names_get_distinct_profiles_and_global_credentials_are_removed(tmp_path, monkeypatch):
-    from engines import antigravity_account
+    from engines.antigravity import account as antigravity_account
     from engines.core.quota import QuotaAuthenticationRequired
 
     monkeypatch.setattr(provider_accounts, 'CONFIG_DIR', tmp_path)
@@ -130,9 +130,9 @@ def test_antigravity_names_get_distinct_profiles_and_global_credentials_are_remo
 
 @pytest.mark.asyncio
 async def test_antigravity_quota_uses_the_named_provider_profile(tmp_path, monkeypatch):
-    from engines import antigravity_account
+    from engines.antigravity import account as antigravity_account
     from engines.antigravity import AntigravityEngine
-    from engines import antigravity_quota
+    from engines.antigravity import quota as antigravity_quota
     from engines.core.quota import query_quota
 
     binary = tmp_path / 'agy'
@@ -310,7 +310,7 @@ async def test_codebuddy_provider_accounts_isolate_login_quota_models_and_execut
 
     import httpx
 
-    from engines import codebuddy_quota
+    from engines.codebuddy import quota as codebuddy_quota
     from engines.codebuddy import CodeBuddyEngine
     from engines.core.quota import query_quota
 
@@ -409,7 +409,7 @@ async def test_codebuddy_provider_accounts_isolate_login_quota_models_and_execut
         yield FakeClient(), SimpleNamespace()
 
     monkeypatch.setattr('engines.core.acp_reuse.pooled_acp_process', fake_pool)
-    monkeypatch.setattr('engines.codebuddy.pooled_acp_process', fake_pool)
+    monkeypatch.setattr('engines.codebuddy.engine.pooled_acp_process', fake_pool)
 
     # 未登录具名账号执行必须报错
     empty_events = [event async for event in CodeBuddyEngine().spawn(

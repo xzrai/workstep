@@ -25,10 +25,10 @@ def test_capabilities_default_workstep_tools_false():
 
 
 def test_engines_advertise_workstep_tools_capability():
-    from engines.claude_agent_sdk import ClaudeAgentSDKEngine
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.sdk import ClaudeAgentSDKEngine
+    from engines.claude.cli import ClaudeCodeEngine
     from engines.codex import CodexEngine
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.pydantic_ai import PydanticAIEngine
 
     assert PydanticAIEngine().capabilities.supports_workstep_tools is True
@@ -44,7 +44,7 @@ def test_engines_advertise_workstep_tools_capability():
 @pytest.mark.anyio
 async def test_codex_sdk_coordinator_accepts_host_history_kwargs(monkeypatch):
     """The common coordinator caller may pass history kwargs to every engine."""
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     captured = {}
 

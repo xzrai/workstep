@@ -62,6 +62,7 @@ import { useChatSessionEngineSelection } from '../hooks/useChatSessionEngineSele
 import { useThrottledMemo } from '../hooks/useThrottledMemo'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useI18n, localizeErrorDisplay } from '../i18n'
+import { DEFAULT_EXECUTION_ENGINE, engineSupportsGoalMode } from '../engineMeta'
 import { clearDraft } from '../utils/chatDraft'
 import { applyAssistantQuickPrompt } from '../utils/taskQuickPrompts.js'
 import { contextUsageFromMessages } from '../utils/contextUsage.js'
@@ -220,7 +221,9 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
   const effectiveEngine = selectedEngine
     || assistantConfig?.configured.engine
     || assistantConfig?.resolved?.engine
-    || 'pydantic_ai'
+    || DEFAULT_EXECUTION_ENGINE
+  const effectiveEngineInfo = sharedEngines.find((item) => item.id === effectiveEngine)
+  const supportsGoalMode = engineSupportsGoalMode(effectiveEngineInfo ?? effectiveEngine)
   const cameraPrepare = useRef<PrepareCameraMessage | null>(null)
   const setCameraPrepare = useCallback((prepare: PrepareCameraMessage | null) => { cameraPrepare.current = prepare }, [])
   const prepareCameraContent = useCallback<PrepareCameraMessage>((content, onFaces) => cameraPrepare.current?.(content,onFaces) ?? Promise.resolve(content), [])
@@ -627,7 +630,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
         composerStatus={<>
           {shortcutsEnabled && quickButtonsLoading && <div className="chat-shortcuts-status" role="status"><Spinner size={14}/>{t('common.loading')}</div>}
           {shortcutsEnabled && quickButtonsError && <div className="chat-shortcuts-status chat-shortcuts-error" role="alert">{localizeErrorDisplay(quickButtonsError)}<Button size="sm" onClick={() => void useChatListStore.getState().fetchQuickButtons(routeProjectId)}>{t('common.retry')}</Button></div>}
-          {effectiveEngine === 'codex_sdk' ? <ChatSessionGoalBar
+          {supportsGoalMode ? <ChatSessionGoalBar
           key={sessionId} projectId={routeProjectId} goal={latestGoalFromMessages(messages)} running={running} stopping={stopping}
           onResume={continueGoal} onEnd={endGoal}
         /> : null}</>}
@@ -722,7 +725,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
           onChange: (active) => { setPlanMode(active); if (active) { setGoalMode(false); workflowSkill.onRemove() } },
           disabled: running || workflowSkill.loading,
         }}
-        goal={effectiveEngine === 'codex_sdk' ? {
+        goal={supportsGoalMode ? {
           active: goalMode,
           onChange: (active) => { setGoalMode(active); if (active) { setPlanMode(false); workflowSkill.onRemove() } },
           disabled: running || workflowSkill.loading,

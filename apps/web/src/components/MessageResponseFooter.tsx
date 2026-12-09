@@ -4,7 +4,7 @@ import Icon from './Icon'
 import MessageSpeechButton from './MessageSpeechButton'
 import { firstOutputTimestamp } from '../utils/firstOutput'
 import { useEffect, useMemo, useState } from 'react'
-import { engineLabel } from '../engineMeta'
+import { engineLabel, engineUsageCacheInputIncluded } from '../engineMeta'
 import MarqueeText from './MarqueeText'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import { useOutputRate } from '../hooks/useOutputRate'
@@ -85,7 +85,7 @@ export function formatTokenUsage(
   if (cacheWrite > 0) parts.push(t('footer.cacheWrite', { count: number.format(cacheWrite) }))
   const cacheInputIncluded = typeof usage.cache_input_included === 'boolean'
     ? usage.cache_input_included
-    : engine !== 'claude' && engine !== 'claude_agent_sdk'
+    : engineUsageCacheInputIncluded(engine ?? '')
   const cacheInput = cacheInputIncluded === false
     ? input + cacheRead + cacheWrite
     : input

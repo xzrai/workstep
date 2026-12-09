@@ -16,7 +16,7 @@ from engines.core.events import (
 )
 from engines.core.registry import ENGINE_REGISTRY, get_available_engines, create_engine
 import engines.core.registry as engine_registry
-from engines.claude_code import ClaudeCodeEngine
+from engines.claude.cli import ClaudeCodeEngine
 import engines.core.base as engine_base
 
 
@@ -275,8 +275,13 @@ async def test_engine_retry_reuses_session_from_failed_attempt():
 async def test_codex_retry_does_not_resume_unmaterialized_new_thread(
     tmp_path, engine_id, entry, progress, existing_session,
 ):
+    declared_cls = engine_registry.get_engine_class(engine_id)
+    assert declared_cls is not None
+    assert declared_cls.RETRY_FRESH_SESSION_ON_ERROR is True
+
     class NewThreadEngine(StubEngine):
         ENGINE_ID = engine_id
+        RETRY_FRESH_SESSION_ON_ERROR = declared_cls.RETRY_FRESH_SESSION_ON_ERROR
 
         def __init__(self):
             super().__init__([])
@@ -399,7 +404,7 @@ async def test_base_engine_acp_session_defaults_are_safe_noops(tmp_path):
 def test_registry_has_claude():
     """CLI engines remain registered even when hidden from selectors."""
     from engines.codex import CodexEngine
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     from engines.core.registry import _ALL_ENGINES
 
     assert CodexEngine.ENGINE_ID == "codex"
@@ -747,7 +752,7 @@ def test_claude_result_error_is_not_reported_as_successful_usage_only():
 
 @pytest.mark.anyio
 async def test_claude_refuses_to_start_without_confirmed_permission_mode(monkeypatch):
-    from engines import claude_code
+    from engines.claude import cli as claude_code
 
     monkeypatch.setattr(
         ClaudeCodeEngine,

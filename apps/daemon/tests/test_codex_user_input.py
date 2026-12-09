@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.core.permissions import encode_permission_selection
 
 
@@ -149,7 +149,7 @@ async def test_spawn_installs_effective_permission_policy(tmp_path, monkeypatch,
 
     monkeypatch.setattr(openai_codex, "AsyncCodex", FakeClient)
     monkeypatch.setattr(CodexSDKEngine, "_binary_override", None, raising=False)
-    monkeypatch.setattr("engines.codex_sdk.config_store.get_codex_sdk_config", lambda: {
+    monkeypatch.setattr("engines.codex.sdk.config_store.get_codex_sdk_config", lambda: {
         "approval_mode": mode, "sandbox": "danger-full-access", "model_reasoning_effort": "",
     })
     engine = CodexSDKEngine()

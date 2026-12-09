@@ -75,7 +75,7 @@ async def test_context_get_refreshes_sender_in_reused_engine(monkeypatch):
 
 def test_message_context_does_not_rotate_reused_engine_processes(tmp_path):
     from types import SimpleNamespace
-    from engines.codex_sdk_clients import client_fingerprint
+    from engines.codex.sdk_clients import client_fingerprint
     from engines.core.session_pool import startup_fingerprint
     from services.conversation_context import conversation_context, execution_env
 

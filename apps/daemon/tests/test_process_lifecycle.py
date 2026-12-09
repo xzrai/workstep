@@ -9,7 +9,7 @@ from types import ModuleType, SimpleNamespace as N
 import psutil
 import pytest
 
-from engines.codex_sdk_clients import CodexClientPool
+from engines.codex.sdk_clients import CodexClientPool
 from services.speech_runtime import SpeechRuntime
 
 
@@ -111,8 +111,8 @@ async def test_speech_close_during_worker_creation_reaps_late_process(monkeypatc
 @pytest.mark.parametrize('kind', ['claude', 'qoder'])
 @pytest.mark.parametrize('failure', ['exception', 'cancel'])
 async def test_sdk_partial_connect_always_disconnects_owned_process(monkeypatch, tmp_path, kind, failure):
-    from engines.claude_agent_sdk import ClaudeAgentSDKEngine
-    from engines.qoder_sdk import QoderSDKEngine
+    from engines.claude.sdk import ClaudeAgentSDKEngine
+    from engines.qoder.engine import QoderSDKEngine
     from engines.core.base import ProviderRuntimeConfig
     engine_type = ClaudeAgentSDKEngine if kind == 'claude' else QoderSDKEngine
     module_name = 'claude_agent_sdk' if kind == 'claude' else 'qoder_agent_sdk'
@@ -309,7 +309,7 @@ async def test_speech_service_download_failure_still_closes_inference_workers(tm
 @pytest.mark.parametrize('kind', ['codex', 'claude', 'openclaw', 'hermes'])
 async def test_cli_engine_stop_reaps_descendants(kind):
     from engines.codex import CodexEngine
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     from engines.openclaw import OpenClawEngine
     from engines.hermes import HermesEngine
     cls = {'codex': CodexEngine, 'claude': ClaudeCodeEngine,

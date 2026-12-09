@@ -405,7 +405,7 @@ async def test_main_session_refreshes_standing_memory_on_resume(chat_module, mon
     import main
     from api.digital_person import router
     from engines.codex import CodexEngine
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.events import compacted_event, usage_update_event
     from services import customization_workspace, digital_person
     from services.digital_person_runtime import read_state, write_state

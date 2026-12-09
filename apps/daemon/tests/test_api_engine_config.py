@@ -13,9 +13,9 @@ from httpx import ASGITransport, AsyncClient
 
 import api.engine as engine_api
 import api.provider as provider_api
-import engines.claude_agent_sdk as claude_agent_sdk_engine_module
-import engines.claude_code as claude_code_engine_module
-import engines.deepseek_harness as deepseek_harness_engine_module
+import engines.claude.sdk as claude_agent_sdk_engine_module
+import engines.claude.cli as claude_code_engine_module
+import engines.deepseek_harness.engine as deepseek_harness_engine_module
 import engines.pydantic_ai.engine as pydantic_ai_engine_module
 import engines.core.registry as engine_registry
 import main
@@ -162,7 +162,7 @@ class MemoryEngineConfigStore:
         }
 
     def set_claude_code_config(self, model_map=None, custom_settings=None):
-        from engines._config.claude import (
+        from engines.claude.config import (
             claude_model_map_json,
             normalize_claude_custom_settings,
             normalize_claude_model_map,
@@ -192,7 +192,7 @@ class MemoryEngineConfigStore:
     ):
         if permission_mode is not None:
             self.set_claude_permission_mode(permission_mode)
-        from engines._config.claude import (
+        from engines.claude.config import (
             claude_model_map_json,
             normalize_claude_custom_settings,
             normalize_claude_model_map,
@@ -218,7 +218,7 @@ class MemoryEngineConfigStore:
             config["model"] = self.get_engine_default_model("pydantic_ai") or ""
         config.setdefault("harness", "auto")
         config.setdefault("sandbox", "workspace-write")
-        from engines._config.pydantic_ai import resolve_native_permission_mode
+        from engines.pydantic_ai.config import resolve_native_permission_mode
         config["permission_mode"] = resolve_native_permission_mode(self.pydantic_ai_config)
         return config
 
@@ -391,7 +391,7 @@ async def test_engine_quota_uses_optional_backend_capability(engine_client, monk
 @pytest.mark.anyio
 async def test_engine_quota_is_hidden_for_unsupported_engine(engine_client, monkeypatch):
     client, _ = engine_client
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     monkeypatch.setattr(engine_api, "create_engine", lambda engine_id: ClaudeCodeEngine())
 
     response = await client.get("/api/engine/claude/quota")
@@ -2662,10 +2662,10 @@ async def test_engine_install_endpoint_runs_install(engine_client, monkeypatch):
         return EngineInstallResult(success=True, message="Codex SDK 安装完成")
 
     monkeypatch.setattr(
-        "engines.codex_sdk.CodexSDKEngine.is_installed",
+        "engines.codex.sdk.CodexSDKEngine.is_installed",
         staticmethod(lambda: False),
     )
-    monkeypatch.setattr("engines.codex_sdk.CodexSDKEngine.install", fake_install)
+    monkeypatch.setattr("engines.codex.sdk.CodexSDKEngine.install", fake_install)
     engine_registry.refresh_registry()
 
     resp = await client.post("/api/engine/codex_sdk/install")
@@ -2701,10 +2701,10 @@ async def test_engine_update_endpoint_updates_installed_sdk(engine_client, monke
         return EngineInstallResult(success=True, message="openai-codex 更新完成，请重启 daemon")
 
     monkeypatch.setattr(
-        "engines.codex_sdk.CodexSDKEngine.is_installed",
+        "engines.codex.sdk.CodexSDKEngine.is_installed",
         staticmethod(lambda: True),
     )
-    monkeypatch.setattr("engines.codex_sdk.CodexSDKEngine.update", fake_update)
+    monkeypatch.setattr("engines.codex.sdk.CodexSDKEngine.update", fake_update)
     engine_registry.refresh_registry()
 
     resp = await client.post("/api/engine/codex_sdk/update")
@@ -2755,10 +2755,10 @@ async def test_qoder_install_requires_explicit_third_party_terms_acceptance(
         return EngineInstallResult(success=True, message="Qoder SDK 安装完成")
 
     monkeypatch.setattr(
-        "engines.qoder_sdk.QoderSDKEngine.is_installed",
+        "engines.qoder.engine.QoderSDKEngine.is_installed",
         staticmethod(lambda: False),
     )
-    monkeypatch.setattr("engines.qoder_sdk.QoderSDKEngine.install", fake_install)
+    monkeypatch.setattr("engines.qoder.engine.QoderSDKEngine.install", fake_install)
     engine_registry.refresh_registry()
 
     rejected = await client.post("/api/engine/qoder_sdk/install", json={})

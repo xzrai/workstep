@@ -52,7 +52,7 @@ export default function ChatInputUsage({
 
   return (
     <>
-      <EngineQuotaPopover compact={compact} selectedEngine={selectedEngine}
+      <EngineQuotaPopover selectedEngine={selectedEngine}
         selectedProvider={managed ? selectedProvider : undefined} onShowAll={managed ? setShowAll : undefined}
         entries={managed ? unified.entries : entries ?? (quota ? [{engine_id: quota.engine_id, supported: true, status: 'ok', quota}] : [])}
         alwaysVisible={managed} error={managed && unified.error} collectedAt={managed ? unified.collectedAt : quota?.collected_at}

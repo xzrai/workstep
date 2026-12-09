@@ -24,7 +24,7 @@ from engines.core.custom_package import load_manifest, package_root, EXTENSION_E
 from engines.core.schema import EngineImage
 from engines.core.permissions import EnginePermissionPolicy
 from engines.core.login import EngineLoginSession
-from engines.provider_accounts import ProviderAuth, auth_method, auth_methods
+from engines.core.provider_accounts import ProviderAuth, auth_method, auth_methods
 from services.config import config_store
 
 ALLOWED_METHODS = frozenset({
@@ -78,7 +78,7 @@ def describe(engine, manifest):
     if not isinstance(engine.PERMISSION_POLICY, EnginePermissionPolicy):
         raise ValueError("PERMISSION_POLICY must be EnginePermissionPolicy")
     policy = EnginePermissionPolicy(**asdict(engine.PERMISSION_POLICY))
-    schema = [asdict(field) for field in engine.config_schema()]
+    schema = [field.to_dict() for field in engine.config_schema()]
     keys = [field["key"] for field in schema]
     if len(keys) != len(set(keys)) or any(not key for key in keys):
         raise ValueError("Configuration field key cannot be empty or duplicate")
@@ -303,10 +303,10 @@ class Worker:
             if self.engine is not None:
                 with suppress(Exception):
                     await asyncio.wait_for(self.engine.stop(), 2)
+                with suppress(Exception):
+                    await asyncio.wait_for(type(self.engine).shutdown_runtime(), 2)
             from engines.core.session_pool import close_session_pools
-            from engines.codex_sdk_clients import close_codex_clients
             await close_session_pools()
-            await close_codex_clients()
 
 
 if __name__ == "__main__":

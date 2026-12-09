@@ -18,7 +18,7 @@
  */
 
 import { create } from 'zustand'
-import { publishEngineMetadata } from '../engineMeta'
+import { isBuiltInEngine, publishEngineMetadata } from '../engineMeta'
 import type { CoordinatorEngineSummary, EngineInfo } from '../api/client'
 
 /**
@@ -32,12 +32,17 @@ export function toCoordinatorEngines(
   return engines
     .filter((engine) => (
       engine.installed
-      && (engine.supports_coordinator || engine.id === 'pydantic_ai')
+      && (engine.supports_coordinator || isBuiltInEngine(engine))
     ))
     .map((engine) => ({
       id: engine.id,
       name: engine.name,
       description: engine.description,
+      icon: engine.icon,
+      color: engine.color,
+      display_order: engine.display_order,
+      usage_cache_input_included: engine.usage_cache_input_included,
+      supports_goal_mode: engine.supports_goal_mode,
       enabled: engine.enabled,
       mode: engine.mode,
       installed: engine.installed,
@@ -62,6 +67,11 @@ function availabilityKey(engines: readonly Partial<CoordinatorEngineSummary>[]) 
     engine.id,
     engine.name,
     engine.description,
+    engine.icon,
+    engine.color,
+    engine.display_order,
+    engine.usage_cache_input_included,
+    engine.supports_goal_mode,
     engine.enabled,
     engine.installed,
     engine.configured,

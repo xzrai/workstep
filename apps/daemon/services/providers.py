@@ -17,7 +17,7 @@ import httpx
 from engines.core.base import EngineModel, EngineTestResult
 from engines.core.schema import validate_api_base_url
 from services.config import config_store
-from engines._config.claude import CLAUDE_MODEL_MAP_ALIASES
+from engines.claude.config import CLAUDE_MODEL_MAP_ALIASES
 from services.provider_protocols import PROVIDER_PROTOCOLS
 from services.provider_catalog import (
     PROTOCOL_LABELS,

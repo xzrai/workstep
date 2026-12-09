@@ -12,8 +12,9 @@
 - 交互与计划：`apps/daemon/engines/core/interactions.py`、`apps/daemon/engines/core/plans.py`
 - 配置模板：`apps/daemon/engines/core/schema.py`
 - 引擎注册：`apps/daemon/engines/core/registry.py`
+- 账号目录：`apps/daemon/engines/core/provider_accounts.py`
 - 对外事件翻译：`apps/daemon/engines/core/agui.py`（AG-UI）
-- 参考实现：`apps/daemon/engines/hermes.py`（ACP 原生）、`apps/daemon/engines/codex.py`（CLI）、`apps/daemon/engines/claude_agent_sdk.py`（SDK）、`apps/daemon/engines/pydantic_ai/engine.py`（进程内 Agent）
+- 参考实现：`apps/daemon/engines/hermes.py`（单文件 ACP 原生）、`apps/daemon/engines/grok_build.py`（单文件 ACP）、`apps/daemon/engines/codex/cli.py`（目录包 CLI）、`apps/daemon/engines/claude/sdk.py`（目录包 SDK）、`apps/daemon/engines/pydantic_ai/engine.py`（目录包进程内 Agent）
 - 工作流消费端：`apps/daemon/services/task_runner.py`
 - 引擎管理 API：`apps/daemon/api/engine.py`
 - 前端引擎元数据：`apps/web/src/engineMeta.ts`
@@ -123,7 +124,32 @@ AcpEngineBase(BaseLLMEngine)              # 通用 ACP 协议调用（所有引�
 
 - **ACP 原生引擎**（如 Hermes）：声明 `COMMAND` / `ENGINE_ID`，`get_command()` 非空（`_is_acp_native = True`），基类直接提供全部协议实现（ACP 客户端、会话、审批、elicitation）。
 - **非 ACP 原生传输适配器**（Codex / CodexSDK / Claude Code / ClaudeAgentSDK / QoderSDK / DeepSeek Harness / PydanticAI / OpenClaw）：继承 `AcpEngineBase`，用下游传输覆盖 `spawn`，并**实现我方 ACP 接口的等价会话 / 审批语义**（无原生入口的如实声明能力并安全降级），事件统一产出 ACP 词汇。
-- 新引擎 = 新增一个文件：继承 `AcpEngineBase`，实现 `BaseLLMEngine` 的抽象自定义函数，声明 `acp_events`，按第 2、3 节覆盖协议方法。
+- **新引擎 = 1 个 `.py` 文件或 1 个目录包**：继承 `AcpEngineBase`，实现 `BaseLLMEngine` 的抽象自定义函数，声明能力/元数据类属性与 `acp_events`，按第 2、3 节覆盖协议方法。
+
+### 引擎目录与接入规范
+
+`apps/daemon/engines/` 严格遵循「**`core/` 共用 + 单引擎独立单元（单文件或单目录包）+ 外部零硬编码**」架构，由 `tests/test_engine_layout_contract.py` 和 `tests/test_engine_config_ownership.py` 自动守卫：
+
+1. **目录边界（单文件 vs 目录包）**：
+   - `engines/core/` 是唯一公共层（基类、协议、会话池、注册表、账号目录 `provider_accounts.py`、安装包/原生运行时契约 `packages.py`、配置表单 `schema.py`、权限策略 `permissions.py`、登录/额度/交互契约）。
+   - `engines/` 一级目录除 `__init__.py` 与 `core/` 外，**只能放引擎模块或引擎目录包**，禁止平铺非引擎辅助文件、禁止 `_` 开头辅助模块或 `_config/` 目录，禁止在 `services/` 新建单引擎专属 `*_runtime.py`。
+   - **单文件引擎**（仅需 1 个模块，如 `grok_build.py`、`hermes.py`、`cursor_sdk.py`、`openclaw.py`）：直接放 `engines/<engine_id>.py`。
+   - **目录包引擎**（需要拆出第 2 个模块，如 `login.py`、`quota.py`、`events.py`、`runtime.py`、`config.py`、`account.py`，或同家族 CLI+SDK 共享代码）：一律建 `engines/<engine_or_family>/`（如 `antigravity/`、`claude/`、`codebuddy/`、`codex/`、`deepseek_harness/`、`opencode/`、`pydantic_ai/`、`qoder/`、`tau/`）。
+   - **惰性 `__init__.py` 约束**：目录包 `__init__.py` 只声明 `ENGINE_MODULES = ("engine",)`（同家族包如 `("cli", "sdk")`）并通过 `__getattr__` 惰性导出引擎类，**禁止在 `__init__.py` 顶层导入重量级适配器或 `registry`**，确保 `import engines.<pkg>.config` 零副作用。`engines/core/registry.py` 会按 `ENGINE_MODULES`（缺省为 `engine`）自动发现全部引擎类。
+
+2. **声明式契约（外部零 `engine_id` 硬编码）**：
+   外部层（`engines/core/registry.py`、`engines/core/acp_base.py`、`services/engine_runtime.py`、`services/engine_packages.py`、`services/shutdown.py`、`main.py`、`api/skills.py`、`services/usage_accounting.py`、`services/channels/card_status.py`、`apps/web/` 组件与权限工具）一律消费引擎声明，不得按引擎 ID 写分支：
+   - **身份与展示**：`ENGINE_MODE`（`"acp" | "cli" | "sdk" | "agent"`）、`IS_BUILT_IN`、`COORDINATOR_PRIORITY`、`DISPLAY_ORDER`、`ENGINE_ICON`、`ENGINE_COLOR`、`CARD_DISPLAY_NAME`。
+   - **运行时与生命周期**：
+     - Python 可管理包通过 `RuntimePackage(..., import_modules=(...))` 声明顶层导入包名，由 `services/engine_packages.py` 自动扫描汇总；
+     - 原生托管二进制通过覆写 `native_runtime_handler()` 返回符合 `NativeRuntimeHandler` 协议的处理器，由 `services/engine_runtime.py` 统一调度；
+     - 进程/连接池清理通过覆写 `async def shutdown_runtime(cls)` 接入 `engine_shutdown_steps()` 与 `services/shutdown.py::run_shutdown`。
+   - **能力与计费**：`SUPPORTS_GOAL_MODE`、`USAGE_CACHE_INPUT_INCLUDED`、`RETRY_FRESH_SESSION_ON_ERROR`、`SKILL_POLICY`（驱动 `api/skills.py` 动态生成 `compatible_engines`）。
+   - **配置与权限表单元数据**：`EngineConfigField`（`label_key`、`show_native_value`、`settings_hidden`、`settings_hidden_values`、`chat_menu_visible`、`chat_menu_hidden_values`、`chat_menu_include_default`）与 `EngineConfigOption`（`label_key`、`native_label`）由后端随 `/api/engine/list` 下发并经 `services/project_scope.py::workspace_engine_catalog` 透出；前端 `engineMeta.ts`、`EngineAvatar.tsx`、`permissionLabels.ts`、`enginePermissions.ts`、`MessageResponseFooter.tsx`、`EngineSettingsPanel.tsx`、`ChatPage.tsx` 均按声明元数据驱动。
+
+3. **新引擎接入最小清单**：
+   - 后端：仅在 `engines/` 新增 1 个 `.py` 或 1 个目录包 + 对应行为测试；`engines/core/`、`services/`、`api/`、`main.py` 改动量为 **0**。
+   - 前端：仅按需补充品牌图标资产与多语言显示名称/简介，无需在组件或权限/额度/用量工具中增加引擎 ID 分支。
 
 > **禁动 base 规则：为接入单个 LLM 引擎，不得修改 `engines/core/` 下的基类
 > （`base.py` / `acp_base.py` 等共享协议实现）。引擎侧的服务端 quirk、恢复

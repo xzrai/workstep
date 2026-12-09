@@ -5,14 +5,14 @@
 """
 
 import importlib
+import importlib.util
 import logging
 import pkgutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from engines.provider_accounts import available_auth_methods
-from dataclasses import asdict
+from engines.core.provider_accounts import available_auth_methods
 
 import engines as _engines_pkg
 from engines.core.base import BaseLLMEngine
@@ -24,28 +24,67 @@ logger = logging.getLogger(__name__)
 
 # 选择列表的显示开关独立于注册；关闭的引擎仍可执行历史配置。
 
+def _collect_engine_classes(module, found: dict[str, type[AcpEngineBase]]) -> int:
+    """Collect ``BaseLLMEngine`` subclasses declaring ``ENGINE_ID`` from *module*."""
+    before = len(found)
+    for obj in vars(module).values():
+        if (
+            isinstance(obj, type)
+            and issubclass(obj, BaseLLMEngine)
+            and obj not in (BaseLLMEngine, AcpEngineBase)
+            and getattr(obj, "ENGINE_ID", None)
+        ):
+            found.setdefault(obj.ENGINE_ID, obj)
+    return len(found) - before
+
+
 def _discover_engine_classes() -> dict[str, type[AcpEngineBase]]:
     """扫描 ``engines/`` 一级模块，收集声明了 ``ENGINE_ID`` 的引擎类。"""
     found: dict[str, type[AcpEngineBase]] = {}
-    module_names = sorted(
-        module.name
-        for module in pkgutil.iter_modules(_engines_pkg.__path__)
-        if not module.name.startswith("_")
+    module_infos = sorted(
+        (
+            module_info
+            for module_info in pkgutil.iter_modules(_engines_pkg.__path__)
+            if not module_info.name.startswith("_") and module_info.name != "core"
+        ),
+        key=lambda item: item.name,
     )
-    for name in module_names:
+    for module_info in module_infos:
+        name = module_info.name
         try:
             module = importlib.import_module(f"engines.{name}")
         except Exception:
             logger.exception("Failed to import engine module engines.%s", name)
             continue
-        for obj in vars(module).values():
-            if (
-                isinstance(obj, type)
-                and issubclass(obj, BaseLLMEngine)
-                and obj not in (BaseLLMEngine, AcpEngineBase)
-                and getattr(obj, "ENGINE_ID", None)
-            ):
-                found.setdefault(obj.ENGINE_ID, obj)
+
+        if module_info.ispkg:
+            declared_submodules = getattr(module, "ENGINE_MODULES", None)
+            if declared_submodules:
+                for submod in declared_submodules:
+                    try:
+                        sub = importlib.import_module(f"engines.{name}.{submod}")
+                    except Exception:
+                        logger.exception(
+                            "Failed to import engine submodule engines.%s.%s",
+                            name,
+                            submod,
+                        )
+                        continue
+                    _collect_engine_classes(sub, found)
+            else:
+                added = _collect_engine_classes(module, found)
+                if added == 0 and importlib.util.find_spec(f"engines.{name}.engine") is not None:
+                    try:
+                        sub = importlib.import_module(f"engines.{name}.engine")
+                    except Exception:
+                        logger.exception(
+                            "Failed to import engine submodule engines.%s.engine",
+                            name,
+                        )
+                        continue
+                    _collect_engine_classes(sub, found)
+        else:
+            _collect_engine_classes(module, found)
     if __import__("os").environ.get("WORKSTEP_CUSTOM_WORKER") != "1":
         from engines.core.custom_proxy import discover_custom_engines
         for engine_id, cls in discover_custom_engines().items():
@@ -59,20 +98,23 @@ def _discover_engine_classes() -> dict[str, type[AcpEngineBase]]:
 # All engine classes indexed by ENGINE_ID (auto-discovered from engines/)
 _ALL_ENGINES: dict[str, type[AcpEngineBase]] = _discover_engine_classes()
 
-# 协调 Agent 默认引擎未配置/不可用时，按此优先级回退；新引擎自动追加到末尾。
-# CLI 引擎默认隐藏，但仍注册并可用于已有配置。
-_COORDINATOR_BASE_ORDER = [
-    "hermes",
-    "pydantic_ai",
-    "claude_agent_sdk",
-    "codex_sdk",
-    "qoder_sdk",
-]
-COORDINATOR_FALLBACK_ORDER = _COORDINATOR_BASE_ORDER + [
-    engine_id
-    for engine_id in _ALL_ENGINES
-    if engine_id not in _COORDINATOR_BASE_ORDER
-]
+
+def _coordinator_fallback_order(
+    engines: dict[str, type[AcpEngineBase]],
+) -> list[str]:
+    """Order engines by declared ``COORDINATOR_PRIORITY`` then engine ID."""
+    return [
+        engine_id
+        for engine_id, _cls in sorted(
+            engines.items(),
+            key=lambda item: (item[1].COORDINATOR_PRIORITY, item[0]),
+        )
+    ]
+
+
+# 协调 Agent 默认引擎未配置/不可用时，按各引擎声明的 COORDINATOR_PRIORITY 回退；
+# 新引擎自动按优先级排序进入，无需修改本文件。
+COORDINATOR_FALLBACK_ORDER = _coordinator_fallback_order(_ALL_ENGINES)
 
 # Public registry: backend name → resolved engine class
 ENGINE_REGISTRY: dict[str, type[AcpEngineBase]] = {}
@@ -110,10 +152,7 @@ def refresh_registry(*, invalidate_scan: bool = True):
             discovered = _discover_engine_classes()
             _ALL_ENGINES.clear()
             _ALL_ENGINES.update(discovered)
-            COORDINATOR_FALLBACK_ORDER[:] = _COORDINATOR_BASE_ORDER + [
-                engine_id for engine_id in _ALL_ENGINES
-                if engine_id not in _COORDINATOR_BASE_ORDER
-            ]
+            COORDINATOR_FALLBACK_ORDER[:] = _coordinator_fallback_order(_ALL_ENGINES)
         ENGINE_REGISTRY.clear()
         _apply_binary_overrides()
         _resolve_registry()
@@ -153,6 +192,17 @@ def _invalidated_scan_generation() -> int:
     _SCAN_GENERATION += 1
     _SCAN_CACHE = None
     return _SCAN_GENERATION
+
+
+def _resolve_engine_mode(cls: type[AcpEngineBase], instance: AcpEngineBase) -> str:
+    metadata = getattr(cls, "_metadata", {})
+    if metadata.get("custom"):
+        return metadata.get("mode", "cli")
+    if cls.ENGINE_MODE:
+        return cls.ENGINE_MODE
+    if issubclass(cls, AcpEngineBase) and instance._is_acp_native:
+        return "acp"
+    return "cli"
 
 
 def get_available_engines() -> list[dict]:
@@ -202,23 +252,7 @@ def get_available_engines() -> list[dict]:
             instance = None
             scan_complete = False
         if resolved and instance is not None:
-            if getattr(resolved, "_metadata", {}).get("custom"):
-                mode = resolved._metadata.get("mode", "cli")
-            elif issubclass(resolved, AcpEngineBase) and instance._is_acp_native:
-                mode = "acp"
-            elif backend == "pydantic_ai":
-                mode = "agent"
-            elif backend in {
-                "claude_agent_sdk",
-                "codex_sdk",
-                "cursor",
-                "deepseek_harness",
-                "qoder_sdk",
-                "tau",
-            }:
-                mode = "sdk"
-            else:
-                mode = "cli"
+            mode = _resolve_engine_mode(resolved, instance)
             caps = instance.capabilities
             provider_auth = available_auth_methods(resolved)
             result.append({
@@ -227,7 +261,12 @@ def get_available_engines() -> list[dict]:
                 "installed": True,
                 "configured": instance.is_configured(),
                 "verified": config_store.is_engine_verified(backend),
-                "built_in": backend == "pydantic_ai",
+                "built_in": bool(resolved.IS_BUILT_IN),
+                "icon": resolved.ENGINE_ICON,
+                "color": resolved.ENGINE_COLOR,
+                "display_order": resolved.DISPLAY_ORDER,
+                "usage_cache_input_included": bool(resolved.USAGE_CACHE_INPUT_INCLUDED),
+                "supports_goal_mode": caps.supports_goal_mode,
                 "version": versions.get(backend),
                 "mode": mode,
                 "config": _engine_config_payload(instance),
@@ -260,9 +299,9 @@ def get_available_engines() -> list[dict]:
                 "skill_policy": instance.skill_policy.value,
                 "supports_controlled_skills": instance.supports_controlled_skills,
                 "binary_path": (
-                    resolved.resolve_binary()
-                    if backend != "pydantic_ai"
-                    else None
+                    None
+                    if resolved.IS_BUILT_IN
+                    else resolved.resolve_binary()
                 ),
                 "configured_path": configured_path or None,
             })
@@ -273,7 +312,14 @@ def get_available_engines() -> list[dict]:
                 "installed": resolved is not None,
                 "configured": False,
                 "verified": False,
-                "built_in": backend == "pydantic_ai",
+                "built_in": bool(target and target.IS_BUILT_IN),
+                "icon": target.ENGINE_ICON if target else None,
+                "color": target.ENGINE_COLOR if target else None,
+                "display_order": target.DISPLAY_ORDER if target else None,
+                "usage_cache_input_included": (
+                    bool(target.USAGE_CACHE_INPUT_INCLUDED) if target else True
+                ),
+                "supports_goal_mode": bool(target and target.SUPPORTS_GOAL_MODE),
                 "version": None,
                 "mode": None,
                 "permission_modes": list(target.permission_modes()) if target else [],
@@ -310,7 +356,11 @@ def get_available_engines() -> list[dict]:
                 "supports_mcp": False,
                 "skill_policy": instance.skill_policy.value if instance is not None else "unsupported",
                 "supports_controlled_skills": bool(instance and instance.supports_controlled_skills),
-                "binary_path": target.resolve_binary() if target else None,
+                "binary_path": (
+                    None
+                    if not target or target.IS_BUILT_IN
+                    else target.resolve_binary()
+                ),
                 "configured_path": configured_path or None,
             })
     for entry in result:
@@ -337,9 +387,9 @@ def _engine_config_payload(instance: AcpEngineBase) -> dict | None:
     if not schema:
         return None
     return {
-        "fields": [asdict(field) for field in schema],
+        "fields": [field.to_dict() for field in schema],
         "step_fields": [
-            asdict(field) for field in cls.full_step_config_schema()
+            field.to_dict() for field in cls.full_step_config_schema()
         ],
         "values": instance.get_full_config_values(),
         "secrets": instance.get_config_secrets(),
@@ -369,3 +419,25 @@ def create_engine(backend: str) -> AcpEngineBase | None:
 def list_all_engines() -> dict[str, type[AcpEngineBase]]:
     """Return all engine classes (including uninstalled ones)."""
     return dict(_ALL_ENGINES)
+
+
+def get_engine_class(engine_id: str) -> type[AcpEngineBase] | None:
+    """Return a registered engine class by ID without instantiating it."""
+    return _ALL_ENGINES.get(engine_id)
+
+
+def engine_shutdown_steps() -> list[tuple[str, object]]:
+    """Collect per-engine shutdown hooks for engines that override ``shutdown_runtime``."""
+    steps: list[tuple[str, object]] = []
+    for engine_id, cls in list_all_engines().items():
+        if cls.shutdown_runtime.__func__ is BaseLLMEngine.shutdown_runtime.__func__:
+            continue
+        steps.append((f"engine:{engine_id}", cls.shutdown_runtime))
+    return steps
+
+
+async def shutdown_all_engines() -> None:
+    """Run every registered engine's ``shutdown_runtime`` hook with timeout isolation."""
+    from services.shutdown import run_shutdown
+
+    await run_shutdown(engine_shutdown_steps())

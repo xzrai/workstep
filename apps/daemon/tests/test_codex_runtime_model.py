@@ -2,7 +2,7 @@ import asyncio
 import json
 import time
 
-from engines.codex_runtime_model import runtime_model_event
+from engines.codex.runtime_model import runtime_model_event
 
 
 async def test_native_model_can_require_exact_turn_identity(tmp_path):
@@ -36,7 +36,7 @@ async def test_native_model_is_thread_scoped_new_turn_only_and_nonblocking(tmp_p
     # Missing or partial native records must not invent a configured model.
     file.write_text('partial')
     assert await runtime_model_event(sid, 0, str(tmp_path)) is None
-    import engines.codex_runtime_model as module
+    import engines.codex.runtime_model as module
     original = module._read_model
     def slow(*args):
         time.sleep(.12)
@@ -72,7 +72,7 @@ async def test_cli_parser_emits_native_model_for_the_current_thread(tmp_path):
 
 async def test_codex_cli_detects_rollout_and_item_compaction_without_blocking(tmp_path, monkeypatch):
     from engines.codex import CodexEngine
-    from engines.codex_runtime_model import rollout_size, runtime_compaction_event
+    from engines.codex.runtime_model import rollout_size, runtime_compaction_event
 
     engine = CodexEngine()
     item_event = engine._map_event({
@@ -106,7 +106,7 @@ async def test_codex_cli_detects_rollout_and_item_compaction_without_blocking(tm
     assert detected is not None and detected.type == "compacted"
 
     # Verify non-blocking execution via asyncio.to_thread.
-    import engines.codex_runtime_model as module
+    import engines.codex.runtime_model as module
     original = module._read_compaction
     def slow(*args, **kwargs):
         time.sleep(0.12)

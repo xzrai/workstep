@@ -365,10 +365,10 @@ async def test_pydantic_ai_run_agent_without_images_keeps_string_prompt(monkeypa
 
 
 def test_vision_capabilities_advertised_per_engine():
-    from engines.claude_agent_sdk import ClaudeAgentSDKEngine
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.sdk import ClaudeAgentSDKEngine
+    from engines.claude.cli import ClaudeCodeEngine
     from engines.codex import CodexEngine
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.pydantic_ai import PydanticAIEngine
 
     assert PydanticAIEngine().capabilities.supports_vision is True
@@ -387,7 +387,7 @@ async def test_claude_cli_sends_native_images_without_prompt_injection(monkeypat
     import time
     from types import SimpleNamespace
 
-    import engines.claude_code as adapter
+    import engines.claude.cli as adapter
     from engines.core.base import ProviderRuntimeConfig
 
     captured = {}

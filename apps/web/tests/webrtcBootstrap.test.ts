@@ -278,3 +278,83 @@ test('workspace entry waits for every stylesheet and releases failed or cancelle
   controller.abort()
   await assert.rejects(cancelled, { name: 'AbortError' })
 })
+
+test('resource worker pipelines batched pull credits for non-Range bundles while keeping Range streams unbatched', async () => {
+  let listener!: (event: unknown) => void
+  const pullCounts: number[] = []
+  const client = {
+    type: 'window',
+    url: 'https://gateway.test/p2p/device/chat',
+    postMessage(data: { path: string; range?: string; streaming?: boolean }, ports: MessagePort[]) {
+      const port = ports[0] as unknown as MessagePort & { on?: (ev: string, fn: (d: Record<string, unknown>) => void) => void }
+      port.on?.('message', (msg) => {
+        if (msg?.type === 'pull') pullCounts.push(Number(msg.count ?? 1))
+      })
+      let idx = 0
+      void serveDirectResource(ports[0], data, async () => new Response(new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (idx < 20) {
+            controller.enqueue(new Uint8Array([idx]))
+            idx += 1
+          } else {
+            controller.close()
+          }
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/javascript' } }))
+    },
+  }
+  const context = vm.createContext({
+    URL, Response, ReadableStream, Uint8Array, MessageChannel, setTimeout, clearTimeout,
+    caches: { open: async () => null },
+    self: { addEventListener(type: string, callback: typeof listener) { if (type === 'fetch') listener = callback }, clients: { get: async () => client } },
+  })
+  vm.runInContext(readFileSync(new URL('../src/webrtc/bootstrap/worker.js', import.meta.url), 'utf8'), context)
+
+  let response!: Promise<Response>
+  listener({
+    request: new Request('https://gateway.test/p2p/device/__host/assets/web-12345678.js'),
+    clientId: 'client',
+    respondWith(value: Promise<Response>) { response = value },
+  })
+  const result = await response
+  const bytes = new Uint8Array(await result.arrayBuffer())
+  assert.deepEqual([...bytes], Array.from({ length: 20 }, (_, i) => i))
+  assert.ok(pullCounts.length <= 6, `expected batched pull messages (<=6) for 20 chunks, got ${pullCounts.length}: ${JSON.stringify(pullCounts)}`)
+  assert.ok(pullCounts[0] >= 8, `expected initial pull window >= 8, got ${pullCounts[0]}`)
+
+  // Range media requests stay unbatched (window=1) to preserve tight seek/cancel backpressure.
+  pullCounts.length = 0
+  let rangeRes!: Promise<Response>
+  listener({
+    request: new Request('https://gateway.test/p2p/device/__host/api/fs/file?path=clip.mp4', { headers: { Range: 'bytes=0-19' } }),
+    clientId: 'client',
+    respondWith(value: Promise<Response>) { rangeRes = value },
+  })
+  const rangeBytes = new Uint8Array(await (await rangeRes).arrayBuffer())
+  assert.equal(rangeBytes.byteLength, 20)
+  assert.ok(pullCounts.every(c => c === 1), `expected Range pulls to remain unbatched (1), got ${JSON.stringify(pullCounts)}`)
+})
+
+test('collectWorkspaceHeadLinks preserves stylesheets, icons, and modulepreloads plus entry script preload without duplicates', async () => {
+  const { installDomEnvironment } = await import('./helpers/domEnv')
+  const { window } = installDomEnvironment()
+  try {
+    const doc = new window.DOMParser().parseFromString(`<!doctype html><html><head>
+      <link rel="icon" href="/favicon.svg" />
+      <link rel="modulepreload" href="/assets/rolldown-runtime-12345678.js" />
+      <link rel="modulepreload" href="/assets/web-abcdef12.js" />
+      <link rel="stylesheet" href="/assets/web-11223344.css" media="screen" />
+    </head></html>`, 'text/html')
+    const { collectWorkspaceHeadLinks } = await import('../src/webrtc/bootstrap/workspaceStyles')
+    const links = collectWorkspaceHeadLinks(doc, '/assets/index-99887766.js')
+    assert.deepEqual(links, [
+      { rel: 'icon', href: '/favicon.svg', media: '' },
+      { rel: 'modulepreload', href: '/assets/rolldown-runtime-12345678.js', media: '' },
+      { rel: 'modulepreload', href: '/assets/web-abcdef12.js', media: '' },
+      { rel: 'stylesheet', href: '/assets/web-11223344.css', media: 'screen' },
+      { rel: 'modulepreload', href: '/assets/index-99887766.js', media: '' },
+    ])
+  } finally {
+    await window.happyDOM.close()
+  }
+})

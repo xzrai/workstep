@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from engines.core.session_pool import ManagedConnection, get_session_pool, close_session_pools
-from engines.codex_sdk_clients import CodexClientPool
+from engines.codex.sdk_clients import CodexClientPool
 
 
 def test_codex_idle_default_is_ten_minutes():

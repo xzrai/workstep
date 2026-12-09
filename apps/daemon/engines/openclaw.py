@@ -14,7 +14,7 @@ from engines.core.image_input import render_image_prompt
 from engines.core.acp_base import AcpEngineBase
 from engines.core.permissions import EnginePermissionPolicy
 from engines.core.schema import EngineImage
-from engines.provider_accounts import ProviderAuth, account_directory, list_openai_account_models
+from engines.core.provider_accounts import ProviderAuth, account_directory, list_openai_account_models
 from engines.core.events import (
     InternalEvent,
     normalize_token_usage,
@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 class OpenClawEngine(AcpEngineBase):
     ENGINE_ID = "openclaw"
+    ENGINE_ICON = "openclaw"
+    ENGINE_COLOR = "#7c3aed"
     PROVIDER_AUTH = (ProviderAuth("openclaw-openai-key", "OpenClaw · OpenAI API Key", "key"),)
     PERMISSION_POLICY = EnginePermissionPolicy(overrides={})
     SKILL_POLICY = EngineSkillPolicy.OPENCLAW_CONFIG

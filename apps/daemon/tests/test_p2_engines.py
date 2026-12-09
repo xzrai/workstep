@@ -8,11 +8,11 @@ from types import SimpleNamespace
 import pytest
 from engines.codex import CodexEngine
 from engines.hermes import HermesEngine
-from engines.claude_agent_sdk import ClaudeAgentSDKEngine
-from engines.qoder_sdk import QoderSDKEngine
-from engines.codex_sdk import CodexSDKEngine, _public_transport_error
-from engines.codex_visualize import convert_visualize_markers
-from engines.claude_code import ClaudeCodeEngine
+from engines.claude.sdk import ClaudeAgentSDKEngine
+from engines.qoder.engine import QoderSDKEngine
+from engines.codex.sdk import CodexSDKEngine, _public_transport_error
+from engines.codex.visualize import convert_visualize_markers
+from engines.claude.cli import ClaudeCodeEngine
 from engines.cursor_sdk import CursorSdkEngine
 from engines.opencode import OpencodeEngine
 from engines.pydantic_ai import PydanticAIEngine
@@ -56,7 +56,7 @@ async def test_sdk_permission_mode_changes_active_client_immediately(
 
 def test_codex_resolve_binary():
     from engines.codex import CodexEngine as DirectCodex
-    from engines.claude_code import ClaudeCodeEngine as DirectClaude
+    from engines.claude.cli import ClaudeCodeEngine as DirectClaude
     DirectCodex._binary_override = getattr(DirectCodex, '_binary_override', None)
     binary = DirectCodex.resolve_binary()
     assert binary is None or isinstance(binary, str)
@@ -197,7 +197,7 @@ def test_codex_map_agent_message_text_field():
 
 
 def test_codex_cli_event_mapping_has_one_owner():
-    from engines.codex_cli_events import CodexCLIEventMapper
+    from engines.codex.cli_events import CodexCLIEventMapper
 
     assert isinstance(CodexEngine(), CodexCLIEventMapper)
     assert "_map_event" not in CodexEngine.__dict__
@@ -499,7 +499,7 @@ async def test_codex_denial_round_trip_escalates_sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
     monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
     monkeypatch.setattr(
-        "engines.codex.config_store.get_codex_config",
+        "engines.codex.cli.config_store.get_codex_config",
         lambda: {
             "sandbox_mode": "read-only",
             "model_reasoning_effort": "",
@@ -597,7 +597,7 @@ async def test_codex_denial_reject_injects_decision_without_escalation(tmp_path,
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
     monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
     monkeypatch.setattr(
-        "engines.codex.config_store.get_codex_config",
+        "engines.codex.cli.config_store.get_codex_config",
         lambda: {
             "sandbox_mode": "read-only",
             "model_reasoning_effort": "",
@@ -695,7 +695,7 @@ async def test_codex_denial_reject_for_session_auto_denies(tmp_path, monkeypatch
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
     monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
     monkeypatch.setattr(
-        "engines.codex.config_store.get_codex_config",
+        "engines.codex.cli.config_store.get_codex_config",
         lambda: {
             "sandbox_mode": "read-only",
             "model_reasoning_effort": "",
@@ -740,7 +740,7 @@ async def test_codex_denial_reject_for_session_auto_denies(tmp_path, monkeypatch
 
 
 def test_claude_code_event_mapping_has_one_owner():
-    from engines.claude_code_events import ClaudeCodeEventMapper
+    from engines.claude.cli_events import ClaudeCodeEventMapper
 
     assert isinstance(ClaudeCodeEngine(), ClaudeCodeEventMapper)
     assert "_map_events_content" not in ClaudeCodeEngine.__dict__
@@ -1051,7 +1051,7 @@ async def test_claude_code_denial_round_trip(monkeypatch):
         ClaudeCodeEngine, "resolve_binary", staticmethod(lambda: "/fake/claude")
     )
     monkeypatch.setattr(
-        "engines.claude_code.config_store.get_claude_permission_mode",
+        "engines.claude.cli.config_store.get_claude_permission_mode",
         lambda: "default",
     )
 
@@ -1162,12 +1162,12 @@ async def test_claude_code_allow_always_auto_approves_same_command(monkeypatch):
         ClaudeCodeEngine, "resolve_binary", staticmethod(lambda: "/fake/claude")
     )
     monkeypatch.setattr(
-        "engines.claude_code.config_store.get_claude_permission_mode",
+        "engines.claude.cli.config_store.get_claude_permission_mode",
         lambda: "default",
     )
 
     persisted_rules = []
-    import engines.claude_code as claude_code_module
+    import engines.claude.cli as claude_code_module
 
     monkeypatch.setattr(
         claude_code_module,
@@ -1220,7 +1220,7 @@ def test_claude_code_append_permission_rule_merges_settings(tmp_path):
     """「允许所有」写入项目 .claude/settings.local.json，保留既有配置并去重。"""
     import json as _json
 
-    from engines.claude_code import _append_claude_permission_rule
+    from engines.claude.cli import _append_claude_permission_rule
 
     settings = tmp_path / ".claude" / "settings.local.json"
     settings.parent.mkdir()
@@ -1309,7 +1309,7 @@ async def test_claude_code_reject_for_session_auto_denies_same_command(monkeypat
         ClaudeCodeEngine, "resolve_binary", staticmethod(lambda: "/fake/claude")
     )
     monkeypatch.setattr(
-        "engines.claude_code.config_store.get_claude_permission_mode",
+        "engines.claude.cli.config_store.get_claude_permission_mode",
         lambda: "default",
     )
 
@@ -1569,7 +1569,7 @@ async def test_claude_spawn_passes_compaction_override_only_to_child(monkeypatch
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
     monkeypatch.setattr(ClaudeCodeEngine, "resolve_binary", staticmethod(lambda: "/fake/claude"))
     monkeypatch.setattr(
-        "engines.claude_code.config_store.get_claude_permission_mode",
+        "engines.claude.cli.config_store.get_claude_permission_mode",
         lambda: "default",
     )
 
@@ -1601,7 +1601,7 @@ async def test_claude_spawn_injects_custom_settings_env_and_flags(monkeypatch, t
         ClaudeCodeEngine, "resolve_binary", staticmethod(lambda: "/fake/claude")
     )
     monkeypatch.setattr(
-        "engines.claude_code.config_store.get_claude_permission_mode",
+        "engines.claude.cli.config_store.get_claude_permission_mode",
         lambda: "default",
     )
     custom = _json.dumps({
@@ -1613,7 +1613,7 @@ async def test_claude_spawn_injects_custom_settings_env_and_flags(monkeypatch, t
         "model": "sonnet",
     })
     monkeypatch.setattr(
-        "engines.claude_code.config_store.get_claude_code_config",
+        "engines.claude.cli.config_store.get_claude_code_config",
         lambda: {"model_map": "", "custom_settings": custom},
     )
 
@@ -1663,7 +1663,7 @@ async def test_codex_spawn_injects_custom_config_and_skips_managed_keys(tmp_path
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
     monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
     monkeypatch.setattr(
-        "engines.codex.config_store.get_codex_config",
+        "engines.codex.cli.config_store.get_codex_config",
         lambda: {
             "sandbox_mode": "workspace-write",
             "model_reasoning_effort": "high",
@@ -1759,7 +1759,7 @@ async def test_codex_spawn_applies_configured_sandbox_effort_policy(tmp_path, mo
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
     monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
     monkeypatch.setattr(
-        "engines.codex.config_store.get_codex_config",
+        "engines.codex.cli.config_store.get_codex_config",
         lambda: {
             "sandbox_mode": "danger-full-access",
             "model_reasoning_effort": "high",
@@ -2222,7 +2222,7 @@ def test_claude_agent_sdk_engine_id():
 
 
 def test_claude_agent_sdk_message_mapping_has_one_owner():
-    from engines.claude_agent_sdk_events import ClaudeAgentSDKEventMapper
+    from engines.claude.sdk_events import ClaudeAgentSDKEventMapper
 
     assert isinstance(ClaudeAgentSDKEngine(), ClaudeAgentSDKEventMapper)
     assert "_map_message_content" not in ClaudeAgentSDKEngine.__dict__
@@ -2478,7 +2478,7 @@ async def test_claude_agent_sdk_spawn_prefers_live_context_usage(monkeypatch):
         ClaudeAgentSDKEngine, "resolve_binary", staticmethod(lambda: "/fake/claude")
     )
     monkeypatch.setattr(
-        "engines.claude_agent_sdk.config_store.get_claude_agent_sdk_config",
+        "engines.claude.sdk.config_store.get_claude_agent_sdk_config",
         lambda: {
             "permission_mode": "acceptEdits",
             "max_turns": "",
@@ -2803,7 +2803,7 @@ async def test_claude_agent_sdk_spawn_uses_modern_query_api(monkeypatch):
         ClaudeAgentSDKEngine, "resolve_binary", staticmethod(lambda: "/fake/claude")
     )
     monkeypatch.setattr(
-        "engines.claude_agent_sdk.config_store.get_claude_agent_sdk_config",
+        "engines.claude.sdk.config_store.get_claude_agent_sdk_config",
         lambda: {
             "permission_mode": "acceptEdits",
             "max_turns": "25",
@@ -2881,7 +2881,7 @@ async def test_claude_agent_sdk_spawn_injects_custom_settings_env_and_options(mo
         "model": "sonnet",
     })
     monkeypatch.setattr(
-        "engines.claude_agent_sdk.config_store.get_claude_agent_sdk_config",
+        "engines.claude.sdk.config_store.get_claude_agent_sdk_config",
         lambda: {
             "permission_mode": "acceptEdits",
             "max_turns": "",
@@ -2954,7 +2954,7 @@ async def test_claude_agent_sdk_can_use_tool_permission_round_trip(monkeypatch):
         ClaudeAgentSDKEngine, "resolve_binary", staticmethod(lambda: "/fake/claude")
     )
     monkeypatch.setattr(
-        "engines.claude_agent_sdk.config_store.get_claude_agent_sdk_config",
+        "engines.claude.sdk.config_store.get_claude_agent_sdk_config",
         lambda: {
             "permission_mode": "acceptEdits",
             "max_turns": "",
@@ -3122,7 +3122,7 @@ def test_codex_sdk_maps_compacted_notification():
 
 
 def test_codex_sdk_notification_mapping_has_one_owner():
-    from engines.codex_sdk_events import CodexSDKNotificationMapper
+    from engines.codex.sdk_events import CodexSDKNotificationMapper
 
     engine = CodexSDKEngine()
     assert isinstance(engine, CodexSDKNotificationMapper)
@@ -3336,7 +3336,7 @@ def test_codex_sdk_all_registered_notifications_are_not_dropped():
 
 def test_codex_raw_event_normalizes_category_and_metadata():
     """统一协议诊断事件保留原生方法、分类与常用关联字段。"""
-    from engines.codex_events import codex_raw_event
+    from engines.codex.events import codex_raw_event
 
     event = codex_raw_event(
         "thread/status/changed",
@@ -3718,7 +3718,7 @@ def test_codex_visualize_bare_marker_inside_sentence_is_untouched():
 
 def test_codex_visualize_bare_marker_converts_across_stream_chunks():
     """流式分片里的裸标记也要缓冲并在结尾转成链接。"""
-    from engines.codex_visualize import CodexVisualizeStream
+    from engines.codex.visualize import CodexVisualizeStream
 
     path = "/tmp/stage.html"
     bare = f'visualize{{"path":"{path}","mode":"wide"}}'
@@ -4286,7 +4286,7 @@ async def test_codex_sdk_spawn_injects_custom_config_and_skips_managed_keys(tmp_
 
     monkeypatch.setattr(codex_module, "AsyncCodex", FakeClient)
     monkeypatch.setattr(
-        "engines.codex_sdk.config_store.get_codex_sdk_config",
+        "engines.codex.sdk.config_store.get_codex_sdk_config",
         lambda: {
             "model_reasoning_effort": effort if source == "engine_default" else "medium",
             "approval_mode": "",
@@ -4356,7 +4356,7 @@ async def test_codex_sdk_spawn_omits_approval_mode_when_unset(tmp_path, monkeypa
 
     monkeypatch.setattr(codex_module, "AsyncCodex", FakeClient)
     monkeypatch.setattr(
-        "engines.codex_sdk.config_store.get_codex_sdk_config",
+        "engines.codex.sdk.config_store.get_codex_sdk_config",
         lambda: {
             "model_reasoning_effort": "",
             "approval_mode": "",
@@ -4417,7 +4417,7 @@ async def test_codex_sdk_spawn_passes_configured_approval_mode(tmp_path, monkeyp
 
     monkeypatch.setattr(codex_module, "AsyncCodex", FakeClient)
     monkeypatch.setattr(
-        "engines.codex_sdk.config_store.get_codex_sdk_config",
+        "engines.codex.sdk.config_store.get_codex_sdk_config",
         lambda: {
             "model_reasoning_effort": "high",
             "approval_mode": "deny_all",
@@ -4483,7 +4483,7 @@ async def test_codex_sdk_spawn_registers_approval_handler(tmp_path, monkeypatch)
 
     monkeypatch.setattr(codex_module, "AsyncCodex", FakeClient)
     monkeypatch.setattr(
-        "engines.codex_sdk.config_store.get_codex_sdk_config",
+        "engines.codex.sdk.config_store.get_codex_sdk_config",
         lambda: {
             "model_reasoning_effort": "",
             "approval_mode": "deny_all",
@@ -4677,7 +4677,7 @@ def test_step_config_schema_excludes_step_hidden_fields(engine_cls):
 async def test_claude_permission_mode_save_requires_confirmation(monkeypatch):
     saved = []
     monkeypatch.setattr(
-        "engines.claude_code.config_store.set_claude_permission_mode",
+        "engines.claude.cli.config_store.set_claude_permission_mode",
         lambda mode: saved.append(mode),
     )
     engine = ClaudeCodeEngine()
@@ -4795,7 +4795,7 @@ def test_qoder_sdk_engine_id():
 
 
 def test_qoder_sdk_message_mapping_has_one_owner():
-    from engines.qoder_sdk_events import QoderSDKEventMapper
+    from engines.qoder.events import QoderSDKEventMapper
 
     assert isinstance(QoderSDKEngine(), QoderSDKEventMapper)
     assert "_map_message_content" not in QoderSDKEngine.__dict__
@@ -4830,13 +4830,13 @@ def test_qoder_sdk_not_installed_without_sdk(monkeypatch):
 
 def test_qoder_sdk_configured_with_stored_or_environment_token(monkeypatch):
     monkeypatch.setattr(
-        "engines.qoder_sdk.config_store.get_qoder_sdk_config",
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
         lambda: {"personal_access_token": "stored-token"},
     )
     assert QoderSDKEngine.is_configured() is True
 
     monkeypatch.setattr(
-        "engines.qoder_sdk.config_store.get_qoder_sdk_config",
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
         lambda: {"personal_access_token": ""},
     )
     monkeypatch.setenv("QODER_PERSONAL_ACCESS_TOKEN", "env-token")
@@ -4845,7 +4845,7 @@ def test_qoder_sdk_configured_with_stored_or_environment_token(monkeypatch):
 
 def test_qoder_sdk_requires_local_login_without_token(monkeypatch):
     monkeypatch.setattr(
-        "engines.qoder_sdk.config_store.get_qoder_sdk_config",
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
         lambda: {"personal_access_token": ""},
     )
     monkeypatch.delenv("QODER_PERSONAL_ACCESS_TOKEN", raising=False)
@@ -4858,7 +4858,7 @@ def test_qoder_sdk_requires_local_login_without_token(monkeypatch):
         returncode = 0
         stdout = "Version: 1.1.11\nAccount: Not logged in\n"
 
-    monkeypatch.setattr("engines.qoder_sdk.subprocess.run", lambda *a, **k: Status())
+    monkeypatch.setattr("engines.qoder.engine.subprocess.run", lambda *a, **k: Status())
 
     assert QoderSDKEngine.is_configured() is False
 
@@ -5049,7 +5049,7 @@ async def test_qoder_sdk_spawn_uses_message_dicts_and_resume(monkeypatch):
         QoderSDKEngine, "resolve_binary", staticmethod(lambda: "/fake/qodercli")
     )
     monkeypatch.setattr(
-        "engines.qoder_sdk.config_store.get_qoder_sdk_config",
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
         lambda: {
             "personal_access_token": "test-token",
             "model": "auto",
@@ -5134,7 +5134,7 @@ async def test_qoder_sdk_can_use_tool_permission_round_trip(monkeypatch, interac
         QoderSDKEngine, "resolve_binary", staticmethod(lambda: "/fake/qodercli")
     )
     monkeypatch.setattr(
-        "engines.qoder_sdk.config_store.get_qoder_sdk_config",
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
         lambda: {
             "personal_access_token": "test-token",
             "model": "auto",
@@ -5777,7 +5777,7 @@ def test_config_overrides_can_clear_a_saved_value_for_a_draft_test():
 
 def test_claude_sandbox_env_only_for_bypass_permissions():
     """只有 bypassPermissions 才注入 IS_SANDBOX（容器 root 下的必需声明）。"""
-    from engines._config.claude import claude_sandbox_env
+    from engines.claude.config import claude_sandbox_env
 
     assert claude_sandbox_env("bypassPermissions") == {"IS_SANDBOX": "1"}
     for mode in ("acceptEdits", "default", "plan", "manual", "", None):
@@ -5786,7 +5786,7 @@ def test_claude_sandbox_env_only_for_bypass_permissions():
 
 def test_claude_engines_inject_sandbox_env_for_bypass_permissions():
     """CLI 与 SDK 引擎都必须把 IS_SANDBOX 合并进子进程环境。"""
-    from engines._config.claude import claude_sandbox_env
+    from engines.claude.config import claude_sandbox_env
 
     cli_env = {"ANTHROPIC_BASE_URL": "http://x", **claude_sandbox_env("bypassPermissions")}
     assert cli_env["IS_SANDBOX"] == "1"

@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from engines.codex_compaction import compact_codex_thread
+from engines.codex.compaction import compact_codex_thread
 from engines.codex import CodexEngine
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.openclaw import OpenClawEngine
 from engines.core.events import compacted_event
 from engines.core.acp_base import AcpEngineBase
@@ -307,8 +307,8 @@ async def test_codex_cli_compact_uses_native_sdk_without_starting_exec(tmp_path,
         raise AssertionError("codex exec must not receive /compact")
 
     monkeypatch.setattr(openai_codex, "AsyncCodex", Client)
-    monkeypatch.setattr("engines.codex.CodexEngine.resolve_binary", lambda self: "/fake/codex")
-    monkeypatch.setattr("engines.codex.asyncio.create_subprocess_exec", unexpected_exec)
+    monkeypatch.setattr("engines.codex.cli.CodexEngine.resolve_binary", lambda self: "/fake/codex")
+    monkeypatch.setattr("engines.codex.cli.asyncio.create_subprocess_exec", unexpected_exec)
 
     events = [event async for event in CodexEngine().spawn(
         prompt="/compact", cwd=str(tmp_path), session_id="thread-1",

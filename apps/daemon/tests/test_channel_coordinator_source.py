@@ -25,7 +25,7 @@ class SourceEngine(AcpEngineBase):
     calls = []
     async def _prepare_prompt_input(self, kwargs, system_prompt, *, each_turn=False):
         if self.SYSTEM_PROMPT_MODE == 'developer':
-            from engines.codex_sdk import CodexSDKEngine
+            from engines.codex.sdk import CodexSDKEngine
             return await CodexSDKEngine()._prepare_prompt_input(kwargs, system_prompt, each_turn=each_turn)
         return await super()._prepare_prompt_input(kwargs, system_prompt, each_turn=each_turn)
     @staticmethod

@@ -227,7 +227,7 @@ async def test_main_chat_injects_pending_reflections_and_only_changed_rules(runt
     import threading
     import main
     from httpx import ASGITransport, AsyncClient
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.events import InternalEvent
     from tests.test_chat_session import _wait_turn
 
@@ -1048,7 +1048,7 @@ async def test_bound_channel_injects_only_changed_digital_person_context(runtime
     import main
     from httpx import ASGITransport, AsyncClient
     from agent_assistants.channel_chat import ChannelChatModule
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.events import InternalEvent
     from services.channels.bots import BotManager, IncomingMessage
     from services.channels.responder import ChatSessionResponder

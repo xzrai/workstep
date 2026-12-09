@@ -46,9 +46,9 @@ def test_builtin_skill_example_is_compatible_with_executor_and_canvas():
 async def test_execution_skill_is_enabled_and_engine_supplies_invocation(tmp_path, monkeypatch, engine_name, prefix):
     import services.skill_center as module
     from engines.codex import CodexEngine
-    from engines.codex_sdk import CodexSDKEngine
-    from engines.claude_code import ClaudeCodeEngine
-    from engines.claude_agent_sdk import ClaudeAgentSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
+    from engines.claude.cli import ClaudeCodeEngine
+    from engines.claude.sdk import ClaudeAgentSDKEngine
     from engines.core.base import BaseLLMEngine
 
     center = module.SkillCenter(source_roots={'builtin': module.BUILTIN_SKILLS_DIR})

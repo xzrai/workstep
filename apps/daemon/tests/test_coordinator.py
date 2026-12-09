@@ -2742,7 +2742,7 @@ async def test_coordinator_pushes_reply_before_engine_turn_finishes(
 @pytest.mark.anyio
 async def test_wecom_group_coordinator_streams_sdk_text_before_turn_finishes(api_context, monkeypatch):
     from unittest.mock import AsyncMock
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.registry import ENGINE_REGISTRY
     from services.channels.base import IncomingMessage
     from services.channels.bots import BotManager
@@ -4441,7 +4441,7 @@ async def test_coordinator_actual_input_and_persisted_view(api_context, monkeypa
                 assert release.wait(3)
             return original_update(*args, **kwargs)
         monkeypatch.setattr(Message, "update", staticmethod(slow_prompt_update))
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     class SDKResumeEngine(CoordinatorFakeEngine, CodexSDKEngine):
         """Keep the SDK's real instruction preparation on resumed sessions."""

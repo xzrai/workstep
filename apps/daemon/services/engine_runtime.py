@@ -26,12 +26,11 @@ from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging.version import InvalidVersion, Version
 
-from engines.core.packages import RuntimePackage
+from engines.core.packages import NativeRuntimeHandler, RuntimePackage
 from engines.core.base import _has_pip, install_python_package, install_with_command
 from engines.core.registry import list_all_engines
 from services.config import CONFIG_DIR, config_store
 from services.engine_packages import managed_package_version
-from services import antigravity_runtime
 from services.resource_download import ResourceDownload
 from engines.core.process_cleanup import finish_cleanup
 
@@ -61,29 +60,50 @@ class EngineRuntimeManager:
             raise ValueError("The engine version is managed by external installation or project dependency management")
         return engine.RUNTIME_PACKAGE
 
+    def _engine_for_package(self, spec: RuntimePackage) -> tuple[str, type] | None:
+        for engine_id, cls in list_all_engines().items():
+            pkg = cls.RUNTIME_PACKAGE
+            if pkg is not None and pkg.name == spec.name and pkg.kind == spec.kind:
+                return engine_id, cls
+        return None
+
+    def _native_handler(self, spec: RuntimePackage) -> tuple[str, NativeRuntimeHandler]:
+        found = self._engine_for_package(spec)
+        if found is None:
+            raise ValueError("Unknown native runtime")
+        engine_id, cls = found
+        handler = cls.native_runtime_handler()
+        if handler is None:
+            raise ValueError("Unknown native runtime")
+        return engine_id, handler
+
     def installed_version(self, spec: RuntimePackage) -> str | None:
         if spec.kind == "native":
-            return antigravity_runtime.binary_version(antigravity_runtime.managed_binary())
+            _, handler = self._native_handler(spec)
+            return handler.installed_version()
         if spec.kind == "pypi":
             try:
                 return managed_package_version(spec.name)
             except importlib.metadata.PackageNotFoundError:
                 # Builtin adapters may adopt an existing user-installed SDK in place.
-                cls = next((c for c in list_all_engines().values() if c.RUNTIME_PACKAGE == spec), None)
+                found = self._engine_for_package(spec)
+                cls = found[1] if found else None
                 return cls.get_version() if cls else None
-        cls = next(c for c in list_all_engines().values() if c.RUNTIME_PACKAGE == spec)
+        found = self._engine_for_package(spec)
+        if found is None:
+            return None
+        cls = found[1]
         raw = cls.get_version() or ""
         match = re.search(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", raw)
         return match.group() if match else None
 
     async def releases(self, spec: RuntimePackage) -> tuple[list[dict], str | None]:
         if spec.kind == "native":
-            if spec.name != "antigravity-cli":
-                raise ValueError("Unknown native runtime")
-            latest = await antigravity_runtime.latest_release(transport=self.transport)
-            record = await asyncio.to_thread(self._read, "antigravity")
+            engine_id, handler = self._native_handler(spec)
+            latest = await handler.latest_release(transport=self.transport)
+            record = await asyncio.to_thread(self._read, engine_id)
             saved = record.get("native_releases", {})
-            entries = {version: antigravity_runtime.validate_release(entry)
+            entries = {version: handler.validate_release(entry)
                        for version, entry in saved.items() if entry.get("platform") == latest["platform"]}
             entries[latest["version"]] = latest
             return sorted((entry for entry in entries.values() if Version(entry["version"]) >= Version(spec.minimum)),
@@ -277,10 +297,33 @@ class EngineRuntimeManager:
             self._busy = False
             raise
 
-    async def _download(self, entry: dict, destination: Path, state: dict):
-        if entry.get("sha512"):
-            antigravity_runtime.validate_release(entry)
-            cache = ResourceDownload(self.directory, "antigravity")
+    async def _download(
+        self,
+        entry: dict,
+        destination: Path,
+        state: dict,
+        *,
+        native_handler: NativeRuntimeHandler | None = None,
+    ):
+        if native_handler is not None or entry.get("sha512"):
+            handler = native_handler
+            if handler is None:
+                last_error: Exception | None = None
+                for cls in list_all_engines().values():
+                    candidate = cls.native_runtime_handler()
+                    if candidate is None:
+                        continue
+                    try:
+                        candidate.validate_release(entry)
+                        handler = candidate
+                        break
+                    except ValueError as exc:
+                        last_error = exc
+                if handler is None:
+                    raise last_error or ValueError("Unknown native runtime")
+            else:
+                handler.validate_release(entry)
+            cache = ResourceDownload(self.directory, handler.cache_key)
             state.update(stage="downloading", total_bytes=entry["size_bytes"])
             async with httpx.AsyncClient(transport=self.transport, timeout=60) as client:
                 await cache.fetch(client, entry["url"], destination, entry["size_bytes"], entry["sha512"], state, kind="sha512")
@@ -392,11 +435,12 @@ class EngineRuntimeManager:
                 if spec.kind == "native":
                     record.setdefault("native_releases", {})[entry["version"]] = entry
                     await asyncio.to_thread(self._save, engine_id, record)
+                native_handler = self._native_handler(spec)[1] if spec.kind == "native" else None
                 async with _temporary_directory(prefix="workstep-engine-") as directory:
                     destination = directory / entry["filename"]
                     if destination.parent != directory:
                         raise ValueError("Invalid installer file name")
-                    await self._download(entry, destination, state)
+                    await self._download(entry, destination, state, native_handler=native_handler)
                     state["stage"] = "installing"
                     await asyncio.to_thread(self._save, engine_id, record)
                     if spec.kind == "pypi":
@@ -404,7 +448,7 @@ class EngineRuntimeManager:
                     elif spec.kind == "npm":
                         result = await install_with_command(["npm", "install", "-g", str(destination)], display=spec.name)
                     else:
-                        await finish_cleanup(asyncio.to_thread(antigravity_runtime.install_archive, destination, state["target_version"]))
+                        await finish_cleanup(asyncio.to_thread(native_handler.install_archive, destination, state["target_version"]))
                         result = None
                     if result is not None and not result.success:
                         raise ValueError(result.message)

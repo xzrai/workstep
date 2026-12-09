@@ -13,10 +13,10 @@ import pytest
 
 from engines.core.acp_base import AcpEngineBase
 from engines.core.base import BaseLLMEngine
-from engines.claude_agent_sdk import ClaudeAgentSDKEngine
+from engines.claude.sdk import ClaudeAgentSDKEngine
 from engines.codex import CodexEngine
-from engines.codex_sdk import CodexSDKEngine
-from engines.qoder_sdk import QoderSDKEngine
+from engines.codex.sdk import CodexSDKEngine
+from engines.qoder.engine import QoderSDKEngine
 from engines.core.events import InternalEvent
 from engines.core.registry import _ALL_ENGINES
 
@@ -87,7 +87,7 @@ async def test_codex_cli_preserves_explicit_phase_and_unmarked_answers(tmp_path,
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
-    monkeypatch.setattr("engines.codex.config_store.get_codex_config", _codex_config)
+    monkeypatch.setattr("engines.codex.cli.config_store.get_codex_config", _codex_config)
     events = [event async for event in CodexEngine().spawn(prompt="检查", cwd=str(tmp_path))]
     assert [(event.data.get("phase"), event.data.get("source_item_id"), event.data["content"]["text"])
             for event in events if event.type == "agent_message_chunk"] == [
@@ -131,7 +131,7 @@ async def test_codex_cli_marks_intermediate_unphased_messages_as_commentary(tmp_
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
     monkeypatch.setattr(CodexEngine, "resolve_binary", staticmethod(lambda: "/fake/codex"))
-    monkeypatch.setattr("engines.codex.config_store.get_codex_config", _codex_config)
+    monkeypatch.setattr("engines.codex.cli.config_store.get_codex_config", _codex_config)
 
     events = [event async for event in CodexEngine().spawn(prompt="检查", cwd=str(tmp_path))]
 
@@ -174,7 +174,7 @@ async def test_codex_spawn_restarts_with_resume_on_live_message(tmp_path, monkey
         staticmethod(lambda: "/fake/codex"),
     )
     monkeypatch.setattr(
-        "engines.codex.config_store.get_codex_config",
+        "engines.codex.cli.config_store.get_codex_config",
         lambda: _codex_config(),
     )
 
@@ -269,7 +269,7 @@ async def _collect_codex_args(monkeypatch, tmp_path, config_overrides, model=Non
         staticmethod(lambda: "/fake/codex"),
     )
     monkeypatch.setattr(
-        "engines.codex.config_store.get_codex_config",
+        "engines.codex.cli.config_store.get_codex_config",
         lambda: _codex_config(),
     )
 
@@ -413,7 +413,7 @@ def _patch_claude_sdk(monkeypatch):
         staticmethod(lambda: "/fake/claude"),
     )
     monkeypatch.setattr(
-        "engines.claude_agent_sdk.config_store.get_claude_agent_sdk_config",
+        "engines.claude.sdk.config_store.get_claude_agent_sdk_config",
         lambda: {
             "permission_mode": "acceptEdits",
             "max_turns": "",
@@ -439,7 +439,7 @@ def _patch_qoder_sdk(monkeypatch):
     )
     monkeypatch.setattr(QoderSDKEngine, "is_configured", lambda self: True)
     monkeypatch.setattr(
-        "engines.qoder_sdk.config_store.get_qoder_sdk_config",
+        "engines.qoder.engine.config_store.get_qoder_sdk_config",
         lambda: {
             "personal_access_token": "token",
             "permission_mode": "default",
@@ -742,7 +742,7 @@ def _patch_codex_sdk(monkeypatch):
     )
     monkeypatch.setitem(sys.modules, "openai_codex", sdk)
     monkeypatch.setattr(
-        "engines.codex_sdk.config_store.get_codex_sdk_config",
+        "engines.codex.sdk.config_store.get_codex_sdk_config",
         lambda: {
             "model_reasoning_effort": "",
             "approval_mode": "",
@@ -916,7 +916,7 @@ async def test_codex_sdk_acks_live_message_before_response_events(tmp_path, monk
     assert thread._turn_count == 1
     # A completed successful turn retains its process for the next message.
     assert _FakeAsyncCodex.instances and _FakeAsyncCodex.instances[0].closed is False
-    from engines.codex_sdk_clients import close_codex_clients
+    from engines.codex.sdk_clients import close_codex_clients
     await close_codex_clients()
     assert _FakeAsyncCodex.instances[0].closed is True
 

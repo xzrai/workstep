@@ -54,7 +54,7 @@ class FakeAdapter:
 @pytest.mark.parametrize('file_link', [False, True])
 async def test_wecom_streams_before_turn_completion_without_blocking_health(bots, target, conversation_type, file_link, monkeypatch):
     from unittest.mock import AsyncMock
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.agui import to_agui_events
     from services.channels.wecom import WeComAdapter
 

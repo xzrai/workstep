@@ -4,7 +4,7 @@ import json
 import pytest
 
 from engines.antigravity import AntigravityEngine
-from engines.antigravity_quota import parse_quota
+from engines.antigravity.quota import parse_quota
 from engines.core.quota import query_quota
 
 REPORT = ('Gemini Models\tWeekly Limit Remaining\t85%\t2026-12-02T03:20:26Z\n'
@@ -71,7 +71,7 @@ async def test_quota_calls_native_report_without_a_model_turn(monkeypatch, tmp_p
 async def test_legacy_quota_fallback_is_default_account_only(monkeypatch, tmp_path, diagnostic):
     import sys
 
-    from engines.antigravity_quota import read_quota
+    from engines.antigravity.quota import read_quota
     from engines.core.quota import QuotaUnavailable
 
     original = asyncio.create_subprocess_exec
@@ -172,7 +172,7 @@ async def test_quota_cancellation_during_launch_does_not_leak_process(monkeypatc
 
 
 def test_account_usage_json_preserves_groups_and_ignores_disabled_windows():
-    from engines.antigravity_quota import parse_account_quota
+    from engines.antigravity.quota import parse_account_quota
     report = {'status': 'SUCCESS', 'command': {'name': 'usage', 'data': {'groups': [
         {'name': 'Gemini', 'buckets': [
             {'window': 'weekly', 'remaining_fraction': .85, 'reset_time': '1970-01-01T00:00:00Z'},

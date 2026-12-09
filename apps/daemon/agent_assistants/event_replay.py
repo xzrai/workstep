@@ -1,6 +1,6 @@
 """Shared AG-UI translation for assistant history and detailed timelines."""
 
-from engines.codex_visualize import CODEX_ENGINE_IDS, convert_event_visualize_markers
+from engines.codex.visualize import CODEX_ENGINE_IDS, convert_event_visualize_markers
 from agent_assistants.event_truncation import truncate_large_tool_payloads
 from engines.core.agui import AGUIContext, to_agui_events
 

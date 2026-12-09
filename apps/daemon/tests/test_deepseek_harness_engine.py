@@ -32,9 +32,9 @@ async def test_spawn_slow_project_resolution_keeps_event_loop_responsive(
             pass
 
     monkeypatch.setattr(DeepSeekHarnessEngine, "is_installed", staticmethod(lambda: True))
-    monkeypatch.setattr("engines.deepseek_harness.config_store.get_deepseek_harness_config",
+    monkeypatch.setattr("engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
                         lambda: {"provider_id": deepseek_provider["id"]})
-    monkeypatch.setattr("engines.deepseek_harness.config_store.get_provider", lambda _: deepseek_provider)
+    monkeypatch.setattr("engines.deepseek_harness.engine.config_store.get_provider", lambda _: deepseek_provider)
     monkeypatch.setattr(DeepSeekHarnessEngine, "_build_harness", lambda *a, **kw: Harness())
     original = Path.resolve
     entered, release = threading.Event(), threading.Event()
@@ -112,11 +112,11 @@ def test_deepseek_harness_config_accepts_enabled_chat_provider(
     deepseek_provider.update(type=provider_type, protocols=["openai_chat_completions"])
     saved = {}
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_provider",
+        "engines.deepseek_harness.engine.config_store.get_provider",
         lambda provider_id: deepseek_provider if provider_id == deepseek_provider["id"] else None,
     )
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_deepseek_harness_config",
+        "engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
         lambda: {
             "provider_id": "",
             "model": "deepseek-v4-flash",
@@ -125,7 +125,7 @@ def test_deepseek_harness_config_accepts_enabled_chat_provider(
         },
     )
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.set_deepseek_harness_config",
+        "engines.deepseek_harness.engine.config_store.set_deepseek_harness_config",
         lambda **values: saved.update(values),
     )
 
@@ -153,11 +153,11 @@ def test_deepseek_harness_is_configured_requires_provider_credentials(
     deepseek_provider,
 ):
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_deepseek_harness_config",
+        "engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
         lambda: {"provider_id": "deepseek-official", "model": "deepseek-v4-flash"},
     )
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_provider",
+        "engines.deepseek_harness.engine.config_store.get_provider",
         lambda _provider_id: deepseek_provider,
     )
 
@@ -174,16 +174,16 @@ def test_deepseek_harness_schema_filters_by_protocol_not_type(monkeypatch, deeps
         {**deepseek_provider, "id": "wrong-protocol", "protocols": ["anthropic_messages"]},
         {**deepseek_provider, "id": "disabled", "enabled": False},
     ]
-    monkeypatch.setattr("engines.deepseek_harness.config_store.get_providers", lambda: providers)
+    monkeypatch.setattr("engines.deepseek_harness.engine.config_store.get_providers", lambda: providers)
     field = next(field for field in DeepSeekHarnessEngine.config_schema() if field.key == "provider_id")
     assert [option.value for option in field.options] == ["openrouter"]
 
 
 async def test_deepseek_harness_models_use_chat_protocol_for_custom_provider(monkeypatch, deepseek_provider):
     deepseek_provider.update(type="custom", protocols=["openai_responses", "openai_chat_completions"])
-    monkeypatch.setattr("engines.deepseek_harness.config_store.get_deepseek_harness_config",
+    monkeypatch.setattr("engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
                         lambda: {"provider_id": deepseek_provider["id"]})
-    monkeypatch.setattr("engines.deepseek_harness.config_store.get_provider", lambda _: deepseek_provider)
+    monkeypatch.setattr("engines.deepseek_harness.engine.config_store.get_provider", lambda _: deepseek_provider)
     reads = []
 
     def get_models(provider_id, protocol):
@@ -191,8 +191,8 @@ async def test_deepseek_harness_models_use_chat_protocol_for_custom_provider(mon
         return {"models": [{"id": "custom-model"}]}
 
     models = [EngineModel(id="custom-model", label="Custom model")]
-    monkeypatch.setattr("engines.deepseek_harness.config_store.get_provider_models", get_models)
-    monkeypatch.setattr("engines.deepseek_harness.provider_service.saved_models", lambda *_: models)
+    monkeypatch.setattr("engines.deepseek_harness.engine.config_store.get_provider_models", get_models)
+    monkeypatch.setattr("engines.deepseek_harness.engine.provider_service.saved_models", lambda *_: models)
     assert await DeepSeekHarnessEngine().list_models("") == models
     assert reads == [(deepseek_provider["id"], "openai_chat_completions")]
     deepseek_provider["protocols"] = ["openai_responses"]
@@ -405,11 +405,11 @@ def test_deepseek_harness_spawn_streams_notifications_and_reuses_session(
             captured["closed"] = True
 
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_deepseek_harness_config",
+        "engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
         lambda: {"provider_id": "deepseek-official", "model": "deepseek-v4-flash", "max_tokens": "4096"},
     )
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_provider",
+        "engines.deepseek_harness.engine.config_store.get_provider",
         lambda _provider_id: deepseek_provider,
     )
     monkeypatch.setattr(
@@ -464,11 +464,11 @@ def test_deepseek_harness_spawn_reports_sdk_failure(monkeypatch, tmp_path, deeps
             return None
 
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_deepseek_harness_config",
+        "engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
         lambda: {"provider_id": "deepseek-official", "model": "deepseek-v4-flash", "max_tokens": ""},
     )
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_provider",
+        "engines.deepseek_harness.engine.config_store.get_provider",
         lambda _provider_id: deepseek_provider,
     )
     monkeypatch.setattr(
@@ -694,7 +694,7 @@ async def test_install_and_update_use_latest_sdk(monkeypatch, action):
         calls.append((package, upgrade))
         return SimpleNamespace(success=True)
 
-    monkeypatch.setattr("engines.deepseek_harness.install_python_package", install)
+    monkeypatch.setattr("engines.deepseek_harness.engine.install_python_package", install)
     monkeypatch.setattr("engines.core.base.install_python_package", install)
     assert (await getattr(DeepSeekHarnessEngine(), action)()).success
     assert calls == [("deepseek-harness-sdk", action == "update")]
@@ -736,7 +736,7 @@ def test_preset_templates_ship():
 
 # --- 会话记忆：池化复用 + 结构化错误分类 --------------------------------------
 
-from engines.deepseek_harness import _is_session_exists_error  # noqa: E402
+from engines.deepseek_harness.engine import _is_session_exists_error  # noqa: E402
 
 
 class _JsonRpcErrorStub(Exception):
@@ -793,11 +793,11 @@ def test_spawn_reuses_pooled_harness_across_turns(monkeypatch, tmp_path, deepsee
         return harness
 
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_deepseek_harness_config",
+        "engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
         lambda: {"provider_id": "deepseek-official", "model": "deepseek-v4-flash", "max_tokens": ""},
     )
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_provider",
+        "engines.deepseek_harness.engine.config_store.get_provider",
         lambda _provider_id: deepseek_provider,
     )
     monkeypatch.setattr(DeepSeekHarnessEngine, "_build_harness", _build)
@@ -849,11 +849,11 @@ def test_spawn_reports_tool_error_without_replacing_session(
             return None
 
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_deepseek_harness_config",
+        "engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
         lambda: {"provider_id": "deepseek-official", "model": "deepseek-v4-flash", "max_tokens": ""},
     )
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_provider",
+        "engines.deepseek_harness.engine.config_store.get_provider",
         lambda _provider_id: deepseek_provider,
     )
     monkeypatch.setattr(
@@ -877,11 +877,11 @@ def test_spawn_reports_tool_error_without_replacing_session(
 
 def _configure_spawn(monkeypatch, provider, build):
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_deepseek_harness_config",
+        "engines.deepseek_harness.engine.config_store.get_deepseek_harness_config",
         lambda: {"provider_id": provider["id"], "model": "deepseek-v4-flash", "max_tokens": ""},
     )
     monkeypatch.setattr(
-        "engines.deepseek_harness.config_store.get_provider", lambda _: provider,
+        "engines.deepseek_harness.engine.config_store.get_provider", lambda _: provider,
     )
     monkeypatch.setattr(DeepSeekHarnessEngine, "is_installed", staticmethod(lambda: True))
     monkeypatch.setattr(DeepSeekHarnessEngine, "_build_harness", build)

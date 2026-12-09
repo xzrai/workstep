@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from engines.antigravity import AntigravityEngine
-from services import antigravity_runtime as native
+from engines.antigravity import runtime as native
 from services import config, engine_runtime
 
 
@@ -33,7 +33,7 @@ def runtime(tmp_path, monkeypatch):
     monkeypatch.setattr(native, 'platform_key', lambda: 'darwin_arm64')
     monkeypatch.setattr(AntigravityEngine, '_binary_override', None)
     monkeypatch.delenv('ANTIGRAVITY_BIN', raising=False)
-    monkeypatch.setattr('engines.antigravity.shutil.which', lambda _: None)
+    monkeypatch.setattr('engines.antigravity.engine.shutil.which', lambda _: None)
     monkeypatch.setattr(engine_runtime.config_store, 'set_engine_verified', lambda *args: None)
     monkeypatch.setattr('engines.core.registry.refresh_registry', lambda: None)
     current = ['1.2.0']
@@ -108,14 +108,14 @@ def test_native_managed_binary_precedes_host_path(runtime, monkeypatch):
     binary = native.managed_binary()
     binary.parent.mkdir(parents=True)
     binary.write_text('managed fixture')
-    monkeypatch.setattr('engines.antigravity.shutil.which', lambda _: '/external/agy')
+    monkeypatch.setattr('engines.antigravity.engine.shutil.which', lambda _: '/external/agy')
     assert AntigravityEngine.resolve_binary() == str(binary)
 
 
 @pytest.mark.asyncio
 async def test_external_install_is_fallback_and_not_the_managed_version(runtime, monkeypatch):
     manager, _, _, _ = runtime
-    monkeypatch.setattr('engines.antigravity.shutil.which', lambda _: '/external/agy')
+    monkeypatch.setattr('engines.antigravity.engine.shutil.which', lambda _: '/external/agy')
     assert AntigravityEngine.resolve_binary() == '/external/agy'
     assert (await manager.catalog('antigravity'))['current_version'] is None
 

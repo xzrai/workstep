@@ -16,10 +16,10 @@ from engines.opencode import OpencodeEngine
 def _clean_config(monkeypatch, tmp_path):
     """隔离 WorkStep 管理的权限配置文件。"""
     monkeypatch.setattr(
-        "engines.opencode._managed_config_path",
+        "engines.opencode.engine._managed_config_path",
         lambda: str(tmp_path / "opencode.json"),
     )
-    monkeypatch.setattr("engines.opencode._GLOBAL_CONFIG_PATH", str(tmp_path / "missing.json"))
+    monkeypatch.setattr("engines.opencode.engine._GLOBAL_CONFIG_PATH", str(tmp_path / "missing.json"))
 
 
 @pytest.mark.parametrize("input_tokens,cache_read,cache_write", [
@@ -92,7 +92,7 @@ def _windows_executable(path, *, subsystem=3, magic=0x20B):
 def test_windows_cli_executable_is_accepted(monkeypatch, tmp_path, magic):
     binary = _windows_executable(tmp_path / "opencode.exe", magic=magic)
     monkeypatch.setenv("OPENCODE_BIN", binary)
-    with mock.patch("engines.opencode.sys.platform", "win32"):
+    with mock.patch("engines.opencode.engine.sys.platform", "win32"):
         assert OpencodeEngine.resolve_binary() == binary
 
 
@@ -105,7 +105,7 @@ def test_windows_desktop_is_never_launched_for_version(monkeypatch, tmp_path, so
     ))
     if source == "env":
         monkeypatch.setenv("OPENCODE_BIN", binary)
-    with mock.patch("engines.opencode.sys.platform", "win32"), \
+    with mock.patch("engines.opencode.engine.sys.platform", "win32"), \
          mock.patch("shutil.which", return_value=binary), \
          mock.patch("subprocess.run") as run:
         assert OpencodeEngine.resolve_binary() is None
@@ -119,7 +119,7 @@ def test_windows_path_skips_desktop_to_find_cli(monkeypatch, tmp_path):
     desktop = _windows_executable(tmp_path / "desktop.exe", subsystem=2)
     cli = _windows_executable(tmp_path / "cli.exe")
     monkeypatch.delenv("OPENCODE_BIN", raising=False)
-    with mock.patch("engines.opencode.sys.platform", "win32"), \
+    with mock.patch("engines.opencode.engine.sys.platform", "win32"), \
          mock.patch("os.get_exec_path", return_value=["desktop", "cli"]), \
          mock.patch("shutil.which", side_effect=lambda name, path=None:
                     cli if path == "cli" else desktop):
@@ -130,7 +130,7 @@ def test_windows_invalid_executable_is_not_probed(monkeypatch, tmp_path):
     binary = tmp_path / "opencode.exe"
     binary.write_bytes(b"MZ")
     monkeypatch.setenv("OPENCODE_BIN", str(binary))
-    with mock.patch("engines.opencode.sys.platform", "win32"), \
+    with mock.patch("engines.opencode.engine.sys.platform", "win32"), \
          mock.patch("subprocess.run") as run:
         assert OpencodeEngine.get_version() is None
         run.assert_not_called()
@@ -138,7 +138,7 @@ def test_windows_invalid_executable_is_not_probed(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
 def test_version_probe_hides_windows_console(platform):
-    with mock.patch("engines.opencode.sys.platform", platform), \
+    with mock.patch("engines.opencode.engine.sys.platform", platform), \
          mock.patch.object(OpencodeEngine, "resolve_binary", return_value="opencode"), \
          mock.patch("subprocess.CREATE_NO_WINDOW", 0x08000000, create=True), \
          mock.patch("subprocess.run", return_value=mock.Mock(returncode=0, stdout="1.2.3\n")) as run:
@@ -199,7 +199,7 @@ def test_permission_mode_translated_for_approval_bridge(monkeypatch, stored, bri
     """引擎配置 allow/deny 必须翻译成审批桥懂的词汇，否则漏网的
     request_permission 会被一律拒绝（已设 allow 仍报权限不足）。"""
     monkeypatch.setattr(
-        "engines.opencode.config_store.get_opencode_config",
+        "engines.opencode.engine.config_store.get_opencode_config",
         lambda: {"permission_mode": stored},
     )
     engine = OpencodeEngine()
@@ -246,7 +246,7 @@ def test_permission_config_merges_global(monkeypatch, tmp_path):
         json.dumps({"provider": {"x": {"name": "X"}}, "$schema": "s"}),
         encoding="utf-8",
     )
-    monkeypatch.setattr("engines.opencode._GLOBAL_CONFIG_PATH", str(global_cfg))
+    monkeypatch.setattr("engines.opencode.engine._GLOBAL_CONFIG_PATH", str(global_cfg))
     env = OpencodeEngine().project_skill_env("/tmp/p")
     data = json.loads(open(env["OPENCODE_CONFIG"], encoding="utf-8").read())
     assert data["provider"] == {"x": {"name": "X"}}  # 保留用户配置
@@ -318,7 +318,7 @@ async def test_model_catalog_reads_large_acp_response_after_notification(monkeyp
     async def spawn(*args, **kwargs):
         return process
 
-    monkeypatch.setattr("engines.opencode.asyncio.create_subprocess_exec", spawn)
+    monkeypatch.setattr("engines.opencode.engine.asyncio.create_subprocess_exec", spawn)
     monkeypatch.setattr(OpencodeEngine, "resolve_binary", staticmethod(lambda: "/bin/opencode"))
     models = await OpencodeEngine().list_models("/tmp")
     assert [(model.id, model.label) for model in models] == [("large", "Large")]
@@ -327,9 +327,9 @@ async def test_model_catalog_reads_large_acp_response_after_notification(monkeyp
 
 def test_permission_config_write_failure_stops_spawn(monkeypatch, tmp_path):
     monkeypatch.setattr(
-        "engines.opencode._managed_config_path", lambda: str(tmp_path / "missing" / "config.json")
+        "engines.opencode.engine._managed_config_path", lambda: str(tmp_path / "missing" / "config.json")
     )
-    monkeypatch.setattr("engines.opencode.os.makedirs", mock.Mock(side_effect=OSError("readonly")))
+    monkeypatch.setattr("engines.opencode.engine.os.makedirs", mock.Mock(side_effect=OSError("readonly")))
     with pytest.raises(RuntimeError, match='permission configuration'):
         OpencodeEngine().project_skill_env("/tmp")
 

@@ -24,13 +24,16 @@ from engines.core.events import (
 from engines.core.schema import EngineImage
 from engines.core.stream_lines import ChunkedLineReader
 from services import providers as provider_service
-from engines.provider_accounts import ProviderAuth, account_directory, list_openai_account_models
+from engines.core.provider_accounts import ProviderAuth, account_directory, list_openai_account_models
 
 logger = logging.getLogger(__name__)
 
 
 class HermesEngine(AcpEngineBase):
     ENGINE_ID = "hermes"
+    COORDINATOR_PRIORITY = 10
+    ENGINE_ICON = "hermes"
+    ENGINE_COLOR = "#18181b"
     # The server advertises session/resume but rejects it at runtime.
     ACP_RESTORE_METHODS = ("load",)
     PROVIDER_AUTH = (ProviderAuth("hermes-openai-key", "Hermes · OpenAI API Key", "key"),)

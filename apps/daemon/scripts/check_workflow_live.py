@@ -326,7 +326,7 @@ async def isolated_host(suite, engine_ids, models, providers, protocols):
                 await disconnect()
     finally:
         await suite.runtime.shutdown()
-        from engines.codex_sdk_clients import close_codex_clients
+        from engines.codex.sdk_clients import close_codex_clients
         await close_codex_clients()
         await close_session_pools()
         server.should_exit = True

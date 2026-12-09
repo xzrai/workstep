@@ -12,7 +12,7 @@ from tests.test_digital_person_runtime import runtime
 @pytest.fixture
 async def retained_chat(runtime, monkeypatch):
     import main
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.events import InternalEvent
     from engines.core.session_pool import SessionClientPool
 

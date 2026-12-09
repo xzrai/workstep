@@ -1,5 +1,7 @@
 """Persistent install location for optional Python engines."""
 
+import ast
+from functools import lru_cache
 import importlib.abc
 import importlib.machinery
 import importlib.metadata
@@ -7,19 +9,57 @@ import os
 import sys
 from pathlib import Path
 
+from engines.core.packages import dynamic_managed_engine_modules
 
-_MANAGED_ENGINE_MODULES = frozenset({
-    "claude_agent_sdk",
-    "codex_cli_bin",
-    "cursor_sdk",
-    "deepseek_harness",
-    "deepseek_harness_runtime",
-    "openai_codex",
-    "qoder_agent_sdk",
-    "tau_agent",
-    "tau_ai",
-    "tau_coding",
-})
+
+@lru_cache(maxsize=1)
+def _declared_engine_import_modules() -> frozenset[str]:
+    """Collect ``RuntimePackage(..., import_modules=...)`` without importing engine modules."""
+    engines_root = Path(__file__).resolve().parents[1] / "engines"
+    modules: set[str] = set()
+    if not engines_root.is_dir():
+        return frozenset()
+    for path in engines_root.rglob("*.py"):
+        if path.relative_to(engines_root).parts[:1] == ("core",):
+            continue
+        try:
+            source = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if "import_modules" not in source:
+            continue
+        try:
+            tree = ast.parse(source, filename=str(path))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            func_name = (
+                func.id
+                if isinstance(func, ast.Name)
+                else (func.attr if isinstance(func, ast.Attribute) else None)
+            )
+            if func_name != "RuntimePackage":
+                continue
+            for kw in node.keywords:
+                if kw.arg != "import_modules":
+                    continue
+                try:
+                    value = ast.literal_eval(kw.value)
+                except (ValueError, SyntaxError):
+                    continue
+                if isinstance(value, (tuple, list, set, frozenset)):
+                    for item in value:
+                        if isinstance(item, str) and item.strip():
+                            modules.add(item.strip())
+    return frozenset(modules)
+
+
+def managed_engine_modules() -> frozenset[str]:
+    """Return every top-level Python module owned by an installable engine package."""
+    return _declared_engine_import_modules() | dynamic_managed_engine_modules()
 
 
 class _ManagedEnginePackageFinder(importlib.abc.MetaPathFinder):
@@ -29,7 +69,7 @@ class _ManagedEnginePackageFinder(importlib.abc.MetaPathFinder):
         self.package_dir = package_dir
 
     def find_spec(self, fullname, path=None, target=None):
-        if path is not None or fullname.partition(".")[0] not in _MANAGED_ENGINE_MODULES:
+        if path is not None or fullname.partition(".")[0] not in managed_engine_modules():
             return None
         return importlib.machinery.PathFinder.find_spec(
             fullname, [str(self.package_dir)], target
@@ -60,6 +100,7 @@ def prepare_engine_package_dir() -> Path:
     # Optional engines must not replace dependencies locked by the daemon
     # environment (for example logfire's OpenTelemetry packages).
     sys.path.append(str(package_dir))
+    _declared_engine_import_modules()
     sys.meta_path[:] = [
         finder for finder in sys.meta_path
         if not getattr(finder, "_workstep_engine_finder", False)

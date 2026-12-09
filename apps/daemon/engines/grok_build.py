@@ -22,6 +22,8 @@ _probe_config = ContextVar[dict | None]("grok_build_probe_config", default=None)
 
 class GrokBuildEngine(AcpEngineBase):
     ENGINE_ID = "grok_build"
+    ENGINE_ICON = "cursor"
+    ENGINE_COLOR = "#52525b"
     COMMAND = ["grok", "--no-auto-update", "agent", "stdio"]
     DROP_REPLAYED_HISTORY_ON_RESUME = True
     SUPPORTS_MANUAL_COMPACTION = False
@@ -86,6 +88,7 @@ class GrokBuildEngine(AcpEngineBase):
         return [
             EngineConfigField(
                 key="permission_mode", label="权限模式", type="select", category="mode",
+                chat_menu_hidden_values=("bypassPermissions",),
                 options=tuple(EngineConfigOption(value, label) for value, label in cls.PERMISSION_MODES.items()),
                 confirm_values=("bypassPermissions",),
             ),
@@ -97,12 +100,6 @@ class GrokBuildEngine(AcpEngineBase):
             EngineConfigField(key="allow_rules", label="工具允许规则", type="textarea", placeholder="每行一条", step_hidden=True, affects_connection=False),
             EngineConfigField(key="deny_rules", label="工具拒绝规则", type="textarea", placeholder="每行一条", step_hidden=True, affects_connection=False),
         ]
-
-    def permission_config_options(self) -> list[dict]:
-        options = super().permission_config_options()
-        for field in options:
-            field["options"] = [option for option in field["options"] if option["value"] != "bypassPermissions"]
-        return options
 
     @classmethod
     def step_config_schema(cls) -> list[EngineConfigField]:

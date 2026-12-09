@@ -9,7 +9,7 @@ from typing import Any
 
 from agent_assistants.base import PersistenceAdapter, repair_message_times
 from agent_assistants.event_truncation import truncate_large_tool_payloads
-from engines.codex_visualize import (
+from engines.codex.visualize import (
     CODEX_ENGINE_IDS,
     convert_event_visualize_markers,
     convert_visualize_markers,

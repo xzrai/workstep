@@ -1,4 +1,4 @@
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.core.events import InternalEvent
 from engines.core.plans import subagent_event
 

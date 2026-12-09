@@ -23,7 +23,7 @@ from engines.core.acp_base import AcpEngineBase
 from engines.core.base import ProviderRuntimeConfig
 from engines.core.events import InternalEvent
 from engines.codebuddy import CodeBuddyEngine
-from engines import codebuddy_quota
+from engines.codebuddy import quota as codebuddy_quota
 from engines.opencode import OpencodeEngine
 
 

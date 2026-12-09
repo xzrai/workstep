@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from services import config as config_module
 from services.channels.base import IncomingMessage
 from services.gateway_client.policy import ManagedPolicyCache, verify_policy_snapshot

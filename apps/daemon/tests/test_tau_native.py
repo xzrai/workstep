@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 import pytest
 pytest.importorskip("tau_agent", reason="Tau SDK is installed manually")
-from engines import tau as adapter
+from engines.tau import engine as adapter
 
 @pytest.fixture(autouse=True)
 def isolated_tau_sessions(tmp_path, monkeypatch):

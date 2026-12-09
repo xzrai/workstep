@@ -1,4 +1,4 @@
-import { waitForStylesheets } from './workspaceStyles'
+import { collectWorkspaceHeadLinks, waitForStylesheets } from './workspaceStyles'
 import { serveDirectResource } from '../directResourceBridge'
 import { copyText } from '../../utils/clipboard'
 import { mountDirectTestPage } from './directTestPage'
@@ -245,16 +245,17 @@ async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>
     return prefix+'/__host'+retrySegment+url.pathname+url.search
   }
   const entry=documentSource.querySelector<HTMLScriptElement>('script[type=module][src]')
-  if(!entry)throw new Error(rtcText.bootstrap.workspaceUnavailable)
+  const entrySrc=entry?.getAttribute('src')
+  if(!entry||!entrySrc)throw new Error(rtcText.bootstrap.workspaceUnavailable)
   const added:HTMLElement[]=[]
   const cleanupAdded=()=>{for(const el of added)el.remove()}
   try{
     window.__workstepDirect={handle,adopted:false}
     const styles = new Map<HTMLLinkElement, string>()
-    for(const link of documentSource.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet],link[rel=icon]')){
-      const element=document.createElement('link');element.rel=link.rel;element.href=resource(link.getAttribute('href')!);element.dataset.workstepWorkspaceAsset='true';added.push(element)
-      if (link.rel === 'stylesheet') {
-        styles.set(element, link.media)
+    for(const spec of collectWorkspaceHeadLinks(documentSource, entrySrc)){
+      const element=document.createElement('link');element.rel=spec.rel;element.href=resource(spec.href);element.dataset.workstepWorkspaceAsset='true';added.push(element)
+      if (spec.rel === 'stylesheet') {
+        styles.set(element, spec.media)
         element.media = 'not all'
       }
     }
@@ -262,7 +263,7 @@ async function loadWorkspace(handle:Awaited<ReturnType<typeof connectP2pDirect>>
     document.head.append(...added)
     await stylesReady
     if(!isCurrent()){cleanupAdded();return}
-    const script=document.createElement('script');script.type='module';script.src=resource(entry.getAttribute('src')!);script.dataset.workstepWorkspaceAsset='true';added.push(script)
+    const script=document.createElement('script');script.type='module';script.src=resource(entrySrc);script.dataset.workstepWorkspaceAsset='true';added.push(script)
     await new Promise<void>((resolve, reject) => {
       const cleanup = () => {
         observer.disconnect()

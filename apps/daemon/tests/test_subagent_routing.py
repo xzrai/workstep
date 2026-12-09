@@ -1,8 +1,8 @@
 from types import SimpleNamespace as NS
 import pytest
-from engines.claude_agent_sdk import ClaudeAgentSDKEngine
-from engines.qoder_sdk import QoderSDKEngine
-from engines.claude_code import ClaudeCodeEngine
+from engines.claude.sdk import ClaudeAgentSDKEngine
+from engines.qoder.engine import QoderSDKEngine
+from engines.claude.cli import ClaudeCodeEngine
 from engines.core.agui import AGUIContext, to_agui_events
 
 @pytest.mark.parametrize("engine", [ClaudeAgentSDKEngine, QoderSDKEngine, ClaudeCodeEngine])

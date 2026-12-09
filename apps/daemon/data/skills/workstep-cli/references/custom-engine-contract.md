@@ -148,7 +148,7 @@ async def get_quota(self, cwd=""):
 Declare optional account methods on the adapter. Existing HTTP supplier protocols are still declared through `supported_provider_protocols()`.
 
 ```python
-from engines.provider_accounts import ProviderAuth, account_directory
+from engines.core.provider_accounts import ProviderAuth, account_directory
 
 PROVIDER_AUTH = (
     ProviderAuth("example-key", "Example · API Key", "key", quota=True),

@@ -22,7 +22,7 @@ from engines.core.base import ProviderRuntimeConfig
 from engines.core.events import InternalEvent
 from engines.core.packages import RuntimePackage
 from engines.core.schema import EngineConfigField, EngineImage
-from engines.provider_accounts import ProviderAuth
+from engines.core.provider_accounts import ProviderAuth
 from services.config import config_store
 
 logger = logging.getLogger(__name__)
@@ -34,12 +34,19 @@ def _sdk_available() -> bool:
 
 class CursorSdkEngine(AcpEngineBase):
     ENGINE_ID = "cursor"
+    ENGINE_MODE = "sdk"
+    ENGINE_ICON = "cursor"
+    ENGINE_COLOR = "#0f62fe"
     PROVIDER_AUTH = (ProviderAuth('cursor-key', 'Cursor · API Key', 'key'),)
     SUPPORTS_MANUAL_COMPACTION = False
     PERMISSION_POLICY = EnginePermissionPolicy(overrides={})
 
     #: 按需安装：默认不随 daemon 打包，设置页安装按钮执行 pip install cursor-sdk。
-    RUNTIME_PACKAGE: ClassVar[RuntimePackage] = RuntimePackage("cursor-sdk", "pypi")
+    RUNTIME_PACKAGE: ClassVar[RuntimePackage] = RuntimePackage(
+        "cursor-sdk",
+        "pypi",
+        import_modules=("cursor_sdk",),
+    )
 
     # 非 ACP 原生：无 COMMAND，基类 _is_acp_native 为 False。
     # 安装态 = Python 包可导入（运行时随包自带），配置态 = 有 API key。

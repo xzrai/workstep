@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from engines.core.login import EngineLoginSession
-from engines.provider_accounts import ProviderAuth, auth_method
+from engines.core.provider_accounts import ProviderAuth, auth_method
 
 from engines.core.acp_base import AcpEngineBase
 from engines.core.base import EngineCapabilities, EngineModel, EngineSkillPolicy
@@ -36,6 +36,10 @@ def schema_fields(metadata):
         if item.get("options") is not None:
             item["options"] = tuple(EngineConfigOption(**option) for option in item["options"])
         item["confirm_values"] = tuple(item.get("confirm_values") or ())
+        if "settings_hidden_values" in item:
+            item["settings_hidden_values"] = tuple(item.get("settings_hidden_values") or ())
+        if "chat_menu_hidden_values" in item:
+            item["chat_menu_hidden_values"] = tuple(item.get("chat_menu_hidden_values") or ())
         result.append(EngineConfigField(**item))
     return result
 

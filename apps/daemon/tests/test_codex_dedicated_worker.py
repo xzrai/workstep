@@ -3,7 +3,7 @@ import asyncio
 
 import pytest
 
-from engines.codex_sdk_clients import CodexClientPool
+from engines.codex.sdk_clients import CodexClientPool
 from engines.core.session_retention import release_session_retention
 from tests.test_session_retention import acquire
 

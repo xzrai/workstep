@@ -8,16 +8,28 @@ from pathlib import Path
 def test_configuration_imports_do_not_discover_or_load_engine_adapters():
     result = subprocess.run([
         sys.executable, "-c",
-        "import sys; import services.config; import engines._config.claude; "
-        "import engines._config.codex; "
-        "assert 'engines.core.registry' not in sys.modules; "
-        "assert 'engines.codex_sdk' not in sys.modules",
+        "import sys; import services.config; "
+        "import engines.claude.config; "
+        "import engines.codex.config; "
+        "import engines.qoder.config; "
+        "import engines.pydantic_ai.config; "
+        "import engines.opencode.config; "
+        "import engines.deepseek_harness.config; "
+        "forbidden = ("
+        "'engines.core.registry', "
+        "'engines.claude.cli', 'engines.claude.sdk', "
+        "'engines.codex.cli', 'engines.codex.sdk', "
+        "'engines.qoder.engine', 'engines.pydantic_ai.engine', "
+        "'engines.opencode.engine', 'engines.deepseek_harness.engine'"
+        "); "
+        "loaded = [m for m in forbidden if m in sys.modules]; "
+        "assert not loaded, f'Unexpected modules loaded: {loaded}'",
     ], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
 def test_codex_settings_use_generic_storage_and_keep_legacy_sections():
-    from engines._config.codex import get_codex_sdk_config, set_codex_sdk_config
+    from engines.codex.config import get_codex_sdk_config, set_codex_sdk_config
 
     class Store:
         def __init__(self):
@@ -42,6 +54,6 @@ def test_codex_settings_use_generic_storage_and_keep_legacy_sections():
     }]}}
     set_codex_sdk_config(store, model_reasoning_effort="new-native-effort")
     assert get_codex_sdk_config(store)["model_reasoning_effort"] == "new-native-effort"
-    from engines._config.codex import resolve_codex_thinking_effort
+    from engines.codex.config import resolve_codex_thinking_effort
     assert resolve_codex_thinking_effort("new-native-effort") == "new-native-effort"
     assert resolve_codex_thinking_effort("auto", "high") is None

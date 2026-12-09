@@ -7,7 +7,7 @@ import warnings
 
 import pytest
 
-from engines.codex_sdk_approvals import CodexApprovalRouter
+from engines.codex.sdk_approvals import CodexApprovalRouter
 
 pytestmark = [
     pytest.mark.filterwarnings('error::pytest.PytestUnhandledThreadExceptionWarning'),
@@ -138,7 +138,7 @@ async def test_loop_closes_during_schedule_without_thread_or_coroutine_warning(s
 
 @pytest.mark.anyio
 async def test_pool_waits_for_native_reader_even_when_sdk_close_raises():
-    from engines.codex_sdk_clients import CodexClientPool
+    from engines.codex.sdk_clients import CodexClientPool
     close_called = threading.Event()
     exited = threading.Event()
     release = threading.Event()
@@ -171,7 +171,7 @@ async def test_pool_waits_for_native_reader_even_when_sdk_close_raises():
 
 @pytest.mark.parametrize('schedule_race',[False,True])
 def test_legacy_sync_callback_fails_closed_without_coroutine_warning(schedule_race):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     gc.collect()
     async def initialize():
         loop = ClosingLoop() if schedule_race else asyncio.get_running_loop()

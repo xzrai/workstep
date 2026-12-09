@@ -104,19 +104,19 @@ async def test_compaction_does_not_receive_system_instruction():
 
 
 @pytest.mark.parametrize("session_id", [None, "existing"])
-@pytest.mark.parametrize("engine_name, package, preset", [
-    ("claude_agent_sdk", "claude_agent_sdk", "claude_code"),
-    ("qoder_sdk", "qoder_agent_sdk", "qodercli"),
+@pytest.mark.parametrize("engine_name, module_name, package, preset", [
+    ("claude_agent_sdk", "claude.sdk", "claude_agent_sdk", "claude_code"),
+    ("qoder_sdk", "qoder.engine", "qoder_agent_sdk", "qodercli"),
 ])
 @pytest.mark.parametrize("with_image", [False, True])
-async def test_sdk_appends_to_native_preset(monkeypatch, tmp_path, engine_name, package, preset, session_id, with_image):
+async def test_sdk_appends_to_native_preset(monkeypatch, tmp_path, engine_name, module_name, package, preset, session_id, with_image):
     import asyncio
     import importlib
     import sys
     from types import ModuleType, SimpleNamespace
     from engines.core.base import ProviderRuntimeConfig
 
-    adapter = importlib.import_module(f"engines.{engine_name}")
+    adapter = importlib.import_module(f"engines.{module_name}")
     engine_cls = adapter.ClaudeAgentSDKEngine if preset == "claude_code" else adapter.QoderSDKEngine
     captured = {}
 
@@ -189,7 +189,7 @@ async def test_sdk_appends_to_native_preset(monkeypatch, tmp_path, engine_name, 
 async def test_codex_uses_developer_instructions_and_preserves_base(monkeypatch, tmp_path, session_id, each_turn, entry, with_image, retry):
     import sys
     from types import ModuleType, SimpleNamespace
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.base import ProviderRuntimeConfig
 
     captured = {}
@@ -261,7 +261,7 @@ async def test_codex_uses_developer_instructions_and_preserves_base(monkeypatch,
     monkeypatch.setattr(engine, "project_skills", lambda _cwd: [])
     monkeypatch.setattr(engine, "resolve_provider_runtime", lambda **kwargs: ProviderRuntimeConfig())
     monkeypatch.setattr("services.skill_runtime.prepare_codex_skills", lambda _skills: ([], "skills=[]"))
-    monkeypatch.setattr("engines.codex_sdk.config_store.get_codex_sdk_config", lambda: {
+    monkeypatch.setattr("engines.codex.sdk.config_store.get_codex_sdk_config", lambda: {
         "sandbox": "workspace-write", "approval_mode": "", "model_reasoning_effort": "",
         "custom_config": 'developer_instructions="existing rules"',
     })
@@ -437,14 +437,14 @@ async def test_codex_instruction_injection_uses_resume_capability_without_io(
     monkeypatch, tmp_path, session_id, supports_resume, each_turn, expected,
 ):
     from pathlib import Path
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     def unexpected_io(*args, **kwargs):
         raise AssertionError("Preparing instructions must not read config or native session logs")
 
     monkeypatch.setattr(Path, "rglob", unexpected_io)
     monkeypatch.setattr(Path, "open", unexpected_io)
-    monkeypatch.setattr("engines.codex_sdk.config_store.get_codex_sdk_config", unexpected_io)
+    monkeypatch.setattr("engines.codex.sdk.config_store.get_codex_sdk_config", unexpected_io)
     monkeypatch.setattr(CodexSDKEngine, "supports_resume", property(lambda self: supports_resume))
     kwargs = {"prompt": "next", "cwd": str(tmp_path), "session_id": session_id}
     for _ in range(3):
@@ -457,7 +457,7 @@ async def test_codex_instruction_injection_uses_resume_capability_without_io(
 
 
 async def test_codex_compact_does_not_set_instructions():
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
 
     kwargs = {"prompt": "/compact", "cwd": "/tmp", "session_id": "existing"}
     prepared = await CodexSDKEngine()._prepare_prompt_input(kwargs, "current rules", each_turn=True)

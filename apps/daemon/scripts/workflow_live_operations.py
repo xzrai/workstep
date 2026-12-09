@@ -99,7 +99,7 @@ async def stop_generation(suite):
 async def resource_cleanup(suite):
     import psutil
     from engines.core.session_pool import close_session_pools
-    from engines.codex_sdk_clients import close_codex_clients
+    from engines.codex.sdk_clients import close_codex_clients
     from services.intervention import intervention_manager
     if not any(r["status"] == "passed" for r in suite.records):
         raise ScenarioBlocked("Run a real engine scenario before checking its resource cleanup")

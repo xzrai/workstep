@@ -309,7 +309,7 @@ async def test_task_quick_config_persists_only_changed_fields(api_context, monke
     import main
     from models import Task
     from engines.codex import CodexEngine
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     monkeypatch.setitem(ENGINE_REGISTRY, 'codex', CodexEngine)
     monkeypatch.setitem(ENGINE_REGISTRY, 'claude', ClaudeCodeEngine)
 
@@ -381,7 +381,7 @@ async def test_task_canvas_engine_switch_hands_off_all_rounds_and_share_uses_eff
     from models.fields import utc_now
     from services import share
     from engines.codex import CodexEngine
-    from engines.claude_code import ClaudeCodeEngine
+    from engines.claude.cli import ClaudeCodeEngine
     monkeypatch.setitem(ENGINE_REGISTRY, 'codex', CodexEngine)
     monkeypatch.setitem(ENGINE_REGISTRY, 'claude', ClaudeCodeEngine)
 
@@ -3805,7 +3805,7 @@ async def test_claude_permission_mode_requires_dangerous_confirmation(
     monkeypatch,
 ):
     client, _ = api_context
-    import engines.claude_code as claude_code_module
+    import engines.claude.cli as claude_code_module
 
     saved = []
     current = {"mode": "dontAsk"}
@@ -3830,7 +3830,7 @@ async def test_claude_permission_mode_requires_dangerous_confirmation(
 @pytest.mark.anyio
 async def test_claude_permission_mode_can_be_read(api_context, monkeypatch):
     client, _ = api_context
-    import engines.claude_code as claude_code_module
+    import engines.claude.cli as claude_code_module
 
     monkeypatch.setattr(
         claude_code_module.config_store,

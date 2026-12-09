@@ -38,7 +38,7 @@ print('Signed in successfully', flush=True)
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setattr(AntigravityEngine, 'resolve_binary', staticmethod(lambda: str(script)))
-    from engines.antigravity import config_store
+    from engines.antigravity.engine import config_store
     monkeypatch.setattr(config_store, 'clear_engine_models', lambda _: None)
     monkeypatch.setattr(config_store, 'set_engine_verified', lambda *_: None)
     return script

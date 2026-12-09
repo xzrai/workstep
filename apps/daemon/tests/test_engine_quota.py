@@ -89,7 +89,7 @@ async def test_authentication_failure_is_distinct_and_redacted():
 
 
 def test_codex_adapter_preserves_native_fractional_usage_and_missing_windows():
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from types import SimpleNamespace
     window = CodexSDKEngine._quota_window(SimpleNamespace(used_percent=18.5))
     assert window['used_percent'] == 18.5

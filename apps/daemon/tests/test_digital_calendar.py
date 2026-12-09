@@ -341,7 +341,7 @@ async def test_calendar_cli_uses_real_api_and_storage(runtime,monkeypatch):
 async def test_digital_hub_messages_expose_calendar_tools_and_persist_create_delete(runtime,monkeypatch):
     """Controlled engine, real chat submission, native tool client, API and storage."""
     import main
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.events import InternalEvent
     from services.tool_registry import WorkstepClient
     from tests.test_chat_session import _wait_turn

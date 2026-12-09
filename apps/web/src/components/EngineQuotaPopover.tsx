@@ -4,21 +4,21 @@ import { useI18n } from '../i18n'
 import { engineLabel } from '../engineMeta'
 import type { EngineQuota, EngineQuotaWindow, QuotaResult } from '../api/client'
 
-/** 余额型额度在触发按钮上只保留整数位，避免小数位挤占按钮宽度。 */
+/** 余额型额度在触发按钮上舍弃小数、只保留个位，不向上取整虚报余额，也避免小数位挤占按钮宽度。 */
 function balanceSummary(credits?: EngineQuota['credits']): string | undefined {
   if (!credits || credits.unlimited) return undefined
   const raw = credits.balance?.trim()
   if (!raw) return undefined
   const value = Number(raw)
   if (!Number.isFinite(value)) return undefined
-  const rounded = Math.round(value)
+  const rounded = Math.trunc(value)
   const unit = credits.unit?.trim()
   return unit ? `${rounded} ${unit}` : String(rounded)
 }
 
-export default function EngineQuotaPopover({ entries, selectedEngine = '', compact, refreshing = false, error = false,
+export default function EngineQuotaPopover({ entries, selectedEngine = '', refreshing = false, error = false,
   alwaysVisible = false, inline = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
-  entries: QuotaResult[]; selectedEngine?: string; compact: boolean; refreshing?: boolean; error?: boolean
+  entries: QuotaResult[]; selectedEngine?: string; refreshing?: boolean; error?: boolean
   alwaysVisible?: boolean; inline?: boolean; collectedAt?: number; onRefresh?: () => void
   selectedProvider?: string; onShowAll?: (all: boolean) => void
 }) {
@@ -65,9 +65,8 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
       ? t('chatInput.quotaShort')
       : t('chatInput.quotaCredits', {balance: triggerBalance})
     : t('chatInput.quotaCompact', {remaining: triggerRemaining})
-  const triggerValue = triggerRemaining === undefined
-    ? triggerBalance ?? t('chatInput.quotaShort')
-    : `${triggerRemaining}%`
+  // 按钮只有图标加数值：百分比优先，其次为取整余额，两者都没有时只留图标。
+  const triggerValue = triggerRemaining === undefined ? triggerBalance : `${triggerRemaining}%`
   useEffect(() => { setAll(false); onShowAll?.(false) }, [selectedEngine, selectedProvider, onShowAll])
   useLayoutEffect(() => {
     if (!open) return
@@ -173,7 +172,7 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
       const credits = entry.quota?.credits
       const rawBalance = credits?.balance
       const numericBalance = Number(rawBalance)
-      const balance = entry.engine_id === 'codebuddy' && rawBalance?.trim() && Number.isFinite(numericBalance)
+      const balance = rawBalance?.trim() && Number.isFinite(numericBalance)
         ? numericBalance.toFixed(2) : rawBalance
       const title = entry.name || (onShowAll
         ? `${engineLabel(entry.engine_id, t)} · ${t('chatInput.quotaDefault')}`
@@ -211,7 +210,8 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', compa
     aria-label={label} onClick={event => { if (event.target === event.currentTarget) setOpen(value => !value) }}>
     <button className="engine-quota-trigger" type="button" aria-label={label} aria-expanded={open}
       onClick={() => setOpen(value => !value)}>
-      {compact ? <><Icon name="circle-dollar-sign" size={14} /><span>{triggerRemaining === undefined ? label : `${triggerRemaining}%`}</span></> : label}
+      <Icon name="circle-dollar-sign" size={14} />
+      {triggerValue !== undefined && <span>{triggerValue}</span>}
     </button>
     <span className="chat-input-quota-tip engine-quota-panel" style={position} role="dialog" aria-label={t('chatInput.quotaTitle')}
       hidden={!open} onClick={event => event.stopPropagation()}>

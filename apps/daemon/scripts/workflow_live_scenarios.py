@@ -316,7 +316,7 @@ async def runtime_restart(suite):
     require(suite, "context_bootstrap")
     import main
     from engines.core.session_pool import close_session_pools
-    from engines.codex_sdk_clients import close_codex_clients
+    from engines.codex.sdk_clients import close_codex_clients
     from services.workflow_runtime import WorkflowRuntime
     task_id = suite.state["context_task"]
     before = await suite.binding(task_id)

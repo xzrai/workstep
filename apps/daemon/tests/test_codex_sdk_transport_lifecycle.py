@@ -9,8 +9,8 @@ import psutil
 import pytest
 import pytest_asyncio
 
-from engines.codex_sdk import CodexSDKEngine
-from engines.codex_sdk_clients import CodexClientPool
+from engines.codex.sdk import CodexSDKEngine
+from engines.codex.sdk_clients import CodexClientPool
 from engines.core.base import ProviderRuntimeConfig
 
 pytestmark = [
@@ -42,12 +42,12 @@ async def transport(monkeypatch, tmp_path):
         clients.append(instance)
         return instance
     monkeypatch.setattr(sdk, 'AsyncCodex', client)
-    monkeypatch.setattr('engines.codex_sdk.get_codex_client_pool', lambda: pool)
+    monkeypatch.setattr('engines.codex.sdk.get_codex_client_pool', lambda: pool)
     monkeypatch.setattr(CodexSDKEngine, 'get_binary_override', staticmethod(lambda: None))
     monkeypatch.setattr(CodexSDKEngine, 'project_skills', lambda *args: [])
     monkeypatch.setattr(CodexSDKEngine, 'resolve_provider_runtime', lambda *args, **kwargs: ProviderRuntimeConfig(model='synthetic'))
     monkeypatch.setattr('services.skill_runtime.prepare_codex_skills', lambda *args: ([], 'skills=[]'))
-    monkeypatch.setattr('engines.codex_sdk.config_store.get_codex_sdk_config', lambda: {
+    monkeypatch.setattr('engines.codex.sdk.config_store.get_codex_sdk_config', lambda: {
         'sandbox': 'read-only', 'approval_mode': '', 'model_reasoning_effort': '',
     })
     def track():
@@ -661,7 +661,7 @@ async def test_real_sdk_goal_after_plan_and_resume_after_reclamation(transport, 
         assert original.poll() is None
         assert (str(transport.root), sid) not in transport.pool._entries
     elif recovery == 'config':
-        monkeypatch.setattr('engines.codex_sdk.config_store.get_codex_sdk_config', lambda: {
+        monkeypatch.setattr('engines.codex.sdk.config_store.get_codex_sdk_config', lambda: {
             'sandbox': 'read-only', 'approval_mode': '', 'model_reasoning_effort': 'high',
         })
     # Resume generates native continuation turns, without resending the objective.

@@ -17,7 +17,7 @@ async def test_native_auth_status_uses_runtime_without_exposing_credentials(monk
     import httpx
     from fastapi import FastAPI
     from engines.codex import CodexEngine
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     import api.engine_login as api
     from services.engine_login import EngineLoginManager
     engine_type = CodexEngine if engine_id == 'codex' else CodexSDKEngine
@@ -87,7 +87,7 @@ async def eventually(check):
 
 @pytest.mark.asyncio
 async def test_device_login_waits_for_matching_success_and_cleans_up(monkeypatch):
-    from engines.codex_login import CodexLogin
+    from engines.codex.login import CodexLogin
     process = Process()
     commands = []
     async def launch(*args, **kwargs):
@@ -97,7 +97,7 @@ async def test_device_login_waits_for_matching_success_and_cleans_up(monkeypatch
     async def terminate(proc):
         proc.returncode = 0
     monkeypatch.setattr(asyncio, 'create_subprocess_exec', launch)
-    monkeypatch.setattr('engines.codex_login.terminate_owned_process', terminate)
+    monkeypatch.setattr('engines.codex.login.terminate_owned_process', terminate)
     done = Mock()
     session = CodexLogin('/runtime/codex', on_success=done)
     await session.start()
@@ -124,12 +124,12 @@ async def test_device_login_waits_for_matching_success_and_cleans_up(monkeypatch
 @pytest.mark.asyncio
 @pytest.mark.parametrize('outcome', ['cancel', 'timeout', 'error'])
 async def test_device_login_failures_do_not_expose_private_errors(monkeypatch, outcome):
-    from engines.codex_login import CodexLogin
+    from engines.codex.login import CodexLogin
     process = Process(fail=outcome == 'error')
     async def launch(*args, **kwargs): return process
     async def terminate(proc): proc.returncode = 0
     monkeypatch.setattr(asyncio, 'create_subprocess_exec', launch)
-    monkeypatch.setattr('engines.codex_login.terminate_owned_process', terminate)
+    monkeypatch.setattr('engines.codex.login.terminate_owned_process', terminate)
     done = Mock()
     session = CodexLogin('/runtime/codex', on_success=done, timeout=.05 if outcome == 'timeout' else 10)
     await session.start()
@@ -146,11 +146,11 @@ async def test_device_login_failures_do_not_expose_private_errors(monkeypatch, o
     done.assert_not_called()
 
 
-@pytest.mark.parametrize('module,name', [('codex', 'CodexEngine'), ('codex_sdk', 'CodexSDKEngine')])
+@pytest.mark.parametrize('module,name', [('codex.cli', 'CodexEngine'), ('codex.sdk', 'CodexSDKEngine')])
 def test_engines_use_their_resolved_runtime_and_invalidate_both_catalogs(monkeypatch, module, name):
     from importlib import import_module
-    from engines.codex_login import CodexLogin
-    from engines.codex_sdk_clients import client_fingerprint
+    from engines.codex.login import CodexLogin
+    from engines.codex.sdk_clients import client_fingerprint
     from services.config import config_store
     engine_type = getattr(import_module(f'engines.{module}'), name)
     monkeypatch.setattr(engine_type, 'resolve_binary', staticmethod(lambda: '/runtime/pinned-codex'))
@@ -178,7 +178,7 @@ async def test_login_api_uses_sandbox_runtime_and_persists_native_auth(tmp_path,
     from fastapi import FastAPI
     import api.engine_login as api
     from engines.codex import CodexEngine
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from services.config import config_store
     from services.engine_login import EngineLoginManager
 
@@ -248,9 +248,9 @@ async def test_named_codex_login_sessions_share_adapters_but_keep_accounts_separ
     from fastapi import FastAPI
 
     import api.engine_login as api
-    from engines import provider_accounts
+    from engines.core import provider_accounts
     from engines.codex import CodexEngine
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from services.engine_login import EngineLoginManager
 
     monkeypatch.setattr(provider_accounts, 'CONFIG_DIR', tmp_path)
@@ -273,7 +273,7 @@ async def test_named_codex_login_sessions_share_adapters_but_keep_accounts_separ
         proc.returncode = 0
 
     monkeypatch.setattr(asyncio, 'create_subprocess_exec', launch)
-    monkeypatch.setattr('engines.codex_login.terminate_owned_process', terminate)
+    monkeypatch.setattr('engines.codex.login.terminate_owned_process', terminate)
     app = FastAPI()
     app.include_router(api.router, prefix='/api/engine')
     try:

@@ -45,23 +45,28 @@ def _project(project_id: str):
     return project
 
 
+def _compatible_engines() -> list[str]:
+    from engines.core.base import EngineSkillPolicy
+    from engines.core.registry import list_all_engines
+
+    compatible: list[str] = []
+    for engine_id, cls in list_all_engines().items():
+        policy = getattr(cls, "_metadata", {}).get("skill_policy")
+        if policy is not None:
+            if policy != EngineSkillPolicy.UNSUPPORTED.value:
+                compatible.append(engine_id)
+        elif cls.SKILL_POLICY is not EngineSkillPolicy.UNSUPPORTED:
+            compatible.append(engine_id)
+    return compatible
+
+
 def _payload(project, skills) -> dict:
     return {
         "project_id": project.id,
         "project_name": project.name,
         "project_path": str(project.path),
         "skills": [skill.to_dict() for skill in skills],
-        "compatible_engines": [
-            "codex",
-            "codex_sdk",
-            "claude",
-            "claude_agent_sdk",
-            "qoder_sdk",
-            "hermes",
-            "openclaw",
-            "deepseek_harness",
-            "pydantic_ai",
-        ],
+        "compatible_engines": _compatible_engines(),
         "takes_effect": "next_run",
     }
 

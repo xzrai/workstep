@@ -5,7 +5,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 pytest.importorskip("tau_agent", reason="Tau SDK is installed manually")
-from engines import tau as adapter
+from engines.tau import engine as adapter
 
 @pytest.fixture(autouse=True)
 def isolated_tau_sessions(tmp_path, monkeypatch):
@@ -22,7 +22,7 @@ def sse(*chunks):
 
 class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
     async def consume(self, body, content_type='text/event-stream'):
-        from engines._tau_runtime import checked_provider_stream, guard_response
+        from engines.tau.runtime import checked_provider_stream, guard_response
         async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, content=body, headers={'content-type': content_type})),
             event_hooks={'response': [guard_response]}) as client:
@@ -63,7 +63,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             await self.consume(sse({'choices': [{'delta': {'content': 'partial'}, 'finish_reason': 'length'}]}, '[DONE]'))
 
     async def test_total_timeout_closes_stream(self):
-        from engines._tau_runtime import checked_provider_stream
+        from engines.tau.runtime import checked_provider_stream
         closed = asyncio.Event()
         class SlowProvider:
             async def stream_response(self, **kwargs):
@@ -78,7 +78,7 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(closed.is_set())
 
     async def test_cancellation_propagates_and_closes_stream(self):
-        from engines._tau_runtime import checked_provider_stream
+        from engines.tau.runtime import checked_provider_stream
         started, closed = asyncio.Event(), asyncio.Event()
         class SlowProvider:
             async def stream_response(self, **kwargs):
@@ -266,7 +266,7 @@ class EngineFlowTests(unittest.IsolatedAsyncioTestCase):
 
 class StreamProtocolTests(unittest.IsolatedAsyncioTestCase):
     async def test_chunked_eof_preserves_partial_and_fails(self):
-        from engines._tau_runtime import guard_response, checked_provider_stream
+        from engines.tau.runtime import guard_response, checked_provider_stream
         closed = []
         class Bytes(httpx.AsyncByteStream):
             async def __aiter__(self):
@@ -289,7 +289,7 @@ class StreamProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(closed)
 
     async def test_other_protocol_completion_markers(self):
-        from engines._tau_runtime import SSECompletion
+        from engines.tau.runtime import SSECompletion
         for terminal in ({'type': 'response.completed'}, {'type': 'message_stop'}):
             check = SSECompletion()
             check.feed(sse(terminal))
@@ -325,7 +325,7 @@ class VisionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(content[0]['text'], 'image path kept: ' + str(fixture))
             self.assertEqual(base64.b64decode(content[1]['image_url']['url'].split(',', 1)[1]), fixture.read_bytes())
             return self.response(sse({'choices': [{'delta': {'content': 'red'}, 'finish_reason': 'stop'}]}, '[DONE]'))
-        from engines._tau_runtime import guard_response
+        from engines.tau.runtime import guard_response
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler), event_hooks={'response': [guard_response]})
         with patch('tau_ai.http.create_async_client', return_value=client):
             events = [e async for e in self.engine.spawn('image path kept: ' + str(fixture), self.root.name,

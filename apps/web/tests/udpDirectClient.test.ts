@@ -539,3 +539,86 @@ test('fetchWebRtcDeviceConfig caches device config for fast reconnects and inval
     await window.happyDOM.close()
   }
 })
+
+test('pairWebRtcDevice persists device config in localStorage across cold reloads and refreshes on 403 salt rotation', async () => {
+  const { window } = installDomEnvironment()
+  const {
+    invalidateWebRtcDeviceConfigCache,
+    pairWebRtcDevice,
+  } = await import('../src/webrtc/peerClient')
+  const origFetch = globalThis.fetch
+  invalidateWebRtcDeviceConfigCache()
+
+  let configFetches = 0
+  let currentSalt = 'salt-persisted-v1'
+  const pairKey = 'P'.repeat(32)
+  const deviceId = 'dev-persist-1'
+  const storageKey = `workstep-p2p-config:${deviceId}`
+
+  // Pre-seed localStorage as if a previous page session had cached the config (in-memory Map is empty).
+  window.localStorage.setItem(storageKey, JSON.stringify({
+    cachedAt: Date.now(),
+    config: {
+      online: true,
+      device_id: deviceId,
+      device_name: 'Persisted Mac',
+      stun_urls: ['stun:stun.cloudflare.com:3478'],
+      direct_only: true,
+      pair_key_salt: currentSalt,
+    },
+  }))
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.startsWith('/api/webrtc/config?')) {
+      configFetches += 1
+      return new Response(JSON.stringify({
+        online: true,
+        device_id: deviceId,
+        device_name: 'Persisted Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'],
+        direct_only: true,
+        pair_key_salt: currentSalt,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    if (url === '/api/webrtc/pair') {
+      const body = JSON.parse(String(init?.body || '{}')) as { pair_proof?: string }
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${currentSalt}:${pairKey}`))
+      const expectedProof = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+      if (body.pair_proof !== expectedProof) {
+        return new Response(JSON.stringify({ detail: 'Invalid pairing key' }), { status: 403 })
+      }
+      return new Response(JSON.stringify({
+        session_id: `sess-${currentSalt}`,
+        session_token: `tok-${currentSalt}`,
+        p2p_ticket: `ticket-${currentSalt}`,
+        device_name: 'Persisted Mac',
+        stun_urls: ['stun:stun.cloudflare.com:3478'],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    throw new Error(`Unexpected fetch: ${url}`)
+  }) as typeof fetch
+
+  try {
+    // 1. Cold start reads persisted localStorage config -> zero /api/webrtc/config RTT!
+    const first = await pairWebRtcDevice({ deviceId, pairKey })
+    assert.equal(first.session_id, 'sess-salt-persisted-v1')
+    assert.equal(configFetches, 0)
+
+    // 2. When daemon rotates salt, 403 invalidates persisted cache, fetches new config once, and updates localStorage.
+    currentSalt = 'salt-persisted-v2'
+    const second = await pairWebRtcDevice({ deviceId, pairKey })
+    assert.equal(second.session_id, 'sess-salt-persisted-v2')
+    assert.equal(configFetches, 1)
+    const saved = JSON.parse(window.localStorage.getItem(storageKey) || 'null') as { config?: { pair_key_salt?: string } } | null
+    assert.equal(saved?.config?.pair_key_salt, 'salt-persisted-v2')
+
+    // 3. Explicit invalidation removes localStorage entry too.
+    invalidateWebRtcDeviceConfigCache(deviceId)
+    assert.equal(window.localStorage.getItem(storageKey), null)
+  } finally {
+    invalidateWebRtcDeviceConfigCache()
+    globalThis.fetch = origFetch
+    await window.happyDOM.close()
+  }
+})

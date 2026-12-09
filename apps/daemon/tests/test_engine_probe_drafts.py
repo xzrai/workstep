@@ -8,7 +8,7 @@ import pytest
 @pytest.mark.asyncio
 @pytest.mark.parametrize('provider', ['', 'draft-provider'])
 async def test_probe_pins_draft_provider_and_clears_empty_nonsecrets(monkeypatch, tmp_path, provider):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.schema import EngineConfigField
     from services.config import ConfigStore
     import services.engine_actions as actions
@@ -114,7 +114,7 @@ def test_builtin_engine_schema_separates_connection_and_behavior_fields():
 
 @pytest.mark.asyncio
 async def test_permission_mode_draft_does_not_change_connection_fingerprint(monkeypatch, tmp_path):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     from engines.core.base import EngineTestResult
     from services.config import ConfigStore
     import services.engine_actions as actions

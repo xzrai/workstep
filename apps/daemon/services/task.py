@@ -17,7 +17,7 @@ from models import (
 )
 from models.base import db_proxy
 from models.fields import utc_now
-from engines.codex_visualize import convert_visualize_markers
+from engines.codex.visualize import convert_visualize_markers
 from engines.core.registry import create_engine
 from engines.core.events import InternalEvent, is_commentary
 from services.workflow_definition import (

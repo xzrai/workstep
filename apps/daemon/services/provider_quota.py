@@ -6,7 +6,7 @@ from pathlib import Path
 
 from engines.core.quota import query_quota
 from engines.core.registry import create_engine, list_all_engines
-from engines.provider_accounts import available_auth_methods
+from engines.core.provider_accounts import available_auth_methods
 from services.config import config_store
 from services.engine_quota import QUOTA_CACHE_TTL_SECONDS, QuotaBusyError, unified_quota_service
 from services.project import project_manager

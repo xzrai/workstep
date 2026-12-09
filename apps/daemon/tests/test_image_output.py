@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from engines.codex_sdk import CodexSDKEngine
+from engines.codex.sdk import CodexSDKEngine
 from engines.core.events import InternalEvent
 
 
@@ -146,12 +146,12 @@ async def test_adapter_preserves_native_image_until_shared_conversion(tmp_path, 
             type='mcpToolCall', id='image-tool', status='completed', result={'content': [block]}, error=None,
         )))), {})
     elif engine_id == 'claude_code':
-        from engines.claude_code import ClaudeCodeEngine
+        from engines.claude.cli import ClaudeCodeEngine
         events = ClaudeCodeEngine()._map_events({'type': 'user', 'message': {'content': [
             {'type': 'tool_result', 'tool_use_id': 't', 'content': [block]}]}})
     else:
-        from engines.claude_agent_sdk import ClaudeAgentSDKEngine
-        from engines.qoder_sdk import QoderSDKEngine
+        from engines.claude.sdk import ClaudeAgentSDKEngine
+        from engines.qoder.engine import QoderSDKEngine
         engine = ClaudeAgentSDKEngine() if engine_id == 'claude_agent_sdk' else QoderSDKEngine()
         events = engine._map_message(N(type='user', content=[N(type='tool_result', tool_use_id='t', content=[block], is_error=False)]))
     normalizer = ImageOutputNormalizer(tmp_path/'.workstep', tmp_path)

@@ -5,8 +5,8 @@ import sys
 
 import pytest
 
-from engines.claude_agent_sdk import ClaudeAgentSDKEngine
-from engines.qoder_sdk import QoderSDKEngine
+from engines.claude.sdk import ClaudeAgentSDKEngine
+from engines.qoder.engine import QoderSDKEngine
 from engines.core.base import ProviderRuntimeConfig
 from engines.core.session_pool import get_session_pool, close_session_pools
 
@@ -154,6 +154,46 @@ async def test_native_sdk_same_session_busy_and_crash_recovery(sdk_engine):
     finally:
         await engine.stop()
         await stream.aclose()
+
+
+@pytest.mark.anyio
+async def test_claude_stop_cut_short_still_releases_lease():
+    """claude_agent_sdk: stop() is bounded by the upper 1s drain timeout. If a
+    slow lease teardown is interrupted, the lease stays busy and the next
+    message fails with "Engine session is executing". abort() must run first
+    in a shielded task so it survives that cancellation."""
+    engine = ClaudeAgentSDKEngine()
+
+    released = asyncio.Event()
+    received = asyncio.Event()
+
+    class FakeClient:
+        async def abort(self):
+            # Simulate slow pool discard (close waits on the native process).
+            await asyncio.sleep(0.3)
+            released.set()
+
+    async def slow_receive():
+        try:
+            await asyncio.sleep(60)
+        finally:
+            # Mirrors receive(): its finally can take up to 5s to drain query.
+            await asyncio.sleep(0.1)
+            received.set()
+
+    engine._client = FakeClient()
+    engine._receive_task = asyncio.create_task(slow_receive())
+
+    # Mirror base._stop_engine: cancel stop() once its 1s drain expires.
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(engine.stop(), 0.05)
+
+    # The shielded cleanup must finish and release the lease even though
+    # stop() itself was cancelled.
+    await asyncio.wait_for(released.wait(), 2)
+    assert engine._client is None
+    assert engine._receive_task is None
+    await asyncio.wait_for(received.wait(), 2)
 
 
 @pytest.mark.anyio

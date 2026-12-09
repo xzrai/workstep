@@ -98,19 +98,33 @@ self.addEventListener('fetch',event=>{
     if(cached&&cached.ok)return cached;
     let finishStream;
     const streamDone=new Promise(resolve=>{finishStream=resolve;});
+    const rangeHeader=event.request.headers.get('Range')||undefined;
+    const pipelineWindow=rangeHeader?1:16;
+    const pipelineRefill=rangeHeader?1:8;
     const response=await new Promise(resolve=>{
       const channel=new MessageChannel();
-      let timer,controller,pendingPull,finished=false;
+      let timer,controller,pendingPull,finished=false,inFlight=0,donePending=false;
+      const queue=[];
       const cleanup=()=>{clearTimeout(timer);finished=true;event.request.signal.removeEventListener('abort',abort);channel.port1.close();finishStream();};
       const fail=()=>{
         if(finished)return;
         channel.port1.postMessage({type:'cancel'});
         if(controller)controller.error(new Error('Direct resource interrupted'));
         else resolve(new Response('Direct resource unavailable',{status:503}));
-        pendingPull?.();cleanup();
+        pendingPull?.();pendingPull=null;cleanup();
       };
       const abort=()=>fail();
       const arm=()=>{clearTimeout(timer);timer=setTimeout(fail,60000);};
+      const topUpCredits=()=>{
+        if(finished||donePending)return;
+        const buffered=inFlight+queue.length;
+        if(buffered>pipelineWindow-pipelineRefill)return;
+        const count=pipelineWindow-buffered;
+        if(count<=0)return;
+        inFlight+=count;
+        arm();
+        channel.port1.postMessage(count>1?{type:'pull',count}:{type:'pull'});
+      };
       event.request.signal.addEventListener('abort',abort,{once:true});
       arm();
       channel.port1.onmessage=message=>{
@@ -122,21 +136,50 @@ self.addEventListener('fetch',event=>{
           const body=new ReadableStream({
             start(value){controller=value;},
             pull(){
-              return new Promise(resolve=>{pendingPull=resolve;arm();channel.port1.postMessage({type:'pull'});});
+              if(queue.length>0){
+                controller.enqueue(queue.shift());
+                topUpCredits();
+                return;
+              }
+              if(donePending){
+                controller.close();
+                cleanup();
+                return;
+              }
+              return new Promise(resolve=>{
+                pendingPull=resolve;
+                if(inFlight===0)topUpCredits();
+                else arm();
+              });
             },
-            cancel(){channel.port1.postMessage({type:'cancel'});pendingPull?.();cleanup();}
+            cancel(){channel.port1.postMessage({type:'cancel'});pendingPull?.();pendingPull=null;cleanup();}
           });
           resolve(new Response(body,{status:value.status,headers:value.headers}));
         }else if(value.chunk){
-          controller.enqueue(new Uint8Array(value.chunk));pendingPull?.();pendingPull=null;
+          inFlight=Math.max(0,inFlight-1);
+          const bytes=new Uint8Array(value.chunk);
+          if(pendingPull){
+            controller.enqueue(bytes);
+            const wake=pendingPull;pendingPull=null;
+            topUpCredits();
+            wake();
+          }else{
+            queue.push(bytes);
+            if(inFlight>0)arm();
+          }
         }else if(value.done){
-          controller.close();pendingPull?.();cleanup();
+          inFlight=0;
+          if(queue.length>0){
+            donePending=true;
+          }else{
+            controller.close();pendingPull?.();pendingPull=null;cleanup();
+          }
         }else{
           resolve(new Response(value.body,{status:value.status,headers:value.headers}));cleanup();
         }
       };
       channel.port1.onmessageerror=fail;
-      client.postMessage({type:'workstep:direct-resource',streaming:true,path:route.path,range:event.request.headers.get('Range')||undefined},[channel.port2]);
+      client.postMessage({type:'workstep:direct-resource',streaming:true,path:route.path,range:rangeHeader},[channel.port2]);
     });
     if(cache&&response.ok){
       const copy=response.clone();

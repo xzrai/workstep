@@ -114,7 +114,7 @@ async def query_quota(engine: 'BaseLLMEngine', cwd: str, *, timeout: float = 20,
     None from a supported adapter means temporarily unavailable, never unsupported.
     Adapters must use asynchronous I/O and clean up their own processes on cancel.
     """
-    from engines.provider_accounts import auth_method
+    from engines.core.provider_accounts import auth_method
 
     method = auth_method(engine, provider) if provider is not None else None
     supported = engine.supports_quota if provider is None else bool(method and method.quota)

@@ -20,7 +20,7 @@ from typing import Any, AsyncIterator, ClassVar
 
 logger = logging.getLogger(__name__)
 
-from engines.core.packages import RuntimePackage
+from engines.core.packages import RuntimePackage, register_managed_engine_modules
 from engines.core.events import InternalEvent
 from engines.core.schema import EngineConfigField, EngineConfigOption, EngineImage
 from engines.core.permissions import EnginePermissionPolicy
@@ -371,6 +371,16 @@ class BaseLLMEngine(ABC):
 
     _binary_override: ClassVar[str | None] = None
     use_native_test_model: bool = False
+    ENGINE_MODE: ClassVar[str | None] = None
+    IS_BUILT_IN: ClassVar[bool] = False
+    COORDINATOR_PRIORITY: ClassVar[int] = 100
+    DISPLAY_ORDER: ClassVar[int | None] = None
+    ENGINE_ICON: ClassVar[str | None] = None
+    ENGINE_COLOR: ClassVar[str | None] = None
+    CARD_DISPLAY_NAME: ClassVar[str | None] = None
+    USAGE_CACHE_INPUT_INCLUDED: ClassVar[bool] = True
+    SUPPORTS_GOAL_MODE: ClassVar[bool] = False
+    RETRY_FRESH_SESSION_ON_ERROR: ClassVar[bool] = False
     PERMISSION_POLICY: ClassVar[EnginePermissionPolicy] = EnginePermissionPolicy()
     SKILL_POLICY: ClassVar[EngineSkillPolicy] = EngineSkillPolicy.UNSUPPORTED
     SUPPORTS_MANUAL_COMPACTION: ClassVar[bool] = True
@@ -379,6 +389,22 @@ class BaseLLMEngine(ABC):
     SUPPORTS_QUOTA_LOGIN: ClassVar[bool] = False
     SUPPORTS_SERVICE_TIER: ClassVar[bool] = False
     SUPPORTS_HOST_SESSION_IDS: ClassVar[bool] = False
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        pkg = cls.__dict__.get("RUNTIME_PACKAGE")
+        if isinstance(pkg, RuntimePackage) and pkg.import_modules:
+            register_managed_engine_modules(pkg.import_modules)
+
+    @classmethod
+    async def shutdown_runtime(cls) -> None:
+        """Release process-wide engine runtime resources on daemon shutdown."""
+        return None
+
+    @classmethod
+    def native_runtime_handler(cls) -> Any:
+        """Return a NativeRuntimeHandler when RUNTIME_PACKAGE.kind == 'native'."""
+        return None
 
     def create_login_session(self):
         """Return an engine-owned EngineLoginSession; invoked off-loop."""
@@ -420,15 +446,45 @@ class BaseLLMEngine(ABC):
         values = self.get_config_values()
         result = []
         for field in self.config_schema():
-            if field.category != "mode" or field.sensitive or field.type not in {"select", "checkbox"}:
+            if (
+                field.category != "mode"
+                or field.sensitive
+                or field.type not in {"select", "checkbox"}
+                or not field.chat_menu_visible
+            ):
                 continue
             current = values.get(field.key, field.default)
-            item = {"id": field.key, "name": field.label, "description": field.help,
-                    "category": "mode", "type": "boolean" if field.type == "checkbox" else "select",
-                    "currentValue": (bool(current) if field.type == "checkbox" else current or "")}
+            item: dict[str, Any] = {
+                "id": field.key,
+                "name": field.label,
+                "description": field.help,
+                "category": "mode",
+                "type": "boolean" if field.type == "checkbox" else "select",
+                "currentValue": (bool(current) if field.type == "checkbox" else current or ""),
+            }
+            if field.label_key:
+                item["label_key"] = field.label_key
+            if field.show_native_value:
+                item["show_native_value"] = True
+            if field.chat_menu_hidden_values:
+                item["chat_menu_hidden_values"] = list(field.chat_menu_hidden_values)
             if field.type == "select":
-                options = [{"value": option.value, "name": option.label} for option in field.options or ()]
-                if not field.required and not any(option["value"] == "" for option in options):
+                hidden = set(field.chat_menu_hidden_values)
+                options = []
+                for option in field.options or ():
+                    if option.value in hidden:
+                        continue
+                    opt_item: dict[str, Any] = {"value": option.value, "name": option.label}
+                    if option.label_key:
+                        opt_item["label_key"] = option.label_key
+                    if option.native_label:
+                        opt_item["native_label"] = option.native_label
+                    options.append(opt_item)
+                if (
+                    field.chat_menu_include_default
+                    and not field.required
+                    and not any(option["value"] == "" for option in options)
+                ):
                     options.insert(0, {"value": "", "name": "引擎默认"})
                 item["options"] = options
             result.append(item)
@@ -539,7 +595,7 @@ class BaseLLMEngine(ABC):
     def supports_provider(cls, provider: dict[str, Any]) -> bool:
         """供应商协议集合与本引擎支持的协议有交集即兼容。"""
         if provider.get("auth_kind"):
-            from engines.provider_accounts import auth_method
+            from engines.core.provider_accounts import auth_method
 
             return auth_method(cls, provider) is not None
         return bool(
@@ -654,7 +710,7 @@ class BaseLLMEngine(ABC):
     @classmethod
     def provider_config_field(cls) -> EngineConfigField | None:
         protocols = cls.supported_provider_protocols()
-        from engines.provider_accounts import available_auth_methods
+        from engines.core.provider_accounts import available_auth_methods
 
         available = {method.kind for method in available_auth_methods(cls)}
         if not protocols and not available:
@@ -702,7 +758,7 @@ class BaseLLMEngine(ABC):
 
     @classmethod
     def _supports_provider_selection(cls) -> bool:
-        from engines.provider_accounts import auth_methods
+        from engines.core.provider_accounts import auth_methods
 
         return bool(cls.supported_provider_protocols() or auth_methods(cls))
 
@@ -1076,7 +1132,7 @@ class BaseLLMEngine(ABC):
     @property
     def supports_goal_mode(self) -> bool:
         """Whether ``spawn`` implements native goal lifecycle commands."""
-        return False
+        return self.SUPPORTS_GOAL_MODE
 
 
     @property

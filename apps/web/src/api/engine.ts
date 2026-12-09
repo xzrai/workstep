@@ -32,6 +32,11 @@ export interface EngineInfo {
   permission_modes?: string[]
   permission_config_options?: PermissionConfigOption[]
   supports_service_tier?: boolean
+  supports_goal_mode?: boolean
+  usage_cache_input_included?: boolean
+  icon?: string | null
+  color?: string | null
+  display_order?: number | null
   custom?: boolean
   name?: string
   description?: string
@@ -216,6 +221,8 @@ export interface EngineInputItem {
 export interface EngineConfigOption {
   value: string
   label: string
+  label_key?: string
+  native_label?: string
 }
 
 export interface EngineConfigField {
@@ -233,6 +240,13 @@ export interface EngineConfigField {
   model_capability?: string
   category?: string
   affects_connection?: boolean
+  label_key?: string
+  show_native_value?: boolean
+  settings_hidden_values?: string[]
+  chat_menu_hidden_values?: string[]
+  chat_menu_visible?: boolean
+  chat_menu_include_default?: boolean
+  settings_hidden?: boolean
 }
 
 export interface EngineConfigSchema {

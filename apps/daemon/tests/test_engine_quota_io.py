@@ -54,7 +54,7 @@ async def test_cancelled_waiter_does_not_cancel_another_but_last_waiter_cleans_u
 
 @pytest.mark.asyncio
 async def test_slow_codex_construction_does_not_block_event_loop(monkeypatch):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     entered, finish = threading.Event(), threading.Event()
     class Client:
         def __init__(self, config):
@@ -83,7 +83,7 @@ async def test_slow_codex_construction_does_not_block_event_loop(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_quota_subprocess_output_is_bounded_and_reaped(monkeypatch, tmp_path):
-    import engines.antigravity_quota as native
+    import engines.antigravity.quota as native
     from engines.core.quota import QuotaUnavailable
     original = asyncio.create_subprocess_exec
     processes, parsed = [], []
@@ -102,7 +102,7 @@ async def test_quota_subprocess_output_is_bounded_and_reaped(monkeypatch, tmp_pa
 
 @pytest.mark.asyncio
 async def test_codex_cancel_during_slow_start_waits_before_closing(monkeypatch):
-    from engines.codex_sdk import CodexSDKEngine
+    from engines.codex.sdk import CodexSDKEngine
     entered, finish, started, closed = (threading.Event() for _ in range(4))
     def blocking_start():
         entered.set()

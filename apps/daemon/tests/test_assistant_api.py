@@ -527,7 +527,7 @@ async def test_assistant_config_accepts_compatible_external_engine_provider(
     })
 
     import api.assistant as _assistant_api2
-    from engines.claude_agent_sdk import ClaudeAgentSDKEngine as _CASE
+    from engines.claude.sdk import ClaudeAgentSDKEngine as _CASE
     monkeypatch.setattr(_assistant_api2, "create_engine", lambda eid: _CASE() if eid == "claude_agent_sdk" else None)
     response = await client.put(
         "/api/assistant/task_create/config",
