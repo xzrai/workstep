@@ -682,18 +682,18 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
             for option in (options or [])
             if str(option).strip()
         ]
+        # The question is carried by the elicitation message only; duplicating it
+        # into the field description would render the same text twice on the card.
         if multiple:
             field: dict[str, Any] = {
                 "type": "array",
                 "title": "请选择",
-                "description": question,
                 "items": {"anyOf": choices},
             }
         else:
             field = {
                 "type": "string",
                 "title": "请输入或选择",
-                "description": question,
             }
             if choices:
                 field["oneOf"] = choices

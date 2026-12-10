@@ -359,6 +359,9 @@ async def test_builtin_agent_multi_select_uses_standard_schema_and_returns_array
     field = published[0].data["requested_schema"]["properties"]["answer"]
     assert field["type"] == "array"
     assert [choice["const"] for choice in field["items"]["anyOf"]] == ["前端", "后端"]
+    # 问题只由 message 承载；字段不得重复携带，否则交互卡片会把同一文本渲染两次。
+    assert published[0].data["message"] == "选择实现范围"
+    assert "description" not in field
     assert result == {"answer": ["前端", "后端"]}
 
 

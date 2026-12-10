@@ -200,7 +200,8 @@ export default function InteractionPrompt({ request, response, onRespond }: Prop
                       {t('common.optional')}
                     </span>
                   )}
-                  {field.description && (
+                  {/* 部分引擎会把问题同时放进 message 与字段 description；与标题相同时不再重复渲染。 */}
+                  {field.description && field.description !== form.title && (
                     <div style={{ color: 'var(--muted)', fontSize: 'calc(11px * var(--font-scale))', marginTop: 2 }}>
                       {field.description}
                     </div>

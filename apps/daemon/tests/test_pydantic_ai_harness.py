@@ -572,6 +572,9 @@ async def test_ask_user_accepts_json_encoded_options_and_emits_interaction(
         "某个编号/序号功能",
         "我来详细描述",
     ]
+    # 问题只由 message 承载；字段不得重复携带，否则交互卡片会把同一文本渲染两次。
+    assert interactions[0].data["message"] == "需要哪个功能？"
+    assert "description" not in answer
 
 
 @pytest.mark.anyio

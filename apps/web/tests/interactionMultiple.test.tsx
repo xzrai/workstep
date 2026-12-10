@@ -54,3 +54,26 @@ for (const choicesKey of ['anyOf', 'oneOf', 'enum'] as const) {
     }
   })
 }
+
+test('interaction card renders the question once when the engine duplicates it into the field description', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.setState({ locale: 'zh-CN' })
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const question = '我核对了仓库状态，有一个关键情况需要你确认。'
+  // 模拟 Pydantic AI 等引擎：问题文本同时出现在 message 与字段 description。
+  const request: InteractionRequestData = {
+    interaction_id: 'dup', method: 'elicitation/create', message: question,
+    requested_schema: { type: 'object', required: ['answer'], properties: {
+      answer: { type: 'string', title: '请输入或选择', description: question },
+    } },
+  }
+  try {
+    await act(async () => root.render(<I18nProvider><InteractionPrompt request={request}
+      onRespond={async () => {}} /></I18nProvider>))
+    const occurrences = (document.body.textContent?.split(question).length ?? 1) - 1
+    assert.equal(occurrences, 1)
+  } finally {
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
