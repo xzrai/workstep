@@ -63,7 +63,7 @@ export default function ProblemFeedbackSettings({ onRecord }: { onRecord?: () =>
         </Suspense>}
       </div>}
       <ButtonLink
-        href="https://github.com/xzregg/workstep/issues/new?template=bug_report.yml"
+        href="https://github.com/xzrai/workstep/issues/new?template=bug_report.yml"
         target="_blank" rel="noopener noreferrer">
         {t('settings.feedbackGithub')}
       </ButtonLink>

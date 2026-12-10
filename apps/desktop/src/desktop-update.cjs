@@ -2,8 +2,8 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { shouldOfferUpdate } = require('./update-version.cjs')
 
-const RELEASE_API_URL = 'https://api.github.com/repos/xzregg/workstep/releases/latest'
-const RELEASES_URL = 'https://github.com/xzregg/workstep/releases/latest'
+const RELEASE_API_URL = 'https://api.github.com/repos/xzrai/workstep/releases/latest'
+const RELEASES_URL = 'https://github.com/xzrai/workstep/releases/latest'
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 function normalizeVersion(value) {
@@ -14,7 +14,7 @@ function safeReleaseUrl(value) {
   try {
     const url = new URL(value)
     if (url.protocol === 'https:' && url.hostname === 'github.com'
-      && url.pathname.startsWith('/xzregg/workstep/releases/')) return url.toString()
+      && url.pathname.startsWith('/xzrai/workstep/releases/')) return url.toString()
   } catch {}
   return RELEASES_URL
 }

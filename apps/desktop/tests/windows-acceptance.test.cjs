@@ -107,7 +107,7 @@ test('downloaded installer must match the exact checksum entry', () => {
 
 test('runtime checks both packaged versions and rejects connecting to a port occupier', () => {
   const health = { status: 'ok', version: '1.0.11' }
-  const update = { currentVersion: '1.0.11', releaseUrl: 'https://github.com/xzregg/workstep/releases/tag/v1.0.11' }
+  const update = { currentVersion: '1.0.11', releaseUrl: 'https://github.com/xzrai/workstep/releases/tag/v1.0.11' }
   validateRuntime('http://127.0.0.1:45678/', health, update, '1.0.11', 8766)
   assert.throws(() => validateRuntime('http://127.0.0.1:8766/', health, update, '1.0.11', 8766))
   assert.throws(() => validateRuntime('https://example.com/', health, update, '1.0.11'))

@@ -6,8 +6,8 @@
   "description": "Electron shell for the WorkStep FastAPI sidecar",
   "license": "Apache-2.0",
   "author": "WorkStep contributors",
-  "homepage": "https://github.com/xzregg/workstep",
-  "repository": "github:xzregg/workstep",
+  "homepage": "https://github.com/xzrai/workstep",
+  "repository": "github:xzrai/workstep",
   "main": "src/main.cjs",
   "engines": {
     "node": ">=24.18.0 <25"
@@ -80,7 +80,7 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "xzregg",
+      "owner": "xzrai",
       "repo": "workstep"
     },
     "mac": {

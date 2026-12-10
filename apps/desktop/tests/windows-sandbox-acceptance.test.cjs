@@ -3,15 +3,15 @@ const assert = require('node:assert/strict')
 const { validateReleaseImage, validateContainer, validateWslRegistration, redact } = require('../../../scripts/windows-sandbox-acceptance.cjs')
 
 test('sandbox acceptance requires a pinned release image, not a mutable tag', () => {
-  const image = `ghcr.io/xzregg/workstep@sha256:${'a'.repeat(64)}`
+  const image = `ghcr.io/xzrai/workstep@sha256:${'a'.repeat(64)}`
   assert.equal(validateReleaseImage({ image }), image)
-  for (const value of [{ image: 'ghcr.io/xzregg/workstep:latest' }, { localDocker: true }, null]) {
+  for (const value of [{ image: 'ghcr.io/xzrai/workstep:latest' }, { localDocker: true }, null]) {
     assert.throws(() => validateReleaseImage(value))
   }
 })
 
 test('sandbox acceptance verifies Linux amd64, immutable image and isolated mounts', () => {
-  const details = { Image: 'a'.repeat(64), Config: { Image: `ghcr.io/xzregg/workstep@sha256:${'b'.repeat(64)}` },
+  const details = { Image: 'a'.repeat(64), Config: { Image: `ghcr.io/xzrai/workstep@sha256:${'b'.repeat(64)}` },
     HostConfig: { Privileged: false }, Mounts: [{ Destination: '/root' }, { Destination: '/data/projects' }] }
   const image = { Id: 'a'.repeat(64), Os: 'linux', Architecture: 'amd64' }
   validateContainer(details, image, details.Config.Image)

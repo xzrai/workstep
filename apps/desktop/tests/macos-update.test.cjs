@@ -8,7 +8,7 @@ const execFile = promisify(require('node:child_process').execFile)
 const { MacBundleUpdater, macReleaseAsset, checksumFor, INSTALL_SCRIPT } = require('../src/macos-update.cjs')
 
 test('mac update selects exact architecture and trusted release asset', () => {
-  const url = 'https://github.com/xzregg/workstep/releases/download/v2.0.0/'
+  const url = 'https://github.com/xzrai/workstep/releases/download/v2.0.0/'
   const release = { assets: ['arm64', 'x64'].map(arch => ({ name: `WorkStep-macos-${arch}.zip`, browser_download_url: `${url}WorkStep-macos-${arch}.zip` })) }
   assert.match(macReleaseAsset(release, 'arm64').name, /arm64/)
   assert.throws(() => macReleaseAsset(release, 'ia32'))
@@ -43,7 +43,7 @@ test('mac installer replaces bundle after exit, and rolls back when relaunch fai
 test('corrupted streamed downloads are rejected and cleaned without changing the installed app', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'workstep-download-test-'))
   const name = 'WorkStep-macos-arm64.zip'
-  const base = 'https://github.com/xzregg/workstep/releases/download/v2.0.0/'
+  const base = 'https://github.com/xzrai/workstep/releases/download/v2.0.0/'
   const release = { tag_name: 'v2.0.0', assets: [name, 'SHA256SUMS.txt'].map(name => ({ name, browser_download_url: base + name, size: 7 })) }
   const app = { getVersion: () => '1.0.0', getAppPath: () => path.join(directory, 'WorkStep.app/Contents/Resources/app.asar') }
   const updater = new MacBundleUpdater({ app, arch: 'arm64', fetchImpl: async url => {

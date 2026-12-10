@@ -15,24 +15,24 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 <!-- release-commits:start -->
 ### Commits
 
-- feat: add conversation worktrees and roundtable team import ([be5a967d](https://github.com/xzregg/workstep/commit/be5a967db1520898b2ee8aa0b25abd3c4773068b)).
-- fix: refine reflection feedback and engine refresh ([3f09780d](https://github.com/xzregg/workstep/commit/3f09780dd55881da1b60bf1f8a528ee7b5956252)).
-- fix: guard Codex standing-memory context rebuilds ([bcc27638](https://github.com/xzregg/workstep/commit/bcc276380808b2ad498c3d1519214d867c66f791)).
-- fix: rebuild Codex threads when standing memory changes ([14c91023](https://github.com/xzregg/workstep/commit/14c91023b622538372a1786ec8bb93942f57c283)).
-- feat: manage and refresh digital hub standing memory ([08b9996b](https://github.com/xzregg/workstep/commit/08b9996ba314ecaa7d9f2932a0bc3295d81d2326)).
-- fix: refine browser sessions and engine controls ([cd2d4c4b](https://github.com/xzregg/workstep/commit/cd2d4c4bf8ef4b74f3f0df1ef86f2c9689fe735d)).
-- fix: keep browser navigation in the compact layout rule ([6f1a07d5](https://github.com/xzregg/workstep/commit/6f1a07d531ef9d46a6e36068a28b0fa930a2218d)).
-- Merge branch 'feat/digital-browser-panel' into dev ([c5d1ef1f](https://github.com/xzregg/workstep/commit/c5d1ef1f0350139d53499c6e2c6a240f9b709ff2)).
-- feat: add a shared browser sidebar and pop-up ([bccccb85](https://github.com/xzregg/workstep/commit/bccccb8559d84061723d87ee5c65f8ce605105f7)).
-- Merge branch 'feat/provider-accounts-and-quota' into dev ([239b96e0](https://github.com/xzregg/workstep/commit/239b96e0ac3afaa4e15e3df7302e4f2fcaf85687)).
-- feat: show countdowns before account quota percentages ([0254668f](https://github.com/xzregg/workstep/commit/0254668f150973cc23911e3ba4debe7190024423)).
-- fix: keep provider quota refresh beside its timestamp ([52e10b52](https://github.com/xzregg/workstep/commit/52e10b52e8052bfa6ec0d7a3a501b7ee0c61b021)).
-- fix: improve mobile path previews and reconnect timing ([03f07e7b](https://github.com/xzregg/workstep/commit/03f07e7b261f931d759974614ec3f8609f7b83b0)).
-- feat: show cached quota on provider cards ([21f78408](https://github.com/xzregg/workstep/commit/21f784085d59f63017cd6d28fc600ab282b1fc39)).
-- test: follow the shared assistant streaming status component ([31971518](https://github.com/xzregg/workstep/commit/319715187c6db1e3caf85c8522447ecc3580908c)).
-- feat: support engine provider accounts and scoped quota ([fc7f43b7](https://github.com/xzregg/workstep/commit/fc7f43b7bf761b1003749672d61ce997543dfd54)).
-- fix: keep roundtable replies after user supplements ([5a7c2a19](https://github.com/xzregg/workstep/commit/5a7c2a199e05ba251f824a1702747d27e8fa4149)).
-- fix: show elapsed time for WebRTC reconnect stages ([c4457c71](https://github.com/xzregg/workstep/commit/c4457c718f4fb0910160da17a770ae25090a3ffb)).
+- feat: add conversation worktrees and roundtable team import ([be5a967d](https://github.com/xzrai/workstep/commit/be5a967db1520898b2ee8aa0b25abd3c4773068b)).
+- fix: refine reflection feedback and engine refresh ([3f09780d](https://github.com/xzrai/workstep/commit/3f09780dd55881da1b60bf1f8a528ee7b5956252)).
+- fix: guard Codex standing-memory context rebuilds ([bcc27638](https://github.com/xzrai/workstep/commit/bcc276380808b2ad498c3d1519214d867c66f791)).
+- fix: rebuild Codex threads when standing memory changes ([14c91023](https://github.com/xzrai/workstep/commit/14c91023b622538372a1786ec8bb93942f57c283)).
+- feat: manage and refresh digital hub standing memory ([08b9996b](https://github.com/xzrai/workstep/commit/08b9996ba314ecaa7d9f2932a0bc3295d81d2326)).
+- fix: refine browser sessions and engine controls ([cd2d4c4b](https://github.com/xzrai/workstep/commit/cd2d4c4bf8ef4b74f3f0df1ef86f2c9689fe735d)).
+- fix: keep browser navigation in the compact layout rule ([6f1a07d5](https://github.com/xzrai/workstep/commit/6f1a07d531ef9d46a6e36068a28b0fa930a2218d)).
+- Merge branch 'feat/digital-browser-panel' into dev ([c5d1ef1f](https://github.com/xzrai/workstep/commit/c5d1ef1f0350139d53499c6e2c6a240f9b709ff2)).
+- feat: add a shared browser sidebar and pop-up ([bccccb85](https://github.com/xzrai/workstep/commit/bccccb8559d84061723d87ee5c65f8ce605105f7)).
+- Merge branch 'feat/provider-accounts-and-quota' into dev ([239b96e0](https://github.com/xzrai/workstep/commit/239b96e0ac3afaa4e15e3df7302e4f2fcaf85687)).
+- feat: show countdowns before account quota percentages ([0254668f](https://github.com/xzrai/workstep/commit/0254668f150973cc23911e3ba4debe7190024423)).
+- fix: keep provider quota refresh beside its timestamp ([52e10b52](https://github.com/xzrai/workstep/commit/52e10b52e8052bfa6ec0d7a3a501b7ee0c61b021)).
+- fix: improve mobile path previews and reconnect timing ([03f07e7b](https://github.com/xzrai/workstep/commit/03f07e7b261f931d759974614ec3f8609f7b83b0)).
+- feat: show cached quota on provider cards ([21f78408](https://github.com/xzrai/workstep/commit/21f784085d59f63017cd6d28fc600ab282b1fc39)).
+- test: follow the shared assistant streaming status component ([31971518](https://github.com/xzrai/workstep/commit/319715187c6db1e3caf85c8522447ecc3580908c)).
+- feat: support engine provider accounts and scoped quota ([fc7f43b7](https://github.com/xzrai/workstep/commit/fc7f43b7bf761b1003749672d61ce997543dfd54)).
+- fix: keep roundtable replies after user supplements ([5a7c2a19](https://github.com/xzrai/workstep/commit/5a7c2a199e05ba251f824a1702747d27e8fa4149)).
+- fix: show elapsed time for WebRTC reconnect stages ([c4457c71](https://github.com/xzrai/workstep/commit/c4457c718f4fb0910160da17a770ae25090a3ffb)).
 <!-- release-commits:end -->
 
 ## 1.0.33
@@ -45,41 +45,41 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 <!-- release-commits:start -->
 ### Commits
 
-- release: v1.0.32 ([7cef2340](https://github.com/xzregg/workstep/commit/7cef2340b6a486e40864a87a75f70119ea89d69d)).
-- 1 ([1cbd8c67](https://github.com/xzregg/workstep/commit/1cbd8c6726f8a535c4e1703d3154d83d6f70c00c)).
-- chore: prepare WorkStep 1.0.32 release candidate ([94f8848d](https://github.com/xzregg/workstep/commit/94f8848de33de374a59ab8e4b772a2eae9ca5a3f)).
-- fix: refine workflow prompt editing, review context, and release checks ([fdeee809](https://github.com/xzregg/workstep/commit/fdeee809848b9491c8e6be770476a4513ae2b8f8)).
-- fix: discover project skills and stabilize chat input ([88d00341](https://github.com/xzregg/workstep/commit/88d003411ee170fdf411aa72ec17271840f63c85)).
-- fix: improve chat review, direct playback, and release diagnostics ([d0c3e3fc](https://github.com/xzregg/workstep/commit/d0c3e3fcc3552cc1badc8dfe1b0c8582cc71ab12)).
-- 1 ([aa985555](https://github.com/xzregg/workstep/commit/aa985555d489cc9ea3ebb8ca6997e26d9b1b9b53)).
-- release: v1.0.31 ([5d0bf1df](https://github.com/xzregg/workstep/commit/5d0bf1df370920b4bae6b6701f707590186e95c9)).
-- fix: improve chat review flow and connection diagnostics ([24929bfa](https://github.com/xzregg/workstep/commit/24929bfa896721d2e03fb16b5e9566f250b3ab1f)).
-- release: v1.0.30 ([f1fde57f](https://github.com/xzregg/workstep/commit/f1fde57fa38b6237a0f252c46a20c2f6afe4ee98)).
-- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzregg/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
-- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzregg/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
-- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzregg/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
-- release: v1.0.29 ([0dae719c](https://github.com/xzregg/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
-- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzregg/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
-- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzregg/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
-- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzregg/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
-- feat: automate unified application releases ([f3d1ec91](https://github.com/xzregg/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
-- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzregg/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
-- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzregg/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
-- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzregg/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
-- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzregg/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
-- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzregg/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
-- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzregg/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
-- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzregg/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
-- Merge branch 'dev' ([bf35954e](https://github.com/xzregg/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
-- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzregg/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
-- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzregg/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
-- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzregg/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
-- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzregg/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
-- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzregg/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
-- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzregg/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
-- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzregg/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
-- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzregg/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
-- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzregg/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
+- release: v1.0.32 ([7cef2340](https://github.com/xzrai/workstep/commit/7cef2340b6a486e40864a87a75f70119ea89d69d)).
+- 1 ([1cbd8c67](https://github.com/xzrai/workstep/commit/1cbd8c6726f8a535c4e1703d3154d83d6f70c00c)).
+- chore: prepare WorkStep 1.0.32 release candidate ([94f8848d](https://github.com/xzrai/workstep/commit/94f8848de33de374a59ab8e4b772a2eae9ca5a3f)).
+- fix: refine workflow prompt editing, review context, and release checks ([fdeee809](https://github.com/xzrai/workstep/commit/fdeee809848b9491c8e6be770476a4513ae2b8f8)).
+- fix: discover project skills and stabilize chat input ([88d00341](https://github.com/xzrai/workstep/commit/88d003411ee170fdf411aa72ec17271840f63c85)).
+- fix: improve chat review, direct playback, and release diagnostics ([d0c3e3fc](https://github.com/xzrai/workstep/commit/d0c3e3fcc3552cc1badc8dfe1b0c8582cc71ab12)).
+- 1 ([aa985555](https://github.com/xzrai/workstep/commit/aa985555d489cc9ea3ebb8ca6997e26d9b1b9b53)).
+- release: v1.0.31 ([5d0bf1df](https://github.com/xzrai/workstep/commit/5d0bf1df370920b4bae6b6701f707590186e95c9)).
+- fix: improve chat review flow and connection diagnostics ([24929bfa](https://github.com/xzrai/workstep/commit/24929bfa896721d2e03fb16b5e9566f250b3ab1f)).
+- release: v1.0.30 ([f1fde57f](https://github.com/xzrai/workstep/commit/f1fde57fa38b6237a0f252c46a20c2f6afe4ee98)).
+- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzrai/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
+- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzrai/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
+- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzrai/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
+- release: v1.0.29 ([0dae719c](https://github.com/xzrai/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
+- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzrai/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
+- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzrai/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
+- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzrai/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
+- feat: automate unified application releases ([f3d1ec91](https://github.com/xzrai/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
+- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzrai/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
+- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzrai/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
+- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzrai/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
+- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzrai/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
+- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzrai/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
+- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzrai/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
+- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzrai/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
+- Merge branch 'dev' ([bf35954e](https://github.com/xzrai/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
+- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzrai/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
+- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzrai/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
+- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzrai/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
+- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzrai/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
+- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzrai/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
+- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzrai/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
+- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzrai/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
+- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzrai/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
+- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzrai/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
 <!-- release-commits:end -->
 
 ## 1.0.32
@@ -92,40 +92,40 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 <!-- release-commits:start -->
 ### Commits
 
-- 1 ([1cbd8c67](https://github.com/xzregg/workstep/commit/1cbd8c6726f8a535c4e1703d3154d83d6f70c00c)).
-- chore: prepare WorkStep 1.0.32 release candidate ([94f8848d](https://github.com/xzregg/workstep/commit/94f8848de33de374a59ab8e4b772a2eae9ca5a3f)).
-- fix: refine workflow prompt editing, review context, and release checks ([fdeee809](https://github.com/xzregg/workstep/commit/fdeee809848b9491c8e6be770476a4513ae2b8f8)).
-- fix: discover project skills and stabilize chat input ([88d00341](https://github.com/xzregg/workstep/commit/88d003411ee170fdf411aa72ec17271840f63c85)).
-- fix: improve chat review, direct playback, and release diagnostics ([d0c3e3fc](https://github.com/xzregg/workstep/commit/d0c3e3fcc3552cc1badc8dfe1b0c8582cc71ab12)).
-- 1 ([aa985555](https://github.com/xzregg/workstep/commit/aa985555d489cc9ea3ebb8ca6997e26d9b1b9b53)).
-- release: v1.0.31 ([5d0bf1df](https://github.com/xzregg/workstep/commit/5d0bf1df370920b4bae6b6701f707590186e95c9)).
-- fix: improve chat review flow and connection diagnostics ([24929bfa](https://github.com/xzregg/workstep/commit/24929bfa896721d2e03fb16b5e9566f250b3ab1f)).
-- release: v1.0.30 ([f1fde57f](https://github.com/xzregg/workstep/commit/f1fde57fa38b6237a0f252c46a20c2f6afe4ee98)).
-- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzregg/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
-- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzregg/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
-- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzregg/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
-- release: v1.0.29 ([0dae719c](https://github.com/xzregg/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
-- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzregg/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
-- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzregg/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
-- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzregg/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
-- feat: automate unified application releases ([f3d1ec91](https://github.com/xzregg/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
-- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzregg/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
-- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzregg/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
-- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzregg/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
-- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzregg/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
-- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzregg/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
-- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzregg/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
-- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzregg/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
-- Merge branch 'dev' ([bf35954e](https://github.com/xzregg/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
-- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzregg/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
-- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzregg/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
-- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzregg/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
-- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzregg/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
-- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzregg/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
-- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzregg/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
-- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzregg/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
-- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzregg/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
-- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzregg/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
+- 1 ([1cbd8c67](https://github.com/xzrai/workstep/commit/1cbd8c6726f8a535c4e1703d3154d83d6f70c00c)).
+- chore: prepare WorkStep 1.0.32 release candidate ([94f8848d](https://github.com/xzrai/workstep/commit/94f8848de33de374a59ab8e4b772a2eae9ca5a3f)).
+- fix: refine workflow prompt editing, review context, and release checks ([fdeee809](https://github.com/xzrai/workstep/commit/fdeee809848b9491c8e6be770476a4513ae2b8f8)).
+- fix: discover project skills and stabilize chat input ([88d00341](https://github.com/xzrai/workstep/commit/88d003411ee170fdf411aa72ec17271840f63c85)).
+- fix: improve chat review, direct playback, and release diagnostics ([d0c3e3fc](https://github.com/xzrai/workstep/commit/d0c3e3fcc3552cc1badc8dfe1b0c8582cc71ab12)).
+- 1 ([aa985555](https://github.com/xzrai/workstep/commit/aa985555d489cc9ea3ebb8ca6997e26d9b1b9b53)).
+- release: v1.0.31 ([5d0bf1df](https://github.com/xzrai/workstep/commit/5d0bf1df370920b4bae6b6701f707590186e95c9)).
+- fix: improve chat review flow and connection diagnostics ([24929bfa](https://github.com/xzrai/workstep/commit/24929bfa896721d2e03fb16b5e9566f250b3ab1f)).
+- release: v1.0.30 ([f1fde57f](https://github.com/xzrai/workstep/commit/f1fde57fa38b6237a0f252c46a20c2f6afe4ee98)).
+- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzrai/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
+- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzrai/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
+- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzrai/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
+- release: v1.0.29 ([0dae719c](https://github.com/xzrai/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
+- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzrai/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
+- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzrai/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
+- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzrai/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
+- feat: automate unified application releases ([f3d1ec91](https://github.com/xzrai/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
+- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzrai/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
+- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzrai/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
+- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzrai/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
+- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzrai/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
+- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzrai/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
+- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzrai/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
+- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzrai/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
+- Merge branch 'dev' ([bf35954e](https://github.com/xzrai/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
+- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzrai/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
+- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzrai/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
+- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzrai/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
+- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzrai/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
+- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzrai/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
+- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzrai/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
+- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzrai/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
+- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzrai/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
+- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzrai/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
 <!-- release-commits:end -->
 
 ## 1.0.31
@@ -155,33 +155,33 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 <!-- release-commits:start -->
 ### Commits
 
-- fix: improve chat review flow and connection diagnostics ([24929bfa](https://github.com/xzregg/workstep/commit/24929bfa896721d2e03fb16b5e9566f250b3ab1f)).
-- release: v1.0.30 ([f1fde57f](https://github.com/xzregg/workstep/commit/f1fde57fa38b6237a0f252c46a20c2f6afe4ee98)).
-- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzregg/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
-- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzregg/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
-- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzregg/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
-- release: v1.0.29 ([0dae719c](https://github.com/xzregg/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
-- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzregg/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
-- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzregg/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
-- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzregg/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
-- feat: automate unified application releases ([f3d1ec91](https://github.com/xzregg/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
-- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzregg/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
-- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzregg/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
-- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzregg/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
-- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzregg/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
-- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzregg/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
-- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzregg/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
-- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzregg/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
-- Merge branch 'dev' ([bf35954e](https://github.com/xzregg/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
-- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzregg/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
-- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzregg/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
-- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzregg/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
-- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzregg/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
-- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzregg/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
-- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzregg/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
-- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzregg/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
-- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzregg/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
-- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzregg/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
+- fix: improve chat review flow and connection diagnostics ([24929bfa](https://github.com/xzrai/workstep/commit/24929bfa896721d2e03fb16b5e9566f250b3ab1f)).
+- release: v1.0.30 ([f1fde57f](https://github.com/xzrai/workstep/commit/f1fde57fa38b6237a0f252c46a20c2f6afe4ee98)).
+- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzrai/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
+- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzrai/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
+- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzrai/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
+- release: v1.0.29 ([0dae719c](https://github.com/xzrai/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
+- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzrai/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
+- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzrai/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
+- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzrai/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
+- feat: automate unified application releases ([f3d1ec91](https://github.com/xzrai/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
+- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzrai/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
+- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzrai/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
+- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzrai/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
+- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzrai/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
+- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzrai/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
+- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzrai/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
+- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzrai/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
+- Merge branch 'dev' ([bf35954e](https://github.com/xzrai/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
+- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzrai/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
+- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzrai/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
+- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzrai/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
+- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzrai/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
+- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzrai/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
+- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzrai/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
+- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzrai/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
+- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzrai/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
+- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzrai/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
 <!-- release-commits:end -->
 
 ## 1.0.30
@@ -207,31 +207,31 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 <!-- release-commits:start -->
 ### Commits
 
-- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzregg/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
-- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzregg/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
-- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzregg/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
-- release: v1.0.29 ([0dae719c](https://github.com/xzregg/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
-- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzregg/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
-- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzregg/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
-- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzregg/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
-- feat: automate unified application releases ([f3d1ec91](https://github.com/xzregg/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
-- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzregg/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
-- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzregg/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
-- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzregg/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
-- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzregg/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
-- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzregg/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
-- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzregg/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
-- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzregg/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
-- Merge branch 'dev' ([bf35954e](https://github.com/xzregg/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
-- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzregg/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
-- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzregg/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
-- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzregg/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
-- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzregg/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
-- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzregg/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
-- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzregg/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
-- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzregg/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
-- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzregg/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
-- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzregg/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
+- fix: run chat response reviews through shared engines ([e6aa3004](https://github.com/xzrai/workstep/commit/e6aa300432f4ae92b71fb6690762448911197007)).
+- docs: fix local-only prototype links in release checks ([6c064476](https://github.com/xzrai/workstep/commit/6c06447655889df5fdcd94e872af78ab5f470e21)).
+- fix: preserve release audit reports from container scans ([53405499](https://github.com/xzrai/workstep/commit/5340549954f8da267f998d84f2e44046d4a9b419)).
+- release: v1.0.29 ([0dae719c](https://github.com/xzrai/workstep/commit/0dae719ce91381cc70adfbfaaddcc60bf04165aa)).
+- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzrai/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
+- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzrai/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
+- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzrai/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
+- feat: automate unified application releases ([f3d1ec91](https://github.com/xzrai/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
+- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzrai/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
+- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzrai/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
+- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzrai/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
+- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzrai/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
+- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzrai/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
+- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzrai/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
+- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzrai/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
+- Merge branch 'dev' ([bf35954e](https://github.com/xzrai/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
+- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzrai/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
+- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzrai/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
+- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzrai/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
+- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzrai/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
+- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzrai/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
+- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzrai/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
+- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzrai/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
+- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzrai/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
+- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzrai/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
 <!-- release-commits:end -->
 
 ## 1.0.29
@@ -255,27 +255,27 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 <!-- release-commits:start -->
 ### Commits
 
-- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzregg/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
-- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzregg/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
-- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzregg/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
-- feat: automate unified application releases ([f3d1ec91](https://github.com/xzregg/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
-- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzregg/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
-- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzregg/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
-- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzregg/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
-- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzregg/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
-- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzregg/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
-- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzregg/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
-- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzregg/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
-- Merge branch 'dev' ([bf35954e](https://github.com/xzregg/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
-- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzregg/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
-- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzregg/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
-- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzregg/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
-- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzregg/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
-- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzregg/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
-- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzregg/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
-- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzregg/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
-- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzregg/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
-- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzregg/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
+- fix: improve mobile chat sending and Android diagnostic fallback ([ba158bd2](https://github.com/xzrai/workstep/commit/ba158bd26db7dda1b70b7284e47c0cb8cb41e68a)).
+- fix: streamline releases and update the Web sanitizer ([a6277fb2](https://github.com/xzrai/workstep/commit/a6277fb2f1804f17186f780ff3f9f0c109ed2f26)).
+- feat: add chat response review and improve WebRTC reconnect ([9ab3953e](https://github.com/xzrai/workstep/commit/9ab3953ef02da8d5c682fdca9e7ffe35fc1b6fb2)).
+- feat: automate unified application releases ([f3d1ec91](https://github.com/xzrai/workstep/commit/f3d1ec912c1d164b754125ff73fac2f2086720f9)).
+- fix: sort disabled roundtable members after active members ([cfee33e2](https://github.com/xzrai/workstep/commit/cfee33e22c640161dcf6be59e785ff948b40364a)).
+- fix: preserve roundtable history, improve streaming and remove mobile client ([622a2095](https://github.com/xzrai/workstep/commit/622a2095050fba23f926a1bb80f225c66f29d2b6)).
+- Merge remote-tracking branch 'origin/main' ([2c64410c](https://github.com/xzrai/workstep/commit/2c64410c62fb21db35146f1598fa698ae8ca6984)).
+- feat: integrate workspace, roundtable and gateway improvements ([a7e821a1](https://github.com/xzrai/workstep/commit/a7e821a18a04157184170e14260841c00e69c7bb)).
+- Keep landing styles in the first response on Pages ([2bbaa1ff](https://github.com/xzrai/workstep/commit/2bbaa1ff4b96390e6b0df75108937c0e496d82c8)).
+- Optimize homepage delivery and load manual translations on demand ([f5b7da03](https://github.com/xzrai/workstep/commit/f5b7da034b88865266b2900913d787c9b7bd80ac)).
+- feat: add admin social account unlinking and refine roundtable experience ([ed3cdbee](https://github.com/xzrai/workstep/commit/ed3cdbee406c70ce1513f54f63ca7984dd045225)).
+- Merge branch 'dev' ([bf35954e](https://github.com/xzrai/workstep/commit/bf35954ee150e2352b3b0efd5387f3350be29756)).
+- feat: integrate roundtable avatars, social login and localized direct access ([04975477](https://github.com/xzrai/workstep/commit/04975477ecc93e83f49fd81049751ff08a24d1c1)).
+- docs(website): unify manual screenshots and remove stray branding ([9ed10f12](https://github.com/xzrai/workstep/commit/9ed10f12f2b38f324c93037ee36cc8af3553f37f)).
+- docs: record original v1.0.28 Linux installation acceptance ([6f927ed8](https://github.com/xzrai/workstep/commit/6f927ed8bce81728aa3a957e3f1f35a35b4e807d)).
+- test: observe Linux deep-link navigation before wrapper cleanup ([41a857ef](https://github.com/xzrai/workstep/commit/41a857efc6484da8eb8e956c5d9ecdc74e84a4ff)).
+- ci: permit Linux acceptance to read unpublished release assets ([062ac2d1](https://github.com/xzrai/workstep/commit/062ac2d15c43e8d95b622ae806db2b00f35a4519)).
+- test: verify original Linux AppImage installation and upgrades ([66f6b77f](https://github.com/xzrai/workstep/commit/66f6b77ff00498fe66aa158df3ed0bb6a2bb26ff)).
+- ci: allow macOS packaging and cache cleanup to finish ([228ea56e](https://github.com/xzrai/workstep/commit/228ea56e2543b6d64d5b6463f49079ad33d8248a)).
+- ci: prepare scratch directories before desktop dependency checks ([d26018e6](https://github.com/xzrai/workstep/commit/d26018e6a411cb284a6c2bb53d4150ae4a0c007a)).
+- fix: accept cache-versioned bootstrap assets during image verification ([f7c00ae9](https://github.com/xzrai/workstep/commit/f7c00ae99ff9570120a6ac394efdb578a61cc212)).
 <!-- release-commits:end -->
 
 ## 1.0.28
@@ -463,7 +463,7 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 
 Installers target Windows x64, macOS Apple Silicon and Intel, and Linux x64. Packages are intentionally unsigned and not notarized; operating-system security prompts remain possible. Daily update checks use published GitHub Releases, not branch pushes or draft releases. Download, installation and restart require an explicit user action; manual GitHub downloads remain available.
 
-Sandbox image: `ghcr.io/xzregg/workstep:v1.0.18` and `latest`, for Linux amd64 and arm64. Desktop packages pin the image digest. Windows hosts require WSL2/Podman; this is not a native Windows container image.
+Sandbox image: `ghcr.io/xzrai/workstep:v1.0.18` and `latest`, for Linux amd64 and arm64. Desktop packages pin the image digest. Windows hosts require WSL2/Podman; this is not a native Windows container image.
 
 ### Validation boundaries
 
@@ -487,7 +487,7 @@ Publication requires passing source CI, Windows installer acceptance and both na
 
 Installers are available for Windows x64, macOS Apple Silicon and Intel, and Linux x64. Packages are intentionally unsigned and not notarized; operating-system security prompts remain possible. Save edits and finish active work before clicking the update action. macOS updates require a writable installation directory, not a mounted DMG or App Translocation location. Other Linux installation formats retain manual downloads.
 
-Sandbox image: `ghcr.io/xzregg/workstep:v1.0.17` and `latest`, for Linux amd64 and arm64. Desktop packages pin the image digest. Windows hosts require WSL2/Podman; this is not a native Windows container image.
+Sandbox image: `ghcr.io/xzrai/workstep:v1.0.17` and `latest`, for Linux amd64 and arm64. Desktop packages pin the image digest. Windows hosts require WSL2/Podman; this is not a native Windows container image.
 
 ### Validation boundaries
 
@@ -511,7 +511,7 @@ Publication requires passing source CI, Windows installer acceptance and both na
 
 Windows x64 installer, macOS Apple Silicon and Intel DMGs, and Linux x64 AppImage are available from GitHub Releases. Packages are intentionally unsigned and not notarized; operating-system security warnings are expected. Desktop settings check the latest published Release daily and link to GitHub for manual download and installation; there is no automatic installation or restart.
 
-Sandbox image: `ghcr.io/xzregg/workstep:v1.0.16`, published alongside `latest`, for Linux amd64 and arm64. Windows hosts require WSL2/Podman; this is not a native Windows container image. Desktop packages pin the release image's immutable digest.
+Sandbox image: `ghcr.io/xzrai/workstep:v1.0.16`, published alongside `latest`, for Linux amd64 and arm64. Windows hosts require WSL2/Podman; this is not a native Windows container image. Desktop packages pin the release image's immutable digest.
 
 ### Validation boundaries
 
@@ -528,9 +528,9 @@ Release publication requires passing source CI, native Windows installer accepta
 
 ### Downloads and validation
 
-Installers: `WorkStep-macos-arm64.dmg`, `WorkStep-macos-x64.dmg`, `WorkStep-windows-x64.exe`, and `WorkStep-linux-x64.AppImage`. Sandbox image: `ghcr.io/xzregg/workstep:v1.0.15`, for Linux amd64/arm64, pinned by digest in desktop packages. Packages are intentionally unsigned and not notarized. Desktop updates link to GitHub for manual installation.
+Installers: `WorkStep-macos-arm64.dmg`, `WorkStep-macos-x64.dmg`, `WorkStep-windows-x64.exe`, and `WorkStep-linux-x64.AppImage`. Sandbox image: `ghcr.io/xzrai/workstep:v1.0.15`, for Linux amd64/arm64, pinned by digest in desktop packages. Packages are intentionally unsigned and not notarized. Desktop updates link to GitHub for manual installation.
 
-[Source CI](https://github.com/xzregg/workstep/actions/runs/40489324989) and the [release workflow](https://github.com/xzregg/workstep/actions/runs/40495682551) passed. Windows installation, startup, persistence, upgrade, and uninstall acceptance passed 25 checks; Apple Silicon and Intel DMG acceptance passed 7 checks each. Installer hashes match the published checksum file and GitHub asset digests. Evidence is available in the workflow artifacts.
+[Source CI](https://github.com/xzrai/workstep/actions/runs/40489324989) and the [release workflow](https://github.com/xzrai/workstep/actions/runs/40495682551) passed. Windows installation, startup, persistence, upgrade, and uninstall acceptance passed 25 checks; Apple Silicon and Intel DMG acceptance passed 7 checks each. Installer hashes match the published checksum file and GitHub asset digests. Evidence is available in the workflow artifacts.
 
 Sandbox image digest: `sha256:66138a8366816d2a63d0d1c7cd8175e020fe7d656388b0b2df8d20302da29048`.
 
@@ -548,7 +548,7 @@ Automation does not cover real Windows 10/11 SmartScreen or macOS Gatekeeper beh
 
 ### Downloads and validation
 
-Installers: `WorkStep-macos-arm64.dmg`, `WorkStep-macos-x64.dmg`, `WorkStep-windows-x64.exe`, and `WorkStep-linux-x64.AppImage`. Sandbox image: `ghcr.io/xzregg/workstep:v1.0.14`, for Linux amd64/arm64, pinned by digest in desktop packages. Packages are intentionally unsigned and not notarized. Desktop settings check published versions daily and link to GitHub for manual installation; there is no automatic download, installation, or restart.
+Installers: `WorkStep-macos-arm64.dmg`, `WorkStep-macos-x64.dmg`, `WorkStep-windows-x64.exe`, and `WorkStep-linux-x64.AppImage`. Sandbox image: `ghcr.io/xzrai/workstep:v1.0.14`, for Linux amd64/arm64, pinned by digest in desktop packages. Packages are intentionally unsigned and not notarized. Desktop settings check published versions daily and link to GitHub for manual installation; there is no automatic download, installation, or restart.
 
 The release pipeline includes Windows installation/upgrade acceptance and native DMG acceptance for both Mac architectures. Automation does not cover authenticated LLM calls, real Windows 10/11 security warnings, or WSL2/Podman sandboxes. Building the Linux package is not clean-machine Linux desktop acceptance. Telegram, Discord, and Slack interactions use simulated tests; real tenant permissions and messaging remain unverified. Registered manual screenshot gaps remain.
 

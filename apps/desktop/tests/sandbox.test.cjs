@@ -516,17 +516,17 @@ test('failed image preparation stops only the dedicated VM and remains removable
 
 test('release manifest refuses floating image tags', () => {
   const { validateImage } = require('../scripts/write-sandbox-release.cjs')
-  assert.throws(() => validateImage('ghcr.io/xzregg/workstep:latest'), /immutable/)
+  assert.throws(() => validateImage('ghcr.io/xzrai/workstep:latest'), /immutable/)
   assert.throws(() => validateImage('file:///tmp/image'), /immutable/)
-  assert.equal(validateImage('ghcr.io/xzregg/workstep@sha256:' + 'a'.repeat(64)), 'ghcr.io/xzregg/workstep@sha256:' + 'a'.repeat(64))
+  assert.equal(validateImage('ghcr.io/xzrai/workstep@sha256:' + 'a'.repeat(64)), 'ghcr.io/xzrai/workstep@sha256:' + 'a'.repeat(64))
 })
 
 test('desktop packaging rejects a missing sandbox release image', () => {
   const { validateRelease } = require('../scripts/validate-sandbox-release.cjs')
   assert.throws(() => validateRelease({ image: null }), /Missing sandbox image release manifest/)
   assert.doesNotThrow(() => validateRelease({ image: null, localDocker: true }))
-  assert.throws(() => validateRelease({ image: 'ghcr.io/xzregg/workstep:latest' }), /immutable/)
-  assert.doesNotThrow(() => validateRelease({ image: 'ghcr.io/xzregg/workstep@sha256:' + 'a'.repeat(64) }))
+  assert.throws(() => validateRelease({ image: 'ghcr.io/xzrai/workstep:latest' }), /immutable/)
+  assert.doesNotThrow(() => validateRelease({ image: 'ghcr.io/xzrai/workstep@sha256:' + 'a'.repeat(64) }))
 })
 
 test('container diagnostic logs redact the desktop token', async () => {

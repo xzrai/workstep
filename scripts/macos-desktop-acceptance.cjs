@@ -60,7 +60,7 @@ async function runAcceptance(input) {
     await fs.mkdir(profile, { recursive: true })
     await fs.writeFile(path.join(profile, 'desktop-update.json'), JSON.stringify({
       currentVersion: options.version, latestVersion: options.version, updateAvailable: false,
-      releaseUrl: `https://github.com/xzregg/workstep/releases/tag/v${options.version}`, checkedAt: Date.now(),
+      releaseUrl: `https://github.com/xzrai/workstep/releases/tag/v${options.version}`, checkedAt: Date.now(),
     }))
     const server = net.createServer()
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))

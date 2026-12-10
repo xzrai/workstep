@@ -19,6 +19,6 @@ export function AcceptableUsePage() {
     <p>{copy.reports}</p>
     <p>{copy.services}</p>
     <p><SupportLink /></p>
-    <p><a href="#terms">{legalCopy[lang].title}</a> · <a href="#privacy">{t('footer.privacy')}</a> · <a href="https://github.com/xzregg/workstep/blob/main/LICENSE" target="_blank" rel="noreferrer">Apache License 2.0</a></p>
+    <p><a href="#terms">{legalCopy[lang].title}</a> · <a href="#privacy">{t('footer.privacy')}</a> · <a href="https://github.com/xzrai/workstep/blob/main/LICENSE" target="_blank" rel="noreferrer">Apache License 2.0</a></p>
   </main>
 }

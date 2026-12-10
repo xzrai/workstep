@@ -79,7 +79,7 @@ async function runAcceptance(input) {
     await fs.mkdir(current.profile, { recursive: true })
     await fs.writeFile(path.join(current.profile, 'desktop-update.json'), JSON.stringify({
       currentVersion: version, latestVersion: version, updateAvailable: false,
-      releaseUrl: `https://github.com/xzregg/workstep/releases/tag/v${version}`, checkedAt: Date.now(),
+      releaseUrl: `https://github.com/xzrai/workstep/releases/tag/v${version}`, checkedAt: Date.now(),
     }))
     const port = await freePort()
     const log = await fs.open(path.join(reportDir, `${label}.log`), 'w')

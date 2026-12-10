@@ -142,7 +142,7 @@ real LLM calls, or the Podman sandbox.
 
 ### v1.0.13 首轮安装包验收
 
-2026-10-20 的[首轮构建](https://github.com/xzregg/workstep/actions/runs/39374390007)
+2026-10-20 的[首轮构建](https://github.com/xzrai/workstep/actions/runs/39374390007)
 成功发布双架构沙箱镜像并生成 Linux 包。macOS arm64 实际 DMG 启动、Windows
 实际安装启动均发现后台缺少 `tinycss2`；皮肤模块已加入 daemon 锁文件，但桌面
 `requirements-prod.txt` 未同步，导致导入失败。本轮已取消，未创建或正式发布 Release，
@@ -254,7 +254,7 @@ v1.0.14 首轮 macOS arm64 在临时签名扫描飞书 SDK 文件时触发 `EMFI
 
 ### v1.0.12 首次构建启动回归
 
-2026-10-14 的 [发布构建](https://github.com/xzregg/workstep/actions/runs/38506803307)
+2026-10-14 的 [发布构建](https://github.com/xzrai/workstep/actions/runs/38506803307)
 完成镜像、macOS 和 Linux 打包，但 Windows 只通过中文路径安装，首次启动失败，
 因此未创建或正式发布 Release。后台启动器把监听地址 `0.0.0.0` 直接写入
 `WORKSTEP_DAEMON_URL`，新增本机 CLI 发现仅接受回环地址，导致启动异常。
@@ -299,7 +299,7 @@ GitHub API 限流；不将其宣称为在线更新请求或浏览器下载跳转
 
 ### v1.0.11 原始 Windows 包补测结果
 
-2026-10-11 的 [GitHub 验收记录](https://github.com/xzregg/workstep/actions/runs/38067287127)
+2026-10-11 的 [GitHub 验收记录](https://github.com/xzrai/workstep/actions/runs/38067287127)
 使用已发布原 EXE，并核对发布校验清单。中文／空格路径安装、首次启动、内置 daemon
 版本、桌面 IPC 和业务接口认证检查通过；保存中文使用者名称时
 `PUT /api/system-settings` 返回 500，整体验收失败，后续任务、重启、升级和卸载检查未执行。
@@ -317,11 +317,11 @@ GitHub API 限流；不将其宣称为在线更新请求或浏览器下载跳转
 
 ### Windows 修复源码验收结果
 
-2026-10-11 的 [完整验收记录](https://github.com/xzregg/workstep/actions/runs/38097603643)
+2026-10-11 的 [完整验收记录](https://github.com/xzrai/workstep/actions/runs/38097603643)
 生成了 `success: true` 的报告，25 项检查全部完成。覆盖中文／空格路径安装、
 中文及表情配置保存、端口冲突回退、实际任务／设置界面、深链接、退出清理、
 覆盖安装原 v1.0.11、升级后保存中文配置并再次重启，以及卸载后数据保留。
-验收复用 [源码构建产物](https://github.com/xzregg/workstep/actions/runs/38096823158)，
+验收复用 [源码构建产物](https://github.com/xzrai/workstep/actions/runs/38096823158)，
 EXE 的 SHA-256 为 `d9effbc9311a5663276edca04c6d5045c3e529818c052cc41810fb1fc9f0c2bf`；
 该测试包包含 UTF-8 和 Windows socket 修复，manifest 暂仍为 1.0.11，但不是已发布的
 v1.0.11 原包。原标签、附件和镜像未替换，正式交付修复仍需发布新版本。
@@ -353,7 +353,7 @@ logs; acceptance requires `success: true` and matching original installer hashes
 This covers a clean CI Linux desktop environment, not physical GPU drivers, every
 distribution, native notifications, authenticated model calls or Podman sandboxes.
 
-The original v1.0.28 AppImage passed [Linux installation acceptance](https://github.com/xzregg/workstep/actions/runs/47106128879)
+The original v1.0.28 AppImage passed [Linux installation acceptance](https://github.com/xzrai/workstep/actions/runs/47106128879)
 with 24 checks and a required `success: true` report. The upgrade baseline was the
 original published v1.0.27 AppImage; both installers matched their release checksum
 manifests. The application packages, tags and assets were not rebuilt or replaced.

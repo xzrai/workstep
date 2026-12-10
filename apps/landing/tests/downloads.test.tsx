@@ -8,8 +8,8 @@ import { I18nProvider } from '../src/i18n'
 
 describe('public download configuration', () => {
   it('uses the public GitHub repository and four desktop artifacts', () => {
-    expect(REPOSITORY_URL).toBe('https://github.com/xzregg/workstep')
-    expect(SOURCE_REPO_URL).toBe('https://github.com/xzregg/workstep.git')
+    expect(REPOSITORY_URL).toBe('https://github.com/xzrai/workstep')
+    expect(SOURCE_REPO_URL).toBe('https://github.com/xzrai/workstep.git')
     expect(PLATFORM_DOWNLOADS.map(({ key, arch }) => `${key}-${arch}`)).toEqual([
       'macos-arm64',
       'macos-x64',

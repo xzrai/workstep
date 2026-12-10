@@ -5,7 +5,7 @@ export interface PlatformDownload {
   url: string
 }
 
-export const REPOSITORY_URL = 'https://github.com/xzregg/workstep'
+export const REPOSITORY_URL = 'https://github.com/xzrai/workstep'
 export const RELEASES_URL = `${REPOSITORY_URL}/releases/latest`
 const RELEASE_DOWNLOAD_URL = `${REPOSITORY_URL}/releases/latest/download`
 

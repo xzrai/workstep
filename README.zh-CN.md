@@ -8,11 +8,11 @@
 
 WorkStep 是面向个人开发者与小团队的 AI 开发工作台。连接 Codex、Claude Code 等 AI 编程工具，把需求分析、代码实现、测试和审查组织成可重复使用的流程。
 
-[官网](https://xzregg.github.io/workstep/) · [下载](https://github.com/xzregg/workstep/releases/latest) · [操作手册](https://xzregg.github.io/workstep/#docs) · [开发文档](docs/README.md) · [English](README.md)
+[官网](https://xzrai.github.io/workstep/) · [下载](https://github.com/xzrai/workstep/releases/latest) · [操作手册](https://xzrai.github.io/workstep/#docs) · [开发文档](docs/README.md) · [English](README.md)
 
-[![CI](https://github.com/xzregg/workstep/actions/workflows/ci.yml/badge.svg)](https://github.com/xzregg/workstep/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/xzregg/workstep?display_name=tag&style=flat-square)](https://github.com/xzregg/workstep/releases/latest)
-[![License](https://img.shields.io/github/license/xzregg/workstep?style=flat-square)](LICENSE)
+[![CI](https://github.com/xzrai/workstep/actions/workflows/ci.yml/badge.svg)](https://github.com/xzrai/workstep/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/xzrai/workstep?display_name=tag&style=flat-square)](https://github.com/xzrai/workstep/releases/latest)
+[![License](https://img.shields.io/github/license/xzrai/workstep?style=flat-square)](LICENSE)
 ![本地优先](https://img.shields.io/badge/本地优先-是-22c55e?style=flat-square)
 ![桌面平台](https://img.shields.io/badge/桌面端-macOS%20ARM64%2Fx64%20%7C%20Windows%20x64%20%7C%20Linux%20x64-2563eb?style=flat-square)
 ![项目状态](https://img.shields.io/badge/状态-早期版本-f59e0b?style=flat-square)
@@ -34,7 +34,7 @@ WorkStep 是面向个人开发者与小团队的 AI 开发工作台。连接 Cod
 
 ## 下载桌面版（推荐）
 
-前往 [GitHub Releases](https://github.com/xzregg/workstep/releases/latest)，下载对应系统的安装包，安装后打开 WorkStep：
+前往 [GitHub Releases](https://github.com/xzrai/workstep/releases/latest)，下载对应系统的安装包，安装后打开 WorkStep：
 
 - **macOS Apple Silicon**：ARM64 DMG 或 ZIP
 - **macOS Intel**：x64 DMG 或 ZIP
@@ -52,11 +52,11 @@ WorkStep 是面向个人开发者与小团队的 AI 开发工作台。连接 Cod
 3. 添加一个项目，跟随新手引导创建「分析与执行」双步骤示例，再创建并启动任务。
 4. 先完成一个容易检查的小任务，例如阅读演示材料并生成使用说明，核对文件后再用于自己的开发项目。
 
-详细步骤见[首次使用指南](https://xzregg.github.io/workstep/#docs/getting-started)与[第一个任务](https://xzregg.github.io/workstep/#docs/first-task)。独立本地使用无需登录网关；外部模型服务仍需对应认证。
+详细步骤见[首次使用指南](https://xzrai.github.io/workstep/#docs/getting-started)与[第一个任务](https://xzrai.github.io/workstep/#docs/first-task)。独立本地使用无需登录网关；外部模型服务仍需对应认证。
 
 ## 看图上手
 
-以下为演示项目的真实界面截图，点击图片可查看原图。入门示例会读取演示材料，先生成执行计划，再新建一份使用说明；它帮助你检查步骤是否衔接、文件是否符合要求。完整步骤见[用户操作手册](https://xzregg.github.io/workstep/#docs)。
+以下为演示项目的真实界面截图，点击图片可查看原图。入门示例会读取演示材料，先生成执行计划，再新建一份使用说明；它帮助你检查步骤是否衔接、文件是否符合要求。完整步骤见[用户操作手册](https://xzrai.github.io/workstep/#docs)。
 
 ### 1. 下载 SDK，配置执行引擎
 
@@ -118,7 +118,7 @@ WorkStep 当前集成的引擎包括：
 环境要求：Python 3.11.5+、[uv](https://docs.astral.sh/uv/)、Node.js 24 LTS、Yarn（可通过 Corepack 提供），以及 Bash 和 `lsof`。适用于 macOS / Linux；Windows 推荐桌面包或 Docker。
 
 ```bash
-git clone https://github.com/xzregg/workstep.git
+git clone https://github.com/xzrai/workstep.git
 cd workstep
 ./start.sh
 ```
@@ -130,7 +130,7 @@ cd workstep
 安装 Docker 和 Docker Compose，然后运行：
 
 ```bash
-git clone https://github.com/xzregg/workstep.git
+git clone https://github.com/xzrai/workstep.git
 cd workstep
 docker compose -f docker-compose.yaml up -d --build workstep
 ```
@@ -139,7 +139,7 @@ docker compose -f docker-compose.yaml up -d --build workstep
 
 ## 文档
 
-- [用户操作手册：SDK 配置、流程、任务与常见问题](https://xzregg.github.io/workstep/#docs)
+- [用户操作手册：SDK 配置、流程、任务与常见问题](https://xzrai.github.io/workstep/#docs)
 - [产品概览](docs/overview.md)
 - [架构与数据流](docs/architecture.md)
 - [工作流执行](docs/workflow-engine-execution.md)
@@ -150,15 +150,15 @@ docker compose -f docker-compose.yaml up -d --build workstep
 
 ## 社区与贡献
 
-提交拉取请求前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。可复现的缺陷和可执行的功能请求请提交到 [Issues](https://github.com/xzregg/workstep/issues)；问题讨论、想法与设计探索请使用 [Discussions](https://github.com/xzregg/workstep/discussions)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+提交拉取请求前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。可复现的缺陷和可执行的功能请求请提交到 [Issues](https://github.com/xzrai/workstep/issues)；问题讨论、想法与设计探索请使用 [Discussions](https://github.com/xzrai/workstep/discussions)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 
 ## Star 增长历史
 
-<a href="https://www.star-history.com/?repos=xzregg%2Fworkstep&amp;type=date&amp;legend=top-left">
+<a href="https://www.star-history.com/?repos=xzrai%2Fworkstep&amp;type=date&amp;legend=top-left">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=xzregg/workstep&amp;type=date&amp;theme=dark&amp;legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=xzregg/workstep&amp;type=date&amp;legend=top-left" />
-    <img alt="WorkStep GitHub Star 增长历史" src="https://api.star-history.com/chart?repos=xzregg/workstep&amp;type=date&amp;legend=top-left" width="800" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=xzrai/workstep&amp;type=date&amp;theme=dark&amp;legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=xzrai/workstep&amp;type=date&amp;legend=top-left" />
+    <img alt="WorkStep GitHub Star 增长历史" src="https://api.star-history.com/chart?repos=xzrai/workstep&amp;type=date&amp;legend=top-left" width="800" />
   </picture>
 </a>
 

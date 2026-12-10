@@ -8,11 +8,11 @@
 
 WorkStep is an AI development workspace for individual developers and small teams. Connect coding tools like Codex and Claude Code into reusable steps for planning, implementation, testing, and review.
 
-[Website](https://xzregg.github.io/workstep/) · [Download](https://github.com/xzregg/workstep/releases/latest) · [User manual](https://xzregg.github.io/workstep/#docs) · [Developer docs](docs/README.md) · [简体中文](README.zh-CN.md)
+[Website](https://xzrai.github.io/workstep/) · [Download](https://github.com/xzrai/workstep/releases/latest) · [User manual](https://xzrai.github.io/workstep/#docs) · [Developer docs](docs/README.md) · [简体中文](README.zh-CN.md)
 
-[![CI](https://github.com/xzregg/workstep/actions/workflows/ci.yml/badge.svg)](https://github.com/xzregg/workstep/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/xzregg/workstep?display_name=tag&style=flat-square)](https://github.com/xzregg/workstep/releases/latest)
-[![License](https://img.shields.io/github/license/xzregg/workstep?style=flat-square)](LICENSE)
+[![CI](https://github.com/xzrai/workstep/actions/workflows/ci.yml/badge.svg)](https://github.com/xzrai/workstep/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/xzrai/workstep?display_name=tag&style=flat-square)](https://github.com/xzrai/workstep/releases/latest)
+[![License](https://img.shields.io/github/license/xzrai/workstep?style=flat-square)](LICENSE)
 ![Local First](https://img.shields.io/badge/local--first-yes-22c55e?style=flat-square)
 ![Desktop](https://img.shields.io/badge/desktop-macOS%20ARM64%2Fx64%20%7C%20Windows%20x64%20%7C%20Linux%20x64-2563eb?style=flat-square)
 ![Status](https://img.shields.io/badge/status-early%20access-f59e0b?style=flat-square)
@@ -34,7 +34,7 @@ Reuse the workflow for later tasks to reduce repeated briefing, manual handoffs,
 
 ## Download the desktop app (recommended)
 
-Visit [GitHub Releases](https://github.com/xzregg/workstep/releases/latest), download the package for your system, then install and open WorkStep:
+Visit [GitHub Releases](https://github.com/xzrai/workstep/releases/latest), download the package for your system, then install and open WorkStep:
 
 - **macOS Apple Silicon**: ARM64 DMG or ZIP
 - **macOS Intel**: x64 DMG or ZIP
@@ -52,11 +52,11 @@ Desktop packages include the backend; no separate Python installation is require
 3. Add a project, use onboarding to create the two-step analysis and execution example, then create and start a task.
 4. Begin with an easy-to-check task, such as reading demo materials and generating a usage guide. Inspect the files before using the workflow on your own development project.
 
-Follow the [setup guide](https://xzregg.github.io/workstep/#docs/getting-started) and [first-task walkthrough](https://xzregg.github.io/workstep/#docs/first-task) for detailed steps. Local standalone use does not require gateway login; external model services still require their own authentication.
+Follow the [setup guide](https://xzrai.github.io/workstep/#docs/getting-started) and [first-task walkthrough](https://xzrai.github.io/workstep/#docs/first-task) for detailed steps. Local standalone use does not require gateway login; external model services still require their own authentication.
 
 ## See it in action
 
-Real screenshots from the isolated demo project with the English interface. The demo uses deterministic sample outputs to show an execution plan, a getting-started guide, and the handoff between steps; it does not call a model service. Click an image to view it at full size. Follow the [user manual](https://xzregg.github.io/workstep/#docs) for detailed instructions.
+Real screenshots from the isolated demo project with the English interface. The demo uses deterministic sample outputs to show an execution plan, a getting-started guide, and the handoff between steps; it does not call a model service. Click an image to view it at full size. Follow the [user manual](https://xzrai.github.io/workstep/#docs) for detailed instructions.
 
 ### 1. Install an SDK engine
 
@@ -118,7 +118,7 @@ Local-first describes where WorkStep stores and orchestrates project data. Exter
 Requirements: Python 3.11.5+, [uv](https://docs.astral.sh/uv/), Node.js 24 LTS, Yarn (available through Corepack), Bash, and `lsof`. For macOS / Linux; on Windows, use the desktop app or Docker.
 
 ```bash
-git clone https://github.com/xzregg/workstep.git
+git clone https://github.com/xzrai/workstep.git
 cd workstep
 ./start.sh
 ```
@@ -130,7 +130,7 @@ The script installs dependencies and starts both services. Open <http://127.0.0.
 Install Docker and Docker Compose, then run:
 
 ```bash
-git clone https://github.com/xzregg/workstep.git
+git clone https://github.com/xzrai/workstep.git
 cd workstep
 docker compose -f docker-compose.yaml up -d --build workstep
 ```
@@ -139,7 +139,7 @@ After the build finishes, open <http://localhost:8755>. Configuration and engine
 
 ## Documentation
 
-- [User manual — SDK setup, workflows, tasks, and troubleshooting](https://xzregg.github.io/workstep/#docs)
+- [User manual — SDK setup, workflows, tasks, and troubleshooting](https://xzrai.github.io/workstep/#docs)
 - [Product overview](docs/overview.md)
 - [Architecture and data flow](docs/architecture.md)
 - [Workflow execution](docs/workflow-engine-execution.md)
@@ -150,15 +150,15 @@ After the build finishes, open <http://localhost:8755>. Configuration and engine
 
 ## Community and contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Use [Issues](https://github.com/xzregg/workstep/issues) for reproducible bugs and actionable feature requests, and [Discussions](https://github.com/xzregg/workstep/discussions) for questions, ideas, and design exploration. Report security issues privately as described in [SECURITY.md](SECURITY.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Use [Issues](https://github.com/xzrai/workstep/issues) for reproducible bugs and actionable feature requests, and [Discussions](https://github.com/xzrai/workstep/discussions) for questions, ideas, and design exploration. Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=xzregg%2Fworkstep&amp;type=date&amp;legend=top-left">
+<a href="https://www.star-history.com/?repos=xzrai%2Fworkstep&amp;type=date&amp;legend=top-left">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=xzregg/workstep&amp;type=date&amp;theme=dark&amp;legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=xzregg/workstep&amp;type=date&amp;legend=top-left" />
-    <img alt="WorkStep GitHub star history" src="https://api.star-history.com/chart?repos=xzregg/workstep&amp;type=date&amp;legend=top-left" width="800" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=xzrai/workstep&amp;type=date&amp;theme=dark&amp;legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=xzrai/workstep&amp;type=date&amp;legend=top-left" />
+    <img alt="WorkStep GitHub star history" src="https://api.star-history.com/chart?repos=xzrai/workstep&amp;type=date&amp;legend=top-left" width="800" />
   </picture>
 </a>
 

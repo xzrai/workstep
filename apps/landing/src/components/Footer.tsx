@@ -19,11 +19,11 @@ export function Footer() {
           <a href="#features">{t('nav.features')}</a>
           <a href="#demos">{t('nav.demos')}</a>
           <a href="#privacy">{t('footer.privacy')}</a>
-          <a href="https://github.com/xzregg/workstep/blob/main/LICENSE" target="_blank" rel="noreferrer">Apache License 2.0</a>
+          <a href="https://github.com/xzrai/workstep/blob/main/LICENSE" target="_blank" rel="noreferrer">Apache License 2.0</a>
           <a href="#terms">{legalCopy[lang].title}</a>
           <AcceptableUseLink />
           <SupportLink />
-          <a href="https://github.com/xzregg/workstep" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/xzrai/workstep" target="_blank" rel="noreferrer">GitHub</a>
         </div>
         <div className="footer-rights">{t('footer.rights')}</div>
       </div>

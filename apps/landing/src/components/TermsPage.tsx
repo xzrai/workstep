@@ -13,7 +13,7 @@ export function TermsPage() {
     <time dateTime="2026-10-28">2026-10-28</time>
     <p>{copy.license}</p><p>{copy.responsibility}</p><p>{copy.warranty}</p>
     <p><AcceptableUseLink /></p>
-    <p><a href="https://github.com/xzregg/workstep/blob/main/LICENSE" target="_blank" rel="noreferrer">Apache License 2.0</a> · <a href={RELEASES_URL}>{t('common.download')}</a> · <a href="#docs">{t('common.docs')}</a> · <a href="#privacy">{t('footer.privacy')}</a></p>
+    <p><a href="https://github.com/xzrai/workstep/blob/main/LICENSE" target="_blank" rel="noreferrer">Apache License 2.0</a> · <a href={RELEASES_URL}>{t('common.download')}</a> · <a href="#docs">{t('common.docs')}</a> · <a href="#privacy">{t('footer.privacy')}</a></p>
     <p><SupportLink /></p>
   </main>
 }

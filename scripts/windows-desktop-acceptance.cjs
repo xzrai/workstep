@@ -35,7 +35,7 @@ function validateRuntime(url, health, updates, version, occupiedPort) {
   if (occupiedPort) assert.notEqual(Number(parsed.port), occupiedPort, 'Connected to the port occupier')
   assert.equal(health.status, 'ok'); assert.equal(health.version, version)
   assert.equal(updates.currentVersion, version)
-  assert.match(updates.releaseUrl, /^https:\/\/github\.com\/xzregg\/workstep\/releases\//)
+  assert.match(updates.releaseUrl, /^https:\/\/github\.com\/xzrai\/workstep\/releases\//)
 }
 function validatePersistence(fixture, projects, task, memory) {
   assert(projects.projects.some(item => item.id === fixture.projectId), 'Project lost')
@@ -180,7 +180,7 @@ async function runAcceptance(options) {
     await fs.mkdir(scenario.profile, { recursive: true })
     await fs.writeFile(path.join(scenario.profile, 'desktop-update.json'), JSON.stringify({
       currentVersion: expectedVersion, latestVersion: expectedVersion, updateAvailable: false,
-      releaseUrl: `https://github.com/xzregg/workstep/releases/tag/v${expectedVersion}`, checkedAt: Date.now(),
+      releaseUrl: `https://github.com/xzrai/workstep/releases/tag/v${expectedVersion}`, checkedAt: Date.now(),
     }))
     const debug = await reservePort(); await new Promise(resolve => debug.server.close(resolve))
     const occupied = conflict ? await reservePort() : null

@@ -9,7 +9,7 @@ const { parseArgs } = require('node:util')
 const { assertWindowsRunner, validateVersion, verifyChecksum, execute, installArguments, installCompletionGuard, parseApiResponse, validatePersistence } = require('./windows-desktop-acceptance.cjs')
 
 function validateReleaseImage(manifest) {
-  assert.match(manifest?.image || '', /^ghcr\.io\/xzregg\/workstep@sha256:[a-f0-9]{64}$/)
+  assert.match(manifest?.image || '', /^ghcr\.io\/xzrai\/workstep@sha256:[a-f0-9]{64}$/)
   assert(!manifest.localDocker, 'Acceptance requires the real published image')
   return manifest.image
 }

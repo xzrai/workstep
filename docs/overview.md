@@ -46,7 +46,7 @@ WorkStep 是一个本地优先（local-first）的工作流编排工具，将多
 方式一，仓库根目录一键启动（daemon + 前端 dev server）：
 
 ```bash
-git clone https://github.com/xzregg/workstep.git && cd workstep
+git clone https://github.com/xzrai/workstep.git && cd workstep
 ./start.sh
 ```
 

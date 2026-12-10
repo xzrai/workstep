@@ -2,7 +2,7 @@
 
 After the first push:
 
-- Enable Issues and Discussions; set the website to `https://xzregg.github.io/workstep/`.
+- Enable Issues and Discussions; set the website to `https://xzrai.github.io/workstep/`.
 - Allow squash merging and automatic branch deletion.
 - Add a default-branch ruleset requiring pull requests, resolved conversations, and the stable CI check; block force pushes and deletion.
 - Enable dependency graph, Dependabot alerts/security updates, private vulnerability reporting, secret scanning, and push protection where available.

@@ -37,7 +37,7 @@ function releaseAsset(release, name) {
   const assets = release?.assets?.filter(asset => asset.name === name) || []
   if (assets.length !== 1) throw new Error(`Release missing update file: ${name}`)
   const url = new URL(assets[0].browser_download_url)
-  if (url.origin !== 'https://github.com' || !url.pathname.startsWith('/xzregg/workstep/releases/download/')) {
+  if (url.origin !== 'https://github.com' || !url.pathname.startsWith('/xzrai/workstep/releases/download/')) {
     throw new Error('Invalid file address')
   }
   return assets[0]

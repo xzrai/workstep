@@ -18,7 +18,7 @@ describe('public website SEO', () => {
     const schema = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1])
     expect(schema['@type']).toBe('SoftwareApplication')
     expect(schema.url).toBe('https://workstep.me/')
-    expect(schema.sameAs).toBe('https://github.com/xzregg/workstep')
+    expect(schema.sameAs).toBe('https://github.com/xzrai/workstep')
     expect(schema).not.toHaveProperty('aggregateRating')
     expect(schema).not.toHaveProperty('offers')
   })
@@ -29,7 +29,7 @@ describe('public website SEO', () => {
     expect(html.match(/<h1\b/g)).toHaveLength(1)
     expect(html).toContain('让 AI 按步骤开发，')
     expect(html).toContain('关键结果由你把关')
-    expect(html).toContain('href="https://github.com/xzregg/workstep/releases/latest"')
+    expect(html).toContain('href="https://github.com/xzrai/workstep/releases/latest"')
     expect(html).not.toContain('首次使用需安装一个执行引擎并完成认证')
   })
 

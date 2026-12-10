@@ -234,13 +234,13 @@ WSL2／虚拟化不可用或步骤失败均判失败，不能跳过后声称通�
 这项测试不是 Electron 设置界面、原生目录选择器、Windows 10/11 用户机器或真实 LLM
 验收，也不覆盖本地 Docker 导入。以实际运行报告为准，新增脚本本身不代表沙箱已通过验收。
 
-2026-10-11 对正式 v1.0.11 的 [中文目录验收](https://github.com/xzregg/workstep/actions/runs/38144390447)
+2026-10-11 对正式 v1.0.11 的 [中文目录验收](https://github.com/xzrai/workstep/actions/runs/38144390447)
 失败：Podman ZIP 下载校验后，系统 `tar` 无法打开中文沙箱目录中的归档，错误路径显示
 为 `???? with spaces`，尚未进入 WSL 虚拟机和容器启动。不能宣称 Windows 沙箱通过验收。
 可用 `sandbox_ascii_root=true` 做英文存储目录诊断补测；报告明确标记路径范围，
 不能用该结果替代中文目录验收或掩盖上述正式包问题。
 
-同日的 [英文沙箱目录诊断](https://github.com/xzregg/workstep/actions/runs/38144788984)
+同日的 [英文沙箱目录诊断](https://github.com/xzrai/workstep/actions/runs/38144788984)
 确认正式包内 Podman 6.1.3 的下载校验和解包、真实 WSL2 虚拟机、磁盘归属检查、
 匿名 GHCR amd64 镜像拉取、OCI 缓存和缓存复用均通过。项目目录仍使用中文及空格。
 沙箱启动阶段随后在健康检查预算内未就绪，报告为 `success: false`，失败阶段
@@ -248,20 +248,20 @@ WSL2／虚拟化不可用或步骤失败均判失败，不能跳过后声称通�
 项目／任务创建、持久化与重启断言均未执行，不计为通过。失败后的所属资源清理没有
 报告错误，但不等同于完成整个清理验收场景。两次运行均测试未修改的正式安装包，
 SHA-256 为 `eba0d095f6ae38f338e0cd3faa6f1019c50eeae2a1ebe2b3ad6528f0dc1e36e8`，
-镜像为 `ghcr.io/xzregg/workstep@sha256:f096c9987be155edd6f2141e5c07d74731ab8bc4bf3fb0d2bee37d2318504856`。
+镜像为 `ghcr.io/xzrai/workstep@sha256:f096c9987be155edd6f2141e5c07d74731ab8bc4bf3fb0d2bee37d2318504856`。
 GitHub 证据附件包含报告、运行器前置条件和脱敏生命周期日志；本轮不修改 main、
 发布标签、正式附件、GitLab 分支或 GitLab CI。
 
 修复代码复测使用 `sandbox_source=true`：仍安装并验证上述原正式 EXE、使用其固定镜像，
 但生命周期调用切换到检出提交的沙箱模块。报告登记提交、模块哈希与这一差异；
 它不是修复版安装包验收，不能据此宣称正式发布附件已修复。
-[中文目录修复复测](https://github.com/xzregg/workstep/actions/runs/38148639418)
+[中文目录修复复测](https://github.com/xzrai/workstep/actions/runs/38148639418)
 已确认改用 .NET ZIP 解包后，中文沙箱目录中的 Podman 安装、WSL2 和镜像准备通过。
 启动前快照显示 Home 位于 Windows `9p` 挂载，内置运行环境还处于 `.base-stage.*`
 初始化阶段，容器内后台端口尚未监听；原 90 秒窗口随后超时。Windows 健康检查现改为
 最多 5 分钟，其他平台仍为 90 秒，保留超时失败和取消检查。
 
-随后 [完整修复复测](https://github.com/xzregg/workstep/actions/runs/38149415006)
+随后 [完整修复复测](https://github.com/xzrai/workstep/actions/runs/38149415006)
 通过，报告 `success: true`、12 项通过，检出提交为
 `73ba38bced46b1aaad46b866437b1ff20c898ef3`。真实进程快照确认 `tar` 正在 Windows
 `9p` 挂载上解压约 418 MiB 的镜像种子；首次从 `starting` 到 `running` 约 114 秒，
