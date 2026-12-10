@@ -381,7 +381,11 @@
           "Maximal avkastning styr streckade returanslutningar och är separat från återförsök efter misslyckad granskning.",
           "Att deklarera en utport skapar inte en fil. Kräv faktiska leveranser i prompten och inspektera dem efteråt."
         ],
-        "screenshot": {"id":"workflow-io","alt":"Inmatningsartefakter och motsvarande utdata i nodredigeraren","caption":"Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."}
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Inmatningsartefakter och motsvarande utdata i nodredigeraren",
+          "caption": "Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."
+        }
       },
       {
         "title": "Ställ in granskning och automatisk start",
@@ -585,7 +589,8 @@
         ],
         "tips": [
           "Kö betyder vanligtvis att samtidig kapacitet är full. Att vänta på granskning kräver bekräftelse; det betyder inte att appen har fastnat.",
-          "Radering skiljer sig från arkivering. Läs bekräftelsen innan permanent radering.", "Håll en uppgift intryckt på mobilen för flerval. Kontrollera urval och bekräftelse före arkivering eller radering. Kopiering kräver en enda vald uppgift; begränsningar för pågående uppgifter kvarstår."
+          "Radering skiljer sig från arkivering. Läs bekräftelsen innan permanent radering.",
+          "Håll en uppgift intryckt på mobilen för flerval. Kontrollera urval och bekräftelse före arkivering eller radering. Kopiering kräver en enda vald uppgift; begränsningar för pågående uppgifter kvarstår."
         ],
         "screenshot": {
           "id": "task-board",
@@ -1036,9 +1041,14 @@
           "Klicka på titeln i arkivlistan för att visa senaste frågan och svaren skrivskyddat. Det återställer inte samtalet och läser inte in fullständiga körningsdetaljer. Återställ uttryckligen för att fortsätta chatta."
         ],
         "tips": [
-          "Arkivering behåller innehållet. Att radera samtal och meddelanden har större konsekvenser; blanda inte ihop «Lös upp grupp» med «Ta även bort samtal».", "Skapa undergrupper via sidofältets gruppmeny; kontrollera målet före dragning. Klicka på kvoten vid inmatningen för flera motorer. Insamlingsfel behåller äldre värden: kontrollera uppdateringstiden, inte en faktura. Markdown-bildknappen laddar upp och infogar en sökväg; kontrollera förhandsvisningen före sparning."
+          "Arkivering behåller innehållet. Att radera samtal och meddelanden har större konsekvenser; blanda inte ihop «Lös upp grupp» med «Ta även bort samtal».",
+          "Skapa undergrupper via sidofältets gruppmeny; kontrollera målet före dragning. Klicka på kvoten vid inmatningen för flera motorer. Insamlingsfel behåller äldre värden: kontrollera uppdateringstiden, inte en faktura. Markdown-bildknappen laddar upp och infogar en sökväg; kontrollera förhandsvisningen före sparning."
         ],
-        "screenshot": {"id":"conversation-groups","alt":"Samtalsgruppsmeny i sidofältet och skrivskyddad arkivförhandsgranskning","caption":"Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."}
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Samtalsgruppsmeny i sidofältet och skrivskyddad arkivförhandsgranskning",
+          "caption": "Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."
+        }
       }
     ]
   },
@@ -1228,7 +1238,8 @@
         ],
         "tips": [
           "Cachade fjärrposter är inte livestatus. Synkronisering kan blockeras medan projektuppgifter eller chattar är aktiva.",
-          "Återanslut först offline eller obehöriga fjärrprojekt. Webbläsaren kopierar inte värdarkiv till din dator. Läsning kräver Git-view-tillstånd; commit, branch, merge och synkroniseringsåtgärder har separata anslag. Kontrollera behörigheter om knappar saknas.", "Välj filer i Git-ändringslistan för att kasta dem tillsammans. Granska skillnader före bekräftelse: innehåll utan commit kan vara omöjligt att återställa. Att kasta är ingen säkerhetskopiering."
+          "Återanslut först offline eller obehöriga fjärrprojekt. Webbläsaren kopierar inte värdarkiv till din dator. Läsning kräver Git-view-tillstånd; commit, branch, merge och synkroniseringsåtgärder har separata anslag. Kontrollera behörigheter om knappar saknas.",
+          "Välj filer i Git-ändringslistan för att kasta dem tillsammans. Granska skillnader före bekräftelse: innehåll utan commit kan vara omöjligt att återställa. Att kasta är ingen säkerhetskopiering."
         ],
         "screenshot": {
           "id": "git-changes",
@@ -1246,7 +1257,7 @@
         ],
         "tips": [
           "Att skapa en arbetsyta slår inte ihop eller trycker inte automatiskt. Endast engagerade förändringar deltar i filialsammanslagningar.",
-          "Att ta bort en uppgiftsarbetsyta kan ta bort kataloger och funktionsgrenar. Rengöring är inte ett sätt att spara resultat."
+          "Att ta bort en uppgiftsarbetsyta tar bort katalogen och dess funktionsgren; commits utan sammanslagning blockerar borttagningen och måste slås samman först. Med osparade ändringar eller en ofärdig Git-operation nekas det första borttagningsförsöket, och du kan sedan bekräfta en tvingad borttagning: katalogen och osparat innehåll kasseras, men funktionsgrenen och committat innehåll behålls. Pågående uppgifter eller konversationer blockerar alltid borttagningen. Rengöring är inte ett sätt att spara resultat."
         ],
         "screenshot": {
           "id": "git-task-worktree",
@@ -1279,7 +1290,17 @@
           "caption": "Interaktivt läge är valt och lösenordet är tomt. Ingen delningslänk har skapats."
         }
       },
-      {"title":"WebRTC-anslutning och parkoppling","steps":["Spara signaleringsadressen under Inställningar → Fjärråtkomst → WebRTC. QR-koden visas först efter godkänd signalerings- och UDP-kontroll. Värden måste vara online och vanliga behörigheter gäller. Koden innehåller en hemlighet: publicera den aldrig. Kontrollera nätverket vid fel; godkända kontroller garanterar inte anslutning mellan nätverk."],"screenshot":{"id":"webrtc-pairing","alt":"WebRTC-anslutning och parkoppling","caption":"Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."}},
+      {
+        "title": "WebRTC-anslutning och parkoppling",
+        "steps": [
+          "Spara signaleringsadressen under Inställningar → Fjärråtkomst → WebRTC. QR-koden visas först efter godkänd signalerings- och UDP-kontroll. Värden måste vara online och vanliga behörigheter gäller. Koden innehåller en hemlighet: publicera den aldrig. Kontrollera nätverket vid fel; godkända kontroller garanterar inte anslutning mellan nätverk."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "WebRTC-anslutning och parkoppling",
+          "caption": "Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."
+        }
+      },
       {
         "title": "Konfigurera värdåtkomst och bjud in enheter",
         "steps": [
@@ -1711,9 +1732,14 @@
         ],
         "tips": [
           "Standardintervallet är 5 minuter. Tillåten proaktiv kontakt betyder inte ett meddelande varje omgång; utan väntande händelser kan den avslutas tyst. Modellanrop kan kosta; sammanfattningen är ingen fullständig tankekedja.",
-          "Delegeringstitlar får ha 60 tecken och ersätter inte hela instruktionen. Fortsättningar kan ärva titeln; befintliga chattar döps inte om. Antalet nya minnen öppnar sammanfattningar, högerpilen hela posten. Noll döljs; tyst avslut är inte leveransfel.", "Automatiskt proaktivt tänkande stängs av efter tre fel i rad. Läs historiken och åtgärda orsaken innan det aktiveras igen. Tillbaka i den mobila digitala hubben öppnar föregående sida."
+          "Delegeringstitlar får ha 60 tecken och ersätter inte hela instruktionen. Fortsättningar kan ärva titeln; befintliga chattar döps inte om. Antalet nya minnen öppnar sammanfattningar, högerpilen hela posten. Noll döljs; tyst avslut är inte leveransfel.",
+          "Automatiskt proaktivt tänkande stängs av efter tre fel i rad. Läs historiken och åtgärda orsaken innan det aktiveras igen. Tillbaka i den mobila digitala hubben öppnar föregående sida."
         ],
-        "screenshot": {"id":"digital-person-activity","alt":"Proaktiv reflektionskonfiguration och separat sidvisad körningshistorik","caption":"Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."}
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Proaktiv reflektionskonfiguration och separat sidvisad körningshistorik",
+          "caption": "Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."
+        }
       },
       {
         "title": "Koppla kanaler för mottagning och aviseringar",

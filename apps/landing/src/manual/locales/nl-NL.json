@@ -381,7 +381,11 @@
           "Maximaal retourneert regelt gestippelde retourverbindingen en staat los van nieuwe pogingen na een mislukte beoordeling.",
           "Als u een uitvoerpoort declareert, wordt er geen bestand gemaakt. Eis daadwerkelijke resultaten in de prompt en inspecteer ze daarna."
         ],
-        "screenshot": {"id":"workflow-io","alt":"Invoerartefacten en bijbehorende uitvoer in de knooppunteditor","caption":"Huidige configuratie in de vaste demonstratieomgeving; geen taak, model of koppeling uitgevoerd en geen inloggegevens gepubliceerd."}
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Invoerartefacten en bijbehorende uitvoer in de knooppunteditor",
+          "caption": "Huidige configuratie in de vaste demonstratieomgeving; geen taak, model of koppeling uitgevoerd en geen inloggegevens gepubliceerd."
+        }
       },
       {
         "title": "Stel beoordeling en automatisch opstarten in",
@@ -585,7 +589,8 @@
         ],
         "tips": [
           "In de wachtrij staat meestal dat de gelijktijdigheidscapaciteit vol is. Wachten op beoordeling vereist bevestiging; het betekent niet dat de app vastloopt.",
-          "Verwijderen verschilt van archiveren. Lees de bevestiging voordat u definitief verwijdert.", "Houd op mobiel een taak ingedrukt voor meervoudige selectie. Controleer selectie en bevestiging vóór archiveren of verwijderen. Kopiëren kan alleen bij één geselecteerde taak; beperkingen voor lopende taken blijven gelden."
+          "Verwijderen verschilt van archiveren. Lees de bevestiging voordat u definitief verwijdert.",
+          "Houd op mobiel een taak ingedrukt voor meervoudige selectie. Controleer selectie en bevestiging vóór archiveren of verwijderen. Kopiëren kan alleen bij één geselecteerde taak; beperkingen voor lopende taken blijven gelden."
         ],
         "screenshot": {
           "id": "task-board",
@@ -1036,9 +1041,14 @@
           "Klik in de archieflijst op een titel om de laatste vraag en antwoorden alleen-lezen uit te klappen. Dit herstelt het gesprek niet en laadt geen volledige uitvoeringsdetails. Herstel uitdrukkelijk om verder te chatten."
         ],
         "tips": [
-          "Archiveren bewaart inhoud. Gesprekken en berichten verwijderen heeft grotere gevolgen; verwar «Groep ontbinden» niet met «Ook gesprekken verwijderen».", "Maak subgroepen via het zijbalkgroepsmenu; controleer vóór slepen het doel. Klik op het invoerquotum voor meerdere engines. Bij fouten blijven oude waarden staan: controleer de bijwerktijd, niet als factuur behandelen. De Markdown-afbeeldingsknop uploadt en voegt een pad in; bekijk het voorbeeld vóór opslaan."
+          "Archiveren bewaart inhoud. Gesprekken en berichten verwijderen heeft grotere gevolgen; verwar «Groep ontbinden» niet met «Ook gesprekken verwijderen».",
+          "Maak subgroepen via het zijbalkgroepsmenu; controleer vóór slepen het doel. Klik op het invoerquotum voor meerdere engines. Bij fouten blijven oude waarden staan: controleer de bijwerktijd, niet als factuur behandelen. De Markdown-afbeeldingsknop uploadt en voegt een pad in; bekijk het voorbeeld vóór opslaan."
         ],
-        "screenshot": {"id":"conversation-groups","alt":"Groepsmenu in de projectzijbalk en alleen-lezenarchiefvoorbeeld","caption":"Huidige configuratie in de vaste demonstratieomgeving; geen taak, model of koppeling uitgevoerd en geen inloggegevens gepubliceerd."}
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Groepsmenu in de projectzijbalk en alleen-lezenarchiefvoorbeeld",
+          "caption": "Huidige configuratie in de vaste demonstratieomgeving; geen taak, model of koppeling uitgevoerd en geen inloggegevens gepubliceerd."
+        }
       }
     ]
   },
@@ -1228,7 +1238,8 @@
         ],
         "tips": [
           "In de cache opgeslagen externe records hebben geen livestatus. Synchronisatie kan worden geblokkeerd terwijl projecttaken of chats actief zijn.",
-          "Maak eerst opnieuw verbinding met offline of ongeautoriseerde externe projecten. De browser kopieert geen hostopslagplaatsen naar uw computer. Voor lezen is toestemming voor Git-view vereist; commit-, branch-, merge- en synchronisatieacties hebben afzonderlijke subsidies. Controleer de rechten als er knoppen ontbreken.", "Selecteer bestanden in Git-wijzigingen om ze samen te verwerpen. Controleer verschillen vóór bevestiging: niet-gecommitte inhoud is mogelijk onherstelbaar. Verwerpen is geen back-up."
+          "Maak eerst opnieuw verbinding met offline of ongeautoriseerde externe projecten. De browser kopieert geen hostopslagplaatsen naar uw computer. Voor lezen is toestemming voor Git-view vereist; commit-, branch-, merge- en synchronisatieacties hebben afzonderlijke subsidies. Controleer de rechten als er knoppen ontbreken.",
+          "Selecteer bestanden in Git-wijzigingen om ze samen te verwerpen. Controleer verschillen vóór bevestiging: niet-gecommitte inhoud is mogelijk onherstelbaar. Verwerpen is geen back-up."
         ],
         "screenshot": {
           "id": "git-changes",
@@ -1246,7 +1257,7 @@
         ],
         "tips": [
           "Het maken van een werkruimte wordt niet automatisch samengevoegd of gepusht. Alleen vastgelegde wijzigingen nemen deel aan vertakkingssamenvoegingen.",
-          "Als u een taakwerkruimte verwijdert, worden mogelijk mappen en functievertakkingen verwijderd. Opschonen is geen manier om resultaten op te slaan."
+          "Het verwijderen van een taakwerkruimte verwijdert de map en de functievertakking; niet-samengevoegde commits blokkeren het verwijderen en moeten eerst worden samengevoegd. Bij niet-opgeslagen wijzigingen of een onvoltooide Git-bewerking wordt de eerste verwijderpoging geweigerd; daarna kunt u geforceerd verwijderen bevestigen: de map en niet-opgeslagen inhoud gaan verloren, maar de functievertakking en de vastgelegde inhoud blijven behouden. Lopende taken of gesprekken blokkeren het verwijderen altijd. Opschonen is geen manier om resultaten op te slaan."
         ],
         "screenshot": {
           "id": "git-task-worktree",
@@ -1279,7 +1290,17 @@
           "caption": "De interactieve modus is geselecteerd en het wachtwoord is leeg. Er is geen deellink gemaakt."
         }
       },
-      {"title":"WebRTC-verbinding en koppeling","steps":["Sla in Instellingen → Externe toegang → WebRTC het signaleringsadres op. De koppel-QR verschijnt pas na geslaagde signalerings- en UDP-controles. De host moet online zijn en normale machtigingen blijven nodig. De code bevat een geheim: publiceer hem nooit. Controleer bij fouten het netwerk; geslaagde controles garanderen geen verbinding tussen netwerken."],"screenshot":{"id":"webrtc-pairing","alt":"WebRTC-verbinding en koppeling","caption":"Huidige configuratie in de vaste demonstratieomgeving; geen taak, model of koppeling uitgevoerd en geen inloggegevens gepubliceerd."}},
+      {
+        "title": "WebRTC-verbinding en koppeling",
+        "steps": [
+          "Sla in Instellingen → Externe toegang → WebRTC het signaleringsadres op. De koppel-QR verschijnt pas na geslaagde signalerings- en UDP-controles. De host moet online zijn en normale machtigingen blijven nodig. De code bevat een geheim: publiceer hem nooit. Controleer bij fouten het netwerk; geslaagde controles garanderen geen verbinding tussen netwerken."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "WebRTC-verbinding en koppeling",
+          "caption": "Huidige configuratie in de vaste demonstratieomgeving; geen taak, model of koppeling uitgevoerd en geen inloggegevens gepubliceerd."
+        }
+      },
       {
         "title": "Configureer hosttoegang en nodig apparaten uit",
         "steps": [
@@ -1711,9 +1732,14 @@
         ],
         "tips": [
           "Het standaardinterval is 5 minuten. Proactief contact toestaan betekent niet elke ronde een bericht; zonder nieuwe gebeurtenissen kan een ronde stil eindigen. Modeloproepen kunnen geld kosten; het overzicht is geen volledige gedachteketen.",
-          "Een delegatietitel heeft maximaal 60 tekens en vervangt nooit de volledige instructie. Vervolgopdrachten kunnen de titel erven; bestaande chats worden niet hernoemd. Het aantal nieuwe herinneringen opent samenvattingen, de rechterpijl het volledige verslag. Nul blijft verborgen; stilte is geen bezorgfout.", "Automatisch proactief denken stopt na drie opeenvolgende fouten. Bekijk de geschiedenis en verhelp de oorzaak vóór opnieuw inschakelen. Terug in de mobiele digitale hub opent de vorige pagina."
+          "Een delegatietitel heeft maximaal 60 tekens en vervangt nooit de volledige instructie. Vervolgopdrachten kunnen de titel erven; bestaande chats worden niet hernoemd. Het aantal nieuwe herinneringen opent samenvattingen, de rechterpijl het volledige verslag. Nul blijft verborgen; stilte is geen bezorgfout.",
+          "Automatisch proactief denken stopt na drie opeenvolgende fouten. Bekijk de geschiedenis en verhelp de oorzaak vóór opnieuw inschakelen. Terug in de mobiele digitale hub opent de vorige pagina."
         ],
-        "screenshot": {"id":"digital-person-activity","alt":"Proactieve-reflectieconfiguratie en afzonderlijk gepagineerde uitvoeringsgeschiedenis","caption":"Huidige configuratie in de vaste demonstratieomgeving; geen taak, model of koppeling uitgevoerd en geen inloggegevens gepubliceerd."}
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Proactieve-reflectieconfiguratie en afzonderlijk gepagineerde uitvoeringsgeschiedenis",
+          "caption": "Huidige configuratie in de vaste demonstratieomgeving; geen taak, model of koppeling uitgevoerd en geen inloggegevens gepubliceerd."
+        }
       },
       {
         "title": "Kanalen koppelen voor ontvangst en meldingen",

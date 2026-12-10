@@ -131,7 +131,7 @@ class GitWrites:
         else:
             raise GitError('Commits in this branch have not been merged into other local branches or their remote upstreams; the branch has been retained.', 409)
 
-    async def delete_worktree(self, id, snapshot=None, head=None):
+    async def delete_worktree(self, id, snapshot=None, head=None, force=False):
         known = self.directories.get(id)
         if not known or not set(known['project_ids']).intersection(p['id'] for p in self.projects_provider()):
             raise GitError('The working directory is unauthorized or has been removed. Please rescan.', 404)
@@ -155,22 +155,35 @@ class GitWrites:
                 if not head or tree['head'] != head:
                     raise GitError('The working directory record has changed. Please rescan before deleting.', 409)
                 state = await self.status(directory['id'])
-                if state['active'] or state['operation']:
+                if state['active'] or (state['operation'] and not force):
                     raise GitError('There are running tasks or incomplete Git operations. Please clean them up later.', 409)
             else:
                 if not snapshot or not tree['available'] or tree['prunable']:
                     raise GitError('Working directory has changed. Please rescan and review before deleting.', 409)
-                state = await self.reviewed(id, snapshot)
-                if state['active'] or state['files']:
-                    raise GitError('There are uncommitted changes or running tasks. Please handle them before deletion.', 409)
-            branches = (await self.branches(directory['id']))['branches']
-            await self.require_preserved_head(directory['path'], tree['head'], branches, tree['branch'])
+                if force:
+                    state = await self.status(id)
+                    if state['snapshot'] != snapshot:
+                        raise GitError('File or branch has changed. Please refresh and review again before proceeding.', 409)
+                    if state['active']:
+                        raise GitError('Project has running tasks or conversations. Please end them before deleting.', 409)
+                else:
+                    state = await self.reviewed(id, snapshot)
+                    if state['active'] or state['files']:
+                        raise GitError('There are uncommitted changes or running tasks. Please handle them before deletion.', 409)
+            if not force:
+                branches = (await self.branches(directory['id']))['branches']
+                await self.require_preserved_head(directory['path'], tree['head'], branches, tree['branch'])
             source = next((w['path'] for w in repository['worktrees'] if w['main'] and w['available']), None)
             if not source:
                 raise GitError('Home directory unavailable, please rescan.', 409)
-            await self.command(source, 'worktree', 'remove', '--', path, timeout=120)
+            if force:
+                # Force removes the directory even with unfinished operations, conflicts or
+                # uncommitted files; the branch ref is kept so committed work is not lost.
+                await self.command(source, 'worktree', 'remove', '--force', '--', path, timeout=120)
+            else:
+                await self.command(source, 'worktree', 'remove', '--', path, timeout=120)
             try:
-                if tree['branch']:
+                if tree['branch'] and not force:
                     await self.command(source, 'update-ref', '-d', 'refs/heads/' + tree['branch'], tree['head'])
             finally:
                 self.directories.pop(id, None)

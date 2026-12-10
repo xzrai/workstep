@@ -381,7 +381,11 @@
           "Maksimipalautus ohjaa katkoviivaisia ​​palautusyhteyksiä ja on erillään epäonnistuneen tarkistuksen jälkeisistä uudelleenyrityksistä.",
           "Lähtöportin ilmoittaminen ei luo tiedostoa. Vaadi todelliset toimitukset kehotteessa ja tarkista ne jälkikäteen."
         ],
-        "screenshot": {"id":"workflow-io","alt":"Syötä artefaktit ja vastaavat lähdöt solmueditoriin","caption":"Kiinteän esittely-ympäristön nykyasetukset; tehtävää, mallia tai paritusta ei suoritettu eikä tunnistetietoja julkaistu."}
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Syötä artefaktit ja vastaavat lähdöt solmueditoriin",
+          "caption": "Kiinteän esittely-ympäristön nykyasetukset; tehtävää, mallia tai paritusta ei suoritettu eikä tunnistetietoja julkaistu."
+        }
       },
       {
         "title": "Aseta tarkistus ja automaattinen käynnistys",
@@ -585,7 +589,8 @@
         ],
         "tips": [
           "Jono tarkoittaa yleensä sitä, että samanaikaisuuskapasiteetti on täynnä. Tarkistuksen odottaminen vaatii vahvistuksen; se ei tarkoita, että sovellus olisi jumissa.",
-          "Poistaminen on eri asia kuin arkistointi. Lue vahvistus ennen pysyvää poistamista.", "Paina tehtävää pitkään mobiilissa monivalintaa varten. Tarkista valinta ja vahvistus ennen arkistointia tai poistoa. Kopiointi edellyttää yhtä valittua tehtävää; käynnissä olevien tehtävien rajoitukset säilyvät."
+          "Poistaminen on eri asia kuin arkistointi. Lue vahvistus ennen pysyvää poistamista.",
+          "Paina tehtävää pitkään mobiilissa monivalintaa varten. Tarkista valinta ja vahvistus ennen arkistointia tai poistoa. Kopiointi edellyttää yhtä valittua tehtävää; käynnissä olevien tehtävien rajoitukset säilyvät."
         ],
         "screenshot": {
           "id": "task-board",
@@ -1036,9 +1041,14 @@
           "Avaa arkistolista ja valitse otsikko nähdäksesi viimeisen kysymys-vastausparin lukutilassa. Katselu ei palauta istuntoa eikä lataa kaikkia suoritustietoja. Palauta erikseen jatkaaksesi keskustelua."
         ],
         "tips": [
-          "Arkistointi säilyttää sisällön. Keskustelujen ja viestien poistolla on suurempi vaikutus; ryhmän purkaminen ja sisällön poisto ovat eri asioita.", "Luo aliryhmiä sivupalkin ryhmävalikosta; tarkista kohde ennen vetämistä. Syöttöalueen kiintiö näyttää useita moottoreita. Keruuvirhe säilyttää vanhat arvot: tarkista päivitysaika, tämä ei ole lasku. Markdown-kuvapainike lataa kuvan ja lisää polun; tarkista esikatselu ennen tallennusta."
+          "Arkistointi säilyttää sisällön. Keskustelujen ja viestien poistolla on suurempi vaikutus; ryhmän purkaminen ja sisällön poisto ovat eri asioita.",
+          "Luo aliryhmiä sivupalkin ryhmävalikosta; tarkista kohde ennen vetämistä. Syöttöalueen kiintiö näyttää useita moottoreita. Keruuvirhe säilyttää vanhat arvot: tarkista päivitysaika, tämä ei ole lasku. Markdown-kuvapainike lataa kuvan ja lisää polun; tarkista esikatselu ennen tallennusta."
         ],
-        "screenshot": {"id":"conversation-groups","alt":"Projektisivupalkin ryhmävalikko ja arkistojen lukuesikatselu","caption":"Kiinteän esittely-ympäristön nykyasetukset; tehtävää, mallia tai paritusta ei suoritettu eikä tunnistetietoja julkaistu."}
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Projektisivupalkin ryhmävalikko ja arkistojen lukuesikatselu",
+          "caption": "Kiinteän esittely-ympäristön nykyasetukset; tehtävää, mallia tai paritusta ei suoritettu eikä tunnistetietoja julkaistu."
+        }
       }
     ]
   },
@@ -1228,7 +1238,8 @@
         ],
         "tips": [
           "Välimuistissa olevat etätietueet eivät ole live-tilassa. Synkronointi voidaan estää, kun projektitehtävät tai keskustelut ovat aktiivisia.",
-          "Yhdistä ensin offline- tai luvattomat etäprojektit uudelleen. Selain ei kopioi isäntätietovarastoja tietokoneellesi. Lukeminen vaatii Git-näkymän luvan; commit-, haara-, yhdistämis- ja synkronointitoiminnoilla on erilliset avustukset. Tarkista käyttöoikeudet, jos painikkeita puuttuu.", "Valitse Git-muutosluettelon tiedostot hylätäksesi ne yhdessä. Tarkista erot ennen vahvistusta: tallentamatonta commit-sisältöä ei ehkä voi palauttaa. Hylkääminen ei ole varmuuskopiointi."
+          "Yhdistä ensin offline- tai luvattomat etäprojektit uudelleen. Selain ei kopioi isäntätietovarastoja tietokoneellesi. Lukeminen vaatii Git-näkymän luvan; commit-, haara-, yhdistämis- ja synkronointitoiminnoilla on erilliset avustukset. Tarkista käyttöoikeudet, jos painikkeita puuttuu.",
+          "Valitse Git-muutosluettelon tiedostot hylätäksesi ne yhdessä. Tarkista erot ennen vahvistusta: tallentamatonta commit-sisältöä ei ehkä voi palauttaa. Hylkääminen ei ole varmuuskopiointi."
         ],
         "screenshot": {
           "id": "git-changes",
@@ -1246,7 +1257,7 @@
         ],
         "tips": [
           "Työtilan luominen ei sulaudu tai työnnä automaattisesti. Vain sitoutuneet muutokset osallistuvat sivukonttoreiden yhdistämiseen.",
-          "Tehtävätyötilan poistaminen voi poistaa hakemistoja ja ominaisuushaaroja. Siivoaminen ei ole tapa säästää tuloksia."
+          "Tehtävätyötilan poisto poistaa hakemiston ja sen ominaisuushaaran; yhdistämättömät commitit estävät poiston ja ne pitää yhdistää ensin. Tallentamattomien muutosten tai kesken jääneen Git-toiminnon yhteydessä ensimmäinen poistoyritys hylätään, minkä jälkeen voi vahvistaa pakotetun poiston: hakemisto ja tallentamaton sisältö menetetään, mutta ominaisuushaara ja commitoitu sisältö säilyvät. Käynnissä olevat tehtävät tai keskustelut estävät poiston aina. Siivoaminen ei ole tapa säästää tuloksia."
         ],
         "screenshot": {
           "id": "git-task-worktree",
@@ -1279,7 +1290,17 @@
           "caption": "Interaktiivinen tila on valittuna ja salasana tyhjä. Jakolinkkiä ei ole luotu."
         }
       },
-      {"title":"WebRTC-yhteys ja paritus","steps":["Tallenna signalointiosoite kohdassa Asetukset → Etäkäyttö → WebRTC. Parituksen QR näkyy vasta signalointi- ja UDP-tarkistusten onnistuttua. Isännän on oltava verkossa ja tavalliset oikeudet vaaditaan. Koodi sisältää salaisuuden: älä julkaise sitä. Tarkista verkko virheen sattuessa; hyväksytyt tarkistukset eivät takaa eri verkkojen välistä yhteyttä."],"screenshot":{"id":"webrtc-pairing","alt":"WebRTC-yhteys ja paritus","caption":"Kiinteän esittely-ympäristön nykyasetukset; tehtävää, mallia tai paritusta ei suoritettu eikä tunnistetietoja julkaistu."}},
+      {
+        "title": "WebRTC-yhteys ja paritus",
+        "steps": [
+          "Tallenna signalointiosoite kohdassa Asetukset → Etäkäyttö → WebRTC. Parituksen QR näkyy vasta signalointi- ja UDP-tarkistusten onnistuttua. Isännän on oltava verkossa ja tavalliset oikeudet vaaditaan. Koodi sisältää salaisuuden: älä julkaise sitä. Tarkista verkko virheen sattuessa; hyväksytyt tarkistukset eivät takaa eri verkkojen välistä yhteyttä."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "WebRTC-yhteys ja paritus",
+          "caption": "Kiinteän esittely-ympäristön nykyasetukset; tehtävää, mallia tai paritusta ei suoritettu eikä tunnistetietoja julkaistu."
+        }
+      },
       {
         "title": "Määritä isäntäkäyttö ja kutsu laitteet",
         "steps": [
@@ -1711,9 +1732,14 @@
         ],
         "tips": [
           "Oletusväli on 5 minuuttia. Oma-aloitteisen yhteydenoton salliminen ei tarkoita viestiä joka kierroksella; ilman odottavia tapahtumia kierros voi päättyä hiljaa. Mallikutsuista voi tulla maksu, eikä tiivistelmä ole koko ajatusketju.",
-          "Delegoinnin otsikko saa olla 60 merkkiä eikä korvaa koko ohjetta. Jatko voi periä otsikon, mutta nykyisiä keskusteluja ei nimetä uudelleen. Uusien muistojen määrä avaa yhteenvedot, oikea nuoli koko merkinnän. Nolla piilotetaan; hiljaisuus ei ole toimitusvirhe.", "Automaattinen ennakoiva ajattelu sammuu kolmen peräkkäisen virheen jälkeen. Tarkista historia ja korjaa syy ennen uudelleenkytkentää. Mobiilin digitaalikeskuksen Takaisin avaa edellisen sivun."
+          "Delegoinnin otsikko saa olla 60 merkkiä eikä korvaa koko ohjetta. Jatko voi periä otsikon, mutta nykyisiä keskusteluja ei nimetä uudelleen. Uusien muistojen määrä avaa yhteenvedot, oikea nuoli koko merkinnän. Nolla piilotetaan; hiljaisuus ei ole toimitusvirhe.",
+          "Automaattinen ennakoiva ajattelu sammuu kolmen peräkkäisen virheen jälkeen. Tarkista historia ja korjaa syy ennen uudelleenkytkentää. Mobiilin digitaalikeskuksen Takaisin avaa edellisen sivun."
         ],
-        "screenshot": {"id":"digital-person-activity","alt":"Pohdinta-asetukset ja erikseen sivutettu suoritushistoria","caption":"Kiinteän esittely-ympäristön nykyasetukset; tehtävää, mallia tai paritusta ei suoritettu eikä tunnistetietoja julkaistu."}
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Pohdinta-asetukset ja erikseen sivutettu suoritushistoria",
+          "caption": "Kiinteän esittely-ympäristön nykyasetukset; tehtävää, mallia tai paritusta ei suoritettu eikä tunnistetietoja julkaistu."
+        }
       },
       {
         "title": "Kanavapalvelun ja ilmoitusten liittäminen",

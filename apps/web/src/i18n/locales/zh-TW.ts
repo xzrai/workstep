@@ -2458,8 +2458,10 @@ export const zhTW: Messages = {
     pullFailure: "拉取失败",
 
     cleanupMissingWorktrees: '清理失效 Worktree（{count}）',
-    deleteWorktreeTitle: '删除 Worktree {name}',
-    deleteWorktreeHint: '将删除目录 {path} 及其分支 {name}（游离 HEAD 仅删除目录）。未提交内容或未合并提交会阻止删除。',
+    deleteWorktreeTitle: '刪除 Worktree {name}',
+    deleteWorktreeHint: '將刪除目錄 {path} 及其分支 {name}（遊離 HEAD 僅刪除目錄）。未提交內容或未合併提交會阻止刪除。',
+    forceDeleteWorktreeHint: '檢測到未提交的更改或未完成的 Git 操作。強制刪除會移除目錄 {path} 並丟棄其中未保存的更改；分支 {name} 及其已提交的內容會保留。確定要強制刪除嗎？',
+    forceDelete: '強制刪除',
     deleteBranchTitle: '刪除分支 {branch}',
     deleteBranchConfirm: '刪除本機分支',
     deleteBranchHint: '只刪除本機分支 {branch}，不會刪除遠端分支。若提交尚未合入其他本機分支或上游，系統會保留該分支。',

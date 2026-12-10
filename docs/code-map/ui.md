@@ -191,7 +191,7 @@ Android `MainActivity.java::rememberPage` 按 P2P 设备保存会话或任务详
 
 原型预览顶层覆盖由 `data/prototype-editor.js::syncOverlay` 持有：原生模态 dialog 打开时将预览辅助层移入活动 dialog，使用手动非模态 popover 提升绘制层级，避免 inert、transform 与裁切阻断圈选；弹窗关闭后恢复页面覆盖层。圈选仅扫描活动弹窗的内部元素，排除背后的页面，普通点选与右键菜单共用此覆盖层。验证 `scripts/check-prototype-region.mjs`（原生模态弹窗、变换坐标、Esc 不关闭弹窗、关闭后回到页面），截图 `tmp/prototype-region/modal-selected.png`。
 
-文件预览、任务产物预览、项目目录浏览及 Git 文件对比弹窗的标题路径共用 `components/CopyablePath.tsx`。移动端溢出路径复用 `MarqueeText` 自动滚动，减少动态效果时换行显示。点击复制完整路径并显示成功／失败状态，切换文件清除旧反馈。项目接入与目录设置共用的 `DirectoryBrowser` 在移动端换行显示当前目录。行为测试：`apps/web/tests/previewPathCopy.test.tsx`、`gitDiffDialog.test.tsx`、`directoryBrowser.test.tsx`。
+文件预览、任务产物预览、项目目录浏览及 Git 文件对比弹窗的标题路径共用 `components/CopyablePath.tsx`。移动端溢出路径复用 `MarqueeText` 自动滚动，减少动态效果时换行显示。点击复制完整路径并显示成功／失败状态，切换文件清除旧反馈。Git 工作区面板头部的工作树目录（`GitWorktreePanel`）同样用 `CopyablePath autoScroll` 显示：溢出时跑马灯滚动，点击复制完整路径；`.git-context` 允许换行，避免窄面板下标题与路径被操作按钮挤成零宽。项目接入与目录设置共用的 `DirectoryBrowser` 在移动端换行显示当前目录。行为测试：`apps/web/tests/previewPathCopy.test.tsx`、`gitDiffDialog.test.tsx`、`directoryBrowser.test.tsx`、`taskGitWorkspace.test.tsx`。
 
 普通和圆桌会话在桌面端通过 `ConversationTitleActions` 打开目录，在移动端通过 `ConversationDirectoryDialog` 浏览目录。两处从 `ConversationFileContext` 读取会话绑定，存在 Worktree 时以该目录为起点，其余会话打开项目根目录。任务列表继续使用项目目录。系统目录由 `OpenLocationButton` 打开，成功时直接显示系统目录，失败时通过独立弹窗反馈。目录浏览通过 `ProjectDirectoryBrowserDialog` 及 `/api/fs/browse` 保留项目作用域，路径溢出时自动滚动。入口回归：`apps/web/tests/openLocationButton.test.tsx`、`mobileCanvasAssistant.test.mjs`。
 

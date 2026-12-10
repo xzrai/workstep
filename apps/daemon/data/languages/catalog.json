@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "4d50ac32cbacc9543fa871d2c28bc58f21b8dc07d576b86964d972449009365b",
+  "revision": "3c943efd70430fd8ce2ca8c4cbe7ba96aa27d6ca7b86ca89427bf40889610c34",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -2622,6 +2622,8 @@
     "git.cleanupMissingWorktrees": "清理失效 Worktree（{count}）",
     "git.deleteWorktreeTitle": "删除 Worktree {name}",
     "git.deleteWorktreeHint": "将删除目录 {path} 及其分支 {name}（游离 HEAD 仅删除目录）。未提交内容或未合并提交会阻止删除。",
+    "git.forceDeleteWorktreeHint": "检测到未提交的更改或未完成的 Git 操作。强制删除会移除目录 {path} 并丢弃其中未保存的更改；分支 {name} 及其已提交的内容会保留。确定要强制删除吗？",
+    "git.forceDelete": "强制删除",
     "git.deleteBranchTitle": "删除分支 {branch}",
     "git.deleteBranchConfirm": "删除本地分支",
     "git.deleteBranchHint": "仅删除本地分支 {branch}，不会删除远程分支。若提交尚未合入其他本地分支或上游，系统会保留该分支。",

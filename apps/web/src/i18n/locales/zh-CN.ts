@@ -874,6 +874,8 @@ export const zhCN = {
     cleanupMissingWorktrees: '清理失效 Worktree（{count}）',
     deleteWorktreeTitle: '删除 Worktree {name}',
     deleteWorktreeHint: '将删除目录 {path} 及其分支 {name}（游离 HEAD 仅删除目录）。未提交内容或未合并提交会阻止删除。',
+    forceDeleteWorktreeHint: '检测到未提交的更改或未完成的 Git 操作。强制删除会移除目录 {path} 并丢弃其中未保存的更改；分支 {name} 及其已提交的内容会保留。确定要强制删除吗？',
+    forceDelete: '强制删除',
     deleteBranchTitle: '删除分支 {branch}',
     deleteBranchConfirm: '删除本地分支',
     deleteBranchHint: '仅删除本地分支 {branch}，不会删除远程分支。若提交尚未合入其他本地分支或上游，系统会保留该分支。',

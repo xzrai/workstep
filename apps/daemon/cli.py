@@ -9,7 +9,7 @@ Run from ``apps/daemon`` (the daemon must be running):
 
     uv run --no-sync python -m cli project list
     uv run --no-sync python -m cli task create --project <id> --title "任务标题"
-    uv run --no-sync python -m cli --json engine list
+    uv run --no-sync python -m cli engine list --json
 """
 
 import argparse

@@ -381,7 +381,11 @@
           "Il numero massimo di ritorni controlla le connessioni di ritorno tratteggiate ed è separato dai tentativi dopo una revisione non riuscita.",
           "La dichiarazione di una porta di output non crea un file. Richiedi i risultati finali effettivi nel prompt e ispezionali in seguito."
         ],
-        "screenshot": {"id":"workflow-io","alt":"Artefatti di input e output corrispondenti nell'editor del nodo","caption":"Configurazione attuale dell’ambiente dimostrativo fisso; nessuna attività, modello o abbinamento eseguito e nessuna credenziale pubblicata."}
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Artefatti di input e output corrispondenti nell'editor del nodo",
+          "caption": "Configurazione attuale dell’ambiente dimostrativo fisso; nessuna attività, modello o abbinamento eseguito e nessuna credenziale pubblicata."
+        }
       },
       {
         "title": "Imposta la revisione e l'avvio automatico",
@@ -585,7 +589,8 @@
         ],
         "tips": [
           "In coda in genere significa che la capacità di concorrenza è piena. L'attesa della revisione richiede conferma; ciò non significa che l'app sia bloccata.",
-          "La cancellazione è diversa dall'archiviazione. Leggere la conferma prima della cancellazione permanente.", "Sul telefono tieni premuta un’attività per selezionare più elementi. Prima di archiviare o eliminare verifica selezione e conferma. La copia richiede una sola attività selezionata; le restrizioni delle attività in esecuzione restano valide."
+          "La cancellazione è diversa dall'archiviazione. Leggere la conferma prima della cancellazione permanente.",
+          "Sul telefono tieni premuta un’attività per selezionare più elementi. Prima di archiviare o eliminare verifica selezione e conferma. La copia richiede una sola attività selezionata; le restrizioni delle attività in esecuzione restano valide."
         ],
         "screenshot": {
           "id": "task-board",
@@ -1036,9 +1041,14 @@
           "Nell’elenco archiviato fai clic sul titolo per espandere in sola lettura l’ultima domanda e risposta. La consultazione non ripristina la conversazione né carica tutti i dettagli di esecuzione. Per continuare devi ripristinarla esplicitamente."
         ],
         "tips": [
-          "L’archiviazione conserva i contenuti; eliminare conversazioni e messaggi ha effetti maggiori. Non confondere «Sciogli gruppo» con «Elimina anche le conversazioni».", "Il menu dei gruppi laterali crea sottogruppi; controlla la destinazione prima di trascinare. Premi la quota vicino all’input per vedere più motori. Gli errori mantengono valori precedenti: controlla l’ora di aggiornamento, non sono una fattura. Il pulsante immagine Markdown carica e inserisce un percorso; verifica l’anteprima prima di salvare."
+          "L’archiviazione conserva i contenuti; eliminare conversazioni e messaggi ha effetti maggiori. Non confondere «Sciogli gruppo» con «Elimina anche le conversazioni».",
+          "Il menu dei gruppi laterali crea sottogruppi; controlla la destinazione prima di trascinare. Premi la quota vicino all’input per vedere più motori. Gli errori mantengono valori precedenti: controlla l’ora di aggiornamento, non sono una fattura. Il pulsante immagine Markdown carica e inserisce un percorso; verifica l’anteprima prima di salvare."
         ],
-        "screenshot": {"id":"conversation-groups","alt":"Menu dei gruppi nella barra laterale e anteprima di sola lettura dell’archivio","caption":"Configurazione attuale dell’ambiente dimostrativo fisso; nessuna attività, modello o abbinamento eseguito e nessuna credenziale pubblicata."}
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Menu dei gruppi nella barra laterale e anteprima di sola lettura dell’archivio",
+          "caption": "Configurazione attuale dell’ambiente dimostrativo fisso; nessuna attività, modello o abbinamento eseguito e nessuna credenziale pubblicata."
+        }
       }
     ]
   },
@@ -1228,7 +1238,8 @@
         ],
         "tips": [
           "I record remoti memorizzati nella cache non sono in stato attivo. La sincronizzazione potrebbe essere bloccata mentre le attività del progetto o le chat sono attive.",
-          "Riconnettersi prima ai progetti remoti offline o non autorizzati. Il browser non copia i repository host sul tuo computer. La lettura richiede l'autorizzazione Git-view; le azioni di commit, diramazione, unione e sincronizzazione hanno sovvenzioni separate. Controlla le autorizzazioni se mancano i pulsanti.", "Seleziona i file nell’elenco modifiche Git per scartarli insieme. Controlla le differenze prima di confermare: i contenuti non salvati in commit potrebbero essere irrecuperabili. Scartare non crea un backup."
+          "Riconnettersi prima ai progetti remoti offline o non autorizzati. Il browser non copia i repository host sul tuo computer. La lettura richiede l'autorizzazione Git-view; le azioni di commit, diramazione, unione e sincronizzazione hanno sovvenzioni separate. Controlla le autorizzazioni se mancano i pulsanti.",
+          "Seleziona i file nell’elenco modifiche Git per scartarli insieme. Controlla le differenze prima di confermare: i contenuti non salvati in commit potrebbero essere irrecuperabili. Scartare non crea un backup."
         ],
         "screenshot": {
           "id": "git-changes",
@@ -1246,7 +1257,7 @@
         ],
         "tips": [
           "La creazione di un'area di lavoro non si unisce o non viene inviata automaticamente. Solo le modifiche confermate partecipano alle fusioni dei rami.",
-          "L'eliminazione di un'area di lavoro di un'attività può comportare la rimozione di directory e rami di funzionalità. La pulizia non è un modo per salvare i risultati."
+          "L'eliminazione di un'area di lavoro di un'attività rimuove la directory e il suo ramo di funzionalità; i commit non uniti bloccano l'eliminazione e devono prima essere uniti. Con modifiche non salvate o un'operazione Git incompleta, il primo tentativo di eliminazione viene rifiutato; poi puoi confermare l'eliminazione forzata: la directory e il contenuto non salvato vengono scartati, ma il ramo di funzionalità e il contenuto già committato vengono conservati. Le attività o le conversazioni in esecuzione bloccano sempre l'eliminazione. La pulizia non è un modo per salvare i risultati."
         ],
         "screenshot": {
           "id": "git-task-worktree",
@@ -1279,7 +1290,17 @@
           "caption": "È selezionata la modalità interattiva e la password è vuota. Non è stato creato alcun collegamento di condivisione."
         }
       },
-      {"title":"Connessione e abbinamento WebRTC","steps":["In Impostazioni → Accesso remoto → WebRTC salva l’indirizzo di segnalazione. Il QR di abbinamento appare solo dopo i controlli di segnalazione e UDP. Servono comunque host online e normali autorizzazioni. Il codice contiene un segreto: non pubblicarlo. In caso di errore controlla la rete; il superamento dei controlli non garantisce connessioni tra reti."],"screenshot":{"id":"webrtc-pairing","alt":"Connessione e abbinamento WebRTC","caption":"Configurazione attuale dell’ambiente dimostrativo fisso; nessuna attività, modello o abbinamento eseguito e nessuna credenziale pubblicata."}},
+      {
+        "title": "Connessione e abbinamento WebRTC",
+        "steps": [
+          "In Impostazioni → Accesso remoto → WebRTC salva l’indirizzo di segnalazione. Il QR di abbinamento appare solo dopo i controlli di segnalazione e UDP. Servono comunque host online e normali autorizzazioni. Il codice contiene un segreto: non pubblicarlo. In caso di errore controlla la rete; il superamento dei controlli non garantisce connessioni tra reti."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "Connessione e abbinamento WebRTC",
+          "caption": "Configurazione attuale dell’ambiente dimostrativo fisso; nessuna attività, modello o abbinamento eseguito e nessuna credenziale pubblicata."
+        }
+      },
       {
         "title": "Configura l'accesso dell'host e invita i dispositivi",
         "steps": [
@@ -1711,9 +1732,14 @@
         ],
         "tips": [
           "L’intervallo predefinito è 5 minuti. Consentire contatti proattivi non comporta un messaggio a ogni ciclo; senza eventi da trattare il ciclo può terminare in silenzio. Le chiamate possono costare; il riepilogo non è l’intera catena di pensiero.",
-          "Il titolo di delega ammette 60 caratteri e non sostituisce l’istruzione completa. Le continuazioni possono ereditarlo senza rinominare le chat esistenti. Il conteggio dei ricordi aggiunti apre i riepiloghi, la freccia destra il registro completo. Zero è nascosto; il silenzio non è un errore di consegna.", "La riflessione proattiva automatica si disattiva dopo tre errori consecutivi. Controlla la cronologia e risolvi la causa prima di riattivarla. Sul telefono, Indietro nel centro digitale torna alla pagina precedente."
+          "Il titolo di delega ammette 60 caratteri e non sostituisce l’istruzione completa. Le continuazioni possono ereditarlo senza rinominare le chat esistenti. Il conteggio dei ricordi aggiunti apre i riepiloghi, la freccia destra il registro completo. Zero è nascosto; il silenzio non è un errore di consegna.",
+          "La riflessione proattiva automatica si disattiva dopo tre errori consecutivi. Controlla la cronologia e risolvi la causa prima di riattivarla. Sul telefono, Indietro nel centro digitale torna alla pagina precedente."
         ],
-        "screenshot": {"id":"digital-person-activity","alt":"Impostazioni di riflessione proattiva e registri con paginazione separata","caption":"Configurazione attuale dell’ambiente dimostrativo fisso; nessuna attività, modello o abbinamento eseguito e nessuna credenziale pubblicata."}
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Impostazioni di riflessione proattiva e registri con paginazione separata",
+          "caption": "Configurazione attuale dell’ambiente dimostrativo fisso; nessuna attività, modello o abbinamento eseguito e nessuna credenziale pubblicata."
+        }
       },
       {
         "title": "Collegare canali per accoglienza e notifiche",

@@ -713,3 +713,75 @@ for (const outcome of ['accepted', 'failed', 'accepted-with-new-draft', 'failed-
     }
   })
 }
+
+test('prompt quick buttons stay clickable while a reply is running', async () => {
+  const { window, document } = installDomEnvironment()
+  const restoreApis = installApiStubs(true)
+  chatSessionApi.quickButtons = async () => ({
+    buttons: [
+      { id: 'fill', label: '填入提示', prompt: '填入提示词' },
+      { id: 'send-now', label: '立即发送', prompt: '立即发送的内容', immediate_send: true },
+    ],
+  })
+  const originalLive = chatSessionApi.sendLiveMessage
+  const liveCalls: string[] = []
+  chatSessionApi.sendLiveMessage = async (sessionId, projectId, content, ids = []) => {
+    liveCalls.push(`${sessionId}|${projectId}|${content}|${ids.join(',')}`)
+    return { message_id: 'live-1', status: 'running' } as never
+  }
+  let chatCalls = 0
+  chatSessionApi.chat = async () => { chatCalls++; return { session_id: 'session-1', accepted: true } as never }
+  useProjectStore.setState({ projects: [project] as never, activeProject: project as never, loading: false })
+  useChatListStore.setState({ sessionsByProject: {}, quickButtons: [], listLoadingByProject: {} })
+  useChatSessionStore.setState({ sessions: {} })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = await renderChat(container)
+  try {
+    const button = (label: string) => [...container.querySelectorAll('button')]
+      .find((candidate) => candidate.textContent === label) as HTMLButtonElement
+    const fill = button('填入提示')
+    const sendNow = button('立即发送')
+    assert.ok(fill && sendNow, document.body.textContent || 'Quick prompt buttons missing')
+    assert.equal(fill.disabled, false, 'a running reply must not gray out prompt quick buttons')
+    assert.equal(sendNow.disabled, false)
+    await act(async () => fill.click())
+    assert.equal((container.querySelector('textarea') as HTMLTextAreaElement).value, '填入提示词')
+    assert.equal(liveCalls.length, 0)
+    assert.equal(chatCalls, 0)
+    await act(async () => sendNow.click())
+    assert.deepEqual(liveCalls, [`session-1|${project.id}|立即发送的内容|`],
+      'immediate send while running must route through live insert, not the plain chat endpoint')
+    assert.equal(chatCalls, 0)
+  } finally {
+    chatSessionApi.sendLiveMessage = originalLive
+    await act(async () => root.unmount())
+    restoreApis()
+    await window.happyDOM.close()
+  }
+})
+
+test('mobile quick action trigger stays openable while a reply is running', async () => {
+  const { window, document } = installDomEnvironment()
+  window.happyDOM.setWindowSize({ width: 390, height: 844 })
+  Object.assign(globalThis, { history: window.history })
+  const restoreApis = installApiStubs(true)
+  useProjectStore.setState({ projects: [project] as never, activeProject: project as never, loading: false })
+  useChatListStore.setState({ sessionsByProject: {}, quickButtons: [], listLoadingByProject: {} })
+  useChatSessionStore.setState({ sessions: {} })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = await renderChat(container)
+  try {
+    const trigger = container.querySelector<HTMLButtonElement>('.chat-quick-bolt')!
+    assert.ok(trigger, document.body.textContent || 'Mobile quick action trigger missing')
+    assert.equal(trigger.disabled, false, 'the quick action sheet must stay openable while running')
+    await act(async () => trigger.click())
+    const item = [...document.querySelectorAll('button')]
+      .find((candidate) => candidate.textContent === '填入草稿') as HTMLButtonElement | undefined
+    assert.ok(item, 'the quick prompt sheet must list the buttons')
+    assert.equal(item.disabled, false)
+  } finally {
+    await act(async () => root.unmount())
+    restoreApis()
+    await window.happyDOM.close()
+  }
+})

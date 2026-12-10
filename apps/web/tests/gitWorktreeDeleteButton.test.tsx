@@ -1,12 +1,14 @@
 import { installDomEnvironment } from './helpers/domEnv'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { I18nProvider } from '../src/i18n'
+import { I18nProvider, useLocaleStore } from '../src/i18n'
 import { gitApi } from '../src/api/git'
 import GitWorktreeDeleteButton from '../src/components/git/GitWorktreeDeleteButton'
 import { useGitStore } from '../src/stores/gitStore'
+
+beforeEach(() => useLocaleStore.getState().setLocale('zh-CN'))
 
 test('worktree delete button confirms, recovers from errors and refreshes after success', async () => {
   const { window } = installDomEnvironment()
@@ -69,6 +71,49 @@ test('missing worktree cleanup uses its recorded head without querying the missi
     await act(async () => container.querySelector<HTMLButtonElement>('.git-tree-delete')!.click())
     await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] .btn-danger')!.click())
     assert.equal(deleted, true)
+    assert.ok(document.querySelector('[role="dialog"]') === null)
+  } finally {
+    await act(async () => root.unmount())
+    gitApi.status = originalStatus
+    gitApi.deleteWorktree = originalDelete
+    useGitStore.setState({ scan: originalScan })
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
+
+test('force delete follows an unfinished-operations error and passes force to the API', async () => {
+  const { window } = installDomEnvironment()
+  const originalStatus = gitApi.status
+  const originalDelete = gitApi.deleteWorktree
+  const originalScan = useGitStore.getState().scan
+  const tree = { id: 'merge-tree', path: '/repo/merge', branch: null, head: 'sha', main: false, available: true, locked: false, prunable: false }
+  const calls: Array<{ id: string; snapshot?: string; head?: string; force?: boolean }> = []
+  gitApi.status = async () => ({ snapshot: 'reviewed' } as Awaited<ReturnType<typeof gitApi.status>>)
+  gitApi.deleteWorktree = async (id, snapshot, head, force) => {
+    calls.push({ id, snapshot, head, force })
+    if (!force) throw new Error('Repository has conflicts or unfinished Git operations; please resolve them locally first.')
+    return { deleted: id }
+  }
+  useGitStore.setState({ scan: async () => {} })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><GitWorktreeDeleteButton tree={tree} onDeleted={() => {}} /></I18nProvider>))
+    await act(async () => container.querySelector<HTMLButtonElement>('.git-tree-delete')!.click())
+    const dialog = document.querySelector('[role="dialog"]')!
+    assert.doesNotMatch(dialog.textContent!, /强制删除/)
+    await act(async () => dialog.querySelector<HTMLButtonElement>('.btn-danger')!.click())
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]!.force, false)
+    // The error switches the dialog to the confirmed force-delete flow; the raw
+    // daemon error is shown localized through the shared error catalog.
+    assert.match(dialog.textContent!, /强制删除/)
+    assert.match(dialog.textContent!, /仓库存在冲突或未完成的 Git 操作/)
+    await act(async () => dialog.querySelector<HTMLButtonElement>('.btn-danger')!.click())
+    assert.equal(calls.length, 2)
+    assert.deepEqual(calls[1], { id: tree.id, snapshot: 'reviewed', head: undefined, force: true })
     assert.ok(document.querySelector('[role="dialog"]') === null)
   } finally {
     await act(async () => root.unmount())

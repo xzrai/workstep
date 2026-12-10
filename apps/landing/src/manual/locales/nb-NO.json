@@ -381,7 +381,11 @@
           "Maksimal avkastning kontrollerer stiplede returforbindelser og er atskilt fra gjenforsøk etter mislykket gjennomgang.",
           "Å erklære en utgangsport oppretter ikke en fil. Krev faktiske leveranser i ledeteksten og inspiser dem etterpå."
         ],
-        "screenshot": {"id":"workflow-io","alt":"Inndataartefakter og tilsvarende utganger i noderedigereren","caption":"Gjeldende oppsett i det faste demonstrasjonsmiljøet; ingen oppgave, modell eller paring ble kjørt, og ingen legitimasjon ble publisert."}
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Inndataartefakter og tilsvarende utganger i noderedigereren",
+          "caption": "Gjeldende oppsett i det faste demonstrasjonsmiljøet; ingen oppgave, modell eller paring ble kjørt, og ingen legitimasjon ble publisert."
+        }
       },
       {
         "title": "Sett gjennomgang og automatisk oppstart",
@@ -585,7 +589,8 @@
         ],
         "tips": [
           "Kø betyr vanligvis at samtidig kapasitet er full. Å vente på vurdering krever bekreftelse; det betyr ikke at appen sitter fast.",
-          "Sletting er forskjellig fra arkivering. Les bekreftelsen før permanent sletting.", "Hold en oppgave inne på mobilen for flervalg. Sjekk utvalg og bekreftelse før arkivering eller sletting. Kopiering krever én valgt oppgave; begrensninger for oppgaver som kjører gjelder fortsatt."
+          "Sletting er forskjellig fra arkivering. Les bekreftelsen før permanent sletting.",
+          "Hold en oppgave inne på mobilen for flervalg. Sjekk utvalg og bekreftelse før arkivering eller sletting. Kopiering krever én valgt oppgave; begrensninger for oppgaver som kjører gjelder fortsatt."
         ],
         "screenshot": {
           "id": "task-board",
@@ -1036,9 +1041,14 @@
           "I arkivlisten klikker du tittelen for skrivebeskyttet visning av siste spørsmål og svar. Visningen gjenoppretter ikke samtalen og laster ikke fullstendige kjøredetaljer. Gjenopprett uttrykkelig hvis du vil fortsette å chatte."
         ],
         "tips": [
-          "Arkivering beholder innhold. Sletting av samtaler og meldinger har større konsekvenser; ikke bland «Løs opp gruppe» og «Slett også samtaler».", "Opprett undergrupper fra sidestolpens gruppemeny; sjekk målet før du drar. Klikk kvoten ved inndata for å vise flere motorer. Innsamlingsfeil beholder eldre verdier: sjekk oppdateringstid, dette er ikke en faktura. Markdown-bildeknappen laster opp og setter inn en sti; sjekk forhåndsvisningen før lagring."
+          "Arkivering beholder innhold. Sletting av samtaler og meldinger har større konsekvenser; ikke bland «Løs opp gruppe» og «Slett også samtaler».",
+          "Opprett undergrupper fra sidestolpens gruppemeny; sjekk målet før du drar. Klikk kvoten ved inndata for å vise flere motorer. Innsamlingsfeil beholder eldre verdier: sjekk oppdateringstid, dette er ikke en faktura. Markdown-bildeknappen laster opp og setter inn en sti; sjekk forhåndsvisningen før lagring."
         ],
-        "screenshot": {"id":"conversation-groups","alt":"Samtalegruppemeny i sidefeltet og skrivebeskyttet arkivforhåndsvisning","caption":"Gjeldende oppsett i det faste demonstrasjonsmiljøet; ingen oppgave, modell eller paring ble kjørt, og ingen legitimasjon ble publisert."}
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Samtalegruppemeny i sidefeltet og skrivebeskyttet arkivforhåndsvisning",
+          "caption": "Gjeldende oppsett i det faste demonstrasjonsmiljøet; ingen oppgave, modell eller paring ble kjørt, og ingen legitimasjon ble publisert."
+        }
       }
     ]
   },
@@ -1228,7 +1238,8 @@
         ],
         "tips": [
           "Bufrede eksterne poster er ikke live-status. Synkronisering kan bli blokkert mens prosjektoppgaver eller chatter er aktive.",
-          "Koble til offline eller uautoriserte eksterne prosjekter først. Nettleseren kopierer ikke vertslagre til datamaskinen din. Lesing krever Git-view-tillatelse; commit, branch, merge og synkroniseringshandlinger har separate bevilgninger. Sjekk tillatelser hvis knapper mangler.", "Velg filer i Git-endringslisten for å forkaste dem samlet. Les forskjellene før bekreftelse: innhold uten commit kan være umulig å gjenopprette. Forkasting er ikke sikkerhetskopiering."
+          "Koble til offline eller uautoriserte eksterne prosjekter først. Nettleseren kopierer ikke vertslagre til datamaskinen din. Lesing krever Git-view-tillatelse; commit, branch, merge og synkroniseringshandlinger har separate bevilgninger. Sjekk tillatelser hvis knapper mangler.",
+          "Velg filer i Git-endringslisten for å forkaste dem samlet. Les forskjellene før bekreftelse: innhold uten commit kan være umulig å gjenopprette. Forkasting er ikke sikkerhetskopiering."
         ],
         "screenshot": {
           "id": "git-changes",
@@ -1246,7 +1257,7 @@
         ],
         "tips": [
           "Oppretting av et arbeidsområde slås ikke sammen eller skyves automatisk. Kun forpliktede endringer deltar i filialsammenslåinger.",
-          "Sletting av et oppgavearbeidsområde kan fjerne kataloger og funksjonsgrener. Opprydding er ikke en måte å lagre resultater på."
+          "Å slette et oppgavearbeidsområde fjerner mappen og dens funksjonsgren; commits som ikke er slått sammen blokkerer sletningen og må slås sammen først. Med ikke-lagrede endringer eller ufullførte Git-handlinger avvises det første slettingsforsøket, og deretter kan du bekrefte en tvungen sletting: mappen og ulagret innhold kasseres, men funksjonsgrenen og committet innhold bevares. Kjørende oppgaver eller samtaler blokkerer alltid slettingen. Opprydding er ikke en måte å lagre resultater på."
         ],
         "screenshot": {
           "id": "git-task-worktree",
@@ -1279,7 +1290,17 @@
           "caption": "Interaktiv modus er valgt og passordet er tomt. Ingen delingslenke er opprettet."
         }
       },
-      {"title":"WebRTC-forbindelse og paring","steps":["Lagre signaleringsadressen under Innstillinger → Fjerntilgang → WebRTC. QR for paring vises først etter vellykket signalerings- og UDP-kontroll. Verten må være på nett, og vanlige tillatelser gjelder. Koden inneholder en hemmelighet: ikke publiser den. Sjekk nettverket ved feil; godkjente kontroller garanterer ikke forbindelse mellom nettverk."],"screenshot":{"id":"webrtc-pairing","alt":"WebRTC-forbindelse og paring","caption":"Gjeldende oppsett i det faste demonstrasjonsmiljøet; ingen oppgave, modell eller paring ble kjørt, og ingen legitimasjon ble publisert."}},
+      {
+        "title": "WebRTC-forbindelse og paring",
+        "steps": [
+          "Lagre signaleringsadressen under Innstillinger → Fjerntilgang → WebRTC. QR for paring vises først etter vellykket signalerings- og UDP-kontroll. Verten må være på nett, og vanlige tillatelser gjelder. Koden inneholder en hemmelighet: ikke publiser den. Sjekk nettverket ved feil; godkjente kontroller garanterer ikke forbindelse mellom nettverk."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "WebRTC-forbindelse og paring",
+          "caption": "Gjeldende oppsett i det faste demonstrasjonsmiljøet; ingen oppgave, modell eller paring ble kjørt, og ingen legitimasjon ble publisert."
+        }
+      },
       {
         "title": "Konfigurer vertstilgang og inviter enheter",
         "steps": [
@@ -1711,9 +1732,14 @@
         ],
         "tips": [
           "Standardintervallet er 5 minutter. Tillatelse til aktiv kontakt betyr ikke melding hver runde; uten ventende hendelser kan runden ende stille. Modellkall kan koste penger, og sammendraget er ikke en full tankerekke.",
-          "Delegeringstitler kan ha 60 tegn og erstatter ikke hele instruksjonen. Fortsettelser kan arve tittelen; eksisterende samtaler omdøpes ikke. Antall nye minner åpner sammendrag, høyrepilen hele oppføringen. Null skjules; stillhet er ikke leveringsfeil.", "Automatisk proaktiv tenkning slås av etter tre feil på rad. Se historikken og rett årsaken før du aktiverer igjen. Tilbake i det mobile digitale navet åpner forrige side."
+          "Delegeringstitler kan ha 60 tegn og erstatter ikke hele instruksjonen. Fortsettelser kan arve tittelen; eksisterende samtaler omdøpes ikke. Antall nye minner åpner sammendrag, høyrepilen hele oppføringen. Null skjules; stillhet er ikke leveringsfeil.",
+          "Automatisk proaktiv tenkning slås av etter tre feil på rad. Se historikken og rett årsaken før du aktiverer igjen. Tilbake i det mobile digitale navet åpner forrige side."
         ],
-        "screenshot": {"id":"digital-person-activity","alt":"Innstillinger for aktiv refleksjon og separat sideviste kjørelogger","caption":"Gjeldende oppsett i det faste demonstrasjonsmiljøet; ingen oppgave, modell eller paring ble kjørt, og ingen legitimasjon ble publisert."}
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Innstillinger for aktiv refleksjon og separat sideviste kjørelogger",
+          "caption": "Gjeldende oppsett i det faste demonstrasjonsmiljøet; ingen oppgave, modell eller paring ble kjørt, og ingen legitimasjon ble publisert."
+        }
       },
       {
         "title": "Koble kanaler for mottak og varsling",

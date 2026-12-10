@@ -520,8 +520,9 @@ async def push(id: str, body: RemoteSyncRequest):
 class DeleteWorktreeRequest(BaseModel):
     snapshot: str | None = Field(default=None, min_length=64, max_length=64)
     head: str | None = Field(default=None, min_length=40, max_length=64)
+    force: bool = False
 
 
 @router.post('/worktrees/{id}/delete')
 async def delete_worktree(id: str, body: DeleteWorktreeRequest):
-    return await result(git_service.delete_worktree(id, body.snapshot, body.head))
+    return await result(git_service.delete_worktree(id, body.snapshot, body.head, force=body.force))

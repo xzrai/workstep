@@ -381,7 +381,11 @@
           "Maksimum dönüş, kesikli dönüş bağlantılarını kontrol eder ve başarısız inceleme sonrasındaki yeniden denemelerden ayrıdır.",
           "Çıkış bağlantı noktasını bildirmek bir dosya oluşturmaz. İstemde gerçek teslimatları isteyin ve daha sonra bunları inceleyin."
         ],
-        "screenshot": {"id":"workflow-io","alt":"Düğüm düzenleyicide girdi yapıları ve karşılık gelen çıktılar","caption":"Sabit gösterim ortamının güncel yapılandırmasıdır; görev, model veya eşleştirme çalıştırılmadı, kimlik bilgileri yayımlanmadı."}
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Düğüm düzenleyicide girdi yapıları ve karşılık gelen çıktılar",
+          "caption": "Sabit gösterim ortamının güncel yapılandırmasıdır; görev, model veya eşleştirme çalıştırılmadı, kimlik bilgileri yayımlanmadı."
+        }
       },
       {
         "title": "İncelemeyi ve otomatik başlatmayı ayarlayın",
@@ -585,7 +589,8 @@
         ],
         "tips": [
           "Sıraya alınmış olması genellikle eşzamanlılık kapasitesinin dolu olduğu anlamına gelir. İncelemeyi beklemek onay gerektirir; bu, uygulamanın takılı kaldığı anlamına gelmez.",
-          "Silme işlemi arşivleme işleminden farklıdır. Kalıcı silme işleminden önce onayı okuyun.", "Mobilde çoklu seçim için göreve uzun basın. Arşivlemeden veya silmeden önce kapsamı ve onayı kontrol edin. Kopyalama yalnızca tek görev seçiliyken kullanılabilir; çalışan görevlerin kısıtlamaları korunur."
+          "Silme işlemi arşivleme işleminden farklıdır. Kalıcı silme işleminden önce onayı okuyun.",
+          "Mobilde çoklu seçim için göreve uzun basın. Arşivlemeden veya silmeden önce kapsamı ve onayı kontrol edin. Kopyalama yalnızca tek görev seçiliyken kullanılabilir; çalışan görevlerin kısıtlamaları korunur."
         ],
         "screenshot": {
           "id": "task-board",
@@ -1036,9 +1041,14 @@
           "Arşivde başlığa tıklayıp son soru ve cevapları salt okunur açın. Görüntülemek sohbeti geri getirmez ve tüm yürütme ayrıntılarını yüklemez. Devam etmek için açıkça geri yükleyin."
         ],
         "tips": [
-          "Arşivleme içeriği korur; sohbet ve mesaj silme daha büyük etki yaratır. «Grubu dağıt» ile «Sohbetleri de sil» seçeneklerini karıştırmayın.", "Kenar çubuğu grup menüsünden alt grup oluşturun; sürüklemeden önce hedefi kontrol edin. Giriş alanındaki kotaya tıklayarak birden çok motoru görün. Toplama hatasında eski değerler kalır: güncelleme saatine bakın, fatura değildir. Markdown resim düğmesi dosyayı yükleyip yolu ekler; kaydetmeden önce önizlemeyi inceleyin."
+          "Arşivleme içeriği korur; sohbet ve mesaj silme daha büyük etki yaratır. «Grubu dağıt» ile «Sohbetleri de sil» seçeneklerini karıştırmayın.",
+          "Kenar çubuğu grup menüsünden alt grup oluşturun; sürüklemeden önce hedefi kontrol edin. Giriş alanındaki kotaya tıklayarak birden çok motoru görün. Toplama hatasında eski değerler kalır: güncelleme saatine bakın, fatura değildir. Markdown resim düğmesi dosyayı yükleyip yolu ekler; kaydetmeden önce önizlemeyi inceleyin."
         ],
-        "screenshot": {"id":"conversation-groups","alt":"Kenar çubuğu grup menüsü ve arşivin salt okunur önizlemesi","caption":"Sabit gösterim ortamının güncel yapılandırmasıdır; görev, model veya eşleştirme çalıştırılmadı, kimlik bilgileri yayımlanmadı."}
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Kenar çubuğu grup menüsü ve arşivin salt okunur önizlemesi",
+          "caption": "Sabit gösterim ortamının güncel yapılandırmasıdır; görev, model veya eşleştirme çalıştırılmadı, kimlik bilgileri yayımlanmadı."
+        }
       }
     ]
   },
@@ -1228,7 +1238,8 @@
         ],
         "tips": [
           "Önbelleğe alınmış uzak kayıtlar canlı durum değildir. Proje görevleri veya sohbetler etkinken senkronizasyon engellenebilir.",
-          "Önce çevrimdışı veya yetkisiz uzak projeleri yeniden bağlayın. Tarayıcı, ana bilgisayar depolarını bilgisayarınıza kopyalamaz. Okumak için Git görüntüleme izni gerekir; taahhüt etme, dallandırma, birleştirme ve senkronizasyon eylemlerinin ayrı yetkileri vardır. Düğmeler eksikse izinleri kontrol edin.", "Git değişiklik listesinde dosyaları seçerek birlikte atabilirsiniz. Onaylamadan önce farkları inceleyin: işlenmemiş içerik kurtarılamayabilir. Atmak yedekleme değildir."
+          "Önce çevrimdışı veya yetkisiz uzak projeleri yeniden bağlayın. Tarayıcı, ana bilgisayar depolarını bilgisayarınıza kopyalamaz. Okumak için Git görüntüleme izni gerekir; taahhüt etme, dallandırma, birleştirme ve senkronizasyon eylemlerinin ayrı yetkileri vardır. Düğmeler eksikse izinleri kontrol edin.",
+          "Git değişiklik listesinde dosyaları seçerek birlikte atabilirsiniz. Onaylamadan önce farkları inceleyin: işlenmemiş içerik kurtarılamayabilir. Atmak yedekleme değildir."
         ],
         "screenshot": {
           "id": "git-changes",
@@ -1246,7 +1257,7 @@
         ],
         "tips": [
           "Çalışma alanı oluşturmak otomatik olarak birleşmez veya iletilmez. Yalnızca taahhüt edilen değişiklikler şube birleştirmelerine katılır.",
-          "Bir görev çalışma alanının silinmesi, dizinlerin ve özellik dallarının kaldırılmasına neden olabilir. Temizleme, sonuçları kaydetmenin bir yolu değildir."
+          "Bir görev çalışma alanını silmek dizini ve özellik dalını kaldırır; birleştirilmemiş commit'ler silmeyi engeller ve önce birleştirilmelidir. Kaydedilmemiş değişiklikler veya tamamlanmamış bir Git işlemi varsa ilk silme girişimi reddedilir, ardından zorla silmeyi onaylayabilirsiniz: dizin ve kaydedilmemiş içerik yok edilir, ancak özellik dalı ve commit edilmiş içerik korunur. Çalışan görevler veya sohbetler silmeyi her zaman engeller. Temizleme, sonuçları kaydetmenin bir yolu değildir."
         ],
         "screenshot": {
           "id": "git-task-worktree",
@@ -1279,7 +1290,17 @@
           "caption": "İnteraktif mod seçilmiştir ve şifre boştur. Hiçbir paylaşım bağlantısı oluşturulmadı."
         }
       },
-      {"title":"WebRTC bağlantısı ve eşleştirme","steps":["Ayarlar → Uzaktan erişim → WebRTC altında sinyalleşme adresini kaydedin. Eşleştirme QR kodu yalnızca sinyalleşme ve UDP denetimleri başarılıysa görünür. Ana makine çevrimiçi olmalı ve normal izinler geçerlidir. Kod gizli anahtar içerir: yayımlamayın. Hata durumunda ağı kontrol edin; başarılı denetimler ağlar arası bağlantıyı garanti etmez."],"screenshot":{"id":"webrtc-pairing","alt":"WebRTC bağlantısı ve eşleştirme","caption":"Sabit gösterim ortamının güncel yapılandırmasıdır; görev, model veya eşleştirme çalıştırılmadı, kimlik bilgileri yayımlanmadı."}},
+      {
+        "title": "WebRTC bağlantısı ve eşleştirme",
+        "steps": [
+          "Ayarlar → Uzaktan erişim → WebRTC altında sinyalleşme adresini kaydedin. Eşleştirme QR kodu yalnızca sinyalleşme ve UDP denetimleri başarılıysa görünür. Ana makine çevrimiçi olmalı ve normal izinler geçerlidir. Kod gizli anahtar içerir: yayımlamayın. Hata durumunda ağı kontrol edin; başarılı denetimler ağlar arası bağlantıyı garanti etmez."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "WebRTC bağlantısı ve eşleştirme",
+          "caption": "Sabit gösterim ortamının güncel yapılandırmasıdır; görev, model veya eşleştirme çalıştırılmadı, kimlik bilgileri yayımlanmadı."
+        }
+      },
       {
         "title": "Toplantı sahibi erişimini yapılandırma ve cihazları davet etme",
         "steps": [
@@ -1711,9 +1732,14 @@
         ],
         "tips": [
           "Varsayılan aralık 5 dakikadır. Proaktif iletişim izni her tur mesaj demek değildir; bekleyen olay yoksa sessiz bitebilir. Model çağrıları ücretli olabilir; özet tam düşünce zinciri değildir.",
-          "Delegasyon başlığı 60 karakter olabilir ve tam talimatın yerine geçmez. Devam işleri başlığı devralabilir; mevcut sohbetler yeniden adlandırılmaz. Eklenen anı sayısı özetleri, sağ ok tam kaydı açar. Sıfır gizlenir; sessizlik teslim hatası değildir.", "Otomatik proaktif düşünme art arda üç hatadan sonra kapanır. Yeniden açmadan önce geçmişi inceleyip nedeni giderin. Mobil dijital merkezde Geri düğmesi önceki sayfaya döner."
+          "Delegasyon başlığı 60 karakter olabilir ve tam talimatın yerine geçmez. Devam işleri başlığı devralabilir; mevcut sohbetler yeniden adlandırılmaz. Eklenen anı sayısı özetleri, sağ ok tam kaydı açar. Sıfır gizlenir; sessizlik teslim hatası değildir.",
+          "Otomatik proaktif düşünme art arda üç hatadan sonra kapanır. Yeniden açmadan önce geçmişi inceleyip nedeni giderin. Mobil dijital merkezde Geri düğmesi önceki sayfaya döner."
         ],
-        "screenshot": {"id":"digital-person-activity","alt":"Proaktif düşünme ayarları ve ayrı sayfalı çalışma kayıtları","caption":"Sabit gösterim ortamının güncel yapılandırmasıdır; görev, model veya eşleştirme çalıştırılmadı, kimlik bilgileri yayımlanmadı."}
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Proaktif düşünme ayarları ve ayrı sayfalı çalışma kayıtları",
+          "caption": "Sabit gösterim ortamının güncel yapılandırmasıdır; görev, model veya eşleştirme çalıştırılmadı, kimlik bilgileri yayımlanmadı."
+        }
       },
       {
         "title": "Karşılama ve bildirim için kanal bağlama",

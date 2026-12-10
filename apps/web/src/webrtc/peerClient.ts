@@ -278,6 +278,11 @@ export async function connectWebRtcDirect(options: {
       disconnectTimer = null
     }
   }
+  let offerRetryTimers: number[] = []
+  const clearOfferRetries = () => {
+    for (const timer of offerRetryTimers) window.clearTimeout(timer)
+    offerRetryTimers = []
+  }
   const armDisconnectTimer = (delayMs: number) => {
     clearDisconnectTimer()
     disconnectTimer = window.setTimeout(() => {
@@ -323,6 +328,7 @@ export async function connectWebRtcDirect(options: {
 
   const cleanup = (reason = 'closed') => {
     clearDisconnectTimer()
+    clearOfferRetries()
     deferredDisconnect = false
     detachVisibility()
     if (closed) return
@@ -354,16 +360,25 @@ export async function connectWebRtcDirect(options: {
 
   try {
     let sentOffer = false
+    let remoteAnswerSeen = false
+    let channelOpened = false
     const pendingCandidates: (RTCIceCandidate | null)[] = []
-    const sendCandidate = (candidate: RTCIceCandidate | null) => {
-      if (sigWs.readyState !== WebSocket.OPEN) return
-      if (candidate?.candidate && (!candidateMatchesFamily(candidate.candidate, addressFamily) || !candidateMatchesPath(candidate.candidate, testPath))) return
+    // Candidates actually sent, in order. Replayed after an offer retry so the
+    // daemon's replacement session receives the complete remote candidate set.
+    const sentCandidates: RTCIceCandidate[] = []
+    const emitCandidate = (candidate: RTCIceCandidate | null): boolean => {
+      if (sigWs.readyState !== WebSocket.OPEN) return false
+      if (candidate?.candidate && (!candidateMatchesFamily(candidate.candidate, addressFamily) || !candidateMatchesPath(candidate.candidate, testPath))) return false
       sigWs.send(JSON.stringify({
         type: 'ice_candidate',
         candidate: candidate?.candidate || null,
         sdpMid: candidate?.sdpMid ?? '0',
         sdpMLineIndex: candidate?.sdpMLineIndex ?? 0,
       }))
+      return true
+    }
+    const sendCandidate = (candidate: RTCIceCandidate | null) => {
+      if (emitCandidate(candidate) && candidate?.candidate) sentCandidates.push(candidate)
     }
     pc.onicecandidate = (event) => {
       if (event.candidate?.candidate) diagnostics.candidate('local', event.candidate.candidate)
@@ -430,6 +445,9 @@ export async function connectWebRtcDirect(options: {
           return
         }
         if (msg.type === 'answer' && typeof msg.sdp === 'string') {
+          // A late duplicate answer (an offer retry supersedes the earlier session)
+          // must never reset an already-open connection.
+          if (channelOpened) return
           if (options.multiPortProbe && msg.ice_port_probe !== 1) {
             reject(new Error('webrtc_multi_desktop_update_required'))
             return
@@ -438,6 +456,8 @@ export async function connectWebRtcDirect(options: {
             reject(new Error('Desktop does not support address-family tests; update desktop'))
             return
           }
+          remoteAnswerSeen = true
+          clearOfferRetries()
           diagnostics.remoteSdp(msg.sdp)
           remoteDescriptionReady = pc.setRemoteDescription({ type: 'answer', sdp: filterSdpFamily(msg.sdp, addressFamily, remotePath) })
             .then(() => { if (!closed) { diagnostics.advance('ice'); diagnostics.observe() } }, reject)
@@ -469,6 +489,7 @@ export async function connectWebRtcDirect(options: {
     const channelOpenPromise = new Promise<void>((resolve, reject) => {
       const timeout = window.setTimeout(() => reject(new Error('WebRTC direct connection timed out')), options.iceTimeoutMs ?? 20000)
       channel.onopen = () => {
+        channelOpened = true
         diagnostics.observe()
         diagnostics.advance('channel')
         window.clearTimeout(timeout)
@@ -493,10 +514,29 @@ export async function connectWebRtcDirect(options: {
       throw new Error('Relay candidate detected in local SDP')
     }
     sentOffer = true
-    sigWs.send(JSON.stringify({ type: 'offer', sdp: filterSdpFamily(localSdp, addressFamily, testPath), trickle_answer: true, address_family: addressFamily,
+    const offerPayload = JSON.stringify({ type: 'offer', sdp: filterSdpFamily(localSdp, addressFamily, testPath), trickle_answer: true, address_family: addressFamily,
       ...(options.multiPortProbe ? { ice_port_probe: 1 } : {}),
-    }))
+    })
+    sigWs.send(offerPayload)
     for (const candidate of pendingCandidates) sendCandidate(candidate)
+
+    // The offer can be silently swallowed while the desktop's signaling connection
+    // is briefly dead (sleep, network switch, route flap): the gateway still holds
+    // the stale registration and forwards into the void without error. Re-send the
+    // identical offer on a fraction-of-budget schedule; the gateway re-attaches the
+    // ticket and the daemon replaces the session for the same id, so replaying the
+    // candidate history gives the replacement session the full remote state.
+    const offerBudgetMs = options.iceTimeoutMs ?? 20000
+    for (const fraction of [0.25, 0.55, 0.8]) {
+      offerRetryTimers.push(window.setTimeout(() => {
+        if (closed || remoteAnswerSeen || channelOpened) return
+        if (sigWs.readyState !== WebSocket.OPEN) return
+        try {
+          sigWs.send(offerPayload)
+          for (const candidate of sentCandidates) emitCandidate(candidate)
+        } catch { /* the failure race reports a closed socket */ }
+      }, Math.round(offerBudgetMs * fraction)))
+    }
 
     await abortable(Promise.race([channelOpenPromise, signalFailurePromise]))
 

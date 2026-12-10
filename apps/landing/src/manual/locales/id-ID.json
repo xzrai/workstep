@@ -381,7 +381,11 @@
           "Maksimum pengembalian mengendalikan garis balik putus-putus, terpisah dari percobaan ulang setelah tinjauan gagal.",
           "Mendeklarasikan porta keluaran tidak membuat berkas. Minta hasil nyata dalam prompt dan periksa setelahnya."
         ],
-        "screenshot": {"id":"workflow-io","alt":"Hasil masukan dan keluaran terkait dalam editor simpul","caption":"Konfigurasi terkini lingkungan demonstrasi tetap; tidak menjalankan tugas, model atau pemasangan dan tidak memublikasikan kredensial."}
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Hasil masukan dan keluaran terkait dalam editor simpul",
+          "caption": "Konfigurasi terkini lingkungan demonstrasi tetap; tidak menjalankan tugas, model atau pemasangan dan tidak memublikasikan kredensial."
+        }
       },
       {
         "title": "Atur tinjauan dan mulai otomatis",
@@ -585,7 +589,8 @@
         ],
         "tips": [
           "Mengantri biasanya berarti kapasitas konkurensi sudah penuh. Menunggu peninjauan memerlukan konfirmasi; itu tidak berarti aplikasinya macet.",
-          "Penghapusan berbeda dengan pengarsipan. Baca konfirmasi sebelum penghapusan permanen.", "Di ponsel, tekan lama tugas untuk memilih beberapa item. Periksa cakupan dan konfirmasi sebelum mengarsipkan atau menghapus. Salin hanya tersedia untuk satu tugas terpilih; batasan tugas berjalan tetap berlaku."
+          "Penghapusan berbeda dengan pengarsipan. Baca konfirmasi sebelum penghapusan permanen.",
+          "Di ponsel, tekan lama tugas untuk memilih beberapa item. Periksa cakupan dan konfirmasi sebelum mengarsipkan atau menghapus. Salin hanya tersedia untuk satu tugas terpilih; batasan tugas berjalan tetap berlaku."
         ],
         "screenshot": {
           "id": "task-board",
@@ -1036,9 +1041,14 @@
           "Dalam daftar arsip, klik judul untuk membuka tanya-jawab terakhir secara baca-saja. Melihat tidak memulihkan sesi atau memuat seluruh detail eksekusi. Pulihkan secara eksplisit untuk melanjutkan obrolan."
         ],
         "tips": [
-          "Pengarsipan mempertahankan isi. Menghapus percakapan dan pesan berdampak lebih besar; bedakan membubarkan grup dengan menghapus isinya juga.", "Buat subgrup melalui menu grup bilah samping; periksa tujuan sebelum menyeret. Klik kuota di area masukan untuk melihat beberapa mesin. Kegagalan pengambilan mempertahankan nilai lama: periksa waktu pembaruan, bukan tagihan. Tombol gambar Markdown mengunggah lalu menyisipkan jalur; periksa pratinjau sebelum menyimpan."
+          "Pengarsipan mempertahankan isi. Menghapus percakapan dan pesan berdampak lebih besar; bedakan membubarkan grup dengan menghapus isinya juga.",
+          "Buat subgrup melalui menu grup bilah samping; periksa tujuan sebelum menyeret. Klik kuota di area masukan untuk melihat beberapa mesin. Kegagalan pengambilan mempertahankan nilai lama: periksa waktu pembaruan, bukan tagihan. Tombol gambar Markdown mengunggah lalu menyisipkan jalur; periksa pratinjau sebelum menyimpan."
         ],
-        "screenshot": {"id":"conversation-groups","alt":"Menu grup percakapan di bilah samping dan pratinjau arsip baca-saja","caption":"Konfigurasi terkini lingkungan demonstrasi tetap; tidak menjalankan tugas, model atau pemasangan dan tidak memublikasikan kredensial."}
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Menu grup percakapan di bilah samping dan pratinjau arsip baca-saja",
+          "caption": "Konfigurasi terkini lingkungan demonstrasi tetap; tidak menjalankan tugas, model atau pemasangan dan tidak memublikasikan kredensial."
+        }
       }
     ]
   },
@@ -1228,7 +1238,8 @@
         ],
         "tips": [
           "Catatan jarak jauh yang di-cache bukan status aktif. Sinkronisasi mungkin diblokir saat tugas proyek atau percakapan aktif.",
-          "Hubungkan kembali proyek jarak jauh yang offline atau tidak sah terlebih dahulu. Browser tidak menyalin repositori host ke komputer Anda. Membaca memerlukan izin Git-view; tindakan komit, cabang, penggabungan, dan sinkronisasi memiliki izin terpisah. Periksa izin jika tombol tidak ada.", "Pilih berkas di daftar perubahan Git untuk membuangnya bersama. Tinjau perbedaan sebelum mengonfirmasi: isi yang belum di-commit mungkin tidak dapat dipulihkan. Membuang bukan mencadangkan."
+          "Hubungkan kembali proyek jarak jauh yang offline atau tidak sah terlebih dahulu. Browser tidak menyalin repositori host ke komputer Anda. Membaca memerlukan izin Git-view; tindakan komit, cabang, penggabungan, dan sinkronisasi memiliki izin terpisah. Periksa izin jika tombol tidak ada.",
+          "Pilih berkas di daftar perubahan Git untuk membuangnya bersama. Tinjau perbedaan sebelum mengonfirmasi: isi yang belum di-commit mungkin tidak dapat dipulihkan. Membuang bukan mencadangkan."
         ],
         "screenshot": {
           "id": "git-changes",
@@ -1246,7 +1257,7 @@
         ],
         "tips": [
           "Membuat ruang kerja tidak menggabungkan atau mendorong secara otomatis. Hanya perubahan yang dilakukan yang berpartisipasi dalam penggabungan cabang.",
-          "Menghapus ruang kerja tugas dapat menghapus direktori dan cabang fitur. Pembersihan bukanlah cara untuk menyimpan hasil."
+          "Menghapus ruang kerja tugas akan menghapus direktori dan cabang fiturnya; commit yang belum digabungkan memblokir penghapusan dan harus digabungkan terlebih dahulu. Dengan perubahan yang belum disimpan atau operasi Git yang belum selesai, percobaan penghapusan pertama ditolak, setelah itu Anda dapat mengonfirmasi penghapusan paksa: direktori dan konten yang belum disimpan dibuang, tetapi cabang fitur dan konten yang sudah di-commit dipertahankan. Tugas atau percakapan yang sedang berjalan selalu memblokir penghapusan. Pembersihan bukanlah cara untuk menyimpan hasil."
         ],
         "screenshot": {
           "id": "git-task-worktree",
@@ -1279,7 +1290,17 @@
           "caption": "Mode interaktif dipilih dan kata sandi dikosongkan. Tidak ada tautan berbagi yang dibuat."
         }
       },
-      {"title":"Koneksi dan pemasangan WebRTC","steps":["Di Pengaturan → Akses jarak jauh → WebRTC, simpan alamat pensinyalan. QR pemasangan hanya muncul setelah pemeriksaan pensinyalan dan UDP berhasil. Host harus tetap daring dan izin biasa berlaku. Kode memuat rahasia: jangan publikasikan. Periksa jaringan saat gagal; pemeriksaan berhasil tidak menjamin koneksi lintas jaringan."],"screenshot":{"id":"webrtc-pairing","alt":"Koneksi dan pemasangan WebRTC","caption":"Konfigurasi terkini lingkungan demonstrasi tetap; tidak menjalankan tugas, model atau pemasangan dan tidak memublikasikan kredensial."}},
+      {
+        "title": "Koneksi dan pemasangan WebRTC",
+        "steps": [
+          "Di Pengaturan → Akses jarak jauh → WebRTC, simpan alamat pensinyalan. QR pemasangan hanya muncul setelah pemeriksaan pensinyalan dan UDP berhasil. Host harus tetap daring dan izin biasa berlaku. Kode memuat rahasia: jangan publikasikan. Periksa jaringan saat gagal; pemeriksaan berhasil tidak menjamin koneksi lintas jaringan."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "Koneksi dan pemasangan WebRTC",
+          "caption": "Konfigurasi terkini lingkungan demonstrasi tetap; tidak menjalankan tugas, model atau pemasangan dan tidak memublikasikan kredensial."
+        }
+      },
       {
         "title": "Konfigurasikan akses host dan perangkat undangan",
         "steps": [
@@ -1711,9 +1732,14 @@
         ],
         "tips": [
           "Interval bawaan 5 menit. Mengizinkan kontak proaktif tidak berarti setiap pemeriksaan mengirim pesan; tanpa peristiwa tertunda, pemeriksaan dapat selesai diam-diam. Panggilan model bisa berbayar; ringkasan aktivitas bukan seluruh rangkaian pemikiran.",
-          "Judul delegasi maksimal 60 karakter dan tidak menggantikan instruksi lengkap. Kelanjutan dapat mewarisinya tanpa mengubah nama percakapan lama. Jumlah memori baru membuka ringkasan, panah kanan membuka catatan lengkap. Nol disembunyikan; akhir senyap bukan kegagalan pengiriman.", "Pemikiran proaktif otomatis dimatikan setelah tiga kegagalan berturut-turut. Periksa riwayat dan atasi penyebab sebelum mengaktifkannya lagi. Tombol Kembali di hub digital seluler membuka halaman sebelumnya."
+          "Judul delegasi maksimal 60 karakter dan tidak menggantikan instruksi lengkap. Kelanjutan dapat mewarisinya tanpa mengubah nama percakapan lama. Jumlah memori baru membuka ringkasan, panah kanan membuka catatan lengkap. Nol disembunyikan; akhir senyap bukan kegagalan pengiriman.",
+          "Pemikiran proaktif otomatis dimatikan setelah tiga kegagalan berturut-turut. Periksa riwayat dan atasi penyebab sebelum mengaktifkannya lagi. Tombol Kembali di hub digital seluler membuka halaman sebelumnya."
         ],
-        "screenshot": {"id":"digital-person-activity","alt":"Pengaturan pemikiran proaktif dan catatan aktivitas dengan halaman terpisah","caption":"Konfigurasi terkini lingkungan demonstrasi tetap; tidak menjalankan tugas, model atau pemasangan dan tidak memublikasikan kredensial."}
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Pengaturan pemikiran proaktif dan catatan aktivitas dengan halaman terpisah",
+          "caption": "Konfigurasi terkini lingkungan demonstrasi tetap; tidak menjalankan tugas, model atau pemasangan dan tidak memublikasikan kredensial."
+        }
       },
       {
         "title": "Mengikat penerimaan kanal dan pemberitahuan",

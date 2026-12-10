@@ -782,7 +782,7 @@ export default function AssistantChatPanel({
                 items={(quickPrompts || []).map((item) => (
                   <QuickPromptButton
                     key={item.id || item.label}
-                    disabled={item.disabled ?? (item.kind === 'action' ? false : running)}
+                    disabled={item.disabled}
                     label={item.label}
                     prompt={item.kind === 'action' ? item.id || '' : item.prompt}
                     displayOnly={item.kind === 'display'}
@@ -833,7 +833,7 @@ export default function AssistantChatPanel({
             left={compactLayout && quickPrompts && quickPrompts.length > 0 ? (
               <>
                 <ComposerQuickActionsButton
-                  disabled={running && !quickPrompts.some((item) => item.kind === 'action' && !item.disabled)}
+                  disabled={quickPrompts.every((item) => item.disabled)}
                   onClick={() => setQuickPromptsOpen(true)} label={quickPromptsLabel || t('chatSession.quickPromptsLabel')} />
                 <MobileSheet open={quickPromptsOpen} title={quickPromptsLabel || t('chatSession.quickPromptsLabel')} onClose={() => setQuickPromptsOpen(false)}>
                   {quickPrompts.map((item) => (
@@ -843,7 +843,7 @@ export default function AssistantChatPanel({
                       prompt={item.kind === 'action' ? item.id || '' : item.prompt}
                       displayOnly={item.kind === 'display'}
                       displayContent={item.content}
-                      disabled={item.disabled ?? (item.kind === 'action' ? false : running)}
+                      disabled={item.disabled}
                       onSelect={(prompt) => {
                         setQuickPromptsOpen(false)
                         if (onQuickPromptItemSelect) onQuickPromptItemSelect(item)

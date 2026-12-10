@@ -533,9 +533,9 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
       prompt: button.prompt,
       content: button.content,
       kind: button.kind || 'prompt',
-      disabled: Boolean(quickButtonsLoading || quickButtonsError || !sessionId || sessionId !== sessionParam || !historyReady || handingOff || engineConfigSaving || (button.kind === 'action' ? !auxiliaryReady || projectActions.busy || projectActions.activeActionIds.includes(button.action_id || button.id) : running)),
+      disabled: Boolean(quickButtonsLoading || quickButtonsError || !sessionId || sessionId !== sessionParam || !historyReady || handingOff || engineConfigSaving || (button.kind === 'action' && (!auxiliaryReady || projectActions.busy || projectActions.activeActionIds.includes(button.action_id || button.id)))),
     })),
-    [shortcutsEnabled, quickButtons, quickButtonsLoading, quickButtonsError, projectActions.activeActionIds, projectActions.busy, can, sessionId, sessionParam, historyReady, auxiliaryReady, handingOff, engineConfigSaving, running],
+    [shortcutsEnabled, quickButtons, quickButtonsLoading, quickButtonsError, projectActions.activeActionIds, projectActions.busy, can, sessionId, sessionParam, historyReady, auxiliaryReady, handingOff, engineConfigSaving],
   )
 
   if (!activeProject) {
@@ -658,7 +658,13 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
           const button = quickButtons.find((candidate) => candidate.id === item.id)
           if (!button || button.kind === 'display' || !quickPromptItems.some(candidate => candidate.id === item.id && !candidate.disabled)) return
           if (button.kind === 'action') { if (can('action.run')) void projectActions.run(button); return }
-          if (button.immediate_send) { void send(button.prompt); return }
+          if (button.immediate_send) {
+            // A plain chat request is rejected while the turn runs;
+            // route through the live-insert path instead.
+            if (running) void sendPending(button.prompt, [])
+            else void send(button.prompt)
+            return
+          }
           const next = applyAssistantQuickPrompt(input, button.prompt)
           setInput(next)
           setSendError('')

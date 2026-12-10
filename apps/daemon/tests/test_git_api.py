@@ -2501,6 +2501,63 @@ async def test_worktree_delete_rejects_protected_or_changed_state(client, layout
     assert git(repo, 'rev-parse', tree['branch'])
 
 
+async def test_force_delete_discards_uncommitted_changes_and_keeps_branch(client, layout):
+    http, _ = client
+    _, repo, external = layout
+    (external / 'draft').write_text('draft')
+    data = await scan(http)
+    tree = next(w for r in data['repositories'] for w in r['worktrees'] if w['path'] == str(external))
+    url = f"/api/git/worktrees/{tree['id']}"
+    state = (await http.get(url + '/status')).json()
+    assert (await http.post(url + '/delete', json={'snapshot': state['snapshot']})).status_code == 409
+    response = await http.post(url + '/delete', json={'snapshot': state['snapshot'], 'force': True})
+    assert response.status_code == 200, response.text
+    assert not external.exists()
+    assert git(repo, 'rev-parse', 'feature') == tree['head']
+
+
+async def test_force_delete_unfinished_merge_keeps_branch(client, layout):
+    http, _ = client
+    _, repo, external = layout
+    feature_head = git(repo, 'rev-parse', 'feature')
+    git(external, 'switch', '--detach')
+    (external / 'one.txt').write_text('detached\n')
+    git(external, 'add', '.')
+    git(external, 'commit', '-m', 'detached change')
+    (repo / 'one.txt').write_text('main change\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-m', 'main change')
+    try:
+        git(external, 'merge', 'main')
+    except subprocess.CalledProcessError:
+        pass
+    data = await scan(http)
+    tree = next(w for r in data['repositories'] for w in r['worktrees'] if w['path'] == str(external))
+    url = f"/api/git/worktrees/{tree['id']}"
+    state = (await http.get(url + '/status')).json()
+    assert state['operation'] == 'MERGE_HEAD'
+    blocked = await http.post(url + '/delete', json={'snapshot': state['snapshot']})
+    assert blocked.status_code == 409
+    assert 'unfinished Git operations' in blocked.json()['detail']
+    response = await http.post(url + '/delete', json={'snapshot': state['snapshot'], 'force': True})
+    assert response.status_code == 200, response.text
+    assert not external.exists()
+    assert git(repo, 'rev-parse', 'feature') == feature_head
+
+
+async def test_force_delete_still_blocks_running_tasks(client, layout):
+    http, service = client
+    _, _, external = layout
+    data = await scan(http)
+    tree = next(w for r in data['repositories'] for w in r['worktrees'] if w['path'] == str(external))
+    url = f"/api/git/worktrees/{tree['id']}"
+    state = (await http.get(url + '/status')).json()
+    service.active_provider = lambda _: True
+    response = await http.post(url + '/delete', json={'snapshot': state['snapshot'], 'force': True})
+    assert response.status_code == 409
+    assert external.exists()
+
+
 async def test_delete_clean_detached_worktree_keeps_local_branches(client, layout):
     http, _ = client
     _, repo, external = layout
