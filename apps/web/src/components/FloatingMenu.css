@@ -7,3 +7,27 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Compact engine brand avatar inside an option row (EngineAvatar markup). */
+.chat-input-menu-icon .engine-settings-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: var(--bg);
+  border: 1px solid var(--border-soft);
+}
+.chat-input-menu-icon .engine-settings-icon img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  border-radius: 3px;
+}
+.chat-input-menu-icon .engine-settings-icon svg {
+  width: 12px;
+  height: 12px;
+}

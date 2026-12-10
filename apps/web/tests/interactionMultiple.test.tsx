@@ -28,6 +28,12 @@ for (const choicesKey of ['anyOf', 'oneOf', 'enum'] as const) {
       assert.ok(document.body.textContent?.includes('功能范围'))
       const button = (label: string) => [...document.querySelectorAll('button')].find((node) => node.textContent?.trim() === label)!
       const submit = button('提交回答')
+      // 成对操作按钮必须共享 .interaction-prompt-actions 容器：
+      // mobile.css 依赖该容器豁免消息区 ghost 图标按钮的 24px 压缩，缺失会导致取消/提交错位。
+      const actionsRow = document.querySelector('.interaction-prompt-actions')
+      assert.ok(Boolean(actionsRow))
+      assert.ok(Boolean(actionsRow?.contains(submit)))
+      assert.ok(Boolean(actionsRow?.querySelector('button.btn-ghost')))
       assert.equal(submit.disabled, true)
       await act(async () => button('标题显示').click())
       await act(async () => button('选项点击').click())

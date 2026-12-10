@@ -24,7 +24,8 @@ test('quota trigger keeps its icon and drops the short label when the selected e
     assert.ok(trigger.querySelector('svg[aria-hidden="true"]'), 'the trigger keeps its quota icon instead of the short label')
     assert.equal(trigger.getAttribute('aria-label'), '额度')
     await act(async () => trigger.click())
-    assert.equal(container.querySelector('.chat-input-quota-heading > strong')?.textContent, '账户额度')
+    assert.ok(container.querySelector('.chat-input-quota-heading'))
+    assert.equal(container.querySelector('.chat-input-quota-heading strong') === null, true)
     await act(async () => trigger.click())
     await act(async () => root.render(<I18nProvider><EngineQuotaPopover entries={entries.slice(0, 1)}
       selectedEngine="pydantic_ai" /></I18nProvider>))
@@ -246,7 +247,7 @@ test('quota trigger uses one icon and percentage on desktop and mobile while ret
     assert.match(quota.getAttribute('aria-label') || '', /75%/)
     await act(async () => quota.click())
     assert.ok(quota.classList.contains('is-tip-open'))
-    assert.ok(quota.querySelector('.chat-input-quota-tip strong')?.textContent)
+    assert.ok(quota.querySelector('.engine-quota-top-row'))
 
     await act(async () => root.render(render(false)))
     const desktopLabel = quota.cloneNode(true) as HTMLElement

@@ -2,7 +2,6 @@ import SettingsHelpButton from '../components/SettingsHelpButton'
 import { notifyProvidersChanged } from '../hooks/useProjectProviders'
 import ProviderImportDialog from '../components/ProviderImportDialog'
 import ProviderModelsDialog from '../components/ProviderModelsDialog'
-import ProviderSavedModels from '../components/ProviderSavedModels'
 import EngineLoginControl from '../components/EngineLoginControl'
 import EngineQuotaPopover from '../components/EngineQuotaPopover'
 import { useEngineQuota } from '../hooks/useEngineQuota'
@@ -73,7 +72,6 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
   const [modelCounts, setModelCounts] = useState<Record<string, number>>({})
   const [modelFetchedAt, setModelFetchedAt] = useState<Record<string, string | null>>({})
   const [modelErrors, setModelErrors] = useState<Record<string, string>>({})
-  const [modelGroups, setModelGroups] = useState<Record<string, ProviderProtocolModels[]>>({})
   const [deleting, setDeleting] = useState<ProviderInfo | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [importOpen, setImportOpen] = useState(false)
@@ -91,7 +89,6 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
       setModelFetchedAt(Object.fromEntries(
         result.providers.map((item) => [item.id, item.models_fetched_at]),
       ))
-      const groups: Record<string, ProviderProtocolModels[]> = {}
       const counts: Record<string, number> = {}
       const fetchedAt: Record<string, string | null> = {}
       await Promise.all(
@@ -111,12 +108,10 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
             }
           }))
           const summary = summarizeProviderProtocolModels(entries)
-          groups[item.id] = summary.groups
           counts[item.id] = summary.uniqueCount
           fetchedAt[item.id] = summary.latestFetchedAt
         }),
       )
-      setModelGroups(groups)
       setModelCounts(counts)
       setModelFetchedAt(fetchedAt)
       setError('')
@@ -360,26 +355,27 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
           {providers.map((provider) => {
             const testResult = testResults[provider.id]
             const modelCount = modelCounts[provider.id]
-            const providerModelGroups = modelGroups[provider.id] || []
             const accountType = types.find(type => type.id === provider.auth_kind)
             const loginEngine = accountType?.engine_ids?.[0]
             const quotaEngine = accountType?.quota_engine_id
             const quota = accountQuotas.entries.find(entry => entry.provider_id === provider.id)
             const loginAccount = (accountType?.auth_credential ?? provider.auth_credential) === 'login'
-            const quotaPanel = quotaEngine && <EngineQuotaPopover alwaysVisible inline
+            const quotaPanel = quotaEngine && <EngineQuotaPopover alwaysVisible inline hidePlan
               entries={quota ? [quota] : []} selectedEngine={quota?.engine_id}
               selectedProvider={provider.id} collectedAt={quota?.collected_at}
               refreshing={accountQuotas.refreshing} error={accountQuotas.error}
               onRefresh={() => { void accountQuotas.refresh(true, { engineId: quotaEngine, providerId: provider.id }) }} />
-            const accountControls = loginAccount
-              ? loginEngine && <EngineLoginControl
-                engineId={loginEngine} providerId={provider.id} active authenticatedContent={quotaPanel}
-                onAuthenticated={async () => {
-                  accountType?.engine_ids?.forEach(invalidateEngineModels)
-                  onChanged()
-                  if (quotaEngine) await accountQuotas.refresh(true, { engineId: quotaEngine, providerId: provider.id })
-                }} />
-              : provider.has_key && quota?.status !== 'unauthenticated' && quotaPanel
+            const accountLogin = loginAccount && loginEngine && <EngineLoginControl
+              engineId={loginEngine} providerId={provider.id} active
+              onAuthenticated={async () => {
+                accountType?.engine_ids?.forEach(invalidateEngineModels)
+                onChanged()
+                if (quotaEngine) await accountQuotas.refresh(true, { engineId: quotaEngine, providerId: provider.id })
+              }} />
+            const accountQuotaPanel = quotaEngine && (loginAccount
+              ? Boolean(quota && quota.status !== 'unauthenticated')
+              : provider.has_key && quota?.status !== 'unauthenticated')
+              ? quotaPanel : null
             return (
               <div
                 key={provider.id}
@@ -396,18 +392,24 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       <span className="provider-settings-type-badge">
                         {typeLabel(provider.type)}
                       </span>
+                      {!provider.auth_kind && <ProviderBadge verified={provider.verified} enabled={provider.enabled}
+                        testSuccess={provider.managed
+                          ? (provider.test_success === undefined ? testResult?.success : provider.test_success ?? undefined)
+                          : undefined} />}
                     </div>
                     {!loginAccount && <div className="provider-settings-card-detail">
                       {!provider.auth_kind && (provider.protocols?.length ? provider.protocols : [provider.protocol]).map((protocol) => {
                         const option = ALL_PROTOCOLS.find((item) => item.value === protocol)
                         return (
-                          <div key={protocol}>
+                          <div
+                            key={protocol}
+                            title={`${option ? t(option.labelKey) : protocol}: ${provider.protocol_base_urls?.[protocol] || provider.base_url}`}
+                          >
                             {option ? t(option.labelKey) : protocol}: {' '}
                             {provider.protocol_base_urls?.[protocol] || provider.base_url}
                           </div>
                         )
                       })}
-                      <div>{provider.has_key ? t('providerSettings.hasKey') : t('providerSettings.noKey')}</div>
                     </div>}
                     {testResult && (
                       <div role="status" className={`provider-settings-test-status provider-settings-test-status--${testResult.success ? 'success' : 'failure'}`}>
@@ -424,14 +426,13 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                         {t('providerSettings.modelsNotFetched')}
                       </div>
                     )}
-                    <ProviderSavedModels
-                      providerName={provider.name}
-                      groups={providerModelGroups}
-                      protocolLabel={protocolLabel}
-                    />
                     {provider.managed && <p className="provider-settings-card-detail">{t('providerSettings.managedHint')}</p>}
+                    {provider.enabled && accountQuotaPanel && <div className="provider-settings-account-body">
+                      {accountQuotaPanel}
+                    </div>}
                   </div>
                   <div className="provider-settings-card-actions">
+                    {provider.enabled && accountLogin}
                     {!provider.auth_kind && <Button
                       variant="ghost"
                       className="provider-settings-action provider-settings-action--wide"
@@ -479,9 +480,11 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                     <Button
                       variant="ghost"
                       className="provider-settings-action provider-settings-action--copy"
+                      aria-label={t('providerSettings.copy')}
+                      title={t('providerSettings.copy')}
                       onClick={() => setEditorTarget({ mode: 'copy', provider })}
                     >
-                      {t('providerSettings.copy')}
+                      <Icon name="copy" size={15} strokeWidth={2} />
                     </Button>
                     <Button
                       variant="ghost"
@@ -495,15 +498,8 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
                       <Icon name="trash" size={15} strokeWidth={2} />
                     </Button>
                     </>}
-                    {!provider.auth_kind && <ProviderBadge verified={provider.verified} enabled={provider.enabled}
-                      testSuccess={provider.managed
-                        ? (provider.test_success === undefined ? testResult?.success : provider.test_success ?? undefined)
-                        : undefined} />}
                   </div>
                 </div>
-                {provider.enabled && accountControls && <div className="provider-settings-account-controls">
-                  {accountControls}
-                </div>}
               </div>
             )
           })}

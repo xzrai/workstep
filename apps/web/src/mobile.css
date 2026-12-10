@@ -8,6 +8,12 @@
   .directory-browser .directory-browser-enter { min-width: var(--mobile-control-touch); width: var(--mobile-control-touch); height: auto; min-height: var(--mobile-control-touch); }
   .project-connection-dialog .project-connection-footer { padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
   .project-connection-footer .project-connection-target { flex-basis: 100%; }
+  /* 软键盘弹起会压缩可视高度：正文改为滚动、目录浏览器按内容排布，文件列表随视口收缩但保留可用高度，避免新建文件夹时列表被挤没。叠加 overlay 类提高特异性以覆盖组件内样式。 */
+  .modal-overlay.project-connection-overlay .project-connection-dialog .project-connection-body { overflow-y: auto; }
+  .modal-overlay.project-connection-overlay .project-connection-dialog .project-connection-body > #project-local-panel:not([hidden]),
+  .modal-overlay.project-connection-overlay .project-connection-dialog .directory-browser,
+  .modal-overlay.project-connection-overlay .project-connection-dialog .directory-browser-panel { flex: none; }
+  .modal-overlay.project-connection-overlay .project-connection-dialog .directory-browser-list { flex: none; height: auto; max-height: min(300px, 42vh); }
 }
 
 :root {
@@ -678,17 +684,13 @@
     flex-direction: column;
     gap: 4px;
   }
-  .engine-settings-card-row {
-    display: grid !important;
-    grid-template-columns: 32px 34px minmax(0, 1fr);
-    align-items: start !important;
-  }
+  .engine-settings-card-foot { gap: 8px; }
   .engine-settings-card-summary { min-width: 0; }
   .engine-settings-card-actions {
     display: flex;
-    grid-column: 1 / -1;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
     gap: 6px;
   }
   .segmented-control > button,
@@ -835,6 +837,18 @@
     min-height: var(--mobile-control-message) !important;
     min-width: var(--mobile-control-message) !important;
     width: var(--mobile-control-message); height: var(--mobile-control-message); padding: 0 !important;
+  }
+  /* 交互卡片操作行是成对文字按钮（取消／提交），不适用上面 24px 图标按钮压缩：
+     恢复按钮形态并统一到 32px 常规控件高度，避免与提交按钮错位。 */
+  .chat-message-row .interaction-prompt-actions .btn {
+    width: auto;
+    height: var(--mobile-control-regular);
+    min-height: var(--mobile-control-regular) !important;
+    min-width: 0 !important;
+    padding: 0 12px !important;
+  }
+  .chat-message-row .interaction-prompt-actions .btn-ghost {
+    border: 1px solid var(--border) !important;
   }
   .file-preview-dialog-body .artifact-toolbar-icon-button,
   .artifact-download-button {

@@ -316,15 +316,21 @@ test('EngineSettingsPanel uses built_in and icon metadata without engine ID hard
     assert.match(cliCard.querySelector<HTMLImageElement>('.engine-settings-icon img')?.src ?? '', /\/engine-icons\/deepseek\.png$/)
 
     await act(async () => {
-      builtinCard.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click()
-      cliCard.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click()
+      builtinCard.querySelector<HTMLButtonElement>('.engine-settings-config-button')!.click()
       await Promise.resolve()
     })
-
-    const builtinButtons = [...builtinCard.querySelectorAll('button')].map((button) => button.textContent?.trim())
-    const cliButtons = [...cliCard.querySelectorAll('button')].map((button) => button.textContent?.trim())
-    assert.equal(builtinButtons.includes(zhCNT('settings.editPath')), false)
-    assert.equal(cliButtons.includes(zhCNT('settings.editPath')), true)
+    let dialogButtons = [...document.querySelectorAll('.engine-config-dialog button')].map((button) => button.textContent?.trim())
+    assert.equal(dialogButtons.includes(zhCNT('settings.editPath')), false)
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('.engine-config-dialog-close')!.click()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      cliCard.querySelector<HTMLButtonElement>('.engine-settings-config-button')!.click()
+      await Promise.resolve()
+    })
+    dialogButtons = [...document.querySelectorAll('.engine-config-dialog button')].map((button) => button.textContent?.trim())
+    assert.equal(dialogButtons.includes(zhCNT('settings.editPath')), true)
   } finally {
     Object.assign(engineApi, originals)
     resetEngineMetadataForTests()

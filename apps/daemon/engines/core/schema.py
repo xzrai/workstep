@@ -48,6 +48,9 @@ class EngineConfigField:
     sensitive: bool = False
     # Select values that require explicit user confirmation before saving
     confirm_values: tuple[str, ...] = ()
+    # 数值字段的闭区间边界，供前端做即时校验；None 表示不限制。
+    number_min: int | None = None
+    number_max: int | None = None
     # 结构化编辑类字段（如 model_map）暂不支持步骤级覆盖：步骤表单没有对应控件，
     # 且 merge_config_overrides 会整段替换全局值，语义不可控。
     step_hidden: bool = False
@@ -92,6 +95,10 @@ class EngineConfigField:
             "category": self.category,
             "affects_connection": self.affects_connection,
         }
+        if self.number_min is not None:
+            item["number_min"] = self.number_min
+        if self.number_max is not None:
+            item["number_max"] = self.number_max
         if self.label_key:
             item["label_key"] = self.label_key
         if self.show_native_value:

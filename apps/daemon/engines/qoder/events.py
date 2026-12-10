@@ -184,7 +184,14 @@ class QoderSDKEventMapper:
                     type="session_started", data={"session_id": str(session_id)}
                 ))
             event = getattr(msg, "event", {}) or {}
-            if event.get("type") != "content_block_delta":
+            event_type = event.get("type", "")
+            if event_type == "message_start":
+                message = event.get("message") or {}
+                message_id = str(message.get("id") or "")
+                if message_id:
+                    state["current_message_id"] = message_id
+                return events
+            if event_type != "content_block_delta":
                 return events
             delta = event.get("delta") or {}
             delta_type = delta.get("type", "")
@@ -193,10 +200,14 @@ class QoderSDKEventMapper:
                 if text:
                     state["emitted_text"] = True
                     state["streamed_text"] = True
+                    chunk_data: dict[str, Any] = {"content": {"text": text}}
+                    message_id = state.get("current_message_id")
+                    if message_id:
+                        chunk_data["source_item_id"] = message_id
                     events.append(
                         InternalEvent(
                             type="agent_message_chunk",
-                            data={"content": {"text": text}},
+                            data=chunk_data,
                         )
                     )
             elif delta_type == "thinking_delta":
@@ -213,16 +224,23 @@ class QoderSDKEventMapper:
             return events
 
         if mtype == "assistant":
+            assistant_id = str(getattr(msg, "id", "") or "")
+            if assistant_id:
+                state["current_message_id"] = assistant_id
             for block in getattr(msg, "content", []) or []:
                 block_type = self._block_type(block)
                 if block_type == "text":
                     text = getattr(block, "text", "") or ""
                     if text and not state["streamed_text"]:
                         state["emitted_text"] = True
+                        assistant_chunk: dict[str, Any] = {"content": {"text": text}}
+                        msg_id = state.get("current_message_id")
+                        if msg_id:
+                            assistant_chunk["source_item_id"] = msg_id
                         events.append(
                             InternalEvent(
                                 type="agent_message_chunk",
-                                data={"content": {"text": text}},
+                                data=assistant_chunk,
                             )
                         )
                 elif block_type == "thinking":

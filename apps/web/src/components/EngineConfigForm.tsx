@@ -40,6 +40,22 @@ function jsonFieldError(value: string): 'engineForm.jsonInvalid' | 'engineForm.j
   return ''
 }
 
+/** Returns an i18n error when a number field is not an integer or falls outside its declared bounds. */
+function numberFieldError(
+  value: string,
+  field: EngineConfigField,
+): { key: 'engineForm.numberInvalid' | 'engineForm.numberRange'; params?: Record<string, string> } | null {
+  const text = String(value ?? '').trim()
+  if (!text) return null
+  const parsed = Number(text)
+  if (!Number.isInteger(parsed)) return { key: 'engineForm.numberInvalid' }
+  if (field.number_min !== undefined && field.number_max !== undefined
+    && (parsed < field.number_min || parsed > field.number_max)) {
+    return { key: 'engineForm.numberRange', params: { min: String(field.number_min), max: String(field.number_max) } }
+  }
+  return null
+}
+
 interface Props {
   engineId: string
   /** Config template + masked values, embedded in /api/engine/list. */
@@ -56,7 +72,20 @@ interface Props {
   modelOptionsLoading?: boolean
   modelOptionsError?: string
   onRefreshModelOptions?: () => void
+  /** Renders without the card surface wrapper (used inside the config dialog). */
+  plain?: boolean
+  /** Groups fields into titled sections; return undefined for ungrouped fields. */
+  sectionOf?: (field: EngineConfigField) => string | undefined
+  /** Section id → display title; sections without a title render without a heading. */
+  sectionTitles?: Record<string, string>
+  /** Extra content (path editor, wipe row) appended inside the "advanced" section. */
+  advancedSlot?: ReactNode
+  /** Shows the "clear all custom config" row with confirmation inside the advanced section. */
+  wipeCustom?: boolean
 }
+
+/** Section id used for the collapsible advanced block. */
+export const ENGINE_CONFIG_ADVANCED_SECTION = 'advanced'
 
 export interface EngineConfigFormState {
   saving: boolean
@@ -88,6 +117,11 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
     modelOptionsLoading = false,
     modelOptionsError = '',
     onRefreshModelOptions,
+    plain = false,
+    sectionOf,
+    sectionTitles,
+    advancedSlot,
+    wipeCustom = false,
   },
   ref,
 ) {
@@ -102,6 +136,7 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
   const [message, setMessage] = useState('')
   const [messageKind, setMessageKind] = useState<'error' | 'success' | ''>('')
   const [confirmation, setConfirmation] = useState<{ fields: EngineConfigField[]; model?: string } | null>(null)
+  const [wipeConfirmation, setWipeConfirmation] = useState(false)
   const reportedSaveState = useRef<EngineConfigFormState | null>(null)
   const providerField = fields.find((field) => field.key === 'provider_id')
   const providerId = values.provider_id
@@ -111,6 +146,7 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
   const canTest = !unavailableProvider && !fields.some((field) => (
     (field.type !== 'password' && requiredGap(field))
     || (field.type === 'json' && jsonFieldError(values[field.key] ?? '') !== '')
+    || (field.type === 'number' && numberFieldError(values[field.key] ?? '', field) !== null)
   ))
   const validFields = canTest && !fields.some(requiredGap)
 
@@ -207,6 +243,19 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
         return next
       })
     }
+  }
+
+  // Stored secrets are the only persisted engine config; wiping marks them all
+  // for clearing so the user still confirms via the regular save action.
+  const sensitiveSecretFields = fields.filter((field) => field.sensitive && secrets[field.key])
+  const wipeCustomConfig = () => {
+    setClearKeys(Object.fromEntries(sensitiveSecretFields.map((field) => [field.key, true])))
+    setValues((current) => {
+      const next = { ...current }
+      for (const field of sensitiveSecretFields) next[field.key] = ''
+      return next
+    })
+    setWipeConfirmation(false)
   }
 
   useEffect(() => {
@@ -442,31 +491,111 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
             {t(jsonFieldError(value) as 'engineForm.jsonInvalid' | 'engineForm.jsonNotObject')}
           </div>
         )}
+        {field.type === 'number' && numberFieldError(value, field) !== null && (
+          <div
+            role="alert"
+            style={{ marginTop: 4, fontSize: 'calc(11px * var(--font-scale))', color: 'var(--danger)' }}
+          >
+            {(() => {
+              const numberError = numberFieldError(value, field)!
+              return numberError.params ? t(numberError.key, numberError.params) : t(numberError.key)
+            })()}
+          </div>
+        )}
       </div>
     )
   }
 
+  const renderGrid = (items: EngineConfigField[]) => (
+    <div className="engine-config-form-grid">{items.map((field) => renderField(field))}</div>
+  )
+
+  const renderAdvanced = (items: EngineConfigField[]) => (
+    <details className="engine-config-advanced">
+      <summary>{sectionTitles?.[ENGINE_CONFIG_ADVANCED_SECTION] ?? t('settings.advancedSettings')}</summary>
+      {items.length > 0 && renderGrid(items)}
+      {wipeCustom && sensitiveSecretFields.length > 0 && (
+        <div className="engine-config-wipe-row">
+          <Button variant="ghost" className="engine-config-wipe-button" onClick={() => setWipeConfirmation(true)}>
+            {t('settings.clearCustomConfig')}
+          </Button>
+          <span className="engine-config-wipe-note">{t('settings.clearCustomConfigNote')}</span>
+        </div>
+      )}
+      {advancedSlot}
+    </details>
+  )
+
+  const renderBody = () => {
+    if (!sectionOf) {
+      return (
+        <>
+          {renderGrid(fields)}
+          {footerSlot && (
+            <div className="engine-config-section">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{footerSlot}</div>
+            </div>
+          )}
+        </>
+      )
+    }
+    const order: (string | undefined)[] = []
+    const buckets = new Map<string | undefined, EngineConfigField[]>()
+    for (const field of fields) {
+      const id = sectionOf(field)
+      if (!buckets.has(id)) { buckets.set(id, []); order.push(id) }
+      buckets.get(id)!.push(field)
+    }
+    const hasAdvancedExtras = Boolean(advancedSlot) || (wipeCustom && sensitiveSecretFields.length > 0)
+    if (hasAdvancedExtras && !buckets.has(ENGINE_CONFIG_ADVANCED_SECTION)) {
+      buckets.set(ENGINE_CONFIG_ADVANCED_SECTION, [])
+    }
+    // Advanced settings always render as the last section, regardless of field order.
+    const advancedIdx = order.indexOf(ENGINE_CONFIG_ADVANCED_SECTION)
+    if (advancedIdx >= 0) {
+      order.splice(advancedIdx, 1)
+      order.push(ENGINE_CONFIG_ADVANCED_SECTION)
+    }
+    const sectionNode = (id: string | undefined) => {
+      const items = buckets.get(id) ?? []
+      const title = id ? sectionTitles?.[id] : undefined
+      return (
+        <div key={id ?? 'general'} className="engine-config-section">
+          {title && <h3 className="engine-config-section-title">{title}</h3>}
+          {renderGrid(items)}
+        </div>
+      )
+    }
+    const hasAdvanced = order.includes(ENGINE_CONFIG_ADVANCED_SECTION)
+    return (
+      <>
+        {order.filter((id) => id !== ENGINE_CONFIG_ADVANCED_SECTION).map(sectionNode)}
+        {footerSlot && (
+          <div key="footer-slot" className="engine-config-section">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{footerSlot}</div>
+          </div>
+        )}
+        {hasAdvanced && (
+          <div key={ENGINE_CONFIG_ADVANCED_SECTION}>
+            {renderAdvanced(buckets.get(ENGINE_CONFIG_ADVANCED_SECTION) ?? [])}
+          </div>
+        )}
+      </>
+    )
+  }
+
   return (
-    <div style={{
+    <div style={plain ? undefined : {
       padding: '10px 14px 12px',
       borderTop: '1px solid var(--border-soft)',
       background: 'var(--surface)',
     }}>
-      <div className="engine-config-form-grid">
-        {fields.map((field) => renderField(field))}
-      </div>
+      {renderBody()}
       <div style={{
         marginTop: 8, display: 'flex', alignItems: 'center', gap: 8,
         flexWrap: 'wrap', rowGap: 8,
         color: 'var(--muted)', fontSize: 'calc(11px * var(--font-scale))',
       }}>
-        <div style={{
-          flex: '0 1 auto', minWidth: 0,
-          display: 'flex', alignItems: 'center',
-          gap: 8, flexWrap: 'wrap', rowGap: 8,
-        }}>
-          {footerSlot}
-        </div>
         <div
           role="status"
           style={{
@@ -490,6 +619,16 @@ const EngineConfigForm = forwardRef<EngineConfigFormHandle, Props>(function Engi
         danger
         onConfirm={() => confirmation && void doSave(confirmation.model, confirmation.fields)}
         onCancel={() => setConfirmation(null)}
+      />
+
+      <ConfirmDialog
+        open={wipeConfirmation}
+        title={t('settings.clearCustomConfigConfirm')}
+        message={t('settings.clearCustomConfigNote')}
+        confirmText={t('settings.clearCustomConfig')}
+        danger
+        onConfirm={wipeCustomConfig}
+        onCancel={() => setWipeConfirmation(false)}
       />
     </div>
   )

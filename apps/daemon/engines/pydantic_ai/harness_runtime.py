@@ -14,6 +14,9 @@ logger = logging.getLogger(__name__)
 class PydanticAIHarnessRuntime:
     """Own harness configuration and session persistence for the engine."""
 
+    # 未注册模型（如本地 GGUF）的上下文窗口兜底值。
+    FALLBACK_CONTEXT_WINDOW_TOKENS = 256_000
+
     async def _prepare_prompt_input(self, kwargs: dict, system_prompt: str | None, *, each_turn: bool = False) -> dict:
         prepared = await super()._prepare_prompt_input(kwargs, system_prompt, each_turn=each_turn)
         instruction = prepared.get("system_prompt")
@@ -187,7 +190,6 @@ class PydanticAIHarnessRuntime:
                 SlidingWindowCompaction,
                 SummarizingCompaction,
                 TieredCompaction,
-                WarnNearLimits,
             )
             from pydantic_ai_harness.conversation_search import (
                 ConversationSearch,
@@ -208,6 +210,8 @@ class PydanticAIHarnessRuntime:
         return [
             TieredCompaction(
                 target_fraction=0.9,
+                # 未注册模型（如本地 GGUF）按 256K 兜底窗口计算压缩触发点。
+                fallback_context_window=PydanticAIHarnessRuntime.FALLBACK_CONTEXT_WINDOW_TOKENS,
                 tiers=[
                     ClearToolResults(max_messages=200, keep_pairs=10),
                     # 零成本层：只收窄请求窗口、不写回持久化历史，原文仍可被
@@ -223,7 +227,6 @@ class PydanticAIHarnessRuntime:
                     ),
                 ],
             ),
-            WarnNearLimits(max_context_fraction=0.85),
             StepPersistence(
                 store=store,
                 agent_name="workstep",

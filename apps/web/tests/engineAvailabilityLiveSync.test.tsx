@@ -233,9 +233,8 @@ for (const width of [320, 390, 1023, 1024, 1440]) test(`actual shared-catalog co
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   try {
     await act(async () => root.render(<I18nProvider><ActualComposer /></I18nProvider>))
-    if (width <= 1023) {
-      await act(async () => document.querySelector<HTMLButtonElement>('[data-kind="config"]')!.click())
-    }
+    // The permission row lives inside the engine settings menu at every width.
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-kind="config"]')!.click())
     await act(async () => document.querySelector<HTMLButtonElement>('[data-kind="permission"]')!.click())
     const choices = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
     assert.equal(choices.length, 4)
@@ -261,8 +260,16 @@ test('switching engines refreshes permission options locally without catalog req
   const originalFetch = globalThis.fetch
   let requests = 0
   globalThis.fetch = async input => {
-    if (String(input).includes('/api/engine/quota')) {
+    const url = String(input)
+    if (url.includes('/api/engine/quota')) {
       return new Response(JSON.stringify({engines: [], collected_at: 1, expires_at: 301}), {
+        headers: {'Content-Type': 'application/json'},
+      })
+    }
+    if (url.includes('/models')) {
+      // Opening the engine settings menu legitimately loads the model catalog;
+      // the request count below is about permission metadata, not this list.
+      return new Response(JSON.stringify({ models: [] }), {
         headers: {'Content-Type': 'application/json'},
       })
     }
@@ -285,6 +292,8 @@ test('switching engines refreshes permission options locally without catalog req
   try {
     await act(async () => root.render(<I18nProvider><SwitchingComposer /></I18nProvider>))
     requests = 0
+    // The permission row lives inside the engine settings menu at every width.
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-kind="config"]')!.click())
     for (const id of ['pydantic','claude','pydantic']) {
       await act(async () => document.querySelector<HTMLButtonElement>('#switch-'+id)!.click())
       const trigger = document.querySelector<HTMLButtonElement>('[data-kind="permission"]')!

@@ -41,8 +41,11 @@
 .engine-settings-section-hint { font-size: calc(11px * var(--font-scale)); color: var(--meta); }
 .engine-settings-error { padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; background: color-mix(in oklab, var(--danger), transparent 90%); color: var(--danger); font-size: calc(13px * var(--font-scale)); }
 .engine-settings-loading { padding: 32px; text-align: center; color: var(--meta); background: var(--bg); border: 1px solid var(--border); border-radius: 12px; }
-.engine-settings-list { display: flex; flex-direction: column; gap: 8px; }
+.engine-settings-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .engine-settings-model-label { flex-shrink: 0; font-size: calc(11px * var(--font-scale)); font-weight: 600; color: var(--muted); }
+.engine-settings-model-inline { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; flex: 1 1 auto; }
+.engine-settings-model-inline .engine-settings-model-select { flex: 1 1 140px; min-width: 96px; }
+.engine-settings-model-inline .engine-settings-custom-input { flex: 1 1 140px; min-width: 96px; }
 .engine-settings-custom-label { font-weight: 400; }
 .engine-settings-model-select { flex: 0 1 auto; min-width: 0; max-width: 240px; width: auto; height: 28px; }
 .engine-settings-saving { flex-shrink: 0; color: var(--meta); font-size: calc(11px * var(--font-scale)); }
@@ -51,6 +54,10 @@
 
 .engine-settings-card {
   --engine-settings-card-inline-padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--border-soft);
   background: var(--bg);
@@ -58,25 +65,50 @@
 .engine-settings-card[data-installed="true"] { border-color: var(--border); }
 .engine-settings-card[data-onboarding-compatible="true"] { border-color: var(--accent); }
 .engine-settings-card[data-available="false"] { opacity: 0.62; }
-.engine-settings-card-row { padding: 12px var(--engine-settings-card-inline-padding); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; row-gap: 8px; }
-.engine-settings-expand-button.btn { flex-shrink: 0; width: 28px; height: 28px; padding: 0; justify-content: center; }
-.engine-settings-card-summary { flex: 1; min-width: 0; cursor: pointer; }
-.engine-settings-card-name-row { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
-.engine-settings-card-name { font-size: calc(13px * var(--font-scale)); font-weight: 600; }
-.engine-settings-compatible-badge, .engine-settings-mode-badge { padding: 1px 6px; border-radius: 999px; font-size: calc(11px * var(--font-scale)); }
+.engine-settings-card-summary { min-width: 0; }
+.engine-settings-card-summary[role="button"] { cursor: pointer; }
+.engine-settings-card-summary[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.engine-settings-card-name-row { display: flex; align-items: center; gap: 8px; }
+.engine-settings-card-name { font-size: calc(13px * var(--font-scale)); font-weight: 600; overflow-wrap: anywhere; }
+.engine-settings-compatible-badge, .engine-settings-mode-badge { padding: 1px 6px; border-radius: 999px; font-size: calc(11px * var(--font-scale)); flex-shrink: 0; }
 .engine-settings-compatible-badge { background: var(--accent-light); color: var(--accent); }
 .engine-settings-mode-badge { background: var(--surface); color: var(--muted); text-transform: uppercase; }
-.engine-settings-card-description { color: var(--muted); font-size: calc(11px * var(--font-scale)); overflow-wrap: anywhere; }
+.engine-settings-card-name-row .engine-settings-status { margin-left: auto; }
+.engine-settings-card-description {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale));
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .engine-settings-test-result { margin-top: 7px; font-size: calc(11px * var(--font-scale)); color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
 .engine-settings-test-result[data-success="true"] { color: var(--success); }
-.engine-settings-test-button.btn { min-width: 62px; height: 30px; justify-content: center; }
-.engine-settings-status { min-width: 60px; text-align: center; padding: 3px 8px; border-radius: 999px; font-size: calc(11px * var(--font-scale)); font-weight: 600; color: var(--meta); background: var(--surface); }
+.engine-settings-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: nowrap;
+  row-gap: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-soft);
+}
+.engine-settings-install-state { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
+.engine-settings-install-text { font-size: calc(11px * var(--font-scale)); color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.engine-settings-runtime-toggle.btn { height: 24px; padding: 0 6px; font-size: calc(11.5px * var(--font-scale)); font-weight: 650; color: var(--accent); flex-shrink: 0; }
+.engine-settings-card-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: nowrap; flex-shrink: 0; }
+.engine-settings-test-button.btn, .engine-settings-config-button.btn { min-width: 0; height: 26px; padding: 0 8px; justify-content: center; font-size: calc(11.5px * var(--font-scale)); }
+.engine-settings-status { min-width: 60px; text-align: center; padding: 3px 8px; border-radius: 999px; font-size: calc(11px * var(--font-scale)); font-weight: 600; color: var(--meta); background: var(--surface); flex-shrink: 0; }
 .engine-settings-status[data-state="verified"] { color: var(--success); background: color-mix(in oklab, var(--success), transparent 88%); }
 .engine-settings-status[data-state="needs-test"] { color: var(--warn); background: color-mix(in oklab, var(--warn), transparent 88%); }
-.engine-settings-config-actions { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
-.engine-settings-config-actions:empty { display: none; }
-.engine-settings-save-button.btn { min-width: 84px; height: 30px; justify-content: center; }
-.engine-settings-card-details[hidden] { display: none; }
+.engine-settings-status[data-state="not-enabled"] { color: var(--meta); background: var(--surface); }
+.engine-settings-card-extra { padding-top: 2px; }
+@media (max-width: 720px) {
+  .engine-settings-list { grid-template-columns: minmax(0, 1fr); }
+}
 .engine-settings-account-logins {
   display: flex;
   align-items: center;

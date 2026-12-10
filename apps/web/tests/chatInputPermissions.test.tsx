@@ -7,19 +7,15 @@ import ChatInput from '../src/components/ChatInput'
 import { I18nProvider, useLocaleStore, zhCNT } from '../src/i18n'
 import type { CoordinatorEngineSummary } from '../src/api/task'
 
-async function openPermissionTrigger(width: number) {
-  if (width <= 1023) {
-    assert.equal(Boolean(document.querySelector('[data-kind="permission"]')), false)
-    const config = document.querySelector<HTMLButtonElement>('[data-kind="config"]')!
-    assert.equal(config.disabled, false)
-    await act(async () => config.click())
-    const trigger = document.querySelector<HTMLButtonElement>('.mobile-sheet [data-kind="permission"]')!
-    assert.ok(trigger)
-    assert.equal(trigger.parentElement?.lastElementChild === trigger, true)
-    return trigger
-  }
-  const trigger = document.querySelector<HTMLButtonElement>('.chat-input-toolbar [data-kind="permission"]')!
+async function openPermissionTrigger() {
+  // Permission choices live in the engine settings menu at every width (PC mirrors mobile).
+  assert.equal(Boolean(document.querySelector('[data-kind="permission"]')), false)
+  const config = document.querySelector<HTMLButtonElement>('[data-kind="config"]')!
+  assert.equal(config.disabled, false)
+  await act(async () => config.click())
+  const trigger = document.querySelector<HTMLButtonElement>('[data-kind="permission"]')!
   assert.ok(trigger)
+  assert.equal(trigger.parentElement?.lastElementChild === trigger, true)
   return trigger
 }
 
@@ -45,7 +41,7 @@ for (const width of [320, 390, 1023, 1024, 1440]) test(`permission choices follo
       permission={{ value: 'danger-full-access', onChange: mode => selected.push(mode) }}
     /></I18nProvider>))
     // A saved unsupported selection must retain its real label, not pretend to be default.
-    const trigger = await openPermissionTrigger(width)
+    const trigger = await openPermissionTrigger()
     assert.ok(trigger.textContent?.includes(zhCNT('chatSession.permissionFullAccess')))
     await act(async () => trigger.click())
     const choices = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
@@ -103,7 +99,7 @@ for (const width of [320, 390, 1023, 1024, 1440]) test(`native fields remain sel
         onEngineChange: () => {}, onModelChange: () => {}, onFastModelChange: () => {} }}
       permission={{ value: '', onChange: value => selected.push(value) }}
     /></I18nProvider>))
-    const trigger = await openPermissionTrigger(width)
+    const trigger = await openPermissionTrigger()
     assert.ok(trigger.textContent?.includes(zhCNT('enginePermission.inherit')))
     await act(async () => trigger.click())
     const choices = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
@@ -129,7 +125,7 @@ test('mobile engine settings allow permission changes during a turn while engine
         onReset: () => assert.fail('Cannot reset configuration during a turn'),
         onEngineChange: () => assert.fail('Cannot change engine during a turn'), onModelChange: () => {}, onFastModelChange: () => {} }}
       permission={{ value: '', onChange: mode => selected.push(mode) }} /></I18nProvider>))
-    const trigger = await openPermissionTrigger(390)
+    const trigger = await openPermissionTrigger()
     assert.equal(document.querySelector('.chat-input-config-row')?.getAttribute('aria-disabled'), 'true')
     assert.equal(document.querySelector<HTMLButtonElement>('.chat-input-menu-reset')?.disabled, true)
     await act(async () => trigger.click())
@@ -192,6 +188,8 @@ for (const engineId of ['claude', 'claude_agent_sdk', 'antigravity', 'codebuddy'
     await act(async () => planButton.click())
     assert.deepEqual(planChanges, [true])
     assert.deepEqual(selected, [])
+    // The permission row lives inside the engine settings menu at every width.
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-kind="config"]')!.click())
     await act(async () => (document.querySelector('[data-kind="permission"]') as HTMLButtonElement).click())
     const choices = [...document.querySelectorAll<HTMLButtonElement>('.chat-input-menu-item')]
     assert.equal(choices.length, visibleModes.length + 1)

@@ -88,6 +88,8 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
     SUPPORTS_HOST_SESSION_IDS = True
     SKILL_POLICY = EngineSkillPolicy.PROJECT_REGISTRY
     SUPPORTS_MANUAL_COMPACTION = False
+    # 未注册模型的上下文窗口兜底值（压缩触发点与用量上报分母）。
+    DEFAULT_CONTEXT_WINDOW_TOKENS = 256_000
     PERMISSION_POLICY = EnginePermissionPolicy(
         overrides={
             'read-only': {'sandbox': 'read-only'},
@@ -652,14 +654,13 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
         """Return current context occupancy separately from cumulative run usage."""
         try:
             from pydantic_ai_harness.compaction import (
-                DEFAULT_CONTEXT_WINDOW,
                 estimate_context_tokens,
                 resolve_context_window,
             )
 
             messages = result.all_messages()
             used = estimate_context_tokens(messages)
-            size = resolve_context_window(model) or DEFAULT_CONTEXT_WINDOW
+            size = resolve_context_window(model) or PydanticAIEngine.DEFAULT_CONTEXT_WINDOW_TOKENS
             return int(used), int(size)
         except Exception:
             logger.exception("Failed to estimate Pydantic AI context usage")

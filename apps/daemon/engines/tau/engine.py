@@ -178,7 +178,7 @@ class TauEngine(AcpEngineBase):
         return [cls.provider_config_field(), EngineConfigField(key='permission_mode',label='工具权限',type='select',default='ask',category='mode',
                     options=(EngineConfigOption('ask','逐次审批'),EngineConfigOption('allow','允许工具'),EngineConfigOption('deny','禁用工具')),
                     help='ask 通过 WorkStep 审批后执行；deny 禁用全部工具。'),
-                EngineConfigField(key='max_turns',label='最大代理轮数',type='number',default=30,affects_connection=False),
+                EngineConfigField(key='max_turns',label='最大代理轮数',type='number',default=30,affects_connection=False,number_min=1,number_max=1000),
                 EngineConfigField(key='request_timeout',label='单次模型请求总超时（秒）',type='number',default=900,affects_connection=False),
                 EngineConfigField(key='read_timeout',label='网络无数据超时（秒）',type='number',default=300,affects_connection=False),
                 EngineConfigField(key='tool_timeout',label='命令最长执行时间（秒）',type='number',default=300,affects_connection=False)]

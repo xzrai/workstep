@@ -207,34 +207,60 @@ class CodeBuddyEngine(AcpEngineBase):
                 return event
         return super()._map_notification(update)
 
-    async def _classify_codebuddy_messages(self, stream):
-        """Demote progress narration to ``commentary`` (small text).
+    # A complete sentence is emitted as soon as its terminator arrives so the
+    # client can start TTS playback while the rest of the reply is streaming.
+    # Only terminators trigger eager emission: short progress narration (no
+    # terminator) stays buffered and is classified at the next tool call, and
+    # a no-punctuation reply still coalesces into one event.
+    _SENTENCE_TERMINATORS = '。！？!?；;\n'
 
-        CodeBuddy emits a separate ACP message before each tool call and a
-        final answer at the end of the turn. Like ``UnphasedMessageClassifier``
-        for Codex, all but the last message of a turn are progress narration;
-        the last one is the user-facing answer. Chunks of one ``messageId`` are
-        accumulated as plain text and emitted as a single event: retaining one
-        ``InternalEvent`` per delta would grow memory with the reply length, and
-        replaying thousands of tiny chunks at turn end would flood the client.
+    @classmethod
+    def _drain_sentences(cls, text: str, *, final: bool = False):
+        """Split buffered text into complete sentences and the trailing fragment.
+
+        Returns ``(sentences, rest)``. ``final`` flushes the whole buffer as a
+        single sentence; otherwise only text up to the last terminator is
+        released and the unterminated tail is kept for the next drain.
+        """
+        if not text:
+            return [], ''
+        if final:
+            return [text], ''
+        sentences: list[str] = []
+        start = 0
+        for index, char in enumerate(text):
+            if char in cls._SENTENCE_TERMINATORS:
+                piece = text[start:index + 1]
+                if piece.strip():
+                    sentences.append(piece)
+                start = index + 1
+        return sentences, text[start:]
+
+    async def _classify_codebuddy_messages(self, stream):
+        """Stream CodeBuddy text at sentence boundaries, like the Codex SDK path.
+
+        CodeBuddy emits a separate ACP message before each tool call and a final
+        answer at the end of the turn. The previous adapter buffered a whole
+        message into one event released at ``status(done)``, so TTS playback was
+        held until the entire turn had been generated. Here each completed
+        sentence is emitted immediately as ``final_answer``; the unterminated
+        tail is held back and closed with its resolved phase at the next
+        message/tool-call boundary. CodeBuddy carries no message-level phase,
+        so like Codex's live-delta path an eager sentence cannot be reclassified
+        later — progress narration without terminators is still demoted to
+        ``commentary`` because it is flushed at its tool-call boundary.
         """
         parts: list[str] = []
         buffered_id: str | None = None
-        first_event: InternalEvent | None = None
 
-        def drain(phase: str) -> list[InternalEvent]:
-            nonlocal parts, buffered_id, first_event
+        def flush_tail(phase: str) -> list[InternalEvent]:
+            nonlocal parts, buffered_id
             if not parts:
                 return []
-            event = agent_message_chunk(
-                ''.join(parts), phase=phase, source_item_id=buffered_id,
-            )
-            if first_event is not None:
-                event.timestamp = first_event.timestamp
+            text = ''.join(parts)
             parts = []
-            buffered_id = None
-            first_event = None
-            return [event]
+            sid, buffered_id = buffered_id, None
+            return [agent_message_chunk(text, phase=phase, source_item_id=sid)]
 
         async for event in stream:
             sid = (
@@ -243,17 +269,20 @@ class CodeBuddyEngine(AcpEngineBase):
             )
             if sid and not event.data.get('phase'):
                 if buffered_id is not None and sid != buffered_id:
-                    for item in drain('commentary'):
+                    # A new message proves the previous one was progress.
+                    for item in flush_tail('commentary'):
                         yield item
-                if first_event is None:
-                    first_event = event
                 parts.append(str((event.data.get('content') or {}).get('text', '')))
                 buffered_id = sid
+                sentences, rest = self._drain_sentences(''.join(parts))
+                parts = [rest] if rest else []
+                for sentence in sentences:
+                    yield agent_message_chunk(sentence, phase='final_answer', source_item_id=sid)
                 continue
             if event.type == 'agent_message_chunk':
                 # No message id (legacy/other transports) or an explicit phase:
                 # pass through untouched; anything buffered before it is narration.
-                for item in drain('commentary'):
+                for item in flush_tail('commentary'):
                     yield item
                 yield event
                 continue
@@ -261,14 +290,14 @@ class CodeBuddyEngine(AcpEngineBase):
                 'tool_call', 'tool_call_update', 'agent_thought_chunk', 'user_message_chunk',
             }:
                 # The buffered message is followed by more turn activity.
-                for item in drain('commentary'):
+                for item in flush_tail('commentary'):
                     yield item
                 yield event
                 continue
             if event.type == 'live_message':
                 # A live-message re-prompt starts a new reply; close the old
                 # one before the session layer switches to a new bubble.
-                for item in drain('final_answer'):
+                for item in flush_tail('final_answer'):
                     yield item
                 yield event
                 continue
@@ -276,12 +305,12 @@ class CodeBuddyEngine(AcpEngineBase):
                 event.type == 'status' and event.data.get('status') in {'done', 'stopped'}
             ):
                 # Close the answer before the turn's terminal event.
-                for item in drain('final_answer'):
+                for item in flush_tail('final_answer'):
                     yield item
                 yield event
                 continue
             yield event
-        for item in drain('final_answer'):
+        for item in flush_tail('final_answer'):
             yield item
 
     async def spawn(self, *args, config_overrides=None, **kwargs):

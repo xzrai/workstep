@@ -658,3 +658,54 @@ async def test_codebuddy_passes_through_unidentified_chunks():
         'phase' not in event.data for event in events
         if event.type == 'agent_message_chunk'
     )
+
+
+def test_codebuddy_drain_sentences_splits_on_terminators():
+    sentences, rest = CodeBuddyEngine._drain_sentences('第一句。第二句！还没完')
+    assert sentences == ['第一句。', '第二句！']
+    assert rest == '还没完'
+    sentences, rest = CodeBuddyEngine._drain_sentences('无标点长文本', final=True)
+    assert sentences == ['无标点长文本']
+    assert rest == ''
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_streams_answer_sentences_before_terminal():
+    """每个完整句子在终态事件之前就要发出，客户端才能边生成边播。"""
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+    events = await _classify(engine, [
+        engine._map_notification(_codebuddy_chunk('第一句。', 'answer')),
+        engine._map_notification(_codebuddy_chunk('第二句！', 'answer')),
+        engine._map_notification(_codebuddy_chunk('正在收尾', 'answer')),
+        InternalEvent('status', {'status': 'done'}),
+    ])
+    bodies = [
+        e for e in events
+        if e.type == 'agent_message_chunk' and e.data.get('phase') == 'final_answer'
+    ]
+    # 前两句在 status(done) 之前就作为独立正文事件发出。
+    assert [e.data['content']['text'] for e in bodies] == ['第一句。', '第二句！', '正在收尾']
+    assert all(e.data['source_item_id'] == 'answer' for e in bodies)
+    assert events[-1].type == 'status'
+    # 前两句在终态之前到达。
+    assert events.index(bodies[0]) < events.index(events[-1])
+    assert events.index(bodies[1]) < events.index(events[-1])
+
+
+@pytest.mark.asyncio
+async def test_codebuddy_streams_sentences_incrementally():
+    """一句话到位就发一句，不必等整条消息或整轮结束。"""
+    from engines.core.events import InternalEvent
+    engine = CodeBuddyEngine()
+
+    async def stream():
+        yield engine._map_notification(_codebuddy_chunk('甲。乙。', 'm'))
+        yield engine._map_notification(_codebuddy_chunk('丙。丁', 'm'))
+        yield InternalEvent('status', {'status': 'done'})
+
+    seen = []
+    async for event in engine._classify_codebuddy_messages(stream()):
+        if event.type == 'agent_message_chunk':
+            seen.append(event.data['content']['text'])
+    assert seen == ['甲。', '乙。', '丙。', '丁']

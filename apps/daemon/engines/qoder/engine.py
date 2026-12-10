@@ -27,7 +27,7 @@ from engines.core.base import (
     sdk_turn_watchdog,
 )
 
-from engines.core.events import InternalEvent
+from engines.core.events import InternalEvent, agent_message_chunk
 from engines.core.interactions import elicitation_request
 from engines.core.schema import EngineConfigField, EngineConfigOption, EngineImage
 from engines.qoder.config import QODER_PERMISSION_MODES
@@ -35,6 +35,105 @@ from engines.core.provider_accounts import ProviderAuth
 from services.config import config_store
 
 logger = logging.getLogger(__name__)
+
+# Stream assistant text at sentence boundaries so TTS playback starts while
+# the reply is still generating, matching CodeBuddy's live behaviour. Kept in
+# this module (not in engines.core) to avoid touching shared infrastructure.
+_QODER_SENTENCE_TERMINATORS = '。！？!?；;\n'
+
+
+def _drain_sentences(text: str, *, final: bool = False) -> tuple[list[str], str]:
+    """Split buffered text into complete sentences and the trailing fragment."""
+    if not text:
+        return [], ''
+    if final:
+        return [text], ''
+    sentences: list[str] = []
+    start = 0
+    for index, char in enumerate(text):
+        if char in _QODER_SENTENCE_TERMINATORS:
+            piece = text[start:index + 1]
+            if piece.strip():
+                sentences.append(piece)
+            start = index + 1
+    return sentences, text[start:]
+
+
+async def _stream_phased_messages(stream):
+    """Emit assistant text at sentence boundaries with Codex-style phases.
+
+    Complete sentences are emitted immediately as ``final_answer``; the
+    unterminated tail closes with its resolved phase at the next message /
+    tool-call boundary or terminal event. A message followed by more turn
+    activity is progress narration (``commentary``); the last is the answer.
+    Explicit-phase chunks pass through untouched.
+    """
+    parts: list[str] = []
+    buffered_id: str | None = None
+    first_ts: int | None = None
+
+    def flush_tail(phase: str) -> list[InternalEvent]:
+        nonlocal parts, buffered_id, first_ts
+        if not parts:
+            return []
+        text = ''.join(parts)
+        event = agent_message_chunk(text, phase=phase, source_item_id=buffered_id)
+        if first_ts is not None:
+            event.timestamp = first_ts
+        parts = []
+        sid, buffered_id = buffered_id, None
+        first_ts = None
+        return [event]
+
+    async for event in stream:
+        sid = (
+            event.data.get('source_item_id')
+            if event.type == 'agent_message_chunk'
+            and not event.data.get('phase') else None
+        )
+        if sid is not None:
+            if buffered_id is not None and sid != buffered_id:
+                for item in flush_tail('commentary'):
+                    yield item
+            if first_ts is None:
+                first_ts = event.timestamp
+            parts.append(str((event.data.get('content') or {}).get('text', '')))
+            buffered_id = sid
+            sentences, rest = _drain_sentences(''.join(parts))
+            parts = [rest] if rest else []
+            for sentence in sentences:
+                yield agent_message_chunk(
+                    sentence, phase='final_answer', source_item_id=sid,
+                )
+            continue
+        if event.type == 'agent_message_chunk':
+            for item in flush_tail('commentary'):
+                yield item
+            yield event
+            continue
+        if event.type in {
+            'tool_call', 'tool_call_update', 'agent_thought_chunk', 'user_message_chunk',
+        }:
+            for item in flush_tail('commentary'):
+                yield item
+            yield event
+            continue
+        if event.type == 'live_message':
+            for item in flush_tail('final_answer'):
+                yield item
+            yield event
+            continue
+        if event.type == 'error' or (
+            event.type == 'status' and event.data.get('status') in {'done', 'stopped'}
+        ):
+            for item in flush_tail('final_answer'):
+                yield item
+            yield event
+            continue
+        yield event
+    for item in flush_tail('final_answer'):
+        yield item
+
 
 # Qoder 官方模型别名，仅在运行时未安装/二进制缺失时作为兜底目录；
 # 账号实际可用的模型以 ``QoderSDKClient.get_available_models()`` 实时返回为准。
@@ -263,13 +362,6 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
                 help="bypassPermissions 跳过全部权限检查，需要明确确认。",
             ),
             EngineConfigField(
-                key="model",
-                label="模型",
-                type="text",
-                placeholder="如 auto / performance，留空用账号默认",
-                help="Qoder 模型别名，也可在步骤/任务里单独指定。",
-            ),
-            EngineConfigField(
                 key="allowed_tools",
                 label="工具白名单",
                 type="textarea",
@@ -282,6 +374,8 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
                 label="最大轮数",
                 type="number",
                 placeholder="留空为 SDK 默认",
+                number_min=1,
+                number_max=100,
                 affects_connection=False,
                 help="Agent 最多执行的工具调用轮数。",
             ),
@@ -300,7 +394,6 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
         return {
             "personal_access_token": "",  # masked
             "permission_mode": config["permission_mode"] or "default",
-            "model": config["model"] or "",
             "allowed_tools": config["allowed_tools"] or "",
             "max_turns": config["max_turns"] or "",
             "include_partial_messages": (
@@ -359,11 +452,12 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             values.get("include_partial_messages") or ""
         ).lower() in {"true", "1", "on"}
 
+        current_model = config_store.get_qoder_sdk_config().get("model") or ""
         await asyncio.to_thread(
             config_store.set_qoder_sdk_config,
             personal_access_token=token,
             permission_mode=mode,
-            model=str(values.get("model") or "").strip(),
+            model=current_model,
             allowed_tools=str(values.get("allowed_tools") or "").strip(),
             max_turns=max_turns,
             include_partial_messages=include_partial,
@@ -418,8 +512,8 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
     async def list_models(self, cwd: str, provider=None) -> list[EngineModel]:
         """Real-time model catalog via the SDK's ``get_available_models()``.
 
-        Falls back to the official alias list only when the runtime is not
-        installed; CLI/account failures propagate for the API to present.
+        Falls back to the official alias list when the runtime is not
+        installed, connection fails, or the catalog is empty.
         """
         aliases = [
             EngineModel(model_id, label)
@@ -429,20 +523,23 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             return aliases
         try:
             client = await self._connected_sdk_client(cwd, provider)
-        except ImportError:
+        except (ImportError, Exception):
             return aliases
         if client is None:
             return aliases
         try:
             infos = await client.get_available_models()
-        finally:
+        except Exception:
             await client.disconnect()
+            return aliases
+        finally:
+            try:
+                await client.disconnect()
+            except Exception:
+                pass
         models: list[EngineModel] = []
         for info in infos or []:
             if not isinstance(info, dict):
-                continue
-            # isEnabled 缺省时按可用处理（CLI 未提供的旧版本不会给出该字段）。
-            if not info.get("isEnabled", True):
                 continue
             model_id = str(info.get("value") or "").strip()
             if not model_id:
@@ -455,7 +552,7 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
                 description=str(info.get("description") or "").strip() or None,
                 supported_reasoning_efforts=list(efforts) or None,
             ))
-        return models
+        return models or aliases
 
     # --- Account quota (SDK get_usage_info) ---
 
@@ -502,7 +599,11 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
         user_type = usage.get("userType")
         if isinstance(user_type, str) and user_type.strip():
             data["plan_type"] = user_type.strip()
+        quota_exceeded = bool(usage.get("isQuotaExceeded"))
         primary = self._quota_window(usage.get("userQuota"))
+        if primary is not None and quota_exceeded:
+            primary["used_percent"] = 100.0
+            primary["remaining_percent"] = 0.0
         if primary is not None:
             data["primary"] = primary
         groups: list[dict[str, Any]] = []
@@ -865,13 +966,21 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
         self._receive_task = receive_task
         finished = False
         failed = False
-        try:
-            if warm_session is not None:
-                yield InternalEvent(type="session_started", data={"session_id": warm_session})
+        # Stream complete sentences immediately as final_answer so live
+        # playback starts while the reply is still generating, matching
+        # CodeBuddy. The unterminated tail closes with its resolved phase at
+        # the next message/tool-call boundary or terminal event.
+        async def queued_events():
             while True:
                 event = await event_queue.get()
                 if event is None:
                     break
+                yield event
+
+        try:
+            if warm_session is not None:
+                yield InternalEvent(type="session_started", data={"session_id": warm_session})
+            async for event in _stream_phased_messages(queued_events()):
                 if event.type == "error":
                     failed = True
                 yield event

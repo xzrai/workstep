@@ -216,7 +216,7 @@ export default function TemplateSettings() {
       ) : templates.length === 0 ? (
         <div style={{ padding: '18px 4px', fontSize: 'calc(13px * var(--font-scale))', color: 'var(--meta)' }}>{t('templateSettings.noTemplates')}</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="template-settings-list">
           {visibleTemplates(templates, locale).map((template) => (
             <div
               key={template.id}
@@ -325,11 +325,6 @@ export default function TemplateSettings() {
             <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 'calc(13px * var(--font-scale))', whiteSpace: 'nowrap' }}>
               {t('templateSettings.metaTitle')}
             </span>
-            {editing.default ? (
-              <span style={{ fontSize: 'calc(11px * var(--font-scale))', color: 'var(--meta)' }}>{t('templateSettings.defaultMetaHint')}</span>
-            ) : (
-              <span style={{ fontSize: 'calc(11px * var(--font-scale))', color: 'var(--meta)' }}>{t('templateSettings.customMetaHint')}</span>
-            )}
             <div style={{ flex: 1 }} />
             <Input
               value={meta.id}

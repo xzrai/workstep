@@ -2,6 +2,7 @@ import { providerProtocolsMatch } from '../api/engine'
 import './CoordinatorConfigBar.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import EngineSelect, { isEngineSelectable } from './EngineSelect'
+import EngineAvatar from './EngineAvatar'
 import Select from './Select'
 import Icon from './Icon'
 import FloatingMenu, { useFloatingMenu, type FloatingMenuProps } from './FloatingMenu'
@@ -89,6 +90,8 @@ interface MenuFieldProps {
   options: FloatingMenuProps['options']
   onChange: (value: string) => void
   icon: NonNullable<FloatingMenuProps['icon']>
+  /** Icon shown next to the current value in the row (e.g. the engine avatar). */
+  valueIcon?: ReactNode
   autoOpen?: boolean
 }
 
@@ -102,6 +105,7 @@ function MenuField({
   options,
   onChange,
   icon,
+  valueIcon,
   autoOpen = false,
 }: MenuFieldProps) {
   const rowRef = useRef<HTMLDivElement>(null)
@@ -147,7 +151,8 @@ function MenuField({
       >
         <span className="coordinator-config-label">{label}</span>
         <span className="coordinator-config-value">
-          {current?.label ?? placeholder}
+          {valueIcon && <span className="coordinator-config-value-icon">{valueIcon}</span>}
+          <span className="coordinator-config-value-text">{current?.label ?? placeholder}</span>
         </span>
         <Icon name="chevron-right" size={11} strokeWidth={2.5} className="coordinator-config-chevron" />
       </div>
@@ -208,6 +213,9 @@ export default function CoordinatorConfigBar({
 
   const engineId = engine || defaultEngine
   const selectedEngine = engines.find((item) => item.id === engineId)
+  const engineAvatar = (item?: { id: string; icon?: string | null }) => item
+    ? <EngineAvatar id={item.id} icon={item.icon} />
+    : undefined
   const supportsProvider = Boolean(selectedEngine?.supports_provider)
   const compatibleProviders = providers.filter((item) => (
     item.enabled && providerProtocolsMatch(item, selectedEngine?.provider_protocols, selectedEngine?.provider_auth_kinds)
@@ -293,17 +301,20 @@ export default function CoordinatorConfigBar({
             placeholder={t('coord.defaultOption', { engine: engineLabel(defaultEngine || 'claude', t) })}
             disabled={disabled}
             icon="terminal"
+            valueIcon={engineAvatar(engines.find((item) => item.id === engineId))}
             onChange={onEngineChange}
             options={[
               ...(allowDefault ? [{
                 value: '',
                 label: t('coord.defaultOption', { engine: engineLabel(defaultEngine || 'claude', t) }),
+                icon: engineAvatar(engines.find((item) => item.id === defaultEngine)),
               }] : []),
               ...engines
                 .filter((item) => item.enabled !== false && (item.installed || item.built_in))
                 .map((item) => ({
                   value: item.id,
                   label: engineLabel(item.id, t),
+                  icon: engineAvatar(item),
                   disabled: !isEngineSelectable(item, requireCoordinator),
                 })),
             ]}

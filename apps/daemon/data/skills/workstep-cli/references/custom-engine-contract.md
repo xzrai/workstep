@@ -84,6 +84,16 @@ set_permission_mode 原样跨 worker；继承空值时也必须重新读取已�
 
 完成必须依据原生终态，不能把 HTTP 200、工具执行结束或流 EOF 当成整轮成功。普通问答的空最终回复、缺少协议完成标记、响应体内错误及输出长度／过滤截断必须明确报告，不用思考或工具记录冒充最终正文。最终消息含有流式事件遗漏的正文时，可按原生内容块补齐未发送的部分，避免重复输出；已有内容不一致时明确报错，不拼接猜测。
 
+### 小正文（commentary）约束
+
+助手正文分 `commentary`（过程叙述）与 `final_answer`（最终答案）两级，统一语义见仓库 `docs/llm-engine-development-guide.md` 的「5.1 引擎内容事件 → 小正文（commentary）分级」。自定义引擎同样遵守：
+
+- 用 `agent_message_chunk(text, phase=..., source_item_id=...)` 构建；`phase` 只取 `commentary` / `final_answer`，无证据时省略，不伪造。没有原生标记时按「一轮里最后一条助手消息是答案，其余是过程叙述」分级；原生已标记 phase 的以原生为准。
+- 同一条原生消息的多个 delta 使用稳定且唯一的 `source_item_id`（原生 messageId），下游据此分组去重与续播。无原生 ID 时可省略，原样透传。
+- **相位在发射前确定**：前端按 chunk 读取 `phase`、不做回溯重分类，禁止先发整段正文再补发相位修正事件。新 `messageId` / `tool_call` / `tool_call_update` 到达时把上一条收口为 `commentary`，`status(done/stopped)`、`error`、`live_message(delivered)` 之前把最后一条收口为 `final_answer`。
+- **实时优先**：原生带增量时按句读边界把完整句子立即作为 `final_answer` 发出，让 TTS 边生成边播，不等终态；未收尾的尾巴留到下一边界收口。只有最终完整消息的协议可降级为单条 `agent_message_chunk`，但必须在说明与测试中写明该降级，不得用思考或工具记录冒充正文。
+- commentary 不拼接入正文；正文一旦开始，播放侧会丢弃待播 commentary，因此过程叙述必须出现在答案之前，不能交错。
+
 ### Token 与缓存用量口径
 
 `usage_update` 使用规范字段 `input_tokens`、`output_tokens`、`total_tokens`、`cache_read_input_tokens`、`cache_creation_input_tokens`。已提供的计数字段必须是有限、非负数，不能是布尔值、字符串或 null；未知字段省略，不把未知用量补成零。只有上下文占用时沿用 `used`／`size`／`usage_kind=context_window`，不伪造输入输出或缓存账单。

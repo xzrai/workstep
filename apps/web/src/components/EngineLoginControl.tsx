@@ -10,14 +10,13 @@ import './EngineLoginControl.css'
 
 const pending = (state: EngineLoginState | null) => !!state && ['starting', 'waiting_code', 'waiting_browser', 'submitting'].includes(state.phase)
 
-export default function EngineLoginControl({ engineId, providerId, quota = false, active, onAuthenticated, children, authenticatedContent }: {
+export default function EngineLoginControl({ engineId, providerId, quota = false, active, onAuthenticated, children }: {
   engineId: string
   providerId?: string
   quota?: boolean
   active: boolean
   onAuthenticated: () => void | Promise<void>
   children?: ReactNode
-  authenticatedContent?: ReactNode
 }) {
   const { t } = useI18n()
   const codeId = useId()
@@ -134,13 +133,13 @@ export default function EngineLoginControl({ engineId, providerId, quota = false
             ))}
           </Select>
         )}
+        {!quota && authenticated && state?.account_name && (
+          <span className="engine-login-account">{state.account_name}</span>
+        )}
         {!running && ready && !error && <Button disabled={busy} loading={busy} onClick={() => void run('start')}>
           {authenticated ? t('engineLogin.again') : t(quota ? 'engineLogin.quotaStart' : 'engineLogin.start')}
         </Button>}
         {running && !accountBrowserStep && cancelButton}
-        {!quota && authenticated && state?.account_name && (
-          <span className="engine-login-account">{state.account_name}</span>
-        )}
       </div>
     </div>}
     {!ready && !error && <div role="status"><Spinner /> {t('engineLogin.loading')}</div>}
@@ -160,7 +159,6 @@ export default function EngineLoginControl({ engineId, providerId, quota = false
         onChange={event => setCode(event.target.value)} />
       <Button type="submit" variant="primary" disabled={!code.trim() || busy} loading={busy}>{t('engineLogin.submit')}</Button>
     </form>}
-    {ready && authenticated && !running && !error && authenticatedContent}
     {state?.phase === 'failed' && <div role="alert">{t(loginError)}</div>}
     {error && <div className="engine-login-error" role="alert">
       {quotaRequiresLocalDevice ? t('engineLogin.quotaLocalRequired') : error.message}

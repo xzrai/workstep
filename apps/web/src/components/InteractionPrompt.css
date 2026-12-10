@@ -1,0 +1,8 @@
+/* 交互卡片操作行：取消／提交等成对按钮共享单行右对齐容器，统一间距。
+   不设 align-items，保留默认 stretch 让成对按钮同高（ghost 边框会高 2px）。
+   移动端尺寸覆盖见 mobile.css 的 .interaction-prompt-actions 规则。 */
+.interaction-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

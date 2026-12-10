@@ -10,12 +10,22 @@ import './EngineRuntimeControl.css'
 
 const isRunning = (operation: EngineRuntimeOperation | null) => operation?.status === 'queued' || operation?.status === 'running'
 
-export default function EngineRuntimeControl({ engineId, onChanged }: {
+export default function EngineRuntimeControl({ engineId, onChanged, inline = false, open: controlledOpen, onOpenChange }: {
   engineId: string
   onChanged: () => void | Promise<void>
+  /** Inline mode: the caller renders the trigger and controls the open state. */
+  inline?: boolean
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = inline ? controlledOpen === true : internalOpen
+  const setOpen = (next: boolean | ((value: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(open) : next
+    if (!inline) setInternalOpen(value)
+    onOpenChange?.(value)
+  }
   const [catalog, setCatalog] = useState<EngineRuntimeCatalog | null>(null)
   const [version, setVersion] = useState('')
   const [operation, setOperation] = useState<EngineRuntimeOperation | null>(null)
@@ -128,15 +138,15 @@ export default function EngineRuntimeControl({ engineId, onChanged }: {
     : operation?.stage === 'completed' ? t('settings.runtimeCompleted') : t('settings.runtimePreparing')
   const ask = (action: 'install' | 'rollback') => { setAcceptTerms(false); setConfirmation(action) }
   return (
-    <div className="engine-runtime-control">
-      <Button variant="ghost" aria-expanded={open} aria-controls={`runtime-${engineId}`} onClick={() => setOpen(value => !value)}>
+    <div className={`engine-runtime-control${inline ? ' engine-runtime-control--inline' : ''}`}>
+      {!inline && <Button variant="ghost" aria-expanded={open} aria-controls={`runtime-${engineId}`} onClick={() => setOpen(value => !value)}>
         {running && <Spinner />}{t('settings.runtimeManage')}
-      </Button>
+      </Button>}
       {open && <div id={`runtime-${engineId}`} className="engine-runtime-body">
-        <div className="engine-runtime-heading">
+        {!inline && <div className="engine-runtime-heading">
           <span>{t('settings.runtimeCurrent', { version: catalog?.current_version || t('settings.runtimeNotInstalled') })}</span>
           <Button variant="ghost" loading={loading} disabled={loading || running} onClick={() => void load()}>{t('settings.runtimeRefresh')}</Button>
-        </div>
+        </div>}
         {loading && !catalog && <p role="status"><Spinner /> {t('settings.runtimeLoading')}</p>}
         {catalog && <>
           <div className="engine-runtime-actions">
@@ -148,11 +158,13 @@ export default function EngineRuntimeControl({ engineId, onChanged }: {
                 {item.version}{item.prerelease ? ` · ${t('settings.runtimePrerelease')}` : ''}
               </option>)}
             </Select>
-            <Button variant="primary" disabled={blocked || loading || !selected || version === catalog.current_version}
-              onClick={() => ask('install')}>{t('settings.runtimeInstall')}</Button>
-            {catalog.rollback_version && <Button variant="ghost" disabled={blocked || loading} onClick={() => ask('rollback')}>
-              {t('settings.runtimeRollback', { version: catalog.rollback_version })}
-            </Button>}
+            <span className="engine-runtime-action-buttons">
+              <Button variant="primary" disabled={blocked || loading || !selected || version === catalog.current_version}
+                onClick={() => ask('install')}>{t('settings.runtimeInstall')}</Button>
+              {catalog.rollback_version && <Button variant="ghost" disabled={blocked || loading} onClick={() => ask('rollback')}>
+                {t('settings.runtimeRollback', { version: catalog.rollback_version })}
+              </Button>}
+            </span>
           </div>
           <p className="engine-runtime-note">{selected?.size_bytes != null
             ? t('settings.runtimePrimarySize', { size: formatPackageBytes(selected.size_bytes) })

@@ -187,7 +187,7 @@ manifest 除文件清单外，还为每个声明输出记录 `port`、`exists`�
 
 会话恢复与会话分叉是不同能力。当前 Codex SDK 映射官方 `thread_fork`；不支持原生分叉的引擎通过结构化跨引擎上下文交接创建新会话，绝不把旧引擎 session ID 交给新引擎。
 
-Pydantic AI 是进程内引擎，固定挂载项目范围的 Coder 和 Skills。它通过 `StepPersistence`、`ConversationSearch`、`TieredCompaction` 和 `WarnNearLimits` 保存、检索并压缩上下文，因此不是“每次从零开始”。
+Pydantic AI 是进程内引擎，固定挂载项目范围的 Coder 和 Skills。它通过 `StepPersistence`、`ConversationSearch` 和 `TieredCompaction` 保存、检索并压缩上下文，因此不是“每次从零开始”。
 
 更完整的接入规范见[引擎开发指南](llm-engine-development-guide.md)。
 

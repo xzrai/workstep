@@ -642,6 +642,9 @@ test('permission mode remains editable and updates immediately while running', a
 
   try {
     const root = await renderChat(container)
+    // The permission row lives inside the engine settings menu at every width.
+    const configButton = document.querySelector<HTMLButtonElement>('[data-kind="config"]')!
+    await act(async () => configButton.click())
     const permissionButton = [...document.querySelectorAll('button')]
       .find((button) => button.dataset.kind === 'permission') as HTMLButtonElement | undefined
     assert.ok(permissionButton, document.body.textContent || 'Permission control missing')

@@ -171,6 +171,42 @@ test('opens an enlarged preview and exposes zoom controls', async () => {
   }
 })
 
+test('enlarged preview recovers Mermaid HTML-syntax labels instead of an XML error page', async () => {
+  // architecture-beta emits <p>…<br>…</p> inside foreignObject — invalid XML.
+  setMermaidLoader(async () => ({
+    initialize: () => {},
+    render: async () => ({ svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><foreignObject width="80" height="30"><p xmlns="http://www.w3.org/1999/xhtml">握手<br>鉴权</p></foreignObject></svg>' }),
+  }))
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => {
+      root.render(<I18nProvider><MarkdownContent content={`\`\`\`mermaid\n${diagram}\n\`\`\``} /></I18nProvider>)
+    })
+    await act(async () => { await wait(320) })
+
+    const trigger = container.querySelector<HTMLButtonElement>('.mermaid-block__preview-trigger')
+    assert.ok(trigger)
+    await act(async () => trigger.click())
+    const dialog = document.body.querySelector<HTMLElement>('.mermaid-preview')
+    assert.ok(dialog)
+    const text = dialog.textContent ?? ''
+    assert.match(text, /握手/)
+    assert.match(text, /鉴权/)
+    assert.equal(/parsererror|page contains the following errors/i.test(text), false)
+    assert.ok(dialog.querySelector('.image-preview-window .mermaid-preview__canvas svg'))
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    assert.ok(document.body.querySelector('.mermaid-preview') === null)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    resetMermaidForTests()
+  }
+})
+
 test('copies the rendered Mermaid SVG to the clipboard as PNG', async () => {
   const writes: unknown[][] = []
   const previousClipboardItem = globalThis.ClipboardItem

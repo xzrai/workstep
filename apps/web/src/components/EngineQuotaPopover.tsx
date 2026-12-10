@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import Icon from './Icon'
+import EngineAvatar from './EngineAvatar'
 import { useI18n } from '../i18n'
 import { engineLabel } from '../engineMeta'
 import type { EngineQuota, EngineQuotaWindow, QuotaResult } from '../api/client'
@@ -17,9 +18,9 @@ function balanceSummary(credits?: EngineQuota['credits']): string | undefined {
 }
 
 export default function EngineQuotaPopover({ entries, selectedEngine = '', refreshing = false, error = false,
-  alwaysVisible = false, inline = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
+  alwaysVisible = false, inline = false, hidePlan = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
   entries: QuotaResult[]; selectedEngine?: string; refreshing?: boolean; error?: boolean
-  alwaysVisible?: boolean; inline?: boolean; collectedAt?: number; onRefresh?: () => void
+  alwaysVisible?: boolean; inline?: boolean; hidePlan?: boolean; collectedAt?: number; onRefresh?: () => void
   selectedProvider?: string; onShowAll?: (all: boolean) => void
 }) {
   const { t, locale } = useI18n()
@@ -80,7 +81,7 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', refre
       const viewportHeight = viewport?.height ?? window.innerHeight
       const viewportBottom = viewportTop + viewportHeight
       const width = Math.min(320, Math.max(0, viewportWidth - 32))
-      const belowTop = Math.max(viewportTop + 16, rect.bottom + 8)
+      const belowTop = Math.max(viewportTop + 48, rect.bottom + 8)
       const aboveBottom = Math.min(viewportBottom - 16, rect.top - 8)
       const spaceBelow = viewportBottom - 16 - belowTop
       const spaceAbove = aboveBottom - viewportTop - 16
@@ -153,7 +154,6 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', refre
     </span>
   </span>
   const heading = <span className="chat-input-quota-heading">
-    <strong>{t('chatInput.quotaTitle')}</strong>
     {collectedDate && Number.isFinite(collectedDate.getTime()) && <time className="engine-quota-updated" dateTime={collectedDate.toISOString()}
       title={t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleString(locale)})}>
       {t('chatInput.quotaLastRefresh', {time: collectedDate.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
@@ -174,12 +174,11 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', refre
       const numericBalance = Number(rawBalance)
       const balance = rawBalance?.trim() && Number.isFinite(numericBalance)
         ? numericBalance.toFixed(2) : rawBalance
-      const title = entry.name || (onShowAll
-        ? `${engineLabel(entry.engine_id, t)} · ${t('chatInput.quotaDefault')}`
-        : engineLabel(entry.engine_id, t))
+      const title = entry.name || engineLabel(entry.engine_id, t)
       return <span className={`engine-quota-card${inline ? ' engine-quota-card--inline' : ''}`} data-quota-engine={entry.engine_id} key={entry.provider_id || entry.engine_id}>
-        {(!inline || entry.quota?.plan_type) && <span className="engine-quota-card-heading">{!inline && <strong>{title}</strong>}
-          {entry.quota?.plan_type && <span className="engine-quota-plan">{entry.quota.plan_type}</span>}</span>}
+        {(!inline || (entry.quota?.plan_type && !hidePlan)) && <span className="engine-quota-card-heading">{!inline && <EngineAvatar id={entry.engine_id} />}
+          {!inline && <strong>{title}</strong>}
+          {entry.quota?.plan_type && !hidePlan && <span className="engine-quota-plan">{entry.quota.plan_type}</span>}</span>}
         {updated && all && <time className="engine-quota-updated" dateTime={updated.toISOString()}>
           {t('chatInput.quotaLastRefresh', {time: updated.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
         </time>}
@@ -215,13 +214,17 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', refre
     </button>
     <span className="chat-input-quota-tip engine-quota-panel" style={position} role="dialog" aria-label={t('chatInput.quotaTitle')}
       hidden={!open} onClick={event => event.stopPropagation()}>
-      {heading}
-      {tabbed && <span className="engine-quota-tabs" role="tablist" aria-label={t('chatInput.quotaTitle')}>
-        {tabs.map((tab, index) => <button key={tab.key} id={`${uid}-${tab.key}`} type="button" role="tab" title={tab.label}
-          aria-selected={all === tab.all} aria-controls={`${uid}-panel`} tabIndex={all === tab.all ? 0 : -1}
-          data-quota-tab={tab.key} {...(tab.all ? { 'data-quota-all': '' } : {})}
-          onClick={() => changeTab(tab.all)} onKeyDown={event => moveTab(event, index)}>{tab.label}</button>)}
-      </span>}
+      <span className="engine-quota-top-row">
+        {tabbed && <span className="engine-quota-tabs" role="tablist" aria-label={t('chatInput.quotaTitle')}>
+          {tabs.map((tab, index) => <button key={tab.key} id={`${uid}-${tab.key}`} type="button" role="tab" title={tab.label}
+            aria-selected={all === tab.all} aria-controls={`${uid}-panel`} tabIndex={all === tab.all ? 0 : -1}
+            data-quota-tab={tab.key} {...(tab.all ? { 'data-quota-all': '' } : {})}
+            onClick={() => changeTab(tab.all)} onKeyDown={event => moveTab(event, index)}>{tab.label}</button>)}
+        </span>}
+        <span className="engine-quota-meta">
+          {heading}
+        </span>
+      </span>
       {cards}
     </span>
   </span>

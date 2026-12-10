@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import Button from './Button'
+import './InteractionPrompt.css'
 import Textarea from './Textarea'
 import { ApiError } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
@@ -173,7 +174,7 @@ export default function InteractionPrompt({ request, response, onRespond }: Prop
               ))}
             </div>
           )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div className="interaction-prompt-actions">
             <Button
               variant="ghost"
               size="sm"
@@ -263,7 +264,7 @@ export default function InteractionPrompt({ request, response, onRespond }: Prop
             )
           })}
           {error && <div style={{ fontSize: 'calc(11px * var(--font-scale))', color: 'var(--danger)' }}>{localizeErrorDisplay(error)}</div>}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <div className="interaction-prompt-actions">
             <Button
               variant="ghost"
               size="sm"

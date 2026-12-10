@@ -236,6 +236,9 @@ export interface EngineConfigField {
   default: string | number | boolean
   sensitive: boolean
   confirm_values: string[]
+  /** 数值字段的闭区间边界，供表单即时校验；缺省表示不限制。 */
+  number_min?: number
+  number_max?: number
   step_hidden?: boolean
   model_capability?: string
   category?: string

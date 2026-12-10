@@ -1,4 +1,4 @@
-"""pydantic-ai-harness 扩展：上下文压缩（TieredCompaction/WarnNearLimits）与会话持久化（StepPersistence）。"""
+"""pydantic-ai-harness 扩展：上下文压缩（TieredCompaction）与会话持久化（StepPersistence）。"""
 
 import asyncio
 import time
@@ -107,7 +107,6 @@ def test_harness_extension_capabilities_attached(tmp_path):
     assert caps is not None
     assert [type(c).__name__ for c in caps] == [
         "TieredCompaction",
-        "WarnNearLimits",
         "StepPersistence",
         "ConversationSearch",
     ]

@@ -946,7 +946,10 @@ function ChatInput({
   }, [])
   const hasPasteHandler = Boolean(imageAttach || onPaste)
 
-  const permissionInConfig = isCompact && Boolean(config && permission && showPermissions)
+  // Permission selection always lives inside the engine settings menu (PC mirrors the
+  // compact layout); the toolbar keeps a standalone pill only as the compact fallback
+  // when the row cannot join the menu but a step reset exists.
+  const permissionInConfig = Boolean(config && permission && showPermissions)
   const prioritizePermissions = isCompact && !permissionInConfig && Boolean(resetStep)
   const permissionControl = permission && showPermissions && (
     <>

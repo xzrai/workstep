@@ -3,7 +3,7 @@ import { SKIN_EVENT } from '../skins/runtime'
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import MobileSheet from './MobileSheet'
 import { useI18n } from '../i18n'
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from './Icon'
 
@@ -22,6 +22,8 @@ export interface FloatingMenuOption {
   label: string
   description?: string
   disabled?: boolean
+  /** Per-entry leading icon (e.g. an engine avatar); falls back to the menu-level icon. */
+  icon?: ReactNode
   /** Allow a menu entry to reveal another level without dismissing the menu. */
   keepOpen?: boolean
   /** Multiple independent engine configuration fields can be selected. */
@@ -207,9 +209,9 @@ export default function FloatingMenu({
               cursor: option.disabled ? 'not-allowed' : 'pointer',
             }}
           >
-            {icon && (
+            {(option.icon || icon) && (
               <span className="chat-input-menu-icon">
-                <Icon name={icon} size={13} strokeWidth={1.8} />
+                {option.icon ?? <Icon name={icon!} size={13} strokeWidth={1.8} />}
               </span>
             )}
             <span style={{ flex: 1, minWidth: 0 }}>

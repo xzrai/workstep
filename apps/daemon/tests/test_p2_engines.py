@@ -4924,7 +4924,6 @@ async def test_qoder_sdk_list_models_uses_available_models(monkeypatch):
                     "value": "performance",
                     "displayName": "Performance",
                     "description": "high performance",
-                    "isEnabled": True,
                     "thinking_config": {
                         "enabled": {"efforts": {"low": {}, "high": {}}},
                     },
@@ -4933,7 +4932,6 @@ async def test_qoder_sdk_list_models_uses_available_models(monkeypatch):
                     "value": "lite",
                     "displayName": "Lite",
                     "description": "",
-                    "isEnabled": False,
                 },
             ]
 
@@ -4948,8 +4946,8 @@ async def test_qoder_sdk_list_models_uses_available_models(monkeypatch):
 
     models = await QoderSDKEngine().list_models("/tmp/project")
 
-    # isEnabled=False 的模型被过滤；efforts 映射为推理强度。
-    assert [model.id for model in models] == ["performance"]
+    # 所有返回的模型都包含；efforts 映射为推理强度。
+    assert [model.id for model in models] == ["performance", "lite"]
     assert models[0].label == "Performance"
     assert models[0].description == "high performance"
     assert models[0].supported_reasoning_efforts == ["low", "high"]
@@ -4995,8 +4993,8 @@ async def test_qoder_sdk_list_models_prefers_provider_key(monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_qoder_sdk_list_models_propagates_sdk_errors(monkeypatch):
-    """模型发现失败必须交给 API 呈现，不能伪装成成功的空列表。"""
+async def test_qoder_sdk_list_models_falls_back_on_sdk_errors(monkeypatch):
+    """SDK 模型发现失败时回退官方别名目录，保证用户始终有可选模型。"""
 
     class FailingClient:
         def __init__(self, options=None):
@@ -5018,8 +5016,8 @@ async def test_qoder_sdk_list_models_propagates_sdk_errors(monkeypatch):
     )
     monkeypatch.delenv("QODER_PERSONAL_ACCESS_TOKEN", raising=False)
 
-    with pytest.raises(RuntimeError, match="model discovery failed"):
-        await QoderSDKEngine().list_models("/tmp/project")
+    models = await QoderSDKEngine().list_models("/tmp/project")
+    assert [model.id for model in models] == ["auto", "performance", "efficient", "lite", "ultimate"]
 
 
 @pytest.mark.anyio
@@ -5274,6 +5272,31 @@ def test_qoder_sdk_preserves_multiple_complete_text_blocks_without_partial_strea
     events = engine._map_message(msg)
 
     assert [event.data["content"]["text"] for event in events] == ["A", "B"]
+
+
+@pytest.mark.anyio
+async def test_qoder_sdk_streams_sentences_with_sentence_classifier():
+    """Qoder 与 CodeBuddy 共用句子级流式分类器：答案逐句实时发出，过程话降级小正文。"""
+    from engines.core.events import InternalEvent, agent_message_chunk
+    from engines.qoder.engine import _stream_phased_messages
+
+    async def stream():
+        yield agent_message_chunk("我先读取。", source_item_id="m1")
+        yield agent_message_chunk("相关文件", source_item_id="m1")
+        yield InternalEvent("tool_call", {"tool_call_id": "t1", "title": "read"})
+        yield agent_message_chunk("结论：第一点。", source_item_id="m2")
+        yield agent_message_chunk("第二点。还在写", source_item_id="m2")
+        yield InternalEvent("status", {"status": "done"})
+
+    events = [event async for event in _stream_phased_messages(stream())]
+    bodies = [e for e in events if e.type == "agent_message_chunk"]
+    # 完整句子在终态之前就作为正文发出。
+    assert [e.data["content"]["text"] for e in bodies] == [
+        "我先读取。", "相关文件", "结论：第一点。", "第二点。", "还在写",
+    ]
+    assert bodies[0].data["phase"] == "final_answer"  # 带句读的句子立即发
+    assert bodies[1].data["phase"] == "commentary"     # 无句读过程话在工具调用前收口
+    assert events[-1].type == "status"
 
 
 @pytest.mark.anyio
@@ -5754,7 +5777,7 @@ async def test_pydantic_ai_spawn_separates_context_snapshot_from_cumulative_usag
     assert usage["total_tokens"] == 282_760
     assert usage["requests"] == 12
     assert 0 < usage["used"] < 2_000
-    assert usage["size"] == 200_000
+    assert usage["size"] == 256_000
 
 
 class _FakeSDKClient:

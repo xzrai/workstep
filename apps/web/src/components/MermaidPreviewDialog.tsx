@@ -1,4 +1,5 @@
 import ImagePreview from './ImagePreview'
+import { normalizeMermaidSvg } from '../utils/mermaidSvg'
 import { useI18n } from '../i18n'
 
 interface MermaidPreviewDialogProps {
@@ -8,8 +9,16 @@ interface MermaidPreviewDialogProps {
 
 export default function MermaidPreviewDialog({ svg, onClose }: MermaidPreviewDialogProps) {
   const { t } = useI18n()
-  const document = new window.DOMParser().parseFromString(svg, 'image/svg+xml')
+  // Mermaid emits HTML-syntax labels (e.g. unclosed <br> inside foreignObject)
+  // that are invalid as XML; a strict parse of those returns Chromium's XML
+  // error document, which is what the popup used to show. Normalize first,
+  // then round-trip through XML so the data-URL and innerHTML are safe.
+  const document = new window.DOMParser().parseFromString(normalizeMermaidSvg(svg), 'image/svg+xml')
   const root = document.documentElement
+  if (root.localName !== 'svg') {
+    // Unrecoverable: show the original string via the lenient HTML path.
+    return <ImagePreview src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} diagramSvg={svg} alt={t('md.mermaidPreview')} onClose={onClose} />
+  }
   root.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   // Mermaid's percentage width has no intrinsic size when loaded as an image.
   // Give mobile image previews the same dimensions as the SVG's own canvas.
@@ -18,6 +27,6 @@ export default function MermaidPreviewDialog({ svg, onClose }: MermaidPreviewDia
     root.setAttribute('width', String(viewBox[2]))
     root.setAttribute('height', String(viewBox[3]))
   }
-  const source = new window.XMLSerializer().serializeToString(document.documentElement)
+  const source = new window.XMLSerializer().serializeToString(root)
   return <ImagePreview src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`} diagramSvg={source} alt={t('md.mermaidPreview')} onClose={onClose} />
 }

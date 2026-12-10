@@ -68,17 +68,19 @@ test('engine-declared login appears only for installed capable engines', async (
     assert.equal(sdkIcon.textContent, '')
     assert.deepEqual(reads, [])
     const card = document.querySelector('[data-engine-id="antigravity"]')!
-    await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
+    await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-config-button')!.click())
     assert.deepEqual(reads, ['antigravity'])
-    assert.equal(card.querySelectorAll('.engine-login-control').length, 1)
+    assert.equal(document.querySelectorAll('.engine-login-control').length, 1)
     for (const id of ['claude', 'claude_agent_sdk']) {
-      const native = document.querySelector(`[data-engine-id="${id}"]`)!
-      await act(async () => native.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
-      assert.equal(native.querySelectorAll('.engine-login-control').length, 1)
+      await act(async () => document.querySelector<HTMLButtonElement>(`[data-engine-id="${id}"] .engine-settings-config-button`)!.click())
+      assert.equal(document.querySelectorAll('.engine-login-control').length, 1)
       assert.ok(reads.includes(id))
     }
-    assert.equal(document.querySelector('[data-engine-id="other"]')!.querySelectorAll('.engine-login-control').length, 0)
-    assert.equal(document.querySelector('[data-engine-id="future-native"]')!.querySelectorAll('.engine-login-control').length, 0)
+    assert.equal(document.querySelectorAll('.engine-login-control').length, 1)
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-engine-id="other"] .engine-settings-config-button')!.click())
+    assert.equal(document.querySelectorAll('.engine-login-control').length, 0)
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-engine-id="future-native"] .engine-settings-config-button')!.click())
+    assert.equal(document.querySelectorAll('.engine-login-control').length, 0)
   } finally {
     Object.assign(engineApi, original)
     invalidateEngineModels('antigravity')
@@ -111,7 +113,7 @@ test('Antigravity uses the shared runtime version installer instead of a shell i
     await act(async () => root.render(<I18nProvider><EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" /></I18nProvider>))
     const card = container.querySelector('[data-engine-id="antigravity"]')!
     assert.equal(card.getAttribute('data-available'), 'true')
-    await act(async () => card.querySelector<HTMLButtonElement>('.engine-runtime-control > button')!.click())
+    await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-runtime-toggle')!.click())
     assert.equal(card.querySelector<HTMLSelectElement>('select')!.value, '1.2.0')
     await act(async () => card.querySelector<HTMLButtonElement>('.engine-runtime-actions > .btn-primary')!.click())
     assert.ok(container.querySelector('[role="dialog"]'))
@@ -152,7 +154,7 @@ test('Tau stays uninstalled until the user confirms its optional runtime install
     assert.equal(submitted.length, 0)
     assert.match(card.textContent || '', /Tau/)
     assert.equal(card.getAttribute('data-available'), 'true')
-    await act(async () => card.querySelector<HTMLButtonElement>('.engine-runtime-control > button')!.click())
+    await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-runtime-toggle')!.click())
     assert.equal(card.querySelector<HTMLSelectElement>('select')!.value, '0.4.12')
     await act(async () => card.querySelector<HTMLButtonElement>('.engine-runtime-actions > .btn-primary')!.click())
     assert.ok(container.querySelector('[role="dialog"]'))
@@ -197,20 +199,20 @@ test('Antigravity ACP refreshes models and persist a selected model', async () =
     assert.deepEqual(calls, [])
     for (const engine of ['antigravity']) {
       const card = container.querySelector<HTMLElement>(`[data-engine-id="${engine}"]`)!
-      await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
-      const refresh = [...card.querySelectorAll<HTMLButtonElement>('button')].find(button => /刷新|Refresh/.test(button.textContent || ''))!
-      assert.ok(refresh, card.outerHTML)
+      await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-config-button')!.click())
+      const refresh = [...container.querySelectorAll<HTMLButtonElement>('.engine-settings-small-action')].find(button => /刷新|Refresh/.test(button.textContent || ''))!
+      assert.ok(refresh, container.innerHTML)
       await act(async () => refresh.click())
-      const select = card.querySelector<HTMLSelectElement>(`#default-model-${engine}`)!
+      const select = container.querySelector<HTMLSelectElement>(`#default-model-${engine}`)!
       assert.equal(select.querySelector('option[value="gemini-fixture"]')?.textContent, 'Gemini Fixture')
       await act(async () => {
         select.value = 'gemini-fixture'
         select.dispatchEvent(new window.Event('change', {bubbles:true}))
       })
-      assert.equal(card.querySelector<HTMLSelectElement>(`#default-model-${engine}`)!.value, 'gemini-fixture')
+      assert.equal(container.querySelector<HTMLSelectElement>(`#default-model-${engine}`)!.value, 'gemini-fixture')
       assert.deepEqual(saved, [])
       await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-test-button')!.click())
-      await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-save-button')!.click())
+      await act(async () => container.querySelector<HTMLButtonElement>('.engine-config-dialog-actions .btn-primary')!.click())
     }
     assert.deepEqual(saved, [['antigravity','gemini-fixture']])
     assert.equal(calls.length, 2)
@@ -236,12 +238,11 @@ test('Pydantic AI keeps engine controls without a separate skills and MCP viewer
     assert.equal(document.querySelectorAll('.engine-settings-test-button').length, 1, 'retain only the engine connection test')
     assert.ok(!buttons.includes('查看技能与 MCP'))
     assert.ok(document.querySelector('.engine-capabilities-overlay') === null)
-    assert.ok(document.querySelector('.engine-settings-card-actions .engine-settings-save-button') === null)
-    const save = document.querySelector('.engine-settings-card-details .engine-settings-save-button')
-    assert.ok(save, 'save belongs to the expanded configuration area')
-    assert.equal(save.closest<HTMLElement>('.engine-settings-card-details')!.hidden, true)
-    await act(async () => document.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
-    assert.equal(save.closest<HTMLElement>('.engine-settings-card-details')!.hidden, false)
+    assert.equal(document.querySelector('.engine-config-dialog') === null, true, 'the config dialog stays closed until requested')
+    await act(async () => document.querySelector<HTMLButtonElement>('.engine-settings-config-button')!.click())
+    const save = document.querySelector('.engine-config-dialog-actions .btn-primary')
+    assert.ok(save, 'save belongs to the config dialog footer')
+    assert.ok(document.querySelector('.engine-config-dialog') !== null)
   } finally {
     engineApi.list = originalList; engineApi.executionConfig = originalExecutionConfig; engineApi.models = originalModels
     await act(async () => root.unmount())
@@ -317,7 +318,7 @@ test('provider drafts replace model options and ignore late responses', async ()
   try {
     await act(async () => root.render(<I18nProvider><EngineSettingsPanel hidden={false} refreshRevision={0} preferredProviderProtocol="" /></I18nProvider>))
     assert.deepEqual(calls, [], 'mounting must preserve the saved provider without fetching')
-    await act(async () => { container.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click() })
+    await act(async () => { container.querySelector<HTMLButtonElement>('.engine-settings-config-button')!.click() })
     assert.deepEqual(calls, [['saved', false]])
     assert.equal(container.querySelector('.engine-login-control') === null, true)
     assert.deepEqual(loginReads, [], 'selected supplier must not read native login state')
@@ -366,7 +367,7 @@ test('provider drafts replace model options and ignore late responses', async ()
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, 'typed-model')
       input.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
-    await act(async () => container.querySelector<HTMLButtonElement>('.engine-settings-save-button')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('.engine-config-dialog-actions .btn-primary')!.click())
     assert.equal(container.querySelector<HTMLInputElement>('#custom-model-codex')?.value, 'typed-model')
   } finally {
     Object.assign(engineApi, originals)
@@ -652,11 +653,11 @@ test('quota login completion clears the cached models and refreshes the engine m
       </I18nProvider>,
     ))
     const card = container.querySelector('[data-engine-id="codebuddy"]')!
-    await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
+    await act(async () => card.querySelector<HTMLButtonElement>('.engine-settings-config-button')!.click())
     assert.deepEqual(modelCalls, [['codebuddy', false]])
     assert.deepEqual(getCachedEngineModels('codebuddy')?.models, [])
 
-    const loginButton = card.querySelector<HTMLButtonElement>('.engine-login-control button')!
+    const loginButton = container.querySelector<HTMLButtonElement>('.engine-login-control button')!
     assert.equal(loginButton.textContent, '登录积分账号')
     await act(async () => loginButton.click())
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
@@ -665,7 +666,7 @@ test('quota login completion clears the cached models and refreshes the engine m
     assert.equal(configChanged, 1)
     assert.deepEqual(modelCalls, [['codebuddy', false], ['codebuddy', true]])
     assert.deepEqual(getCachedEngineModels('codebuddy')?.models.map((item) => item.id), ['hy4std'])
-    const options = [...card.querySelectorAll<HTMLOptionElement>('#default-model-codebuddy option')].map((o) => o.value)
+    const options = [...container.querySelectorAll<HTMLOptionElement>('#default-model-codebuddy option')].map((o) => o.value)
     assert.equal(options.includes('hy4std'), true)
   } finally {
     Object.assign(engineApi, originals)
@@ -860,7 +861,7 @@ test('non-connection fields like permission mode do not turn a verified engine i
       </I18nProvider>,
     ))
     assert.equal(statusState(), 'verified')
-    await act(async () => container.querySelector<HTMLButtonElement>('.engine-settings-expand-button')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('.engine-settings-config-button')!.click())
 
     await changeSelect('#engine-config-codebuddy-permission_mode', 'auto')
     assert.equal(statusState(), 'verified', 'changing permission_mode must not mark engine as needs-test')

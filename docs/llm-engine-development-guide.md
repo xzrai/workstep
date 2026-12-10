@@ -539,7 +539,6 @@ WorkStep 因此定义一个 SDK 可独立启动的 `standard` preset，基于官
 - 压缩与持久化开关：动态配置不暴露 `harness` 字段（见 4.6），保存配置时统一写回 `harness="auto"`；旧配置显式为 `off` 时停用下列扩展，也停用跨轮历史恢复；不接受宿主回传的 `message_history` 作为替代。
 - 扩展能力（`_harness_capabilities`）：
   - `TieredCompaction(target_fraction=0.9, tiers=[ClearToolResults(max_messages=200, keep_pairs=10), SlidingWindowCompaction(max_messages=200, keep_messages=60), SummarizingCompaction(max_messages=120, keep_messages=30, receipts=True)])`：上下文超限时自动压缩；
-  - `WarnNearLimits(max_context_fraction=0.85)`：接近上限时告警；
   - `StepPersistence(store, agent_name="workstep")`：会话持久化，store 为
     `SqliteStepStore(database=<项目数据目录>/harness_runs.db, max_snapshots_per_run=1)`。该限制按 run 生效，不是整个会话只保留一份快照；必要时额外保留最近的 complete 快照。Harness 0.69 使用 `snapshot_messages` 按单条消息 JSON 的 SHA-256 共享正文，`snapshot_message_refs` 保存每份快照的消息顺序。跨轮快照仍保留供搜索使用，正文不再随每份累计历史重复保存；引用行、事件和每轮新增数据仍会增长。
 - 会话恢复：`spawn(..., session_id=...)` 开启时以 `conversation_id=session_id` 调用
@@ -617,6 +616,29 @@ Pydantic 使用官方 Harness `Permissions` 与 deferred handler：full 直接�
 | `usage_update` | token 字段 | 上下文用量 + Token 统计 + 可选 `cost`（见 5.2）。 |
 | `session_info_update` / `available_commands_update` / `config_option_update` / `current_mode_update` / `mcp_message` / `elicitation_completed` | 视字段 | ACP 原生会话 / 命令 / 配置 / 模式 / MCP / elicitation 完成通知；其他传输无来源不产出。 |
 | `acp_raw` | 原样 | 未知 ACP update 透传，禁止静默丢弃（`_map_notification` 兜底）。 |
+
+#### 小正文（commentary）分级
+
+助手正文分两级，由 `agent_message_chunk` 的 `data.phase` 区分，构建时统一用 `agent_message_chunk(text, phase=..., source_item_id=...)`：
+
+| phase | 含义 | 前端去向 |
+|---|---|---|
+| `commentary` | 工具调用前后的过程叙述（「我先读取文件」「正在核对」） | 不进正文，进入执行记录 / 数字人进度播报面板 |
+| `final_answer` | 面向用户的最终答案 | 拼接进正文 `content`，数字人 TTS 朗读 |
+
+- 只有 `commentary` / `final_answer` 两个合法取值（`engines/core/events.py::agent_message_chunk` 只写入这两个值）；没有证据表明是过程叙述时**省略 `phase`**，不要伪造。
+- `source_item_id`（来自 ACP `messageId`）用于把同一条消息的多个 delta 归为一组。下游按它去重、合并和续播，同组 delta 必须携带稳定且唯一的 ID；无原生 `messageId` 的流可省略，保持原样透传。
+- `engines/core/events.py::is_commentary` 只认 `phase == "commentary"`。下游据此做历史持久化、任务完成判定和渠道推送，不得把答案误判为过程文字；只发最终完整消息的引擎也不得用思考或工具记录冒充正文。
+
+分级的判定与实时发射：
+
+- 一轮里**除最后一条外的助手消息**是过程叙述，最后一条是答案。原生协议自带 `phase` / `_meta` 时以原生标记为准（如 Codex SDK 的 `item.phase`）。
+- 传输不带 phase（如 CodeBuddy ACP、Qoder SDK）时，用 `UnphasedMessageClassifier` 或等价逻辑在消息边界收口：新 `messageId`、`tool_call` / `tool_call_update` 到达即把上一条标为 `commentary`；`status(done/stopped)`、`error`、`live_message(delivered)` 之前把最后一条标为 `final_answer`。
+- **实时优先**：完整句子一到达句读边界（`。！？!?；;` 与换行）就立即作为 `final_answer` 发出，让数字人 TTS 边生成边播，不等 `status(done)`；未收尾的尾巴保留到下一边界按已确定的 phase 收口。代价是已发射的句子无法事后改判为 `commentary`，保持与 Codex live-delta 路径一致。
+- **相位在发射前确定**：前端按 chunk 读 `phase`、不做回溯重分类，禁止先把整段正文发出去、事后再补发相位修正事件。
+- 音频播放侧：正文一开始出现即丢弃待播的 commentary 并取消尚未发声的合成（见 `apps/web/src/components/digital-person/DigitalPersonSpeech.tsx`），因此过程叙述必须出现在答案正文之前，不能交错。
+
+各引擎的具体口径（哪些引擎可实时分级、哪些只有单条消息）记录在 `docs/code-map/engines.md`，不在此维护易漂移的清单。
 
 ### 5.2 编排事件（所有引擎）
 
@@ -1260,7 +1282,7 @@ CodeBuddy 使用官方 `@tencent-ai/codebuddy-code` 的 stdio ACP。执行引擎
 
 主进程只扫描清单和安装元数据，不执行用户模块。用户代码在独立进程运行，管理请求有超时，取消/停止会终止进程树，畸形响应和导入异常不会终止后台。`WORKSTEP_SKIP_CUSTOM_ENGINES=1` 可跳过所有自定义引擎恢复启动。进程隔离保护后台稳定性，用户代码仍有宿主机文件和网络权限。设置的“显示在引擎选择中”只控制下拉可见性；自定义引擎“停用运行”才停止并禁止调用。
 
-公共验收包含实际文本回复与事件转译、专属 unittest、生命周期与停止、协调禁用工具、执行→下游→审核调用链，以及声明的会话/分叉与可选能力真实场景。调用链探测验证引擎公共接口，不在用户项目写入真实任务或工作流。第三方联网验收由用户接入时执行；仓库测试通过本地适配器与真实子进程覆盖隔离和 API，不依赖网络或供应商密钥。
+公共验收包含实际文本回复与事件转译、专属 unittest、生命周期与停止、协调禁用工具、执行→下游→审核调用链，以及声明的会话/分叉与可选能力真实场景。调用链探测验证引擎公共接口，不在用户项目写入真实任务或工作流。第三方联网验收由用户接入时执行；仓库测试通过本地适配器与真实子进程覆盖隔离和 API，不依赖网络或供应商密钥。小正文分级（`commentary` / `final_answer` 相位、实时发射、`source_item_id` 分组）按 §5.1 的统一语义执行，自定义引擎的具体约束与必测场景见接口契约与测试规范的「小正文」条目。
 
 
 ### 步骤会话的背景变化检测
@@ -1309,7 +1331,7 @@ ACP 原生引擎（如 Hermes）声明 `COMMAND` 即可复用基类协议实现�
 `tests/test_stream_lines.py` 覆盖超长单行、超时保缓冲、真实子进程与 Claude/Codex 引擎级回归，
 并守护「不得再用原生 readline 读子进程 stdout」。
 
-Pydantic AI 的关键不变量：固定挂载 harness `Coder` 与项目 Skills 白名单镜像；项目记忆仅使用 `.workstep/MEMORY.md`；思考强度通过 `Thinking(effort=...)` 传递；上下文压缩、会话恢复与同会话检索统一使用 `TieredCompaction`、`WarnNearLimits`、`StepPersistence`、`ConversationSearch`，持久化到 `.workstep/harness_runs.db`。单次 run 的 `request_limit` 固定为 100，工具参数重试为 3；Coder shell 只能从项目根执行白名单命令，不允许用 `cd/bash/sh` 绕过。Planning 工具写入固定 `InMemoryPlanStore`，引擎发布去重后的标准 ACP `plan` 快照，并通过 `engines/core/plans.py` 归一状态。更具体的 Harness 行为以 `engines/pydantic_ai/` 及 `tests/test_pydantic_ai_harness.py` 为准。
+Pydantic AI 的关键不变量：固定挂载 harness `Coder` 与项目 Skills 白名单镜像；项目记忆仅使用 `.workstep/MEMORY.md`；思考强度通过 `Thinking(effort=...)` 传递；上下文压缩、会话恢复与同会话检索统一使用 `TieredCompaction`、`StepPersistence`、`ConversationSearch`，持久化到 `.workstep/harness_runs.db`。单次 run 的 `request_limit` 固定为 100，工具参数重试为 3；Coder shell 只能从项目根执行白名单命令，不允许用 `cd/bash/sh` 绕过。Planning 工具写入固定 `InMemoryPlanStore`，引擎发布去重后的标准 ACP `plan` 快照，并通过 `engines/core/plans.py` 归一状态。更具体的 Harness 行为以 `engines/pydantic_ai/` 及 `tests/test_pydantic_ai_harness.py` 为准。
 
 事件边界的权威来源为 `apps/daemon/engines/core/events.py`、`engines/core/agui.py` 和前端 `src/utils/agui.ts`：引擎内部使用 ACP 对齐内容事件并保留必要的编排事件；未知 ACP update 通过 `acp_raw` 透传，旧 `events_json` 经 `map_legacy_event` 兼容。WebSocket 实时推送与历史回放必须共用 AG-UI 翻译层；前端所有 store 只消费 AG-UI，A2UI 使用 `CUSTOM{name:"a2ui.surface"}`，Markdown fence 仅作为旧消息回退。
 

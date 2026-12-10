@@ -1,3 +1,5 @@
+import { normalizeMermaidSvg } from './mermaidSvg'
+
 type PngConverter = (svg: string) => Promise<Blob>
 
 function readSvgSize(svg: string) {
@@ -17,7 +19,9 @@ function readSvgSize(svg: string) {
   }
 }
 
-async function svgToPng(svg: string): Promise<Blob> {
+async function svgToPng(rawSvg: string): Promise<Blob> {
+  // Image decoding is strict XML; Mermaid's HTML-syntax labels would fail.
+  const svg = normalizeMermaidSvg(rawSvg)
   const source = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
   const url = URL.createObjectURL(source)
   try {

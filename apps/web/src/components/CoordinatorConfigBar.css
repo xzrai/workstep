@@ -6,7 +6,12 @@
 .coordinator-config--menu .coordinator-config-select { flex: 1; min-width: 0; max-width: none; }
 .coordinator-config--menu .coordinator-config-engine { width: 100%; max-width: none; }
 .coordinator-config-label { flex-shrink: 0; font-size: calc(11px * var(--font-scale)); color: var(--meta); }
-.coordinator-config-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: calc(12px * var(--font-scale)); font-weight: 500; }
+.coordinator-config-value { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 5px; font-size: calc(12px * var(--font-scale)); font-weight: 500; }
+.coordinator-config-value-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coordinator-config-value-icon { display: inline-flex; flex: none; }
+.coordinator-config-value-icon .engine-settings-icon { width: 16px; height: 16px; border-radius: 4px; flex: none; display: inline-flex; align-items: center; justify-content: center; position: relative; background: var(--bg); border: 1px solid var(--border-soft); }
+.coordinator-config-value-icon .engine-settings-icon img { width: 12px; height: 12px; object-fit: contain; border-radius: 3px; }
+.coordinator-config-value-icon .engine-settings-icon svg { width: 10px; height: 10px; }
 .coordinator-config-chevron { color: var(--meta); opacity: .6; flex-shrink: 0; }
 .chat-input-config-row { cursor: pointer; }
 .chat-input-config-row[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
