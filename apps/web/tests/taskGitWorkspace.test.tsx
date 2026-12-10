@@ -9,6 +9,41 @@ import { fsApi } from '../src/api/client'
 import { useGitStore } from '../src/stores/gitStore'
 import TaskGitWorkspace from '../src/components/git/TaskGitWorkspace'
 import { GitApiContext } from '../src/components/git/GitApiContext'
+import { useLocaleStore } from '../src/i18n'
+
+test('detached worktree header path copies the full directory path on click', async () => {
+  const { window } = installDomEnvironment()
+  const originalLocale = useLocaleStore.getState().locale
+  useLocaleStore.getState().setLocale('zh-CN')
+  const originalApi = { ...gitApi }
+  const originalStore = useGitStore.getState()
+  const tree = { id: 'detached', path: '/project/.workstep/artifacts/835e6302/164938b701k4m8p3q7f6d2r9t8', alias: 'detached', repository_id: 'repo', repository_name: 'repo', branch: null, head: 'sha', main: false, available: true, locked: false, prunable: false }
+  gitApi.openTaskWorkspace = async () => ({ path: '/project/.workstep/artifacts/835e6302', worktrees: [tree] })
+  gitApi.status = async () => ({ id: tree.id, path: tree.path, branch: null, head: 'sha', files: [], snapshot: 'snapshot', operation: null, active: false, ahead: null, behind: null, upstream: null } as GitStatus)
+  gitApi.branches = async () => ({ branches: [], remote_branches: [] })
+  useGitStore.setState({ data: { projects: [{ id: 'p', name: 'Project', path: '/project' }], repositories: [], depth: 5, scanned_at: 1, errors: [] }, scan: async () => {} })
+  let copied = ''
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { copied = value } } })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><TaskGitWorkspace projectId="p" taskId="164938b701k4m8p3q7f6d2r9t8" /></I18nProvider>))
+    const button = container.querySelector<HTMLButtonElement>('.git-context > div p .copyable-path')!
+    assert.ok(button)
+    assert.equal(button.title, tree.path)
+    assert.match(button.getAttribute('aria-label') || '', /复制路径/)
+    await act(async () => button.click())
+    assert.equal(copied, tree.path)
+    assert.equal(button.querySelector('[role="status"]')?.textContent, '已复制')
+  } finally {
+    await act(async () => root.unmount())
+    useLocaleStore.getState().setLocale(originalLocale)
+    Object.assign(gitApi, originalApi)
+    useGitStore.setState(originalStore)
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
 
 test('task Git tab opens its directory and shows only attached worktrees', async () => {
   const { window } = installDomEnvironment()
