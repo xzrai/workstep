@@ -57,8 +57,8 @@
 .git-tree footer { padding:13px; font-size:11px; color:var(--fg-2); border-top:1px solid var(--border); }
 .git-tree footer small { white-space:normal; line-height:1.6; }
 .git-workspace { display:flex; flex:1; min-width:0; min-height:0; flex-direction:column; }
-.git-context { display:flex; align-items:center; gap:8px; padding:20px 24px 16px; }
-.git-context>div { flex:1; min-width:0; }
+.git-context { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:20px 24px 16px; }
+.git-context>div { flex:1 1 auto; min-width:200px; }
 .git-context h2 { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:500; margin:0; }
 .git-context h2 small { font-size:10px; color:var(--muted); border:1px solid var(--border); padding:3px 5px; border-radius:4px; }
 .git-context p { margin:7px 0 0; min-width:0; }

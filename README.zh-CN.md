@@ -68,7 +68,7 @@ WorkStep 是面向个人开发者与小团队的 AI 开发工作台。连接 Cod
 
 添加步骤，连接输入与输出。图中把「需求分析」生成的 Markdown 执行计划传给「执行任务」，每个步骤都显示所用引擎。
 
-[![流程画布：需求分析与执行任务通过 Markdown 输入输出连接](apps/landing/src/manual/screenshots/workflow-canvas.jpg)](apps/landing/src/manual/screenshots/workflow-canvas.jpg)
+[![流程画布：需求分析与执行任务通过 Markdown 输入输出连接](apps/landing/src/manual/screenshots/starter-workflow-canvas.jpg)](apps/landing/src/manual/screenshots/starter-workflow-canvas.jpg)
 
 ### 3. 创建任务，查看过程与结果
 
