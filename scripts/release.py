@@ -27,7 +27,7 @@ _GITHUB_TOKEN: ContextVar[str] = ContextVar('release_github_token', default='')
 REQUIRED_ASSETS = {
     'WorkStep-windows-x64.exe', 'WorkStep-macos-arm64.dmg', 'WorkStep-macos-x64.dmg',
     'WorkStep-macos-arm64.zip', 'WorkStep-macos-x64.zip', 'WorkStep-linux-x64.AppImage',
-    'WorkStep-android-unsigned.apk', 'WorkStep-ios-unsigned.app.zip',
+    'WorkStep-android-unsigned.apk',
     'WorkStep-web.zip', 'WorkStep-web-gateway-share.zip', 'WorkStep-gateway-web.zip',
     'WorkStep-landing.zip', 'WorkStep-server-source.tar.gz', 'WorkStep-release-manifest.json',
 }

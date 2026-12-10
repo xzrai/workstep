@@ -53,7 +53,6 @@ def package_bundles(root: Path, output: Path, tag: str, sha: str):
     applications = {
         'desktop': ['WorkStep-windows-x64.exe', 'WorkStep-macos-arm64.dmg', 'WorkStep-macos-x64.dmg', 'WorkStep-linux-x64.AppImage'],
         'android': ['WorkStep-android-unsigned.apk'],
-        'ios': ['WorkStep-ios-unsigned.app.zip'],
         'web': ['WorkStep-web.zip', 'WorkStep-web-gateway-share.zip'],
         'gateway-web': ['WorkStep-gateway-web.zip'],
         'landing': ['WorkStep-landing.zip'],
@@ -63,8 +62,7 @@ def package_bundles(root: Path, output: Path, tag: str, sha: str):
     }
     manifest = {'version': version, 'tag': 'v' + version, 'source_commit': sha,
                 'required_assets': sorted(REQUIRED_ASSETS), 'applications': applications,
-                'signing': {'android': 'unsigned; sign before installation',
-                            'ios': 'unsigned application bundle; requires signing and provisioning; not an installable IPA'}}
+                'signing': {'android': 'unsigned; sign before installation'}}
     (output / 'WorkStep-release-manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     return manifest
 
