@@ -4,6 +4,43 @@ Notable user-facing changes are recorded here. WorkStep follows semantic version
 
 ## Unreleased
 
+## 1.0.35
+
+- Rework the engine settings experience with a dedicated configuration dialog, isolated Codex API providers, and per-engine module packages.
+- Bridge MCP connectors into the Tau engine and support task execution engine overrides from the CLI.
+- Improve live speech playback streaming, SCTP connectivity with native CRC32c checksums, and fast retransmit handling.
+- Fix Mermaid diagram preview and PNG export, render interaction questions once, and refresh the README screenshots to the light-theme manual captures.
+- Patch vulnerable build-tool dependencies in the desktop package.
+
+<!-- release-commits:start -->
+### Commits
+
+- Use the light-theme manual screenshots in the READMEs ([2ac91c20](https://github.com/xzrai/workstep/commit/2ac91c2079e73ba66c7954a7b67b92350027feb5)).
+- Make the git worktree path copyable ([8b4fb142](https://github.com/xzrai/workstep/commit/8b4fb1420f34914372d6f38702f86f829b902163)).
+- Point all repository references to the xzrai account ([b12565c7](https://github.com/xzrai/workstep/commit/b12565c767f09141c0c0361dcced296525eaab70)).
+- Render the interaction question once instead of twice ([0a7d51f8](https://github.com/xzrai/workstep/commit/0a7d51f88bddb03d4ff5259c64e3f0f003db201f)).
+- Rework engine settings UI and fix Mermaid SVG/PNG rendering ([506b50a1](https://github.com/xzrai/workstep/commit/506b50a186eddcaf2ee2be840a910d23c1ecd57f)).
+- Patch the vulnerable build-tool dependencies in the desktop package ([9f2cb90b](https://github.com/xzrai/workstep/commit/9f2cb90b8321d0876ffb1459786d635bb1bb1c89)).
+- Bridge MCP connectors into the Tau engine and tighten tool call rendering ([e43afee9](https://github.com/xzrai/workstep/commit/e43afee94f76c4b7a53ea4a6b74bc71bd1f66f9d)).
+- Give Codex API providers an isolated home ([733f53e1](https://github.com/xzrai/workstep/commit/733f53e108e6a035152df11970109b06161f3ec2)).
+- Split engine modules into per-engine packages and withhold hosted web search ([ee23d516](https://github.com/xzrai/workstep/commit/ee23d516cfde4916be96db0d6fb241e1ecddbd15)).
+- Refine engine login, quota handling and chat workflows ([314143d4](https://github.com/xzrai/workstep/commit/314143d4530532a4c87e6179b3c4c5c7edd92d4e)).
+- Revisit deferred SCTP fast retransmits ([d9782cf4](https://github.com/xzrai/workstep/commit/d9782cf408a50a58bbe5764743b3e2742d9d6936)).
+- Merge native SCTP CRC32c into dev ([e946dc16](https://github.com/xzrai/workstep/commit/e946dc169fd87785c64abba09b4445a8ac7eeb15)).
+- Merge speech playback improvements into dev ([a5129fde](https://github.com/xzrai/workstep/commit/a5129fdea7dce027eb7253819f1267e3c2bf618f)).
+- feat: improve chat workflows, engine runtime and P2P connectivity ([32a6e4de](https://github.com/xzrai/workstep/commit/32a6e4deae7e0098d5740ac668c92ae90ef369b2)).
+- Use native CRC32c for SCTP checksums ([c334ffb8](https://github.com/xzrai/workstep/commit/c334ffb84757134c6d45ad88b5dc93e46f69182a)).
+- Keep native CRC32c out of the speech playback merge ([55c269c0](https://github.com/xzrai/workstep/commit/55c269c058aa3613feb9cff2736c97712a6ad72b)).
+- Stream the opening batch of live speech ([324198fa](https://github.com/xzrai/workstep/commit/324198fa8d3815cfbf4aaf2991b69c62e3fad049)).
+- Preserve speech batches across retries and playback backpressure ([1c089e4e](https://github.com/xzrai/workstep/commit/1c089e4e6e3a4d6d6084de9e85fd7d462d6054d7)).
+- Improve speech playback scheduling and local TTS streaming ([84fd66cd](https://github.com/xzrai/workstep/commit/84fd66cd1d352691ec42f8753cdc39e1855b5aa3)).
+- Merge task execution engine override into dev ([adbcf99c](https://github.com/xzrai/workstep/commit/adbcf99c1e729639b3ba254f58e9f8ab3096ec5f)).
+- docs: preserve mobile audit evidence as local paths ([9ff3de9a](https://github.com/xzrai/workstep/commit/9ff3de9a533f7cea03609bb019017e643cd0463c)).
+- feat: support task execution engine overrides in CLI ([27ded084](https://github.com/xzrai/workstep/commit/27ded084ae89cc77312f84e9dbc87f586553ae91)).
+- fix(gateway): improve mobile navigation and filter layout ([5402753a](https://github.com/xzrai/workstep/commit/5402753a040e9eac160d0ad9f856b806da47c0aa)).
+- fix: wait for the Pages artifact from the current attempt ([5e2a8473](https://github.com/xzrai/workstep/commit/5e2a847356ee736c96bcbea8660e392560e889dc)).
+<!-- release-commits:end -->
+
 ## 1.0.34
 
 - Add conversation-specific Git worktrees and import expert teams into roundtables. Keep replies below the user supplements they used.
