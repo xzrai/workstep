@@ -64,7 +64,8 @@ export default function WorkspaceSpotlight({ paused, onExit }: { paused: boolean
     }
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(update) }
     const onClick = (event: MouseEvent) => {
-      if (previous?.contains(event.target as Node) && previous.dataset.tour === step.target) advance()
+      // 高亮可能回退到别的入口，点了高亮处就必须前进，否则卡片一直说「点击高亮处继续」
+      if (previous?.contains(event.target as Node)) advance()
       else schedule()
     }
     update()
@@ -98,7 +99,12 @@ export default function WorkspaceSpotlight({ paused, onExit }: { paused: boolean
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [anchor, paused])
-  if (paused) return null
+  if (paused) return createPortal(<div className="workspace-tour workspace-tour--paused" role="status">
+    <div className="workspace-tour-paused">
+      <span>{t('settings.tourPaused')} · {index + 1} / {steps.length}</span>
+      <Button variant="icon" aria-label={t('common.close')} onClick={onExit}><Icon name="x" /></Button>
+    </div>
+  </div>, document.body)
   const w = window.innerWidth, h = window.innerHeight
   const x = anchor ? Math.max(0, anchor.left - 4) : 0
   const y = anchor ? Math.max(0, anchor.top - 4) : 0
@@ -107,7 +113,7 @@ export default function WorkspaceSpotlight({ paused, onExit }: { paused: boolean
   const width = Math.min(304, w - 24)
   const top = anchor ? (bottom + 180 < h ? bottom + 12 : Math.max(8, y - 165)) : Math.max(8, (h - 124) / 2)
   return createPortal(<div className="workspace-tour">
-    <svg width="100%" height="100%" aria-hidden="true"><path fillRule="evenodd" d={`M0 0H${w}V${h}H0Z M${x} ${y}H${right}V${bottom}H${x}Z`}/></svg>
+    {anchor && <svg width="100%" height="100%" aria-hidden="true"><path fillRule="evenodd" d={`M0 0H${w}V${h}H0Z M${x} ${y}H${right}V${bottom}H${x}Z`}/></svg>}
     {anchor && <div className="workspace-tour-ring" style={{ left:x, top:y, width:right-x, height:bottom-y }}/>}
     <div ref={card} className="workspace-tour-card" role="region" aria-live="polite" style={{ width, top, left:Math.max(12,Math.min(w-width-12,anchor ? x : (w-width)/2)) }}>
       <header>
