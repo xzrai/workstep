@@ -18,6 +18,7 @@ export interface GitIdentity { name: string; email: string }
 export interface GitCredentialStatus { remotes: { name: string; url: string; push_url: string; configured: boolean }[]; hosts: string[] }
 export interface GitCommit { hash: string; author: string; time: number; message: string; parents: string[] }
 export interface GitMergeOperation { id: string; target: string; source: string; before: string; base: string; after: string; undone_by: string | null }
+export interface GitMergeRule { source: string; target: string }
 export interface GitRecoveryRequest { mode: 'undo_merge' | 'undo_commit' | 'restore_tree'; target: string; commit?: string; operation_id?: string; expected_head?: string }
 export interface GitRecoveryPreview { head: string; files: string[]; changes: { path: string; added: string; deleted: string }[]; request: GitRecoveryRequest; strategy: string }
 export interface GitDiff { path: string; old_path: string; base: string | null; target: string | null; patch: string; before: string; after: string; binary: boolean; truncated: boolean; submodule: boolean; snapshot?: string }
@@ -72,6 +73,8 @@ export function createGitApi(client: typeof request = request) {
   advance: (id: string, branch: string, snapshot: string) => client<{ branches: GitBranch[]; remote_branches?: GitTrackedRemoteBranch[]; fetched_at?: number | null }>(route(id) + '/advance', post({ branch, snapshot })),
   merge: (id: string, branch: string, snapshot: string, source: string, remote?: string) => client<GitStatus>(route(id) + '/merge', post({ branch, snapshot, source, remote })),
   mergeInto: (id: string, branch: string, snapshot: string, target: string) => client<{ target: string; head: string; updated: boolean; push_available: boolean }>(route(id) + '/merge-into', post({ branch, snapshot, target })),
+  mergeRules: (id: string) => client<{ rules: GitMergeRule[] }>(route(id) + '/merge-rules'),
+  setMergeRules: (id: string, rules: GitMergeRule[]) => client<{ rules: GitMergeRule[] }>(route(id) + '/merge-rules', { method: 'PUT', body: JSON.stringify({ rules }) }),
   recoveries: (id: string) => client<{ merges: GitMergeOperation[] }>(route(id) + '/recoveries'),
   recoveryPreview: (id: string, body: GitRecoveryRequest) => client<GitRecoveryPreview>(route(id) + '/recovery/preview', post(body)),
   recoveryApply: (id: string, body: GitRecoveryRequest) => client<{ target: string; head: string; files: string[]; push_available: boolean }>(route(id) + '/recovery/apply', post(body)),

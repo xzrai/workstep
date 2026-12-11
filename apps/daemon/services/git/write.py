@@ -15,6 +15,7 @@ from .command import text
 from pathlib import Path
 
 from .command import GitError
+from .merge_rules import blocked_rule, normalize_rules, read_rules, write_rules
 from .query import read_file, safe_file
 
 COMMIT_MESSAGE_SYSTEM_PROMPT = """You generate accurate, concise Conventional Commits messages from selected file statuses and diffs.
@@ -109,6 +110,22 @@ def message_file(message):
 
 
 class GitWrites:
+    async def check_merge_rule(self, common_dir, source, target):
+        rule = blocked_rule(await asyncio.to_thread(read_rules, common_dir), source, target)
+        if rule:
+            raise GitError(f"Merge blocked by rule: {rule['source']} cannot be merged into {rule['target']}.", 403)
+
+    async def merge_rules(self, id):
+        directory = await self.directory(id)
+        return {'rules': await asyncio.to_thread(read_rules, directory['common_dir'])}
+
+    async def set_merge_rules(self, id, rules):
+        directory = await self.directory(id)
+        async with self.locks.setdefault(directory['common_dir'], asyncio.Lock()):
+            normalized = await asyncio.to_thread(normalize_rules, rules)
+            await asyncio.to_thread(write_rules, directory['common_dir'], normalized)
+        return {'rules': normalized}
+
     async def protect_branch(self, path, branch):
         repository = await self.discover_repository(Path(path))
         if branch in {'main', 'master', 'develop', 'development', 'trunk'} or any(
@@ -619,6 +636,7 @@ class GitWrites:
             _, code = await self.command(path, 'check-ref-format', '--branch', source, check=False)
             if code:
                 raise GitError('Invalid source branch name.')
+            await self.check_merge_rule(directory['common_dir'], source, branch)
             if remote:
                 await self.validate_remote(path, remote)
                 candidates = (await self.branches(id))['remote_branches']
@@ -662,6 +680,7 @@ class GitWrites:
             _, code = await self.command(path, 'check-ref-format', '--branch', target_name, check=False)
             if code or target_name == branch:
                 raise GitError('Please select a different valid target branch.')
+            await self.check_merge_rule(directory['common_dir'], branch, target_name)
             targets = (await self.branches(id))['branches']
             target = next((item for item in targets if item['name'] == target_name), None)
             if not target:

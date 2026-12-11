@@ -1808,5 +1808,6 @@
   ["calendarMirrorConfirmation", "Explicit mirror-only confirmation is required", "请确认仅移除 WorkStep 记录"],
   ["calendarMirrorChanged", "Calendar mirror changed; refresh and delete again", "日程已变更，请刷新后重新删除"],
   ["decisionOperationRunning", "A decision model operation is already running", "决策模型操作正在进行中"],
-  ["decisionEvaluationNotFound", "Decision evaluation was not found", "未找到决策模型测试"]
+  ["decisionEvaluationNotFound", "Decision evaluation was not found", "未找到决策模型测试"],
+  ["mergeBlockedByRule", "Merge blocked by rule: {p0} cannot be merged into {p1}.", "合并被规则拦截：{p0} 不能合并进 {p1}。"]
 ]

@@ -1541,6 +1541,95 @@ async def test_merge_current_branch_into_checked_out_target_without_switching(cl
     assert (external / 'draft.txt').read_text() == 'uncommitted\n'
 
 
+async def feature_commit(external):
+    (external / 'feature.txt').write_text('feature\n')
+    git(external, 'add', '.'); git(external, 'commit', '-m', 'feature change')
+
+
+async def worktree_id(http, path):
+    return next(w['id'] for r in (await scan(http))['repositories'] for w in r['worktrees'] if w['path'] == str(path))
+
+
+async def test_merge_rules_replace_the_repository_rule_list(client, layout):
+    http, _ = client
+    _, repo, _ = layout
+    url = f"/api/git/worktrees/{await payment_id(http)}/merge-rules"
+    assert (await http.get(url)).json() == {'rules': []}
+    saved = await http.put(url, json={'rules': [{'source': ' dev ', 'target': 'feature/*'},
+                                                {'source': 'dev', 'target': 'feature/*'},
+                                                {'source': 'hotfix', 'target': 'main'}]})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()['rules'] == [{'source': 'dev', 'target': 'feature/*'},
+                                     {'source': 'hotfix', 'target': 'main'}]
+    assert (await http.get(url)).json()['rules'] == saved.json()['rules']
+    assert (repo / '.git' / 'workstep-merge-rules.json').exists()
+    assert (await http.put(url, json={'rules': []})).json()['rules'] == []
+
+
+async def test_merge_rule_blocks_source_into_matching_target_without_merging(client, layout):
+    http, _ = client
+    _, repo, external = layout
+    await feature_commit(external)
+    id = await payment_id(http)
+    url = f'/api/git/worktrees/{id}'
+    assert (await http.put(url + '/merge-rules',
+                           json={'rules': [{'source': 'feature', 'target': 'mai*'}]})).status_code == 200
+    state = (await http.get(url + '/status')).json()
+    response = await http.post(url + '/merge', json={'branch': 'main', 'snapshot': state['snapshot'], 'source': 'feature'})
+    assert response.status_code == 403, response.text
+    assert 'cannot be merged into mai*' in response.json()['detail']
+    assert git(repo, 'rev-parse', 'HEAD') == state['head']
+    assert not (repo / 'feature.txt').exists()
+
+
+async def test_merge_rule_allows_branches_it_does_not_cover(client, layout):
+    http, _ = client
+    _, repo, external = layout
+    await feature_commit(external)
+    id = await payment_id(http)
+    url = f'/api/git/worktrees/{id}'
+    assert (await http.put(url + '/merge-rules',
+                           json={'rules': [{'source': 'dev', 'target': 'main'}]})).status_code == 200
+    state = (await http.get(url + '/status')).json()
+    response = await http.post(url + '/merge', json={'branch': 'main', 'snapshot': state['snapshot'], 'source': 'feature'})
+    assert response.status_code == 200, response.text
+    assert (repo / 'feature.txt').read_text() == 'feature\n'
+
+
+async def test_merge_rule_blocks_merging_the_current_branch_into_a_target(client, layout):
+    http, _ = client
+    _, repo, external = layout
+    await feature_commit(external)
+    id = await worktree_id(http, external)
+    url = f'/api/git/worktrees/{id}'
+    assert (await http.put(url + '/merge-rules',
+                           json={'rules': [{'source': 'feature', 'target': 'main'}]})).status_code == 200
+    state = (await http.get(url + '/status')).json()
+    response = await http.post(url + '/merge-into', json={'branch': 'feature', 'target': 'main', 'snapshot': state['snapshot']})
+    assert response.status_code == 403, response.text
+    assert not (repo / 'feature.txt').exists()
+    assert (await http.put(url + '/merge-rules', json={'rules': []})).status_code == 200
+    state = (await http.get(url + '/status')).json()
+    assert (await http.post(url + '/merge-into', json={'branch': 'feature', 'target': 'main', 'snapshot': state['snapshot']})).status_code == 200
+    assert (repo / 'feature.txt').read_text() == 'feature\n'
+
+
+async def test_merge_rules_share_one_list_across_worktrees_and_reject_bad_payloads(client, layout):
+    http, _ = client
+    _, repo, external = layout
+    main_id = await payment_id(http)
+    external_id = await worktree_id(http, external)
+    url = f'/api/git/worktrees/{main_id}/merge-rules'
+    assert (await http.put(url, json={'rules': [{'source': 'feature', 'target': 'main'}]})).status_code == 200
+    assert (await http.get(f'/api/git/worktrees/{external_id}/merge-rules')).json()['rules'] == [
+        {'source': 'feature', 'target': 'main'}]
+    for body in ({'rules': [{'source': '  ', 'target': 'main'}]},
+                 {'rules': [{'source': 'dev'}]},
+                 {'rules': [{'source': 'de\nv', 'target': 'main'}]},
+                 {'rules': [{'source': 'dev', 'target': 'main'}] * 51}):
+        assert (await http.put(url, json=body)).status_code == 422, body
+
+
 async def test_recovery_undoes_fast_forward_merge_into_target_with_new_commit(client, layout):
     http, _ = client
     _, repo, external = layout

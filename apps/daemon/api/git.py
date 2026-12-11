@@ -276,6 +276,25 @@ class MergeIntoRequest(SwitchRequest):
     target: str = Field(min_length=1, max_length=1024)
 
 
+class MergeRuleRequest(BaseModel):
+    source: str = Field(min_length=1, max_length=255)
+    target: str = Field(min_length=1, max_length=255)
+
+    @field_validator('source', 'target')
+    @classmethod
+    def valid_pattern(cls, value):
+        if any(ord(c) < 32 or ord(c) == 127 for c in value):
+            raise ValueError('Merge rule branches cannot contain control characters')
+        value = value.strip()
+        if not value:
+            raise ValueError('Merge rule branches cannot be empty')
+        return value
+
+
+class MergeRulesRequest(BaseModel):
+    rules: list[MergeRuleRequest] = Field(default_factory=list, max_length=50)
+
+
 class PushBranchRequest(BaseModel):
     branch: str = Field(min_length=1, max_length=1024)
     head: str = Field(min_length=40, max_length=64)
@@ -451,6 +470,16 @@ async def merge(id: str, body: MergeRequest):
 @router.post('/worktrees/{id}/merge-into')
 async def merge_into(id: str, body: MergeIntoRequest):
     return await result(git_service.merge_into(id, body.branch, body.snapshot, body.target))
+
+
+@router.get('/worktrees/{id}/merge-rules')
+async def merge_rules(id: str):
+    return await result(git_service.merge_rules(id))
+
+
+@router.put('/worktrees/{id}/merge-rules')
+async def set_merge_rules(id: str, body: MergeRulesRequest):
+    return await result(git_service.set_merge_rules(id, [rule.model_dump() for rule in body.rules]))
 
 
 @router.get('/worktrees/{id}/recoveries')

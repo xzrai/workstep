@@ -249,6 +249,7 @@ async def remove(manager, module, project_id, session_id, mode, snapshot, target
                     destination = target or binding["base_branch"]
                     if destination == branch:
                         raise GitError("Choose another branch to merge into.", 409)
+                    await git_service.check_merge_rule(repo["common_dir"], branch, destination)
                     await _merge(root, repo, destination, tree["head"])
                 retained, _ = await git_service.command(root, "for-each-ref", "--contains", tree["head"],
                                                         "--format=%(refname:short)", "refs/heads/")
