@@ -8,7 +8,7 @@
 
 WorkStep is an AI development workspace for individual developers and small teams. Connect coding tools like Codex and Claude Code into reusable steps for planning, implementation, testing, and review.
 
-[Website](https://xzrai.github.io/workstep/) · [Download](https://github.com/xzrai/workstep/releases/latest) · [User manual](https://xzrai.github.io/workstep/#docs) · [Developer docs](docs/README.md) · [简体中文](README.zh-CN.md)
+[Website](https://workstep.me) · [Download](https://github.com/xzrai/workstep/releases/latest) · [User manual](https://xzrai.github.io/workstep/#docs) · [Developer docs](docs/README.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/xzrai/workstep/actions/workflows/ci.yml/badge.svg)](https://github.com/xzrai/workstep/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/xzrai/workstep?display_name=tag&style=flat-square)](https://github.com/xzrai/workstep/releases/latest)
@@ -16,6 +16,15 @@ WorkStep is an AI development workspace for individual developers and small team
 ![Local First](https://img.shields.io/badge/local--first-yes-22c55e?style=flat-square)
 ![Desktop](https://img.shields.io/badge/desktop-macOS%20ARM64%2Fx64%20%7C%20Windows%20x64%20%7C%20Linux%20x64-2563eb?style=flat-square)
 ![Status](https://img.shields.io/badge/status-early%20access-f59e0b?style=flat-square)
+**Download:** [macOS Apple Silicon](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-macos-arm64.dmg) · [macOS Intel](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-macos-x64.dmg) · [Windows x64](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-windows-x64.exe) · [Linux x64](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-linux-x64.AppImage)
+
+Free & open source (Apache-2.0) · Local-first · Early access, unsigned builds
+
+- **Multi-agent by step** — every step picks its own engine (Codex, Claude Code, OpenCode, …); outputs flow to the next step, and steps can run in parallel.
+- **Human checkpoints** — pause any step for review: approve, send back for rework, or stop. Key decisions stay yours.
+- **Reusable workflows** — save a pipeline once (analyze → implement → test → review) and rerun it on the next task without re-briefing.
+
+[![Workflow canvas connecting requirements analysis to task execution with Markdown inputs and outputs](apps/landing/src/manual/screenshots/starter-workflow-canvas.jpg)](apps/landing/src/manual/screenshots/starter-workflow-canvas.jpg)
 
 </div>
 
@@ -34,12 +43,14 @@ Reuse the workflow for later tasks to reduce repeated briefing, manual handoffs,
 
 ## Download the desktop app (recommended)
 
-Visit [GitHub Releases](https://github.com/xzrai/workstep/releases/latest), download the package for your system, then install and open WorkStep:
+Download the package for your system directly, then install and open WorkStep:
 
-- **macOS Apple Silicon**: ARM64 DMG or ZIP
-- **macOS Intel**: x64 DMG or ZIP
-- **Windows x64**: NSIS installer
-- **Linux x64**: AppImage
+- **macOS Apple Silicon**: [ARM64 DMG](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-macos-arm64.dmg)
+- **macOS Intel**: [x64 DMG](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-macos-x64.dmg)
+- **Windows x64**: [NSIS installer](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-windows-x64.exe)
+- **Linux x64**: [AppImage](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-linux-x64.AppImage)
+
+ZIP builds and all other assets are on the [GitHub Releases](https://github.com/xzrai/workstep/releases/latest) page.
 
 Desktop packages include the backend; no separate Python installation is required. Install an optional execution engine from the app when you are ready.
 
