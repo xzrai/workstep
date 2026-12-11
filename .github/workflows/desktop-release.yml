@@ -268,11 +268,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName
-          if ($LASTEXITCODE -ne 0 -or $tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Published upgrade baseline missing" }
+          # The first published release has no upgrade baseline; skip it then.
+          $tag = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName 2>$null
+          if ($LASTEXITCODE -ne 0 -or $tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+            Write-Host "No published upgrade baseline yet; skipping upgrade verification."
+            "WORKSTEP_UPGRADE_BASELINE=false" >> $env:GITHUB_ENV
+            exit 0
+          }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/previous" | Out-Null
           gh release download $tag --repo $env:GITHUB_REPOSITORY --dir "$env:RUNNER_TEMP/previous" --pattern WorkStep-windows-x64.exe --pattern SHA256SUMS.txt
           if ($LASTEXITCODE -ne 0) { throw "Baseline download failed" }
+          "WORKSTEP_UPGRADE_BASELINE=true" >> $env:GITHUB_ENV
           "WORKSTEP_PREVIOUS_RELEASE=$tag" >> $env:GITHUB_ENV
       - name: Verify installed Windows desktop before publishing
         shell: pwsh
@@ -284,7 +290,11 @@ jobs:
           $env:RUNNER_TEMP = Join-Path $env:USERPROFILE 'workstep-acceptance-temp'
           New-Item -ItemType Directory -Force $env:RUNNER_TEMP | Out-Null
           $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
-          node scripts/windows-desktop-acceptance.cjs --installer apps/desktop/dist/WorkStep-windows-x64.exe --version $version --previous-installer "$runnerTemp/previous/WorkStep-windows-x64.exe" --previous-version $env:WORKSTEP_PREVIOUS_RELEASE --previous-checksums "$runnerTemp/previous/SHA256SUMS.txt"
+          $acceptanceArgs = @('--installer', 'apps/desktop/dist/WorkStep-windows-x64.exe', '--version', $version)
+          if ($env:WORKSTEP_UPGRADE_BASELINE -eq 'true') {
+            $acceptanceArgs += @('--previous-installer', "$runnerTemp/previous/WorkStep-windows-x64.exe", '--previous-version', $env:WORKSTEP_PREVIOUS_RELEASE, '--previous-checksums', "$runnerTemp/previous/SHA256SUMS.txt")
+          }
+          node scripts/windows-desktop-acceptance.cjs @acceptanceArgs
           if ($LASTEXITCODE -ne 0) { throw "Windows acceptance failed; release is blocked" }
           $report = Get-Content "$env:WORKSTEP_ACCEPTANCE_REPORT_DIR/report.json" -Raw | ConvertFrom-Json
           if ($report.success -ne $true) { throw "Windows acceptance did not complete; release is blocked" }
