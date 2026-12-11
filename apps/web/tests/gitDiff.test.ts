@@ -10,6 +10,19 @@ test('diff aligns removed and added lines while retaining source line numbers an
   assert.equal(hunks[0].rows[1].after?.text, 'new')
 })
 
+test('engine recorded diffs with embedded ---/+++ header lines never render absolute paths', () => {
+  // Engine recorded diffs carry ---/+++ file headers with the tool input's
+  // absolute path, sometimes between hunk rows rather than at the file start.
+  const patch = '@@ -1,2 +1,2 @@\n ctx\n--- /Users/example/workstep/x.ts\n- -- old\n+++ /Users/example/workstep/x.ts\n+ -- new\n'
+  const hunks = parseGitPatch(patch)
+  const text = hunks.flatMap(h => h.rows.flatMap(r => [r.before?.text, r.after?.text])).filter(Boolean).join('\n')
+  assert.doesNotMatch(text, /\/Users\//)
+  // A real deleted line whose content starts with "-- " keeps its diff marker
+  // and must survive; only bare (unprefixed) header lines are dropped.
+  assert.ok(hunks[0].rows.some(r => r.before?.text === ' -- old'))
+  assert.ok(hunks[0].rows.some(r => r.after?.text === ' -- new'))
+})
+
 test('full file view includes unchanged lines before, between, and after diff hunks', () => {
   const before = 'first\nold one\nmiddle one\nmiddle two\nold two\nlast\n'
   const after = 'first\nnew one\nmiddle one\nmiddle two\nnew two\nlast\n'

@@ -240,7 +240,9 @@ test('recorded diff tree switches snapshots without requesting current workspace
     assert.ok(document.querySelector('.git-diff-dialog.unified'))
     assert.match(document.querySelector('.git-diff-content')!.textContent!, /first snapshot/)
     await act(async () => (document.querySelector('[title="docs/b.md"]') as HTMLElement).click())
-    assert.equal(document.querySelector('.git-diff-dialog header strong')!.textContent, files[1])
+    // 与左侧文件树一致：标题显示相对路径，tooltip 保留完整路径。
+    assert.equal(document.querySelector('.git-diff-dialog header strong')!.textContent, 'docs/b.md')
+    assert.equal(document.querySelector('.git-diff-dialog header .copyable-path')!.getAttribute('title'), files[1])
     assert.match(document.querySelector('.git-diff-content')!.textContent!, /second snapshot/)
     assert.ok(document.querySelector('.git-error') === null)
     assert.equal(document.querySelector('[aria-selected="true"]')!.getAttribute('title'), 'docs/b.md')

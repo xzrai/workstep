@@ -150,7 +150,7 @@ test('relative and absolute edits of the same project file are merged without ch
   assert.equal(files[0].added, 4)
 })
 
-test('file labels use the message project instead of the active project and preview keeps the source path', async () => {
+test('file labels use the message project instead of the active project and the preview tooltip keeps the source path', async () => {
   const { window } = installDomEnvironment()
   Object.defineProperty(globalThis, 'history', { configurable: true, value: window.history })
   const previous = useProjectStore.getState()
@@ -167,7 +167,9 @@ test('file labels use the message project instead of the active project and prev
     assert.equal(button.textContent, 'apps/web/src/App.tsx')
     assert.equal(button.title, 'apps/web/src/App.tsx')
     await act(async () => button.click())
-    assert.equal(document.querySelector('.git-diff-dialog header strong')?.textContent, '/Users/me/workstep/apps/web/src/App.tsx')
+    // 标题显示仓库相对路径（截图/共享屏幕不带出主目录），tooltip 仍保留完整来源路径。
+    assert.equal(document.querySelector('.git-diff-dialog header strong')?.textContent, 'apps/web/src/App.tsx')
+    assert.equal(document.querySelector('.git-diff-dialog header .copyable-path')?.getAttribute('title'), '/Users/me/workstep/apps/web/src/App.tsx')
   } finally {
     await act(async () => root.unmount())
     useProjectStore.setState({ projects: previous.projects, activeProject: previous.activeProject })

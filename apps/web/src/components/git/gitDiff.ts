@@ -68,6 +68,16 @@ export function parseGitPatch(patch: string): DiffHunk[] {
   for (const line of patch.split('\n')) {
     const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(line)
     if (match) { flush(); old = +match[1]; next = +match[2]; hunk = { label: match[3].trim() || line, header: line, beforeStart: old, afterStart: next, rows: [] }; hunks.push(hunk); continue }
+    // A new file section begins here. Without this reset the next file's
+    // `---`/`+++` headers fall inside the previous hunk and render as content
+    // rows, which both corrupts the diff and exposes absolute paths.
+    if (line.startsWith('diff --git')) { flush(); hunk = undefined; continue }
+    // Engine-supplied recorded diffs may carry `---`/`+++` file headers with
+    // absolute paths embedded between hunk rows. The title bar already shows the
+    // path, so drop these header lines wherever they appear. Real content lines
+    // that happen to start with `--`/`++` are prefixed by a diff marker
+    // (`-`/`+`/space) and therefore never match this bare-header form.
+    if (/^(---|\+\+\+)\s/.test(line)) continue
     if (!hunk) continue
     if (line.startsWith('-')) removed.push({ number: old++, text: line.slice(1), changed: true })
     else if (line.startsWith('+')) added.push({ number: next++, text: line.slice(1), changed: true })

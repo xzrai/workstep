@@ -13,6 +13,7 @@ import { editReplacement, extractToolTarget, isMemorySearchCommand, replacementP
 import { classifyProjectFileLink, type ProjectFileLink } from '../utils/markdownFilePreview'
 import { parseGitPatch } from './git/gitDiff'
 import GitDiffHunks from './git/GitDiffHunks'
+import { useProjectStore } from '../stores/projectStore'
 
 /**
  * 展开时单段（输入/结果）显示上限。子代理一次读取/编辑的 raw_output 可达数十 MB，
@@ -104,6 +105,17 @@ function ToolCallDetail({ input, result, t, kind }: {
   )
 }
 
+/**
+ * 引擎 recorded diff 的 `---`/`+++` 头行带工具入参里的绝对路径（含开发者主目录），
+ * 且可能夹在 hunk 内容之间而非标准文件开头。标题栏已显示路径，这些头行对渲染冗余，
+ * 直接剥离，避免绝对路径渗入 diff 内容。仅删除独立的头行，不动以 --- 开头的正文。
+ */
+function stripDiffHeaderLines(patch: string): string {
+  return patch.split('\n')
+    .filter(line => !/^(---|\+\+\+)\s/.test(line))
+    .join('\n')
+}
+
 /** 工具补丁是该次编辑的快照，不能用当前工作区差异替代历史编辑。 */
 function recordedFileDiff(input: unknown, path: string, sourcePath?: string): GitDiff | undefined {
   if (typeof input === 'string') {
@@ -115,7 +127,7 @@ function recordedFileDiff(input: unknown, path: string, sourcePath?: string): Gi
   const change = changes.find(item => item && typeof item === 'object' &&
     [item.path, item.file_path, item.filePath].some(value => value === path || value === sourcePath))
   if (change && typeof change.diff === 'string' && /^@@ -\d+/m.test(change.diff)) {
-    return { path, old_path: path, base: null, target: null, patch: change.diff,
+    return { path, old_path: path, base: null, target: null, patch: stripDiffHeaderLines(change.diff),
       before: '', after: '', binary: false, truncated: false, submodule: false }
   }
   const replacement = editReplacement(input)
@@ -177,6 +189,9 @@ export default function ToolCallRow({
 }: ToolCallRowProps) {
   const { t } = useI18n()
   const worktreePath = useConversationWorktreePath(projectId)
+  // 项目根只用于把展示路径转成仓库相对路径；工具调用里的绝对路径保持不变。
+  const projectRoot = useProjectStore(state => state.projects.find(project => project.id === projectId)?.path
+    || (projectId && state.activeProject?.id === projectId ? state.activeProject?.path : undefined))
   const [previewFile, setPreviewFile] = useState<ProjectFileLink | null>(null)
   // 详情（输入/结果）仅在展开后挂载：折叠时完全不碰可能达数十 MB 的 raw_output，
   // 否则流式期间每次重渲染都会 stringify 巨串并塞进 DOM，主线程被占满、页面失去响应。
@@ -263,6 +278,7 @@ export default function ToolCallRow({
           id={projectId}
           files={[previewFile.path]}
           path={previewFile.path}
+          projectRoot={projectRoot}
           comparison={{}}
           recordedDiff={recordedDiff}
           onSelect={() => {}}
