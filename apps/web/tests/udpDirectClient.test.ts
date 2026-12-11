@@ -95,7 +95,7 @@ test('connectUdpMultiDirect authenticates over WorkStepUdpDirect and proxies pin
                 type: 'answer',
                 sdp: msg.sdp,
                 udp_direct_version: 1,
-                udp_direct: { host: '198.51.100.20', port: 56134 },
+                udp_direct: { host: '203.0.114.20', port: 56134 },
               }),
             })
           })
@@ -143,21 +143,21 @@ test('connectUdpMultiDirect authenticates over WorkStepUdpDirect and proxies pin
             native.onmessage?.({
               data: 'C' + JSON.stringify({
                 event: 'prepared',
-                host: '198.51.100.21',
+                host: '203.0.114.21',
                 port: 25884,
                 candidatePorts: [25884, 25910],
               }),
             })
           })
         } else if (cmd.cmd === 'connect') {
-          assert.equal(cmd.host, '198.51.100.20')
+          assert.equal(cmd.host, '203.0.114.20')
           assert.equal(cmd.port, 56134)
           queueMicrotask(() => {
             native.onmessage?.({
               data: 'C' + JSON.stringify({
                 event: 'open',
-                peer: '198.51.100.20:56134',
-                localEndpoint: '198.51.100.21:25884',
+                peer: '203.0.114.20:56134',
+                localEndpoint: '203.0.114.21:25884',
                 rttMs: 19,
               }),
             })

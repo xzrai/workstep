@@ -2263,6 +2263,18 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
     def set_review_prompt(self, project_id: str, prompt: str) -> str:
         return self._set_project_prompt(project_id, REVIEW_PROMPT_KEY, prompt)
 
+    def set_project_prompts(
+        self, project_id: str, prompt: str | None = None, review_prompt: str | None = None,
+    ) -> dict:
+        """Persist supplied project prompts atomically; returns the saved values."""
+        saved = {}
+        with ProjectSetting._meta.database.atomic():
+            if prompt is not None:
+                saved["prompt"] = self.set_system_prompt(project_id, prompt)
+            if review_prompt is not None:
+                saved["review_prompt"] = self.set_review_prompt(project_id, review_prompt)
+        return saved
+
     def _set_project_prompt(self, project_id: str, key: str, prompt: str) -> str:
         prompt = (prompt or "").strip()
         now = utc_now()

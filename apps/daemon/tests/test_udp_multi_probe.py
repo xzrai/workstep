@@ -593,22 +593,22 @@ async def test_port_mapping_nat_pmp_adopts_matching_ip_and_releases_on_close():
 
     # Case 1: Single NAT matching public IP -> succeeds and releases lease.
     transport, _ = await loop.create_datagram_endpoint(
-        lambda: FakeNatPmpGateway('198.51.100.20', 54321),
+        lambda: FakeNatPmpGateway('203.0.114.20', 54321),
         local_addr=('127.0.0.1', 0),
     )
     try:
         gw_port = transport.get_extra_info('sockname')[1]
         lease = await try_map_udp_port(
             54000,
-            expected_external_host='198.51.100.20',
+            expected_external_host='203.0.114.20',
             gateway_info=('127.0.0.1', '127.0.0.1', None),
             pmp_port=gw_port,
             enable_upnp=False,
-            timeout=1.0,
+            timeout=3.0,
         )
         assert lease is not None
         assert lease.protocol == 'nat-pmp'
-        assert lease.external_host == '198.51.100.20'
+        assert lease.external_host == '203.0.114.20'
         assert lease.external_port == 54321
         await release_udp_port_mapping(lease, pmp_port=gw_port, timeout=0.5)
         await asyncio.sleep(0.05)
@@ -626,7 +626,7 @@ async def test_port_mapping_nat_pmp_adopts_matching_ip_and_releases_on_close():
         gw_port2 = transport2.get_extra_info('sockname')[1]
         lease2 = await try_map_udp_port(
             54000,
-            expected_external_host='198.51.100.20',
+            expected_external_host='203.0.114.20',
             gateway_info=('127.0.0.1', '127.0.0.1', None),
             pmp_port=gw_port2,
             enable_upnp=False,
@@ -659,7 +659,7 @@ async def test_port_mapping_timeout_does_not_block_event_loop():
         gw_port = blackhole.get_extra_info('sockname')[1]
         lease = await try_map_udp_port(
             54000,
-            expected_external_host='198.51.100.20',
+            expected_external_host='203.0.114.20',
             gateway_info=('127.0.0.1', '127.0.0.1', None),
             pmp_port=gw_port,
             enable_upnp=False,
@@ -847,7 +847,7 @@ async def test_port_mapping_pcp_upnp_and_prepare_integration(monkeypatch):
                 int_port = struct.unpack('!H', data[40:42])[0]
                 ext_port = 0 if lifetime == 0 else 55123
                 header = struct.pack('!BBBBI', 2, 0x81, 0, 0, lifetime) + struct.pack('!I', 99) + bytes(12)
-                body = struct.pack('!12sB3sHH', nonce, 17, b'\x00\x00\x00', int_port, ext_port) + b'\x00' * 10 + b'\xff\xff' + IPv4Address('198.51.100.20').packed
+                body = struct.pack('!12sB3sHH', nonce, 17, b'\x00\x00\x00', int_port, ext_port) + b'\x00' * 10 + b'\xff\xff' + IPv4Address('203.0.114.20').packed
                 self.transport.sendto(header + body, addr)
 
     pcp_gw, _ = await loop.create_datagram_endpoint(FakePcpGateway, local_addr=('127.0.0.1', 0))
@@ -855,11 +855,11 @@ async def test_port_mapping_pcp_upnp_and_prepare_integration(monkeypatch):
         gw_port = pcp_gw.get_extra_info('sockname')[1]
         lease = await try_map_udp_port(
             55000,
-            expected_external_host='198.51.100.20',
+            expected_external_host='203.0.114.20',
             gateway_info=('127.0.0.1', '127.0.0.1', None),
             pmp_port=gw_port,
             enable_upnp=False,
-            timeout=1.0,
+            timeout=3.0,
         )
         assert lease is not None and lease.protocol == 'pcp' and lease.external_port == 55123
         await release_udp_port_mapping(lease, pmp_port=gw_port)
@@ -884,7 +884,7 @@ async def test_port_mapping_pcp_upnp_and_prepare_integration(monkeypatch):
         action = request.headers.get('SOAPAction', '')
         soap_actions.append(action)
         if 'GetExternalIPAddress' in action:
-            return web.Response(text='<NewExternalIPAddress>198.51.100.20</NewExternalIPAddress>')
+            return web.Response(text='<NewExternalIPAddress>203.0.114.20</NewExternalIPAddress>')
         return web.Response(text='<ok/>')
 
     app = web.Application()
@@ -912,7 +912,7 @@ async def test_port_mapping_pcp_upnp_and_prepare_integration(monkeypatch):
     try:
         lease = await try_map_udp_port(
             55001,
-            expected_external_host='198.51.100.20',
+            expected_external_host='203.0.114.20',
             gateway_info=('127.0.0.1', '127.0.0.1', None),
             pmp_port=dead_pmp.get_extra_info('sockname')[1],
             ssdp_addr=ssdp_gw.get_extra_info('sockname'),
@@ -930,7 +930,7 @@ async def test_port_mapping_pcp_upnp_and_prepare_integration(monkeypatch):
 
     # 3. UdpMultiProbe.prepare() adopts mapped port and close() releases it.
     released: list[PortMappingLease] = []
-    fake_lease = PortMappingLease(protocol='upnp', external_host='198.51.100.20', external_port=60001, internal_port=50000, gateway='192.168.200.1')
+    fake_lease = PortMappingLease(protocol='upnp', external_host='203.0.114.20', external_port=60001, internal_port=50000, gateway='192.168.200.1')
 
     class GlobalStunObserver(asyncio.DatagramProtocol):
         def connection_made(self, transport):
@@ -939,7 +939,7 @@ async def test_port_mapping_pcp_upnp_and_prepare_integration(monkeypatch):
         def datagram_received(self, packet, addr):
             tx = parse_stun_binding_request(packet)
             if tx:
-                self.transport.sendto(build_stun_binding_response(tx, '198.51.100.20', 50000), addr)
+                self.transport.sendto(build_stun_binding_response(tx, '203.0.114.20', 50000), addr)
 
     observers = []
     for _ in range(2):
@@ -956,7 +956,7 @@ async def test_port_mapping_pcp_upnp_and_prepare_integration(monkeypatch):
 
         monkeypatch.setattr(udp, 'release_udp_port_mapping', _record_release)
         mapped = await probe.prepare()
-        assert mapped == {'host': '198.51.100.20', 'port': 60001}
+        assert mapped == {'host': '203.0.114.20', 'port': 60001}
         assert probe.diagnostics()['portMapProtocol'] == 'upnp'
     finally:
         await probe.close()

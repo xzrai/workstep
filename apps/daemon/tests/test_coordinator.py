@@ -1308,6 +1308,9 @@ async def test_archive_experience_retries_codex_before_rollout_exists(api_contex
 
     class UnmaterializedThreadEngine(CoordinatorFakeEngine):
         ENGINE_ID = "codex_sdk"
+        # Mirror the real Codex SDK adapter: a thread announced before its
+        # rollout exists must restart fresh instead of resuming.
+        RETRY_FRESH_SESSION_ON_ERROR = True
         calls = []
         reply = {"reply": "- 重复漏做校验，提交前必须运行相关测试。"}
 

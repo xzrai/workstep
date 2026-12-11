@@ -97,12 +97,13 @@ async def test_tau_settings_replace_a_disabled_legacy_provider_and_save_model(mo
 
     if change_after_test:
         values["read_timeout"] = "180"
+    save_model = "other-model" if change_after_test else "local-model"
     response = await api.set_engine_config("tau", api.EngineConfigSaveRequest(
-        values=values, model="local-model",
+        values=values, model=save_model,
     ))
     assert response["saved"]
     assert response["values"]["provider_id"] == "local-ai"
-    assert config_store.get_engine_default_model("tau") == "local-model"
+    assert config_store.get_engine_default_model("tau") == save_model
     config_store.invalidate()
     assert TauEngine().resolve_provider_id() == "local-ai"
     assert config_store.is_engine_verified("tau") is not change_after_test

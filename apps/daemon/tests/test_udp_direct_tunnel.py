@@ -367,7 +367,7 @@ def test_peer_filters_fake_ip_tun_addresses():
     c_v6 = SimpleNamespace(host='2001:db8:4:27a0::1')
     c_v4 = SimpleNamespace(host='192.168.100.155')
     c_ts = SimpleNamespace(host='100.64.10.2')
-    c_ppp = SimpleNamespace(host='198.51.100.20')
+    c_ppp = SimpleNamespace(host='203.0.114.20')
     c_tun4 = SimpleNamespace(host='198.18.0.1')
     c_tun6 = SimpleNamespace(host='fdfe:dcba:9876::1')
     ice = SimpleNamespace(
@@ -391,7 +391,7 @@ def test_peer_filters_fake_ip_tun_addresses():
                 '2001:db8:4:27a0::1': 'en7',
                 '192.168.100.155': 'en7',
                 '100.64.10.2': 'utun5',
-                '198.51.100.20': 'ppp0',
+                '203.0.114.20': 'ppp0',
                 '198.18.0.1': 'utun4',
                 'fdfe:dcba:9876::1': 'utun4',
             },
@@ -404,7 +404,7 @@ def test_peer_filters_fake_ip_tun_addresses():
     assert t_tun4.closed is True and t_tun6.closed is True
     assert t_v6.closed is False and t_v4.closed is False and t_ts.closed is False and t_ppp.closed is False
     assert [c.host for c in ice._local_candidates] == [
-        '2001:db8:4:27a0::1', '192.168.100.155', '100.64.10.2', '198.51.100.20',
+        '2001:db8:4:27a0::1', '192.168.100.155', '100.64.10.2', '203.0.114.20',
     ]
     assert bound_ipv4 == 26
     assert sock_v6.opts == [(_sock.IPPROTO_IPV6, _DARWIN_IPV6_BOUND_IF, 26)]
@@ -432,7 +432,7 @@ async def test_client_service_dispatches_and_cleans_up_udp_direct_session(monkey
             created.append(self)
 
         async def prepare(self):
-            return {'host': '198.51.100.20', 'port': 56134}
+            return {'host': '203.0.114.20', 'port': 56134}
 
         def start_punch(self, host, ports):
             self.punched = (host, ports)
@@ -449,18 +449,18 @@ async def test_client_service_dispatches_and_cleans_up_udp_direct_session(monkey
             'type': 'offer',
             'session_id': 's-direct',
             'p2p_ticket': 'ticket-1',
-            'udp_direct': {'version': 1, 'host': '198.51.100.21', 'port': 25884, 'candidatePorts': [25884, 25900]},
+            'udp_direct': {'version': 1, 'host': '203.0.114.21', 'port': 25884, 'candidatePorts': [25884, 25900]},
         },
         'dev-1',
         [],
     )
     assert len(created) == 1
-    assert created[0].punched == ('198.51.100.21', [25884, 25900])
+    assert created[0].punched == ('203.0.114.21', [25884, 25900])
     assert 's-direct' in service._sessions
     answer = json.loads(ws.send.await_args.args[0])
     assert answer['type'] == 'answer'
     assert answer['udp_direct_version'] == 1
-    assert answer['udp_direct'] == {'host': '198.51.100.20', 'port': 56134}
+    assert answer['udp_direct'] == {'host': '203.0.114.20', 'port': 56134}
 
     # bye cleanly closes and removes the session.
     await service._handle_signal_message(ws, {'type': 'bye', 'session_id': 's-direct'}, 'dev-1', [])

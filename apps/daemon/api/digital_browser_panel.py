@@ -6,9 +6,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from services import digital_person_browser
-from services.digital_browser_panel import browser_panel
+from services.digital_browser_panel import browser_panel, chat_session_exists
 from services.local_cli import local_cli_authenticated
-from models.chat_session import ChatSession
 
 router = APIRouter(prefix='/browser/panel')
 
@@ -49,9 +48,7 @@ async def _session_scope(project_id, session_id):
     from services.digital_person_runtime import read_state
 
     def resolve(project):
-        if not ChatSession.select().where(
-            ChatSession.id == session_id, ChatSession.project_id == project_id,
-        ).exists():
+        if not chat_session_exists(project_id, session_id):
             raise HTTPException(404, 'Chat session not found')
         if is_default_workspace(project) and read_state(project_id).get('main_session_id') == session_id:
             return None

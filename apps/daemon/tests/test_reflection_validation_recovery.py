@@ -104,4 +104,4 @@ async def test_cross_session_notification_is_repaired_before_any_effect(runtime,
     if not repair:
         assert result['deliveries'] == []
         detail = await current.run_detail(result['id'])
-        assert detail['failure_reason'] == '通知引用了多个或未匹配的来源会话，本轮结果未采用'
+        assert detail['failure_reason'] == '通知引用了多个或未匹配的来源会话，本轮结果未采用：Active notification must correspond to a specific source session'

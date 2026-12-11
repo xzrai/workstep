@@ -278,24 +278,15 @@ async def get_system_prompt(project_id: str = Query(..., alias="project_id")):
 @router.put("/system-prompt")
 async def set_system_prompt(req: SystemPromptRequest):
     """Update supplied project prompts; an empty string clears that prompt."""
-    from models.chat_session import ProjectSetting
-
     _enforce_project_scope(req.project_id)
     if req.prompt is None and req.review_prompt is None:
         raise HTTPException(status_code=422, detail="At least one prompt is required")
 
-    def save():
-        module = _module()
-        saved = {}
-        with ProjectSetting._meta.database.atomic():
-            if req.prompt is not None:
-                saved["prompt"] = module.set_system_prompt(req.project_id, req.prompt)
-            if req.review_prompt is not None:
-                saved["review_prompt"] = module.set_review_prompt(req.project_id, req.review_prompt)
-        return saved
-
     try:
-        return await _run_db(req.project_id, save)
+        return await _run_db(
+            req.project_id,
+            lambda: _module().set_project_prompts(req.project_id, req.prompt, req.review_prompt),
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

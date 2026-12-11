@@ -87,6 +87,11 @@ ALLOWED_PUBLIC_IPS = {
     "93.184.216.34",  # example.com
     "1.2.3.4",  # synthetic sequence
     "5.6.7.8",  # synthetic sequence
+    # Synthetic public fixtures: UDP/WebRTC code under test requires
+    # is_global addresses, so documentation ranges cannot be used there.
+    "203.0.114.20",
+    "203.0.114.21",
+    "203.0.114.22",
     "2001:4860::1",  # synthetic Google-DNS-style fixture
     "240e:1234::1",  # synthetic fixture
     "240e:3bc:50:9999::1",  # synthetic fixture

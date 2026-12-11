@@ -29,6 +29,15 @@ CHECK_INTERVAL = 5
 logger = logging.getLogger(__name__)
 
 
+def chat_session_exists(project_id: str, session_id: str) -> bool:
+    """Whether a chat session row exists for the project (DB work unit)."""
+    from models.chat_session import ChatSession
+
+    return ChatSession.select().where(
+        ChatSession.id == session_id, ChatSession.project_id == project_id,
+    ).exists()
+
+
 def _process_usage(process, previously_seen):
     # Keep identities of live descendants even if their parent was killed and
     # the OS has reparented them before the next cleanup.
