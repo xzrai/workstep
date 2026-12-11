@@ -6,11 +6,13 @@ import { useI18n } from '../i18n'
 type Edge = 'n' | 'e' | 's' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 type Bounds = { x: number; y: number; width: number; height: number }
 const EDGES: Edge[] = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw']
+// Every resizable surface shares this component, so the handle names stay neutral
+// instead of naming one specific panel.
 const LABELS = {
-  n: 'taskDetail.resize.n', e: 'taskDetail.resize.e',
-  s: 'taskDetail.resize.s', w: 'taskDetail.resize.w',
-  ne: 'taskDetail.resize.ne', nw: 'taskDetail.resize.nw',
-  se: 'taskDetail.resize.se', sw: 'taskDetail.resize.sw',
+  n: 'common.resize.n', e: 'common.resize.e',
+  s: 'common.resize.s', w: 'common.resize.w',
+  ne: 'common.resize.ne', nw: 'common.resize.nw',
+  se: 'common.resize.se', sw: 'common.resize.sw',
 } as const
 const DRAG_TARGET = '[data-dialog-drag-handle], .modal-header, .dialog-header, .file-preview-dialog-header, .schedule-header, header'
 const INTERACTIVE_TARGET = 'button, input, textarea, select, a, [role="button"], [contenteditable="true"], [data-dialog-selectable-text]'
