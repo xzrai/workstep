@@ -1413,7 +1413,10 @@ async def test_new_coordinator_message_preempts_member_work_and_replans_immediat
     if queued_call in calls:
         assert calls.index(("host", "Use a new worktree")) < calls.index(queued_call)
     else:
-        assert next(round_ for round_ in state["rounds"] if round_["id"] == waiting["round_id"])["status"] == "queued"
+        # The waiting round may already have started executing (status
+        # running) before its member call is recorded; both states prove
+        # it did not preempt the steered round.
+        assert next(round_ for round_ in state["rounds"] if round_["id"] == waiting["round_id"])["status"] in {"queued", "running"}
 
 
 @pytest.mark.anyio
