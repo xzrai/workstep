@@ -35,6 +35,6 @@ test('execution engine settings show the saved model and only refresh from the r
   assert.match(engineSettingsSource, /engine\.default_model/)
   assert.doesNotMatch(modelSelect, /loadEngineModels/)
   assert.match(engineSettingsSource, /onClick=\{\(\) => void loadEngineModels\(engine\.id, true\)\}/)
-  assert.match(engineSettingsSource, /if \(!isExpanded\) void loadEngineModels\(engineId, false\)/)
+  assert.match(engineSettingsSource, /const openConfigDialog = \(engineId: string\) => \{\s*if \(!modelsLoading\[engineId\]\) void loadEngineModels\(engineId, false\)/)
   assert.match(promptEnhanceSource, /providerApi\.models\(providerId, true, protocol\)/)
 })
