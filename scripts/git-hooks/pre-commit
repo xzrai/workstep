@@ -1,0 +1,29 @@
+#!/bin/sh
+# Block commits that introduce home paths, real domains or public addresses.
+#
+# Install once per clone:  scripts/install-git-hooks.sh
+# Bypass in an emergency:  git commit --no-verify
+#
+# Only staged content is scanned, so a problem that predates the commit does
+# not block unrelated work. Run `scripts/check_privacy_patterns.py --all` to
+# audit the whole repository.
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+python=${PYTHON:-python3}
+
+if ! command -v "$python" >/dev/null 2>&1; then
+    for candidate in python3 python; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            python=$candidate
+            break
+        fi
+    done
+fi
+
+if ! command -v "$python" >/dev/null 2>&1; then
+    echo "pre-commit: no Python interpreter found; skipping privacy scan" >&2
+    exit 0
+fi
+
+exec "$python" "$repo_root/scripts/check_privacy_patterns.py"

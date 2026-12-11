@@ -1,9 +1,10 @@
 name: CI
 
 on:
+  # No branch filter: covers pull requests targeting any branch, including dev.
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
