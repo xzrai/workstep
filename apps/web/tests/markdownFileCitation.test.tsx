@@ -60,8 +60,8 @@ test('renders Codex file citations as named preview links in both message modes 
     for (const shared of [false, true]) {
       const html = render(`已生成。\n${marker}`, plainText, shared)
       assert.match(html, /data-file-preview="true"/)
-      assert.match(html, />交接 \[确认\] \(最终\)#1\.docx</)
-      assert.match(html, /href="\/Users\/demo\/%E4%BA%A4%E6%8E%A5%20%5B%E7%A1%AE%E8%AE%A4%5D%20%28%E6%9C%80%E7%BB%88%29%231.docx"/)
+      assert.match(html, />handover \[draft\] \(final\)#1\.docx</)
+      assert.match(html, /href="\/Users\/demo\/handover%20%5Bdraft%5D%20%28final%29%231.docx"/)
       assert.doesNotMatch(html, /codex-file-citation|purpose=/)
     }
   }
