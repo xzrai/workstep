@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
 import { I18nProvider } from '../src/i18n'
 import FirstUseDialog from '../src/components/FirstUseDialog'
 import { useUserSettingsStore } from '../src/stores/userSettingsStore'
 import { useGatewayConnectionStore } from '../src/stores/gatewayConnectionStore'
+import { useOnboardingStore } from '../src/stores/onboardingStore'
+import { DEFAULT_ONBOARDING_STATE } from '../src/utils/onboarding'
 
 test('reconnect and returning to the page recover developer mode after failed reads', async () => {
   const { window } = installDomEnvironment()
@@ -92,6 +95,76 @@ test('gateway restart waits for reconnect and falls back locally when login fail
     await act(async () => useGatewayConnectionStore.getState().refresh())
     assert.equal(logins, 1)
   } finally { await act(async () => root.unmount()); globalThis.fetch=original; container.remove(); await window.happyDOM.close() }
+})
+
+// 按控件规格选择，不依赖当前语言的固定文案
+function firstRunSetup(container: HTMLElement, variant: 'btn-primary' | 'btn-ghost') {
+  const button = container.querySelector<HTMLButtonElement>(`.modal-footer .${variant}`)
+  assert.ok(Boolean(button), variant)
+  return button!
+}
+
+async function fillFirstRunName(window: Window, container: HTMLElement, name: string) {
+  const input = container.querySelector<HTMLInputElement>('#first-use-name')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, name)
+    input.dispatchEvent(new window.Event('input', { bubbles:true }))
+  })
+}
+
+test('first run collects the name before offering the guided quick start', async () => {
+  const { window } = installDomEnvironment()
+  Object.defineProperty(window, 'workstepDesktop', { configurable:true, value:{ notify() {} } })
+  useUserSettingsStore.setState({ loaded:true, loading:false, userName:'', identitySource:'local', error:'' })
+  useOnboardingStore.setState({ ...DEFAULT_ONBOARDING_STATE })
+  const original = globalThis.fetch
+  globalThis.fetch = async (_input, init) => init?.method === 'PUT'
+    ? Response.json({ user_name:'示例用户', identity_source:'local', open_mode:false })
+    : Response.json({ engines:[], providers:[] })
+  const container = document.body.appendChild(document.createElement('div')); const root = createRoot(container)
+  try {
+    await act(async () => root.render(
+      <MemoryRouter><I18nProvider><FirstUseDialog /></I18nProvider></MemoryRouter>,
+    ))
+    // 首次进入先问名称，不能直接跳进向导而把名称写死成本机默认值
+    assert.ok(Boolean(container.querySelector('#first-use-name')))
+    await fillFirstRunName(window, container, '示例用户')
+    await act(async () => firstRunSetup(container, 'btn-primary').click())
+    assert.equal(useUserSettingsStore.getState().userName, '示例用户')
+    // 选择「开始快速设置」才激活引导清单，清单在向导关闭后仍能看到剩余步骤
+    assert.equal(useOnboardingStore.getState().status, 'active')
+    await act(async () => {})
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = original; container.remove(); await window.happyDOM.close()
+  }
+})
+
+test('skipping first-run setup keeps the guided checklist dismissed', async () => {
+  const { window } = installDomEnvironment()
+  Object.defineProperty(window, 'workstepDesktop', { configurable:true, value:{ notify() {} } })
+  useUserSettingsStore.setState({ loaded:true, loading:false, userName:'', identitySource:'local', error:'' })
+  useOnboardingStore.setState({ ...DEFAULT_ONBOARDING_STATE })
+  const original = globalThis.fetch
+  let saves = 0
+  globalThis.fetch = async (_input, init) => {
+    if (init?.method === 'PUT') { saves++; return Response.json({ user_name:'示例用户', identity_source:'local', open_mode:false }) }
+    return Response.json({ engines:[], providers:[] })
+  }
+  const container = document.body.appendChild(document.createElement('div')); const root = createRoot(container)
+  try {
+    await act(async () => root.render(
+      <MemoryRouter><I18nProvider><FirstUseDialog /></I18nProvider></MemoryRouter>,
+    ))
+    await fillFirstRunName(window, container, '示例用户')
+    await act(async () => firstRunSetup(container, 'btn-ghost').click())
+    assert.equal(saves, 1)
+    assert.equal(useOnboardingStore.getState().status, 'dismissed')
+    assert.equal(Boolean(container.querySelector('#first-use-name')), false)
+  } finally {
+    await act(async () => root.unmount())
+    globalThis.fetch = original; container.remove(); await window.happyDOM.close()
+  }
 })
 
 test('identity-only entry saves a name and enters the workspace', async () => {

@@ -1344,7 +1344,7 @@ export default function Layout({ onSelectProject, children }: Props) {
         <SettingsPage
           onStartTour={() => setTourOpen(true)}
           onStartQuickStart={() => {
-            setShowSettings(false)
+            // 设置保持打开，向导关闭后回到原处；只有走完向导跳转任务页才收起
             setSettingsFocus(undefined)
             setQuickStartOpen(true)
           }}
@@ -1363,7 +1363,10 @@ export default function Layout({ onSelectProject, children }: Props) {
         />
       )}
 
-      {!bound && quickStartOpen && <Suspense><QuickStart onClose={() => setQuickStartOpen(false)} /></Suspense>}
+      {!bound && quickStartOpen && <Suspense><QuickStart
+        onClose={() => setQuickStartOpen(false)}
+        onFinish={() => setShowSettings(false)}
+      /></Suspense>}
       {tourOpen && <WorkspaceSpotlight paused={showInitModal || !!addWfProjectId} onExit={() => setTourOpen(false)} />}
       <RuntimeDiagnosticsControl />
       <DigitalPersonDesktopBridge />

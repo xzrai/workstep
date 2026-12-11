@@ -17,6 +17,7 @@ import {
 } from '../api/client'
 import { DEFAULT_EXECUTION_ENGINE, engineLabel, publishEngineMetadata } from '../engineMeta'
 import { useI18n, localizeErrorDisplay } from '../i18n'
+import { useOnboardingStore } from '../stores/onboardingStore'
 import { useProjectStore } from '../stores/projectStore'
 import { useUserSettingsStore } from '../stores/userSettingsStore'
 import { buildStarterWorkflow } from '../utils/onboarding'
@@ -73,10 +74,12 @@ function FlowPreview() {
 
 interface QuickStartProps {
   onBegin?: () => void
+  /** 向导走完并跳转到任务页时触发，供调用方收尾自己的界面 */
+  onFinish?: () => void
   onClose: () => void
 }
 
-export default function QuickStart({ onBegin, onClose }: QuickStartProps) {
+export default function QuickStart({ onBegin, onClose, onFinish }: QuickStartProps) {
   const [shadow, setShadow] = useState<ShadowRoot | null>(null)
   const host = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -88,7 +91,7 @@ export default function QuickStart({ onBegin, onClose }: QuickStartProps) {
         createPortal(
           <>
             <style>{css}</style>
-            <Wizard onBegin={onBegin} onClose={onClose} />
+            <Wizard onBegin={onBegin} onClose={onClose} onFinish={onFinish} />
           </>,
           shadow
         )}
@@ -96,7 +99,7 @@ export default function QuickStart({ onBegin, onClose }: QuickStartProps) {
   )
 }
 
-function Wizard({ onBegin, onClose }: QuickStartProps) {
+function Wizard({ onBegin, onClose, onFinish }: QuickStartProps) {
   const { t, fallbackLocale } = useI18n()
   const names = [
     t('quickStart.chooseEngine'),
@@ -208,9 +211,19 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
         if (!builtin) throw new Error(t('quickStart.catalogUnavailable'))
         await loadProviders(builtin)
         setEngine(builtin)
+      } else {
+        await preselectCurrentEngine(available)
       }
       setStep(0)
     })
+  }
+  // 重新打开向导时沿用当前已验证的执行引擎，不再要求重选一次
+  async function preselectCurrentEngine(available: EngineInfo[]) {
+    const config = await engineApi.executionConfig().catch(() => null)
+    const current = config?.engine
+      ? available.find((item) => item.id === config.engine && item.verified)
+      : undefined
+    if (current) preselect(current)
   }
   useLayoutEffect(() => {
     shell.current?.showModal()
@@ -226,7 +239,7 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
     setError('')
     setStep(next)
   }
-  function selectEngine(item: EngineInfo) {
+  function preselect(item: EngineInfo) {
     setEngine(item)
     setTested(false)
     const field = item.config?.fields.find((field) => field.key === 'provider_id')
@@ -236,6 +249,11 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
       ? providers.find(option => option.value === saved)?.value || providers[0]?.value || ''
       : ''
     setValues(field ? { provider_id: initialProvider } : {})
+  }
+  function selectEngine(item: EngineInfo) {
+    preselect(item)
+    const field = item.config?.fields.find((field) => field.key === 'provider_id')
+    const providers = field?.options?.filter(option => option.value) || []
     if (field?.required && !providers.length) {
       void run(async () => {
         await loadProviders(item)
@@ -281,6 +299,9 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
         void ensureNativeEngineModels(engine.id, nativeProvider)
       }
       setTested(true)
+      const onboarding = useOnboardingStore.getState()
+      if (effectiveProvider) onboarding.recordProvider(effectiveProvider)
+      onboarding.recordEngine(engine.id)
       go(2)
     })
   }
@@ -312,6 +333,7 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
       const selected = await store().initProject(directory.path)
       setProject(selected)
       store().setActiveProject(selected)
+      useOnboardingStore.getState().recordProject(selected.id)
       chooser.current?.close()
     })
   }
@@ -325,6 +347,7 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
         buildStarterWorkflow(engine.id, local ? engine.default_model : model, t)
       )
       setFlow(result.id)
+      useOnboardingStore.getState().recordWorkflow(result.id)
     })
   }
   function createTask() {
@@ -342,6 +365,7 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
         false
       )
       setTask(result.id)
+      useOnboardingStore.getState().recordTask(result.id)
     })
   }
   function finish() {
@@ -353,6 +377,7 @@ function Wizard({ onBegin, onClose }: QuickStartProps) {
         '/tasks?' + new URLSearchParams({ project: project.name, ...(flow ? { workflow: flow } : {}) }),
         { replace: true }
       )
+      onFinish?.()
       onClose()
     })
   }
