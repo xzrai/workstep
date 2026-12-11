@@ -436,7 +436,10 @@ jobs:
           if-no-files-found: error
 
   publish-draft:
-    if: ${{ !inputs.image_only }}
+    # Run even when a platform job was cancelled (e.g. macOS arm64 runner
+    # capacity) so the asset check below can name exactly what is missing
+    # instead of this job being silently skipped by `needs`.
+    if: ${{ !cancelled() && !inputs.image_only }}
     needs: [macos, windows, linux, android, application-bundles]
     runs-on: ubuntu-24.04
     permissions:
@@ -447,6 +450,33 @@ jobs:
         with: { ref: "${{ inputs.tag || github.ref }}" }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: desktop-*, merge-multiple: true, path: release }
+      - name: Verify expected release assets
+        working-directory: release
+        run: |
+          required=(
+            WorkStep-macos-arm64.dmg
+            WorkStep-macos-x64.dmg
+            WorkStep-windows-x64.exe
+            WorkStep-linux-x64.AppImage
+            WorkStep-android-unsigned.apk
+          )
+          missing=()
+          for asset in "${required[@]}"; do
+            [ -f "$asset" ] || missing+=("$asset")
+          done
+          {
+            echo "### Release assets present"
+            ls -1 WorkStep-* 2>/dev/null || echo "(none)"
+            if [ "${#missing[@]}" -gt 0 ]; then
+              echo ""
+              echo "### Missing assets"
+              printf -- '- %s\n' "${missing[@]}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing release assets: ${missing[*]}. Re-run the failed platform job(s) for this run, then re-run this job; the draft refresh below uploads with --clobber." >&2
+            exit 1
+          fi
       - name: Create checksums
         working-directory: release
         run: |
