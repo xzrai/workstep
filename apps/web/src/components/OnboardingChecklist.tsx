@@ -49,9 +49,13 @@ export default function OnboardingChecklist({
     workflow: onCreateWorkflow,
     task: onCreateTask,
   }
+  // 项目、流程、任务的完成由真实结果记录（recordProject / recordWorkflow / recordTask），
+  // 点击入口时就算完成会让用户取消弹框也显示「已完成」。供应商与执行引擎只打开设置页，
+  // 没有别处记录，仍按点击推进。
+  const recordedByResult: OnboardingStep[] = ['project', 'workflow', 'task']
   const runAction = (step: OnboardingStep, action: () => void) => {
     action()
-    state.completeStep(step)
+    if (!recordedByResult.includes(step)) state.completeStep(step)
   }
 
   if (state.status === 'dismissed' || state.status === 'completed') return null

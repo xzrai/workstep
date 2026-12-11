@@ -463,11 +463,8 @@ export default function Layout({ onSelectProject, children }: Props) {
   const handleProjectConnected = (project: Project) => {
     setActiveProject(project)
     const onboarding = useOnboardingStore.getState()
-    if (
-      project.type !== 'remote'
-      && onboarding.status === 'active'
-      && onboarding.completedSteps.includes('project')
-    ) {
+    // 清单激活且还没记录过项目时，接入的项目就是引导里的第一个项目
+    if (project.type !== 'remote' && onboarding.status === 'active' && !onboarding.projectId) {
       onboarding.recordProject(project.id)
     }
     onSelectProject(project)
