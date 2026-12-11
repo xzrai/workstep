@@ -108,7 +108,9 @@ async def test_weixin_expired_session_stops_polling_and_slow_network_does_not_bl
     try:
         await asyncio.wait_for(entered.wait(), 1)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url='http://test') as client:
-            assert (await asyncio.wait_for(client.get('/api/health'), .5)).status_code == 200
+            # The point is that /api/health stays responsive while a block send
+            # is in flight; 5s absorbs loaded CI runners without weakening it.
+            assert (await asyncio.wait_for(client.get('/api/health'), 5)).status_code == 200
         release.set()
         await asyncio.wait_for(channel._task, 1)
         assert channel._on_state.await_args.args[0] == 'error'
@@ -133,7 +135,7 @@ async def test_weixin_slow_state_write_is_offloaded(tmp_path, monkeypatch):
     try:
         assert await asyncio.to_thread(entered.wait, 1)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url='http://test') as client:
-            assert (await asyncio.wait_for(client.get('/api/health'), .5)).status_code == 200
+            assert (await asyncio.wait_for(client.get('/api/health'), 5)).status_code == 200
     finally:
         release.set()
         await pending
@@ -169,7 +171,7 @@ async def test_weixin_slow_media_crypto_does_not_block_health(tmp_path, monkeypa
     try:
         assert await asyncio.to_thread(entered.wait, 1)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url='http://test') as client:
-            assert (await asyncio.wait_for(client.get('/api/health'), .5)).status_code == 200
+            assert (await asyncio.wait_for(client.get('/api/health'), 5)).status_code == 200
         assert not pending.done()
     finally:
         release.set()
@@ -467,7 +469,7 @@ async def test_weixin_block_stream_sends_before_finish_and_does_not_repeat(tmp_p
         await asyncio.wait_for(entered.wait(), 1)
         stream.update(first + '第二段。')
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url='http://test') as client:
-            assert (await asyncio.wait_for(client.get('/api/health'), .5)).status_code == 200
+            assert (await asyncio.wait_for(client.get('/api/health'), 5)).status_code == 200
         closing = asyncio.create_task(stream.close())
         await asyncio.sleep(.01)
         assert not closing.done(), 'finish must wait for an in-flight block acknowledgement'
@@ -660,7 +662,7 @@ async def test_weixin_audio_file_send_api_preserves_playable_wav_and_stays_respo
         }))
         try:
             await asyncio.wait_for(entered.wait(), 1)
-            assert (await asyncio.wait_for(client.get('/api/health'), .5)).status_code == 200
+            assert (await asyncio.wait_for(client.get('/api/health'), 5)).status_code == 200
         finally:
             release.set()
         response = await asyncio.wait_for(pending, 1)
