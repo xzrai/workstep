@@ -36,7 +36,7 @@ test('session writes include the bound project in URL and body', async () => {
     await chatSessionApi.updatePermissionMode('session-1', 'project one', 'default')
     await chatSessionApi.sendLiveMessage('session-1', 'project one', 'continue')
     await chatSessionApi.saveQuickButtons('project one', [])
-    await chatSessionApi.saveSystemPrompt('project one', 'Work here')
+    await chatSessionApi.saveProjectPrompts('project one', { prompt: 'Work here' })
     await chatSessionApi.enhancePrompt('project one', 'draft')
     await chatSessionApi.fork('session-1', {
       project_id: 'project one', title: 'Fork', engine: 'pydantic_ai', context_mode: 'none',
