@@ -128,7 +128,7 @@ test('project filesystem images use scoped file delivery locally and through the
     for (const gateway of [false, true]) {
       window.happyDOM.setURL(gateway ? 'https://gateway.test/workspace/device/chat' : 'http://localhost/chat')
       for (const plainText of [false, true]) {
-        for (const path of ['/data/projects/三国塔防小程序/research/game-screenshots/Thronefall/1.png', '/Users/demo/project/screen.png', 'research/Peglin/1.jpg']) {
+        for (const path of ['/data/projects/示例塔防小程序/research/game-screenshots/ExampleGame/1.png', '/Users/demo/project/screen.png', 'research/ExampleGame/1.jpg']) {
           await act(async () => root.render(<I18nProvider><MarkdownMessage content={`![实机截图](${path})`} projectId="project-1" plainText={plainText}/></I18nProvider>))
           const img = container.querySelector('img')
           assert.ok(img, path)

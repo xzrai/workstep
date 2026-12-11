@@ -1995,8 +1995,8 @@ async def test_https_credentials_are_used_only_for_the_current_git_command(tmp_p
 
 
 def test_missing_https_credentials_explain_where_to_configure_them():
-    message = explain_auth_error("fatal: could not read Username for 'https://gitlab.base.packertec.com': terminal prompts disabled")
-    assert 'gitlab.base.packertec.com' in message
+    message = explain_auth_error("fatal: could not read Username for 'https://gitlab.example.com': terminal prompts disabled")
+    assert 'gitlab.example.com' in message
     assert 'Git 设置' in message
 
 
@@ -2123,53 +2123,53 @@ async def test_credentials_can_be_set_for_https_push_host_when_fetch_is_ssh(clie
     http, service = client
     _, repo, _ = layout
     git(repo, 'remote', 'add', 'origin', 'git@git.example.test:team/repo.git')
-    git(repo, 'remote', 'set-url', '--push', 'origin', 'https://gitlab.base.packertec.com/team/repo.git')
+    git(repo, 'remote', 'set-url', '--push', 'origin', 'https://gitlab.example.com/team/repo.git')
     id = await payment_id(http)
     inventory = (await http.get(f'/api/git/worktrees/{id}/credentials')).json()
-    assert inventory['remotes'][0]['push_url'] == 'https://gitlab.base.packertec.com/team/repo.git'
+    assert inventory['remotes'][0]['push_url'] == 'https://gitlab.example.com/team/repo.git'
     response = await http.put('/api/git/credentials', json={
-        'host': 'gitlab.base.packertec.com', 'username': 'alice', 'token': 'secret-token'})
+        'host': 'gitlab.example.com', 'username': 'alice', 'token': 'secret-token'})
     assert response.status_code == 200, response.text
     assert 'secret-token' not in response.text
     directory = await service.directory(id)
     assert await service.credential_for(directory, 'origin') is None
     assert await service.credential_for(directory, 'origin', push=True) == {
-        'username': 'alice', 'token': 'secret-token', 'host': 'gitlab.base.packertec.com'}
-    assert 'gitlab.base.packertec.com' in (await http.get('/api/git/credentials')).json()['hosts']
-    assert (await http.delete('/api/git/credentials/gitlab.base.packertec.com')).status_code == 200
+        'username': 'alice', 'token': 'secret-token', 'host': 'gitlab.example.com'}
+    assert 'gitlab.example.com' in (await http.get('/api/git/credentials')).json()['hosts']
+    assert (await http.delete('/api/git/credentials/gitlab.example.com')).status_code == 200
     assert await service.credential_for(directory, 'origin', push=True) is None
 
 
 async def test_saved_https_credentials_upgrade_same_host_http_remote_before_git_uses_it(client, layout):
     http, service = client
     _, repo, _ = layout
-    git(repo, 'remote', 'add', 'origin', 'http://gitlab.base.packertec.com/team/repo.git')
+    git(repo, 'remote', 'add', 'origin', 'http://gitlab.example.com/team/repo.git')
     id = await payment_id(http)
     response = await http.put('/api/git/credentials', json={
-        'host': 'gitlab.base.packertec.com', 'username': 'alice', 'token': 'secret-token'})
+        'host': 'gitlab.example.com', 'username': 'alice', 'token': 'secret-token'})
     assert response.status_code == 200, response.text
     directory = await service.directory(id)
     auth = await service.credential_for(directory, 'origin', push=True)
-    assert auth == {'username': 'alice', 'token': 'secret-token', 'host': 'gitlab.base.packertec.com',
-                    'upgrade_from': 'http://gitlab.base.packertec.com/',
-                    'upgrade_to': 'https://gitlab.base.packertec.com/'}
+    assert auth == {'username': 'alice', 'token': 'secret-token', 'host': 'gitlab.example.com',
+                    'upgrade_from': 'http://gitlab.example.com/',
+                    'upgrade_to': 'https://gitlab.example.com/'}
     upgraded, _ = await run_git(repo, 'remote', 'get-url', '--push', 'origin', auth=auth)
-    assert upgraded.decode().strip() == 'https://gitlab.base.packertec.com/team/repo.git'
+    assert upgraded.decode().strip() == 'https://gitlab.example.com/team/repo.git'
 
 
 async def test_http_remote_can_save_and_show_https_host_credentials(client, layout):
     http, service = client
     _, repo, _ = layout
-    git(repo, 'remote', 'add', 'origin', 'http://gitlab.base.packertec.com/team/repo.git')
+    git(repo, 'remote', 'add', 'origin', 'http://gitlab.example.com/team/repo.git')
     id = await payment_id(http)
     url = f'/api/git/worktrees/{id}/credentials'
     response = await http.put(url, json={
         'remote': 'origin', 'username': 'alice', 'token': 'secret-token'})
     assert response.status_code == 200, response.text
     assert response.json()['remotes'][0]['configured'] is True
-    assert response.json()['hosts'] == ['gitlab.base.packertec.com']
+    assert response.json()['hosts'] == ['gitlab.example.com']
     directory = await service.directory(id)
-    assert (await service.credential_for(directory, 'origin'))['host'] == 'gitlab.base.packertec.com'
+    assert (await service.credential_for(directory, 'origin'))['host'] == 'gitlab.example.com'
     assert (await http.delete(url + '/origin')).json()['remotes'][0]['configured'] is False
 
 

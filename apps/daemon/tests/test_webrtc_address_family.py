@@ -210,17 +210,17 @@ async def test_trickled_mdns_candidate_does_not_block_ipv6_candidates(monkeypatc
         await v6_peer.accept_offer(sdp, trickle_answer=True)
         t0 = time.monotonic()
         await v6_peer.add_remote_candidate("candidate:1 1 udp 1000 abcdef12-1234.local 50000 typ host")
-        await v6_peer.add_remote_candidate("candidate:2 1 udp 1000 240e:3bc:50::1 50001 typ host")
+        await v6_peer.add_remote_candidate("candidate:2 1 udp 1000 2001:db8:3::1 50001 typ host")
         assert time.monotonic() - t0 < 0.1
-        assert v6_peer.ice.received_hosts == ["240e:3bc:50::1"]
+        assert v6_peer.ice.received_hosts == ["2001:db8:3::1"]
         assert not v6_peer.ice.mdns_started.is_set()
 
         await auto_peer.accept_offer(sdp, trickle_answer=True)
         t1 = time.monotonic()
         await auto_peer.add_remote_candidate("candidate:1 1 udp 1000 abcdef12-1234.local 50000 typ host")
-        await auto_peer.add_remote_candidate("candidate:2 1 udp 1000 240e:3bc:50::2 50001 typ host")
+        await auto_peer.add_remote_candidate("candidate:2 1 udp 1000 2001:db8:3::2 50001 typ host")
         assert time.monotonic() - t1 < 0.1, "trickled .local candidate must not block signaling loop"
-        assert "240e:3bc:50::2" in auto_peer.ice.received_hosts
+        assert "2001:db8:3::2" in auto_peer.ice.received_hosts
     finally:
         await v6_peer.close()
         await auto_peer.close()
@@ -232,9 +232,9 @@ def test_configure_physical_ice_sockets_drops_deprecated_ipv6_when_active_exists
     ifconfig_sample = """\
 en7: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
 \tinet6 fe80::1808:f96a:4188:9678%en7 prefixlen 64 secured scopeid 0x1a
-\tinet6 240e:3bc:50:2e70:1839:2292:69c5:61c1 prefixlen 64 autoconf secured
-\tinet6 240e:3bc:50:2e70:9890:a44e:5a5c:d949 prefixlen 64 deprecated autoconf temporary
-\tinet6 240e:3bc:50:2e70:bdfc:efd6:c38c:5906 prefixlen 64 deprecated autoconf temporary
+\tinet6 2001:db8:3:2e70:1839:2292:69c5:61c1 prefixlen 64 autoconf secured
+\tinet6 2001:db8:3:2e70:9890:a44e:5a5c:d949 prefixlen 64 deprecated autoconf temporary
+\tinet6 2001:db8:3:2e70:bdfc:efd6:c38c:5906 prefixlen 64 deprecated autoconf temporary
 en8: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
 \tinet6 240e:3bc:50:9999::1 prefixlen 64 deprecated autoconf temporary
 """
@@ -242,8 +242,8 @@ en8: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
     # en8 ONLY has a deprecated address -> must NOT drop en8's only address.
     droppable = _parse_darwin_deprecated_ipv6(ifconfig_sample)
     assert droppable == {
-        "240e:3bc:50:2e70:9890:a44e:5a5c:d949",
-        "240e:3bc:50:2e70:bdfc:efd6:c38c:5906",
+        "2001:db8:3:2e70:9890:a44e:5a5c:d949",
+        "2001:db8:3:2e70:bdfc:efd6:c38c:5906",
     }
 
     closed_hosts = []
@@ -260,28 +260,28 @@ en8: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
 
     ice = SimpleNamespace(
         _protocols=[
-            make_proto("240e:3bc:50:2e70:1839:2292:69c5:61c1"),
-            make_proto("240e:3bc:50:2e70:9890:a44e:5a5c:d949"),
+            make_proto("2001:db8:3:2e70:1839:2292:69c5:61c1"),
+            make_proto("2001:db8:3:2e70:9890:a44e:5a5c:d949"),
             make_proto("240e:3bc:50:9999::1"),
         ],
         _local_candidates=[
-            SimpleNamespace(host="240e:3bc:50:2e70:1839:2292:69c5:61c1"),
-            SimpleNamespace(host="240e:3bc:50:2e70:9890:a44e:5a5c:d949"),
+            SimpleNamespace(host="2001:db8:3:2e70:1839:2292:69c5:61c1"),
+            SimpleNamespace(host="2001:db8:3:2e70:9890:a44e:5a5c:d949"),
             SimpleNamespace(host="240e:3bc:50:9999::1"),
         ],
     )
     _configure_physical_ice_sockets(
         ice,
         ip_to_iface={
-            "240e:3bc:50:2e70:1839:2292:69c5:61c1": "en7",
-            "240e:3bc:50:2e70:9890:a44e:5a5c:d949": "en7",
+            "2001:db8:3:2e70:1839:2292:69c5:61c1": "en7",
+            "2001:db8:3:2e70:9890:a44e:5a5c:d949": "en7",
             "240e:3bc:50:9999::1": "en8",
         },
         deprecated_ipv6=droppable,
         platform="darwin",
     )
     assert [c.host for c in ice._local_candidates] == [
-        "240e:3bc:50:2e70:1839:2292:69c5:61c1",
+        "2001:db8:3:2e70:1839:2292:69c5:61c1",
         "240e:3bc:50:9999::1",
     ]
-    assert closed_hosts == ["240e:3bc:50:2e70:9890:a44e:5a5c:d949"]
+    assert closed_hosts == ["2001:db8:3:2e70:9890:a44e:5a5c:d949"]

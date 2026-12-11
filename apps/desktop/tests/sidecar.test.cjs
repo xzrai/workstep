@@ -175,7 +175,7 @@ test('only a complete Gateway desktop login URL opens in the embedded auth windo
     gateway_id: 'gateway-test', app_instance_id: 'app-test',
     state: 's'.repeat(32), nonce: 'n'.repeat(32), code_challenge: 'A'.repeat(43),
   })
-  assert.equal(isGatewayDesktopLoginUrl(`http://192.168.52.156:8700/desktop/login?${query}`), true)
+  assert.equal(isGatewayDesktopLoginUrl(`http://192.168.200.156:8700/desktop/login?${query}`), true)
   assert.equal(isGatewayDesktopLoginUrl(`https://gateway.example.com/desktop/login?${query}`), true)
   query.set('redirect_uri', 'http://127.0.0.1:8766/api/gateway-platform/callback')
   assert.equal(isGatewayDesktopLoginUrl(`https://gateway.example.com/desktop/login?${query}`), true)
@@ -216,6 +216,6 @@ test('desktop remote access advertises a LAN address instead of a VM address', (
   assert.equal(primaryNetworkIPv4({
     lo0: [{ family: 'IPv4', address: '127.0.0.1', internal: true }],
     utun5: [{ family: 'IPv4', address: '198.18.0.1', internal: false }],
-    en0: [{ family: 'IPv4', address: '192.168.50.24', internal: false }],
-  }), '192.168.50.24')
+    en0: [{ family: 'IPv4', address: '192.168.100.24', internal: false }],
+  }), '192.168.100.24')
 })

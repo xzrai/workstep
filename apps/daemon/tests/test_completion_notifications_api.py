@@ -24,16 +24,16 @@ def app_with_push():
 
 
 @pytest.mark.parametrize('origin,expected', [
-    ('https://workstep.base.packertec.com', 200),
+    ('https://gateway.example.com', 200),
     ('https://evil.test', 403),
-    ('https://workstep.base.packertec.com:444', 403),
+    ('https://gateway.example.com:444', 403),
     (None, 403),
 ])
 @pytest.mark.asyncio
 async def test_notification_subscription_uses_same_host_through_tls_proxy(origin, expected):
     app = app_with_push()
     headers = {'Origin':origin} if origin else {}
-    async with AsyncClient(transport=ASGITransport(app=app),base_url='http://workstep.base.packertec.com') as client:
+    async with AsyncClient(transport=ASGITransport(app=app),base_url='http://gateway.example.com') as client:
         with actor_context(ActorSnapshot('owner','所有者','desktop','设备','managed')):
             response = await client.post('/api/completion-notifications/subscriptions',json=PAYLOAD,headers=headers)
         assert response.status_code == expected

@@ -511,7 +511,7 @@ def _cc_switch_providers():
                 "auth": {"OPENAI_API_KEY": "sk-lan"},
                 "config": (
                     "[model_providers.custom]\n"
-                    'base_url = "http://192.168.50.21:3000/v1"\n'
+                    'base_url = "http://192.168.100.21:3000/v1"\n'
                 ),
             },
         },
@@ -1753,7 +1753,7 @@ async def test_engine_config_save_persists_and_echoes_model_map(engine_client):
 async def test_engine_config_save_persists_custom_settings_for_both_claude_engines(engine_client):
     client, store = engine_client
     custom = json.dumps({
-        "env": {"ANTHROPIC_BASE_URL": "http://192.168.50.21:3000"},
+        "env": {"ANTHROPIC_BASE_URL": "http://192.168.100.21:3000"},
         "permissions": {"ask": ["Bash(rm\\s)"]},
         "model": "sonnet",
     }, ensure_ascii=False)
@@ -1771,7 +1771,7 @@ async def test_engine_config_save_persists_custom_settings_for_both_claude_engin
         body = saved.json()
         assert body["saved"] is True, body
         assert json.loads(body["values"]["custom_settings"])["env"] == {
-            "ANTHROPIC_BASE_URL": "http://192.168.50.21:3000",
+            "ANTHROPIC_BASE_URL": "http://192.168.100.21:3000",
         }
         # 保存不改写用户文本：空格与换行原样回显。
         assert body["values"]["custom_settings"] == custom

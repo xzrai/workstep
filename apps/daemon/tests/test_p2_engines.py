@@ -1606,7 +1606,7 @@ async def test_claude_spawn_injects_custom_settings_env_and_flags(monkeypatch, t
     )
     custom = _json.dumps({
         "env": {
-            "ANTHROPIC_BASE_URL": "http://192.168.50.21:3000",
+            "ANTHROPIC_BASE_URL": "http://192.168.100.21:3000",
             "CLAUDE_CODE_EFFORT_LEVEL": "max",
         },
         "permissions": {"ask": ["Bash(rm\\s)"]},
@@ -1621,7 +1621,7 @@ async def test_claude_spawn_injects_custom_settings_env_and_flags(monkeypatch, t
         pass
 
     cmd = captured["cmd"]
-    assert captured["env"]["ANTHROPIC_BASE_URL"] == "http://192.168.50.21:3000"
+    assert captured["env"]["ANTHROPIC_BASE_URL"] == "http://192.168.100.21:3000"
     assert captured["env"]["CLAUDE_CODE_EFFORT_LEVEL"] == "max"
     assert os.environ.get("CLAUDE_CODE_EFFORT_LEVEL") is None
     settings_index = cmd.index("--settings")

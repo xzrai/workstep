@@ -714,9 +714,9 @@ test('enterprise user edit supports a platform username and password', async () 
 
 
 test('device display preserves readable names and uses IP only as fallback', () => {
- assert.equal(deviceDisplayName({name:'917c2dbe1b82',connection_ip:'192.168.52.156'}),'192.168.52.156')
- assert.equal(deviceDisplayName({name:'沙箱 1',connection_ip:'192.168.52.156'}),'沙箱 1')
- assert.equal(deviceDisplayName({name:'',connection_ip:'192.168.52.156'}),'192.168.52.156')
+ assert.equal(deviceDisplayName({name:'917c2dbe1b82',connection_ip:'192.168.200.156'}),'192.168.200.156')
+ assert.equal(deviceDisplayName({name:'沙箱 1',connection_ip:'192.168.200.156'}),'沙箱 1')
+ assert.equal(deviceDisplayName({name:'',connection_ip:'192.168.200.156'}),'192.168.200.156')
  assert.equal(deviceDisplayName({name:'沙箱 1',connection_ip:null}),'沙箱 1')
 })
 

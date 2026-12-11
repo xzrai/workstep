@@ -163,7 +163,7 @@ async def test_logout_api_clears_cookie_and_rejects_cross_origin(monkeypatch):
 def test_gateway_origin_accepts_private_http_and_rejects_public_http_or_credentials():
     from services.gateway_client.browser_login import normalize_origin
     assert normalize_origin('http://localhost:8700/') == 'http://localhost:8700'
-    assert normalize_origin('http://192.168.52.156:8700/') == 'http://192.168.52.156:8700'
+    assert normalize_origin('http://192.168.200.156:8700/') == 'http://192.168.200.156:8700'
     for value in ['http://8.8.8.8:8700', 'http://example.com', 'https://u:p@example.com', 'https://example.com/path']:
         with pytest.raises(ValueError): normalize_origin(value)
 
@@ -186,7 +186,7 @@ async def test_expired_or_wrong_callback_state_never_contacts_gateway():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('origin', ['http://127.0.0.1:8767', 'http://192.168.52.156:8765', 'https://workstep.example.com'])
+@pytest.mark.parametrize('origin', ['http://127.0.0.1:8767', 'http://192.168.200.156:8765', 'https://workstep.example.com'])
 @pytest.mark.parametrize('pending_state', ['missing', 'expired', 'wrong'])
 async def test_invalid_browser_callback_returns_to_fresh_gateway_authorization(monkeypatch, origin, pending_state):
     import time
@@ -596,7 +596,7 @@ async def test_gateway_project_visitor_cannot_read_or_change_host_settings():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('origin', ['http://127.0.0.1:8767', 'http://192.168.52.156:8767', 'https://workstep.example.com'])
+@pytest.mark.parametrize('origin', ['http://127.0.0.1:8767', 'http://192.168.200.156:8767', 'https://workstep.example.com'])
 async def test_browser_callback_cookie_allows_cross_site_top_level_return(origin):
     from http.cookies import SimpleCookie
     from api.gateway_platform import router

@@ -374,7 +374,7 @@ def test_lan_can_choose_native_key_or_gateway_session(monkeypatch, desktop):
         await ws.accept()
         await ws.send_text('ok')
 
-    with TestClient(app, base_url='http://192.168.52.156:8755', client=('192.168.52.100', 123)) as client:
+    with TestClient(app, base_url='http://192.168.200.156:8755', client=('192.168.200.100', 123)) as client:
         assert client.get('/', follow_redirects=False).status_code == 200
         status = client.get('/api/remote-project/access/status')
         assert status.status_code == 200
@@ -387,7 +387,7 @@ def test_lan_can_choose_native_key_or_gateway_session(monkeypatch, desktop):
         client.cookies.set(cookie, session)
         assert client.get('/api/remote-project/access/status').json()['authorized'] is True
         assert client.get('/api/private').status_code == 200
-        with client.websocket_connect('/ws/auth-choice', headers={'Origin': 'http://192.168.52.156:8755'}) as ws:
+        with client.websocket_connect('/ws/auth-choice', headers={'Origin': 'http://192.168.200.156:8755'}) as ws:
             assert ws.receive_text() == 'ok'
         client.cookies.set(cookie, 'invalid-session')
         assert client.get('/api/private').status_code == 401
@@ -439,14 +439,14 @@ def test_normal_desktop_uses_correlated_browser_login_without_special_package(mo
             assert ws.receive_text() == 'ok'
 
 
-@pytest.mark.parametrize('base_url', ['http://127.0.0.1:8766', 'http://10.88.0.5:8765'])
+@pytest.mark.parametrize('base_url', ['http://127.0.0.1:8766', 'http://10.200.0.5:8765'])
 def test_desktop_container_forwarding_survives_platform_session_expiry(monkeypatch, base_url):
     monkeypatch.setenv('WORKSTEP_DESKTOP_RUNTIME', '1')
     monkeypatch.setenv('WORKSTEP_DESKTOP_TOKEN', 'runtime-secret')
     app, _, _ = _browser_managed_app()
     app.state.gateway_client.local_sessions.clear()
     headers = {'X-WorkStep-Desktop-Token': 'runtime-secret'}
-    with TestClient(app, base_url=base_url, client=('10.88.0.2', 43210)) as client:
+    with TestClient(app, base_url=base_url, client=('10.200.0.2', 43210)) as client:
         assert client.get('/', headers=headers, follow_redirects=False).status_code == 200
         assert client.get('/api/private', headers=headers).status_code == 200
         assert client.post('/api/private', headers=headers).status_code == 200
@@ -454,14 +454,14 @@ def test_desktop_container_forwarding_survives_platform_session_expiry(monkeypat
             assert ws.receive_text() == 'ok'
 
 
-@pytest.mark.parametrize('peer', ['10.88.0.2', '10.88.0.3'])
+@pytest.mark.parametrize('peer', ['10.200.0.2', '10.200.0.3'])
 def test_container_ip_does_not_authorize_managed_requests(monkeypatch, peer):
     monkeypatch.setenv('WORKSTEP_DESKTOP_RUNTIME', '1')
     monkeypatch.setenv('WORKSTEP_DESKTOP_TOKEN', 'runtime-secret')
     app, _, _ = _browser_managed_app()
     app.state.gateway_client.local_sessions.clear()
-    with TestClient(app, base_url='http://10.88.0.5:8765', client=(peer, 43210)) as client:
-        forged = {'Host': '127.0.0.1:8766', 'Origin': 'http://127.0.0.1:8766', 'X-Forwarded-For': '127.0.0.1', 'X-Real-IP': '10.88.0.2'}
+    with TestClient(app, base_url='http://10.200.0.5:8765', client=(peer, 43210)) as client:
+        forged = {'Host': '127.0.0.1:8766', 'Origin': 'http://127.0.0.1:8766', 'X-Forwarded-For': '127.0.0.1', 'X-Real-IP': '10.200.0.2'}
         assert client.get('/api/private', headers=forged).status_code == 401
         assert client.post('/api/private', headers=forged).status_code == 401
         for headers in ({}, {'X-WorkStep-Desktop-Token': 'wrong'}, {'X-WorkStep-Desktop': '1'}):
@@ -521,8 +521,8 @@ async def test_remote_task_share_registry_lookup_keeps_event_loop_responsive(mon
 @pytest.mark.parametrize('entry', ['/?gateway_auth=cancelled', '/gateway/login'])
 @pytest.mark.parametrize('peer,host,desktop,locked,expected', [
     ('127.0.0.1', 'localhost', False, False, True),
-    ('10.88.0.2', '10.88.0.5', True, False, True),
-    ('10.88.0.2', 'localhost', False, False, False),
+    ('10.200.0.2', '10.200.0.5', True, False, True),
+    ('10.200.0.2', 'localhost', False, False, False),
     ('127.0.0.1', 'localhost', False, True, False),
 ])
 def test_return_to_local_preserves_gateway_without_network(monkeypatch, peer, host, desktop, locked, expected, entry):
@@ -613,11 +613,11 @@ async def test_local_gateway_fallback_slow_storage_keeps_health_responsive(monke
 
 
 @pytest.mark.parametrize('origin,expected', [
-    ('https://workstep.base.packertec.com', 200),
-    ('http://workstep.base.packertec.com', 200),
+    ('https://gateway.example.com', 200),
+    ('http://gateway.example.com', 200),
     ('https://evil.test', 403),
-    ('https://workstep.base.packertec.com.evil.test', 403),
-    ('https://workstep.base.packertec.com:444', 403),
+    ('https://gateway.example.com.evil.test', 403),
+    ('https://gateway.example.com:444', 403),
     ('null', 403),
 ])
 def test_gateway_logout_behind_tls_proxy_preserves_host_boundary(monkeypatch, origin, expected):
@@ -628,7 +628,7 @@ def test_gateway_logout_behind_tls_proxy_preserves_host_boundary(monkeypatch, or
     app.include_router(router)
     app.state.gateway_client.current_user_id = 'user-1'
     app.state.gateway_browser_login.logout = AsyncMock()
-    with TestClient(app, base_url='http://workstep.base.packertec.com') as client:
+    with TestClient(app, base_url='http://gateway.example.com') as client:
         client.cookies.set(cookie, token)
         response = client.post('/api/gateway-platform/logout', headers={'Origin': origin})
         assert response.status_code == expected
@@ -639,10 +639,10 @@ def test_gateway_logout_behind_tls_proxy_preserves_host_boundary(monkeypatch, or
 
 
 @pytest.mark.parametrize('scheme,origin,expected', [
-    ('ws', 'https://workstep.base.packertec.com', True),
-    ('wss', 'https://workstep.base.packertec.com', True),
-    ('wss', 'http://workstep.base.packertec.com', False),
-    ('https', 'http://workstep.base.packertec.com', False),
+    ('ws', 'https://gateway.example.com', True),
+    ('wss', 'https://gateway.example.com', True),
+    ('wss', 'http://gateway.example.com', False),
+    ('https', 'http://gateway.example.com', False),
     ('http', 'https://attacker.test', False),
 ])
 def test_browser_origin_tls_proxy_does_not_trust_forwarded_authority(scheme, origin, expected):
@@ -651,7 +651,7 @@ def test_browser_origin_tls_proxy_does_not_trust_forwarded_authority(scheme, ori
     from starlette.requests import Request
     scope = {'type': 'websocket' if scheme in ('ws', 'wss') else 'http',
              'scheme': scheme, 'path': '/', 'query_string': b'',
-             'headers': [(b'host', b'workstep.base.packertec.com'),
+             'headers': [(b'host', b'gateway.example.com'),
                          (b'origin', origin.encode()),
                          (b'x-forwarded-host', b'attacker.test'),
                          (b'x-forwarded-proto', b'https')]}
@@ -661,9 +661,9 @@ def test_browser_origin_tls_proxy_does_not_trust_forwarded_authority(scheme, ori
 
 @pytest.mark.parametrize('valid,expected', [(True,200),(False,403)])
 @pytest.mark.parametrize('base_url,origin', [
-    ('http://192.168.52.156:8765', 'http://192.168.52.156:8765'),
-    ('https://workstep.base.packertec.com', 'https://workstep.base.packertec.com'),
-    ('http://workstep.base.packertec.com', 'https://workstep.base.packertec.com'),
+    ('http://192.168.200.156:8765', 'http://192.168.200.156:8765'),
+    ('https://gateway.example.com', 'https://gateway.example.com'),
+    ('http://gateway.example.com', 'https://gateway.example.com'),
 ])
 def test_lan_gateway_fallback_uses_native_access_credential(monkeypatch, valid, expected, base_url, origin):
     from types import SimpleNamespace
@@ -679,7 +679,7 @@ def test_lan_gateway_fallback_uses_native_access_credential(monkeypatch, valid, 
     app.state.remote_access_service = SimpleNamespace(
         settings=lambda: {'enabled': True}, access_password_required=lambda: True,
         verify_access_token=lambda token: valid and token == 'native-access')
-    with TestClient(app, base_url=base_url, client=('192.168.52.100',123)) as client:
+    with TestClient(app, base_url=base_url, client=('192.168.200.100',123)) as client:
         client.cookies.set('workstep_access', 'native-access')
         # Return marker must reach the SPA even without a Gateway user session.
         assert client.get('/?gateway_auth=cancelled', follow_redirects=False).status_code == (303 if valid else 200)
@@ -713,10 +713,10 @@ async def test_lan_fallback_slow_access_validation_keeps_health_responsive(monke
         access_password_required=lambda:True, verify_access_token=slow_verify)
     @app.get('/api/health')
     async def health(): return {'ok':True}
-    async with AsyncClient(transport=ASGITransport(app=app,client=('192.168.52.100',123)),base_url='http://192.168.52.156:8765') as client:
+    async with AsyncClient(transport=ASGITransport(app=app,client=('192.168.200.100',123)),base_url='http://192.168.200.156:8765') as client:
         client.cookies.set('workstep_access','native-access')
         fallback = asyncio.create_task(client.post('/api/gateway-platform/local-workspace',
-            headers={'Origin':'http://192.168.52.156:8765'}))
+            headers={'Origin':'http://192.168.200.156:8765'}))
         while not entered.is_set():
             await asyncio.sleep(.001)
         assert (await asyncio.wait_for(client.get('/api/health'),.1)).status_code == 200
@@ -724,7 +724,7 @@ async def test_lan_fallback_slow_access_validation_keeps_health_responsive(monke
         assert (await fallback).status_code == 200
 
 
-@pytest.mark.parametrize('base_url', ['http://127.0.0.1:8767', 'https://workstep.base.packertec.com'])
+@pytest.mark.parametrize('base_url', ['http://127.0.0.1:8767', 'https://gateway.example.com'])
 def test_desktop_daemon_browser_gateway_session_can_read_remote_project(monkeypatch, base_url):
     monkeypatch.setenv('WORKSTEP_DESKTOP_RUNTIME', '1')
     monkeypatch.setenv('WORKSTEP_DESKTOP_TOKEN', 'runtime-secret')

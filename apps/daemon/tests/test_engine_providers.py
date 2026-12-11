@@ -591,7 +591,7 @@ async def test_claude_code_custom_env_applies_without_provider(
     provider_store.set_claude_permission_mode("acceptEdits")
     provider_store.set_claude_code_config(custom_settings=json.dumps({
         "env": {
-            "ANTHROPIC_BASE_URL": "http://192.168.50.21:3000",
+            "ANTHROPIC_BASE_URL": "http://192.168.100.21:3000",
             "ANTHROPIC_AUTH_TOKEN": "sk-custom",
         },
     }))
@@ -610,7 +610,7 @@ async def test_claude_code_custom_env_applies_without_provider(
         pass
 
     env = captured["env"]
-    assert env["ANTHROPIC_BASE_URL"] == "http://192.168.50.21:3000"
+    assert env["ANTHROPIC_BASE_URL"] == "http://192.168.100.21:3000"
     assert env["ANTHROPIC_AUTH_TOKEN"] == "sk-custom"
 
 

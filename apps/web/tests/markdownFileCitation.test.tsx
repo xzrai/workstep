@@ -8,7 +8,7 @@ import MarkdownMessage from '../src/components/MarkdownMessage.tsx'
 import { I18nProvider } from '../src/i18n/index.tsx'
 import { MarkdownAssetUrlProvider } from '../src/contexts/MarkdownAssetUrlContext.tsx'
 
-const marker = ':codex-file-citation{path="/Users/demo/交接 [确认] (最终)#1.docx" purpose="output"}'
+const marker = ':codex-file-citation{path="/Users/demo/handover [draft] (final)#1.docx" purpose="output"}'
 
 test('clicking a citation opens the common preview through the share capability', async () => {
   const { window } = installDomEnvironment()
@@ -33,8 +33,8 @@ test('clicking a citation opens the common preview through the share capability'
     const link = container.querySelector<HTMLAnchorElement>('[data-file-preview]')
     assert.ok(link)
     await act(async () => link.click())
-    assert.deepEqual(loaded, ['/Users/demo/交接 [确认] (最终)#1.docx'])
-    assert.equal(document.querySelector('#file-preview-title')?.textContent, '交接 [确认] (最终)#1.docx')
+    assert.deepEqual(loaded, ['/Users/demo/handover [draft] (final)#1.docx'])
+    assert.equal(document.querySelector('#file-preview-title')?.textContent, 'handover [draft] (final)#1.docx')
     assert.match(document.querySelector('.file-preview-dialog-body')?.textContent ?? '', /交接内容/)
   } finally {
     await act(async () => root.unmount())

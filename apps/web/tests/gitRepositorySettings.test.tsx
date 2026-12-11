@@ -11,7 +11,7 @@ test('Git settings save commit identity and HTTPS credentials without displaying
   const { window } = installDomEnvironment()
   const original = { identity: gitApi.identity, credentials: gitApi.credentials, setIdentity: gitApi.setIdentity, setGlobalIdentity: gitApi.setGlobalIdentity, saveHostCredentials: gitApi.saveHostCredentials, clearHostCredentials: gitApi.clearHostCredentials }
   const saved: unknown[] = []
-  const inventory = { remotes: [{ name: 'origin', url: 'git@git.example.test:team/repo.git', push_url: 'https://gitlab.base.packertec.com/team/repo.git', configured: false }], hosts: [] as string[] }
+  const inventory = { remotes: [{ name: 'origin', url: 'git@git.example.test:team/repo.git', push_url: 'https://gitlab.example.com/team/repo.git', configured: false }], hosts: [] as string[] }
   gitApi.identity = async () => ({ name: 'Old Name', email: 'old@example.test' })
   gitApi.credentials = async () => inventory
   gitApi.setIdentity = async (_id, value) => { saved.push(value); return value }
@@ -26,14 +26,14 @@ test('Git settings save commit identity and HTTPS credentials without displaying
   })
   try {
     await act(async () => root.render(<I18nProvider><GitRepositorySettings id="repo" /></I18nProvider>))
-    assert.equal(container.querySelector<HTMLInputElement>('input[name="gitAuthHost"]')!.value, 'gitlab.base.packertec.com')
+    assert.equal(container.querySelector<HTMLInputElement>('input[name="gitAuthHost"]')!.value, 'gitlab.example.com')
     await change(container.querySelector<HTMLInputElement>('input[name="gitIdentityName"]')!, 'New Name')
     await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === '保存提交身份')!.click())
     await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === '保存为所有仓库共用')!.click())
     await change(container.querySelector<HTMLInputElement>('input[name="gitAuthUsername"]')!, 'alice')
     await change(container.querySelector<HTMLInputElement>('input[name="gitAuthToken"]')!, 'private-token')
     await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === '保存凭据')!.click())
-    assert.deepEqual(saved, [{ name: 'New Name', email: 'old@example.test' }, { global: { name: 'New Name', email: 'old@example.test' } }, { name: 'New Name', email: 'old@example.test' }, { host: 'gitlab.base.packertec.com', username: 'alice', token: 'private-token' }])
+    assert.deepEqual(saved, [{ name: 'New Name', email: 'old@example.test' }, { global: { name: 'New Name', email: 'old@example.test' } }, { name: 'New Name', email: 'old@example.test' }, { host: 'gitlab.example.com', username: 'alice', token: 'private-token' }])
     assert.equal(container.querySelector<HTMLInputElement>('input[name="gitAuthToken"]')!.value, '')
     assert.equal(container.textContent!.includes('private-token'), false)
     assert.match(container.textContent!, /此远程源已有凭据/)
@@ -59,11 +59,11 @@ test('Git settings allow entering a host when the selected repository has no HTT
     const host = container.querySelector<HTMLInputElement>('input[name="gitAuthHost"]')!
     const username = container.querySelector<HTMLInputElement>('input[name="gitAuthUsername"]')!
     const token = container.querySelector<HTMLInputElement>('input[name="gitAuthToken"]')!
-    for (const [input, value] of [[host, 'gitlab.base.packertec.com'], [username, 'alice'], [token, 'token']] as const) {
+    for (const [input, value] of [[host, 'gitlab.example.com'], [username, 'alice'], [token, 'token']] as const) {
       await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })) })
     }
     await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent === '保存凭据')!.click())
-    assert.equal(savedHost, 'gitlab.base.packertec.com')
+    assert.equal(savedHost, 'gitlab.example.com')
   } finally {
     await act(async () => root.unmount())
     Object.assign(gitApi, original)

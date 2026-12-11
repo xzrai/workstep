@@ -31,10 +31,10 @@ const bundle = await build({
 
       useLocaleStore.setState({ locale: 'zh-CN' })
       useManagedModeStore.setState({ managed: false, loading: false })
-      useUserSettingsStore.setState({ loaded: true, defaultProjectDirectory: '/Users/xzr/Desktop', load: async () => {} })
+      useUserSettingsStore.setState({ loaded: true, defaultProjectDirectory: '/Users/example/Desktop', load: async () => {} })
       useProjectStore.setState({ initProject: async () => ({ id: 'x', name: 'x', path: '/x', workflows: [], steps: [] }) })
-      fsApi.browse = async (p) => ({ path: p || '/Users/xzr/Desktop', parent: '/Users', entries: Array.from({ length: 24 }, (_, i) => ({
-        name: 'folder-' + i, path: (p || '/Users/xzr/Desktop') + '/folder-' + i, type: 'directory',
+      fsApi.browse = async (p) => ({ path: p || '/Users/example/Desktop', parent: '/Users', entries: Array.from({ length: 24 }, (_, i) => ({
+        name: 'folder-' + i, path: (p || '/Users/example/Desktop') + '/folder-' + i, type: 'directory',
       })) })
 
       function App() {

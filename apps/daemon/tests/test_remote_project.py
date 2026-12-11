@@ -67,8 +67,8 @@ async def test_remote_model_selection_read_routes_are_project_scoped():
 
 def test_network_address_selection_prefers_lan_card_over_vpn_adapter():
     assert _select_network_ipv4(
-        ["198.18.0.1", "127.0.0.1", "192.168.52.147"]
-    ) == "192.168.52.147"
+        ["198.18.0.1", "127.0.0.1", "192.168.200.147"]
+    ) == "192.168.200.147"
 
 
 async def test_dispatcher_runs_existing_fastapi_route_with_bound_project_and_actor():
@@ -312,7 +312,7 @@ async def test_remote_access_guard_requires_desktop_token_or_access_key_in_conta
         return {"ok": True}
 
     async with AsyncClient(
-        transport=ASGITransport(app=app, client=("10.88.0.2", 5000)),
+        transport=ASGITransport(app=app, client=("10.200.0.2", 5000)),
         base_url="http://127.0.0.1:8766",
     ) as client:
         assert (await client.get("/api/secret")).status_code == 401
@@ -341,7 +341,7 @@ def test_container_websocket_requires_desktop_token_or_access_key(monkeypatch):
         await ws.accept()
         await ws.send_text('ok')
 
-    with TestClient(app, base_url='http://127.0.0.1:8766', client=('10.88.0.2', 5000)) as client:
+    with TestClient(app, base_url='http://127.0.0.1:8766', client=('10.200.0.2', 5000)) as client:
         for headers in ({}, {'X-WorkStep-Desktop-Token': 'wrong'}, {'Host': '127.0.0.1:8766', 'X-Forwarded-For': '127.0.0.1'}):
             with pytest.raises(WebSocketDisconnect):
                 with client.websocket_connect('/ws', headers=headers): pass
@@ -387,7 +387,7 @@ def test_gateway_configured_desktop_keeps_lan_password_unlock_available(monkeypa
         await ws.accept()
         await ws.send_text('ok')
 
-    with TestClient(app, base_url='http://192.168.52.146:8766', client=('10.88.0.2', 5000)) as client:
+    with TestClient(app, base_url='http://192.168.200.146:8766', client=('10.200.0.2', 5000)) as client:
         assert client.get('/', follow_redirects=False).status_code == 200
         assert client.get('/api/private').json()['code'] == 'remote_access_locked'
         status = client.get('/api/remote-project/access/status')
@@ -400,7 +400,7 @@ def test_gateway_configured_desktop_keeps_lan_password_unlock_available(monkeypa
         unlocked = client.post('/api/remote-project/access/unlock', json={'password':'letmein'})
         assert unlocked.status_code == 200
         assert client.get('/api/private').status_code == 200
-        with client.websocket_connect('ws://192.168.52.146:8766/ws') as ws:
+        with client.websocket_connect('ws://192.168.200.146:8766/ws') as ws:
             assert ws.receive_text() == 'ok'
 
 
@@ -1387,22 +1387,22 @@ def test_internal_access_address_defaults_to_primary_network_card_and_daemon_por
         config,
         daemon_host="0.0.0.0",
         daemon_port=18765,
-        network_address_resolver=lambda: "192.168.50.24",
+        network_address_resolver=lambda: "192.168.100.24",
     )
 
-    assert access.settings()["internal_base_url"] == "http://192.168.50.24:18765"
+    assert access.settings()["internal_base_url"] == "http://192.168.100.24:18765"
 
     access.set_runtime_port(18766)
-    assert access.settings()["internal_base_url"] == "http://192.168.50.24:18766"
+    assert access.settings()["internal_base_url"] == "http://192.168.100.24:18766"
 
-    access.set_runtime_address("192.168.50.99", 8766)
-    assert access.settings()["internal_base_url"] == "http://192.168.50.99:8766"
+    access.set_runtime_address("192.168.100.99", 8766)
+    assert access.settings()["internal_base_url"] == "http://192.168.100.99:8766"
     access.set_runtime_port(8765)
-    assert access.settings()["internal_base_url"] == "http://192.168.50.99:8766"
+    assert access.settings()["internal_base_url"] == "http://192.168.100.99:8766"
 
     access.update_settings(
         enabled=True,
-        internal_base_url="http://192.168.50.99:8766",
+        internal_base_url="http://192.168.100.99:8766",
         external_base_url="",
     )
     assert config.get("remote_access")["internal_base_url"] == ""
@@ -1412,7 +1412,7 @@ def test_internal_access_address_defaults_to_primary_network_card_and_daemon_por
         project_name="demo",
         access="internal",
     )
-    assert shared["endpoint"] == "ws://192.168.50.99:8766/ws/remote-project"
+    assert shared["endpoint"] == "ws://192.168.100.99:8766/ws/remote-project"
 
 
 def test_manual_internal_access_address_overrides_generated_default():
@@ -1421,7 +1421,7 @@ def test_manual_internal_access_address_overrides_generated_default():
         config,
         daemon_host="0.0.0.0",
         daemon_port=8765,
-        network_address_resolver=lambda: "192.168.50.24",
+        network_address_resolver=lambda: "192.168.100.24",
     )
 
     access.update_settings(
@@ -1935,16 +1935,16 @@ async def test_remote_project_settings_and_add_api(monkeypatch):
         monkeypatch.setenv("WORKSTEP_DESKTOP_TOKEN", "desktop-secret")
         denied_runtime = await client.post(
             "/api/remote-project/desktop-runtime",
-            json={"host": "192.168.50.24", "port": 8766},
+            json={"host": "192.168.100.24", "port": 8766},
         )
         assert denied_runtime.status_code == 401
         runtime = await client.post(
             "/api/remote-project/desktop-runtime",
             headers={"X-WorkStep-Desktop-Token": "desktop-secret"},
-            json={"host": "192.168.50.24", "port": 8766},
+            json={"host": "192.168.100.24", "port": 8766},
         )
         assert runtime.status_code == 200
-        assert runtime.json()["internal_base_url"] == "http://192.168.50.24:8766"
+        assert runtime.json()["internal_base_url"] == "http://192.168.100.24:8766"
 
         invalid = await client.put(
             "/api/remote-project/settings",
@@ -2257,7 +2257,7 @@ def test_gateway_bridge_uses_gateway_identity_instead_of_lan_access_key(monkeypa
         if trusted:
             scope['gateway_remote_actor'] = actor
         await app(scope, receive, send)
-    with TestClient(bridge, base_url='http://daemon.test', client=('10.88.0.2', 5000)) as client:
+    with TestClient(bridge, base_url='http://daemon.test', client=('10.200.0.2', 5000)) as client:
         assert client.get('/api/project/list', headers={'X-WorkStep-Gateway-User':'alice'}).status_code == 401
         with pytest.raises(WebSocketDisconnect):
             with client.websocket_connect('/ws'): pass

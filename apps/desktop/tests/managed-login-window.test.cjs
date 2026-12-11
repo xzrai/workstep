@@ -66,7 +66,7 @@ function desktopHarness() {
       }
       if (name === './desktop-auth.cjs') return {
         parseAuthCallback: realRequire(name).parseAuthCallback,
-        createAuthorizationRequest: () => ({ authorizationUrl: 'http://192.168.52.156:8700/desktop/login' }),
+        createAuthorizationRequest: () => ({ authorizationUrl: 'http://192.168.200.156:8700/desktop/login' }),
         claimAuthCallback: () => ({ code: 'test-code' }),
         exchangeDesktopCode: async () => { throw new Error('callback reached exchange') },
       }
@@ -85,7 +85,7 @@ test('managed desktop login opens an embedded window and intercepts the auth cal
   try {
     assert.deepEqual(external, [], 'login must not launch the system browser')
     assert.equal(windows.length, 1)
-    assert.equal(windows[0].url, 'http://192.168.52.156:8700/desktop/login')
+    assert.equal(windows[0].url, 'http://192.168.200.156:8700/desktop/login')
     let prevented = false
     handlers.get('will-redirect')({ preventDefault() { prevented = true } }, 'workstep://auth/callback?code=test-code&state=test')
     await rejected
@@ -102,7 +102,7 @@ for (const entry of ['popup', 'redirect']) {
     const main = vm.runInContext('rootUrl = "http://127.0.0.1:8766"; createWindow(rootUrl)', context)
     const query = new URLSearchParams({ gateway_id: 'gateway-test', app_instance_id: 'app-test',
       state: 's'.repeat(32), nonce: 'n'.repeat(32), code_challenge: 'A'.repeat(43) })
-    const url = `http://192.168.52.156:8700/desktop/login?${query}`
+    const url = `http://192.168.200.156:8700/desktop/login?${query}`
     if (entry === 'popup') main.openHandler({ url })
     else {
       assert.equal(typeof handlers.get('will-redirect'), 'function')

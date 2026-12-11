@@ -111,8 +111,8 @@ test('native UDP multi-port row works for any app bridge (Android/iOS) and copie
       options.onDiagnostics?.({
         stage: 'udpPunch',
         mode: 'udp',
-        localEndpoint: '112.96.45.28:54642',
-        remoteEndpoint: '183.34.161.16:63999',
+        localEndpoint: '198.51.100.22:54642',
+        remoteEndpoint: '198.51.100.20:63999',
         opened: 256,
         sent: 1230,
         received: 5,
@@ -120,8 +120,8 @@ test('native UDP multi-port row works for any app bridge (Android/iOS) and copie
         desktopSent: 3503,
         desktopReceived: 5,
         desktopValidReceived: 5,
-        peer: '183.34.161.16:63999',
-        desktopPeer: '112.96.45.28:37368',
+        peer: '198.51.100.20:63999',
+        desktopPeer: '198.51.100.22:37368',
         authenticated: true,
         desktopAuthenticated: true,
       })
@@ -232,8 +232,8 @@ test('renders fully localized English direct test page without hardcoded Chinese
       options.onDiagnostics?.({
         stage: 'udpPunch',
         mode: 'udp',
-        localEndpoint: '112.96.45.28:54642',
-        remoteEndpoint: '183.34.161.16:63999',
+        localEndpoint: '198.51.100.22:54642',
+        remoteEndpoint: '198.51.100.20:63999',
         opened: 256,
         sent: 120,
         received: 4,
@@ -241,8 +241,8 @@ test('renders fully localized English direct test page without hardcoded Chinese
         desktopSent: 300,
         desktopReceived: 4,
         desktopValidReceived: 4,
-        peer: '183.34.161.16:63999',
-        desktopPeer: '112.96.45.28:37368',
+        peer: '198.51.100.20:63999',
+        desktopPeer: '198.51.100.22:37368',
         authenticated: true,
         desktopAuthenticated: true,
       })

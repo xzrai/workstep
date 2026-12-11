@@ -76,7 +76,7 @@ test('connectWebRtcDirect skips STUN servers in ipv6 mode while keeping them for
       return this.channel as unknown as RTCDataChannel
     }
     async createOffer(): Promise<RTCSessionDescriptionInit> {
-      return { type: 'offer', sdp: 'v=0\r\na=candidate:1 1 udp 1 240e:3bc:50::1 50000 typ host\r\n' }
+      return { type: 'offer', sdp: 'v=0\r\na=candidate:1 1 udp 1 2001:db8:3::1 50000 typ host\r\n' }
     }
     async setLocalDescription(desc: RTCSessionDescriptionInit): Promise<void> {
       this.localDescription = desc as RTCSessionDescription
@@ -95,8 +95,8 @@ test('connectWebRtcDirect skips STUN servers in ipv6 mode while keeping them for
       return new Map<string, Record<string, unknown>>([
         ['tp', { type: 'transport', selectedCandidatePairId: 'pair-1' }],
         ['pair-1', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l1', remoteCandidateId: 'r1', currentRoundTripTime: 0.01 }],
-        ['l1', { type: 'local-candidate', candidateType: 'host', address: '240e:3bc:50::1' }],
-        ['r1', { type: 'remote-candidate', candidateType: 'host', address: '240e:3bc:50::2' }],
+        ['l1', { type: 'local-candidate', candidateType: 'host', address: '2001:db8:3::1' }],
+        ['r1', { type: 'remote-candidate', candidateType: 'host', address: '2001:db8:3::2' }],
       ]) as unknown as RTCStatsReport
     }
     close(): void { this.iceConnectionState = 'closed' }
@@ -118,7 +118,7 @@ test('connectWebRtcDirect skips STUN servers in ipv6 mode while keeping them for
           data: JSON.stringify({
             type: 'answer',
             address_family: currentFamily,
-            sdp: 'v=0\r\na=candidate:1 1 udp 1 240e:3bc:50::2 40000 typ host\r\n',
+            sdp: 'v=0\r\na=candidate:1 1 udp 1 2001:db8:3::2 40000 typ host\r\n',
           }),
         } as MessageEvent))
       }
@@ -219,14 +219,14 @@ test('connectWebRtcDirect starts offer creation and local ICE gathering before s
     }
     async createOffer(): Promise<RTCSessionDescriptionInit> {
       events.push('createOffer')
-      return { type: 'offer', sdp: 'v=0\r\na=candidate:1 1 udp 1 240e:3bc:50::1 50000 typ host\r\n' }
+      return { type: 'offer', sdp: 'v=0\r\na=candidate:1 1 udp 1 2001:db8:3::1 50000 typ host\r\n' }
     }
     async setLocalDescription(desc: RTCSessionDescriptionInit): Promise<void> {
       events.push('setLocalDescription')
       this.localDescription = desc as RTCSessionDescription
       this.onicecandidate?.({
         candidate: {
-          candidate: 'candidate:early 1 udp 1 240e:3bc:50::1 50000 typ host',
+          candidate: 'candidate:early 1 udp 1 2001:db8:3::1 50000 typ host',
           sdpMid: '0',
           sdpMLineIndex: 0,
         },
@@ -246,8 +246,8 @@ test('connectWebRtcDirect starts offer creation and local ICE gathering before s
       return new Map<string, Record<string, unknown>>([
         ['tp', { type: 'transport', selectedCandidatePairId: 'pair-1' }],
         ['pair-1', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l1', remoteCandidateId: 'r1', currentRoundTripTime: 0.01 }],
-        ['l1', { type: 'local-candidate', candidateType: 'host', address: '240e:3bc:50::1' }],
-        ['r1', { type: 'remote-candidate', candidateType: 'host', address: '240e:3bc:50::2' }],
+        ['l1', { type: 'local-candidate', candidateType: 'host', address: '2001:db8:3::1' }],
+        ['r1', { type: 'remote-candidate', candidateType: 'host', address: '2001:db8:3::2' }],
       ]) as unknown as RTCStatsReport
     }
     close(): void { this.iceConnectionState = 'closed' }
@@ -275,7 +275,7 @@ test('connectWebRtcDirect starts offer creation and local ICE gathering before s
           data: JSON.stringify({
             type: 'answer',
             address_family: 'auto',
-            sdp: 'v=0\r\na=candidate:1 1 udp 1 240e:3bc:50::2 40000 typ host\r\n',
+            sdp: 'v=0\r\na=candidate:1 1 udp 1 2001:db8:3::2 40000 typ host\r\n',
           }),
         } as MessageEvent))
       }

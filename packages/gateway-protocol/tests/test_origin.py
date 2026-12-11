@@ -9,7 +9,7 @@ def test_mobile_callback_origin_accepts_the_browser_entry(origin):
 
 
 @pytest.mark.parametrize('origin', ['http://10.0.0.8:8700', 'http://172.16.20.8:8700',
-                                    'http://192.168.52.156:8700', 'http://[fd00::8]:8700'])
+                                    'http://192.168.200.156:8700', 'http://[fd00::8]:8700'])
 def test_gateway_origin_accepts_private_network_http(origin):
     assert validate_gateway_origin(origin) == origin
 

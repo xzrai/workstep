@@ -126,7 +126,7 @@ test('project creation defaults to following project and sends explicit external
 for (const owner of [true, false]) {
 test(`gateway project picker loads permission before browsing on a phone: owner=${owner}`, async () => {
   const { window } = installDomEnvironment()
-  window.location.href = 'http://192.168.52.156:8700/workspace/device-one/'
+  window.location.href = 'http://192.168.200.156:8700/workspace/device-one/'
   window.innerWidth = 390
   useLocaleStore.setState({ locale: 'zh-CN' })
   const managedState = useManagedModeStore.getState()
@@ -187,7 +187,7 @@ test(`gateway project picker loads permission before browsing on a phone: owner=
 
 for (const owner of [true,false]) {
  test(`gateway project picker permits device owner only: ${owner}`,async()=>{
-  const {window}=installDomEnvironment();window.location.href='http://192.168.52.156:8700/workspace/device-one/'
+  const {window}=installDomEnvironment();window.location.href='http://192.168.200.156:8700/workspace/device-one/'
   useLocaleStore.setState({locale:'zh-CN'})
   useManagedModeStore.setState({managed:true,loading:false,canManageRemoteProjects:owner})
   const originalFetch=globalThis.fetch;const originalInit=useProjectStore.getState().initProject;const originalLoad=useUserSettingsStore.getState().load

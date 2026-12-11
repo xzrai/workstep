@@ -158,10 +158,10 @@ async def test_markdown_absolute_project_image_delivery(api_context, monkeypatch
     from urllib.parse import urlencode
     import main
     client, tmp_path = api_context
-    directory = tmp_path / "三国塔防小程序"
+    directory = tmp_path / "示例塔防小程序"
     directory.mkdir()
     project_id = (await client.post('/api/project/init', json={'path': str(directory)})).json()['id']
-    image = directory / 'research' / 'Thronefall' / '1.png'
+    image = directory / 'research' / 'ExampleGame' / '1.png'
     image.parent.mkdir(parents=True)
     content = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ioAAAAASUVORK5CYII=')
     image.write_bytes(content)
@@ -188,7 +188,7 @@ async def test_markdown_absolute_project_image_delivery(api_context, monkeypatch
         await asyncio.wait_for(bridge._task, 3)
         raw = b''.join(base64.b64decode(frame.payload['data']) for frame in frames if frame.payload.get('phase') == 'body')
         return frames[0].payload['status'], raw
-    for path in (image, 'research/Thronefall/1.png'):
+    for path in (image, 'research/ExampleGame/1.png'):
         assert await request(path) == (200, content)
     for path in (private, directory / 'escape.png', '../private.png'):
         assert (await request(path))[0] == 403

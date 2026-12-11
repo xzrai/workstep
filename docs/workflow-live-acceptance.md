@@ -106,7 +106,7 @@ uv run --no-sync python scripts/check_workflow_live.py --live \
 
 | 实现 | 代码证据 | 可执行回归 |
 |---|---|---|
-| 公共握手、输入能力校验与会话创建和恢复 | [`AcpEngineBase._open_acp_turn_session`](../apps/daemon/engines/core/acp_base.py) 统一握手、工作目录和 MCP 入参校验，供基类、[OpenCode](../apps/daemon/engines/opencode.py) 与 [Antigravity](../apps/daemon/engines/antigravity.py) 的运行入口调用 | `test_acp_protocol_compatibility.py`、`test_acp_session_reuse.py` |
+| 公共握手、输入能力校验与会话创建和恢复 | [`AcpEngineBase._open_acp_turn_session`](../apps/daemon/engines/core/acp_base.py) 统一握手、工作目录和 MCP 入参校验，供基类、[OpenCode](../apps/daemon/engines/opencode/engine.py) 与 [Antigravity](../apps/daemon/engines/antigravity/engine.py) 的运行入口调用 | `test_acp_protocol_compatibility.py`、`test_acp_session_reuse.py` |
 | 恢复策略、元数据与失败语义 | [`ACPSessionProtocol`](../apps/daemon/engines/core/acp_sessions.py) 集中发送会话请求和转发元数据。OpenCode 声明 `resume`，[Hermes](../apps/daemon/engines/hermes.py) 声明 `load`。公共入口恢复失败时保留原 ID 并终止本轮 | `test_restore_policies_use_one_wire_method_and_forward_metadata`、`test_failed_restore_keeps_original_session_and_does_not_start_a_turn` |
 | 模型与推理档位配置 | [`AcpEngineBase`](../apps/daemon/engines/core/acp_base.py) 共用模型选项键与推理档位配置入口 | `test_acp_session_options_use_adapter_model_and_effort_keys` |
 
@@ -114,8 +114,8 @@ uv run --no-sync python scripts/check_workflow_live.py --live \
 
 ```bash
 git diff HEAD -- apps/daemon/engines/core/acp_base.py \
-  apps/daemon/engines/core/acp_sessions.py apps/daemon/engines/opencode.py \
-  apps/daemon/engines/hermes.py apps/daemon/engines/antigravity.py \
+  apps/daemon/engines/core/acp_sessions.py apps/daemon/engines/opencode/engine.py \
+  apps/daemon/engines/hermes.py apps/daemon/engines/antigravity/engine.py \
   apps/daemon/tests/test_acp_session_reuse.py
 ```
 

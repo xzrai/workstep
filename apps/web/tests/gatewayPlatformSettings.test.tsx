@@ -77,7 +77,7 @@ test('failed trust reset shows the reason and does not proceed to login', async 
 })
 
 test('gateway settings accept private-network HTTP origins but reject public HTTP', () => {
- assert.equal(validGatewayPlatformUrl('http://192.168.52.156:8700'), true)
+ assert.equal(validGatewayPlatformUrl('http://192.168.200.156:8700'), true)
  assert.equal(validGatewayPlatformUrl('http://10.0.0.8:8700'), true)
  assert.equal(validGatewayPlatformUrl('http://8.8.8.8:8700'), false)
  assert.equal(validGatewayPlatformUrl('http://gateway.example.com:8700'), false)
@@ -250,13 +250,13 @@ test('permission errors remain visible and can be retried', async () => {
 })
 
 
-for (const address of ['http://192.168.52.156:8700/workspace/device-one/settings', 'https://d-device-one.gateway.example.com/settings']) {
+for (const address of ['http://192.168.200.156:8700/workspace/device-one/settings', 'https://d-device-one.gateway.example.com/settings']) {
  test(`gateway remote browser cannot edit or submit connection settings at ${address}`, async()=>{
   const {window}=installDomEnvironment();window.location.href=address
   const original=globalThis.fetch;const writes:string[]=[]
   globalThis.fetch=async(input,init)=>{
    if(init?.method && init.method!=='GET')writes.push(String(input))
-   return Response.json({url:'http://192.168.52.156:8700',enabled:true,authenticated:true,online:true,package_locked:false})
+   return Response.json({url:'http://192.168.200.156:8700',enabled:true,authenticated:true,online:true,package_locked:false})
   }
   const container=document.body.appendChild(document.createElement('div'));const root=createRoot(container)
   try {

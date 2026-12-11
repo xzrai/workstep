@@ -3,7 +3,7 @@ import test from 'node:test'
 import { installDomEnvironment } from './helpers/domEnv'
 import { restoreLocalGatewayMode } from '../src/utils/gatewayLocalFallback'
 
-for (const address of ['http://localhost:5173', 'http://192.168.52.156:8765', 'https://workstep.base.packertec.com']) {
+for (const address of ['http://localhost:5173', 'http://192.168.200.156:8765', 'https://gateway.example.com']) {
 test(`cancellation opens a temporary local workspace before app starts at ${address}`, async () => {
   const { window } = installDomEnvironment()
   window.location.href = address + '/?gateway_auth=cancelled&project=demo'

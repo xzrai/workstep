@@ -175,8 +175,8 @@ def test_whole_device_session_can_switch_only_to_its_assigned_devices(tmp_path, 
         second = client.get(host+'/api/remote/devices/two/access')
         assert second.status_code == 200, second.text
         assert second.json()['url'] == 'https://gateway.test/workspace/two/'
-        app.state.settings.public_origin = 'http://192.168.52.156:8700'
-        assert client.get('/api/devices/two/access').json()['url'] == 'http://192.168.52.156:8700/workspace/two/'
+        app.state.settings.public_origin = 'http://192.168.200.156:8700'
+        assert client.get('/api/devices/two/access').json()['url'] == 'http://192.168.200.156:8700/workspace/two/'
         app.state.settings.public_origin = 'https://gateway.test'
         assert client.get(host+'/api/remote/devices/private/access').status_code == 403
         monkeypatch.setattr(app.state.control_connections,'is_online',lambda id:id!='two')
@@ -194,8 +194,8 @@ def test_whole_device_session_can_switch_only_to_its_assigned_devices(tmp_path, 
 
 def test_lan_path_workspace_scopes_cookie_http_and_switching(tmp_path, monkeypatch):
     from gateway.models import Device, UserDevice
-    app = create_app(GatewaySettings(data_dir=tmp_path, public_origin='http://192.168.52.156:8700'))
-    with TestClient(app, base_url='http://192.168.52.156:8700') as client:
+    app = create_app(GatewaySettings(data_dir=tmp_path, public_origin='http://192.168.200.156:8700'))
+    with TestClient(app, base_url='http://192.168.200.156:8700') as client:
         setup = client.post('/api/platform/setup', json={'username':'owner','display_name':'Owner','password':'OwnerPassphrase-2026!','recovery_username':'recovery','recovery_password':'RecoveryPassphrase-2026!','registration_mode':'open'}).json()
         async def seed():
             async with app.state.database.session() as session:
@@ -205,7 +205,7 @@ def test_lan_path_workspace_scopes_cookie_http_and_switching(tmp_path, monkeypat
         client.portal.call(seed)
         monkeypatch.setattr(app.state.control_connections,'is_online',lambda id:True)
         access=client.get('/api/devices/one/access').json()
-        assert access['url']=='http://192.168.52.156:8700/workspace/one/'
+        assert access['url']=='http://192.168.200.156:8700/workspace/one/'
         redeemed=client.post('/workspace/one/api/remote/redeem',data={'ticket':access['ticket']},follow_redirects=False)
         assert redeemed.status_code==303,redeemed.text
         assert redeemed.headers['location']=='/workspace/one/'
@@ -234,14 +234,14 @@ def test_lan_path_workspace_scopes_cookie_http_and_switching(tmp_path, monkeypat
         monkeypatch.setattr(app.state.control_connections,'request_data',data)
         assert client.get('/workspace/one/api/project/list').json()=={'path':'/api/project/list','device_path':'/workspace/one/'}
         assert client.get('/workspace/one/api/remote/devices/two/access').json()['url'].endswith('/workspace/two/')
-        with client.websocket_connect('ws://192.168.52.156:8700/ws/workspace/one') as socket:
+        with client.websocket_connect('ws://192.168.200.156:8700/ws/workspace/one') as socket:
             assert socket.receive_json()=={'path':'/ws','device_path':'/workspace/one/'}
         import pytest
         from starlette.websockets import WebSocketDisconnect
         with pytest.raises(WebSocketDisconnect):
-            with client.websocket_connect('ws://192.168.52.156:8700/ws/workspace/two'):
+            with client.websocket_connect('ws://192.168.200.156:8700/ws/workspace/two'):
                 pass
-        with client.websocket_connect('ws://192.168.52.156:8700/workspace/one/ws') as socket:
+        with client.websocket_connect('ws://192.168.200.156:8700/workspace/one/ws') as socket:
             assert socket.receive_json()=={'path':'/ws','device_path':'/workspace/one/'}
 
 

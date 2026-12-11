@@ -234,7 +234,7 @@ def test_cc_switch_scan_discovers_codex_providers(tmp_path, monkeypatch):
                 "auth": {"OPENAI_API_KEY": "sk-lan"},
                 "config": (
                     "[model_providers.custom]\n"
-                    'base_url = "http://192.168.50.21:3000/v1"\n'
+                    'base_url = "http://192.168.100.21:3000/v1"\n'
                 ),
             },
         },
@@ -361,7 +361,7 @@ def test_cc_switch_scan_lists_every_application_type(tmp_path, monkeypatch):
             "app_type": "hermes",
             "name": "Hermes Gateway",
             "settings": {
-                "base_url": "http://192.168.50.21:3000/v1",
+                "base_url": "http://192.168.100.21:3000/v1",
                 "api_key": "hermes-key",
                 "api_mode": "chat_completions",
                 "model": "hermes-model",
@@ -408,7 +408,7 @@ def test_cc_switch_scan_lists_every_application_type(tmp_path, monkeypatch):
     }
     assert by_source["claude-desktop"]["type"] == "anthropic"
     assert by_source["gemini"]["api_key"] == "gemini-key"
-    assert by_source["hermes"]["base_url"] == "http://192.168.50.21:3000/v1"
+    assert by_source["hermes"]["base_url"] == "http://192.168.100.21:3000/v1"
     assert by_source["openclaw"]["model_ids"] == ["openclaw-model"]
     assert by_source["opencode"]["type"] == "anthropic"
     assert by_source["future-app"]["error"] == 'No importable API address found'

@@ -5,7 +5,7 @@ const { createAuthorizationRequest } = require('../src/desktop-auth.cjs')
 
 for (const origin of ['http://localhost:8700', 'http://127.0.0.1:8700', 'http://[::1]:8700',
   'http://gateway.localhost:8700', 'http://10.0.0.8:8700', 'http://172.16.20.8:8700',
-  'http://192.168.52.156:8700', 'http://[fd00::8]:8700', 'https://gateway.test:8700']) {
+  'http://192.168.200.156:8700', 'http://[fd00::8]:8700', 'https://gateway.test:8700']) {
   test(`Desktop accepts ${origin} and pins its login target`, () => {
     assert.equal(validateGatewayOrigin(origin).origin, origin)
     const request = createAuthorizationRequest({ gateway_origin: origin, gateway_id: 'local' }, 'app-1')

@@ -11,7 +11,7 @@ test('remote actions choose a remote target and render a compact result notice',
   const { window } = installDomEnvironment()
   const original = { push: gitApi.push, remotes: gitApi.remotes }
   let args: unknown[] = [], refreshes = 0
-  const status = { id: 'repo', branch: 'feat/xzr/canteen_job_person_fields', head: 'sha', upstream: 'origin/staging', ahead: 1, files: [], snapshot: 'review', active: false, operation: null } as unknown as GitStatus
+  const status = { id: 'repo', branch: 'feat/demo/job-person-fields', head: 'sha', upstream: 'origin/staging', ahead: 1, files: [], snapshot: 'review', active: false, operation: null } as unknown as GitStatus
   gitApi.push = async (...values) => { args = values; return status }
   gitApi.remotes = async () => ({ remotes: [
     { name: 'backup', url: 'git.example.com:team/repo.git', push_url: 'git.example.com:team/repo.git', branches: [{ name: 'release', head: 'abc' }] },
