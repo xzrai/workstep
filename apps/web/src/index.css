@@ -5013,7 +5013,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .engine-quota-top-row { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
 .engine-quota-meta { display: flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; flex-shrink: 0; }
 .engine-quota-card-heading > strong { font-size: var(--text-body); font-weight: 600; }
-.engine-quota-tabs { display: flex; gap: var(--space-3); flex-shrink: 0; min-width: 0; }
+.engine-quota-tabs { display: flex; gap: var(--space-3); flex-shrink: 0; min-width: 0; border-bottom: 1px solid var(--border-soft); }
 .engine-quota-tabs > [role="tab"] { height: var(--space-5); min-width: 0; max-width: 50%; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-muted); font-size: var(--text-caption); font-weight: 400; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .engine-quota-tabs > [role="tab"]:hover { background: transparent; color: var(--text-primary); }
 .engine-quota-tabs > [role="tab"][aria-selected="true"] { color: var(--accent); box-shadow: inset 0 -2px var(--accent); font-weight: 600; }
