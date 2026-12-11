@@ -92,7 +92,7 @@ test('quota popover is compact and its tabs follow the design-spec underline tab
   const tab = rule('.engine-quota-tabs > [role="tab"]')
   assert.match(tab, /height:\s*var\(--space-5\)/)
   assert.match(tab, /font-size:\s*var\(--text-caption\)/)
-  assert.match(rule('.chat-input-quota-heading > strong'), /font-size:\s*var\(--text-caption\)/)
+  assert.match(rule('.engine-quota-card-heading > strong'), /font-size:\s*var\(--text-body\)/)
   assert.match(tab, /color:\s*var\(--text-muted\)/)
   assert.match(tab, /border-radius:\s*0/)
   const selected = rule('.engine-quota-tabs > [role="tab"][aria-selected="true"]')
