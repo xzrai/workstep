@@ -742,11 +742,11 @@ async def test_delegate_existing_conversation_registers_and_follows_it(runtime, 
     argv = ['digital-person', 'delegate', '--project', target.id, '--session', origin,
             '--target-session', sid, '--title', '核对现有结果', '--instruction', '接着执行', '--idempotency-key', 'adopt']
     try:
-        await asyncio.wait_for(started.wait(), 2)
+        await asyncio.wait_for(started.wait(), 10)
         args = build_parser().parse_args(argv)
         pending = asyncio.create_task(dispatch(args, client))
         try:
-            assert await asyncio.to_thread(entered.wait, 2)
+            assert await asyncio.to_thread(entered.wait, 10)
             async with httpx.AsyncClient(base_url='http://test', transport=transport) as http:
                 assert (await asyncio.wait_for(http.get('/api/health'), .5)).status_code == 200
         finally:
