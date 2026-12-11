@@ -8,7 +8,7 @@
 
 WorkStep 是面向个人开发者与小团队的 AI 开发工作台。连接 Codex、Claude Code 等 AI 编程工具，把需求分析、代码实现、测试和审查组织成可重复使用的流程。
 
-[官网](https://xzrai.github.io/workstep/) · [下载](https://github.com/xzrai/workstep/releases/latest) · [操作手册](https://xzrai.github.io/workstep/#docs) · [开发文档](docs/README.md) · [English](README.md)
+[官网](https://workstep.me) · [下载](https://github.com/xzrai/workstep/releases/latest) · [操作手册](https://xzrai.github.io/workstep/#docs) · [开发文档](docs/README.md) · [English](README.md)
 
 [![CI](https://github.com/xzrai/workstep/actions/workflows/ci.yml/badge.svg)](https://github.com/xzrai/workstep/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/xzrai/workstep?display_name=tag&style=flat-square)](https://github.com/xzrai/workstep/releases/latest)
@@ -16,6 +16,15 @@ WorkStep 是面向个人开发者与小团队的 AI 开发工作台。连接 Cod
 ![本地优先](https://img.shields.io/badge/本地优先-是-22c55e?style=flat-square)
 ![桌面平台](https://img.shields.io/badge/桌面端-macOS%20ARM64%2Fx64%20%7C%20Windows%20x64%20%7C%20Linux%20x64-2563eb?style=flat-square)
 ![项目状态](https://img.shields.io/badge/状态-早期版本-f59e0b?style=flat-square)
+**下载：** [macOS Apple Silicon](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-macos-arm64.dmg) · [macOS Intel](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-macos-x64.dmg) · [Windows x64](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-windows-x64.exe) · [Linux x64](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-linux-x64.AppImage)
+
+免费开源（Apache-2.0）· 本地优先 · 早期版本，未签名构建
+
+- **每步可选引擎**——每个步骤独立选择执行引擎（Codex、Claude Code、OpenCode 等）；产物自动流向下一步，步骤也可并行运行。
+- **人工审核关口**——任一步骤可暂停审核：通过、退回重做或停止。关键决定始终由你作出。
+- **流程可复用**——把一条流水线保存一次（分析 → 实现 → 测试 → 审查），下个任务直接复跑，不必重复交代背景。
+
+[![工作流画布：需求分析步骤的 Markdown 计划传给任务执行步骤](apps/landing/src/manual/screenshots/starter-workflow-canvas.jpg)](apps/landing/src/manual/screenshots/starter-workflow-canvas.jpg)
 
 </div>
 
@@ -34,12 +43,14 @@ WorkStep 是面向个人开发者与小团队的 AI 开发工作台。连接 Cod
 
 ## 下载桌面版（推荐）
 
-前往 [GitHub Releases](https://github.com/xzrai/workstep/releases/latest)，下载对应系统的安装包，安装后打开 WorkStep：
+按你的系统直接下载安装包，安装后打开 WorkStep：
 
-- **macOS Apple Silicon**：ARM64 DMG 或 ZIP
-- **macOS Intel**：x64 DMG 或 ZIP
-- **Windows x64**：NSIS 安装程序
-- **Linux x64**：AppImage
+- **macOS Apple Silicon**：[ARM64 DMG](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-macos-arm64.dmg)
+- **macOS Intel**：[x64 DMG](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-macos-x64.dmg)
+- **Windows x64**：[NSIS 安装程序](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-windows-x64.exe)
+- **Linux x64**：[AppImage](https://github.com/xzrai/workstep/releases/latest/download/WorkStep-linux-x64.AppImage)
+
+ZIP 包与其他全部资产见 [GitHub Releases](https://github.com/xzrai/workstep/releases/latest) 页面。
 
 桌面包内置后台，无需自行安装 Python。可选执行引擎在打开软件后按需安装。
 
