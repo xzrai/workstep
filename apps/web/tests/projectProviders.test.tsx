@@ -36,9 +36,8 @@ test('distributed providers allow local toggling and keep gateway configuration 
     }
     assert.equal(card.querySelector('.provider-settings-action--delete'), null)
     assert.ok(![...card.querySelectorAll('button')].some(button => ['获取模型', '编辑', '复制配置'].includes(button.textContent!.trim())))
-    const saved = card.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!
-    await act(async () => saved.click())
-    assert.ok(document.querySelector('[role="dialog"]')!.textContent!.includes('allowed'))
+    assert.equal(card.querySelector('button[aria-haspopup="dialog"]'), null, 'managed providers expose no local models dialog')
+    assert.equal(document.querySelector('[role="dialog"]'), null)
   } finally {
     await act(async () => root.unmount())
     Object.assign(providerApi, original)
