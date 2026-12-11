@@ -9,6 +9,8 @@ for (const route of 'calendar claim code delegation-options enroll info receipts
 for (const route of 'clone-cancel drafts enabled evaluation force-sync members plans remove-mirrors reset roundtable tested-models'.split(' ')) ROUTES.add(route)
 // Fixed segments declared by chat-session worktree, browser panel and roundtable APIs.
 for (const route of 'worktree remove restart-review panel agent text from-team board'.split(' ')) ROUTES.add(route)
+// Fixed segments declared by the git branch merge-rules API.
+for (const route of 'merge-rules'.split(' ')) ROUTES.add(route)
 
 const ENGINE_ROUTES = new Set(('execution coordinator config refresh test custom import onboarding disable rollback export visibility runtime operation install update inspect quota models default-model binary-path reveal').split(' '))
 const PUBLIC_ENGINES = new Set(('codex codex_sdk claude claude_code claude_agent_sdk gemini gemini_cli copilot opencode cursor pydantic_ai').split(' '))
