@@ -139,8 +139,8 @@ test('native UDP multi-port row works for any app bridge (Android/iOS) and copie
     assert.equal(row.getAttribute('data-result'), 'success')
     assert.match(row.querySelector('summary')!.textContent!, /成功 · 16 ms \/ \d+\.\ds/)
     const detailsText = row.querySelector('dl')!.textContent!
-    assert.match(detailsText, /112\.96\.45\.28:54642/)
-    assert.match(detailsText, /183\.34\.161\.16:63999/)
+    assert.match(detailsText, /203\.0\.114\.22:54642/)
+    assert.match(detailsText, /203\.0\.114\.20:63999/)
     assert.match(detailsText, /256/)
     assert.match(detailsText, /1230 \/ 5/)
     assert.match(detailsText, /直连延迟16 ms/)
