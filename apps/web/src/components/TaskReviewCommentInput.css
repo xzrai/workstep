@@ -1,0 +1,50 @@
+.task-review-comment {
+  position: relative;
+  min-width: 0;
+  padding-block: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.task-review-comment:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.task-review-comment-input {
+  display: block;
+  min-height: 6lh;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  line-height: 1.5;
+}
+
+.task-review-comment-toolbar {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  display: flex;
+  border-radius: var(--radius-xs);
+  background: var(--bg);
+}
+
+@media (max-width: 1023px) {
+  .task-review-comment-toolbar {
+    inset-block-start: auto;
+    inset-block-end: var(--space-1);
+    inset-inline-end: var(--space-5);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .task-review-comment:not(:hover):not(:focus-within) .task-review-comment-toolbar {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.chat-message-row .task-review-comment-toolbar .chat-message-action {
+  opacity: 1;
+}

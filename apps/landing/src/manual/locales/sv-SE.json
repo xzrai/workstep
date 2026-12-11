@@ -1,0 +1,2052 @@
+[
+  {
+    "id": "getting-started",
+    "title": "Ladda ner, installera och öppna WorkStep",
+    "summary": "Installera WorkStep först, sedan en SDK-motor. Desktop-appen inkluderar dess backend-körtid; du behöver inte installera Python först.",
+    "sections": [
+      {
+        "title": "Välj en installatör",
+        "steps": [
+          "Använd nedladdningslänken för webbplatsen för att välja skrivbordsinstallationsprogram för ditt operativsystem och chip. På Mac väljer du arm64 DMG för Apple M-series chips eller x64 DMG för Intel.",
+          "Installera och öppna WorkStep med ditt systems normala installationsprocess. Vänta tills den lokala backend är klar och arbetsytan öppnas.",
+          "Vid första start anger du ett visningsnamn när du uppmanas. För att återgå till onboarding, öppna Inställningar → Systeminställningar → Onboarding (设置 → 系统设置 → 新手引导), klicka sedan på Onboarding."
+        ],
+        "tips": [
+          "Desktopinstallatörer inkluderar inte tillvalsmotorer som Codex SDK eller Claude Agent SDK. Installera dem via gränssnittet i nästa kapitel.",
+          "Tidiga osignerade macOS- eller Windows-byggen kan utlösa systemsäkerhetsmeddelanden. Verifiera nedladdningskällan innan du följer systemets instruktioner.",
+          "Fristående lokal användning kräver inte Gateway-inloggning. Om du frivilligt aktiverar Gateway och autentiseringen inte kan starta, försöker den lokala posten att återgå till lokalt läge och inaktivera Gateway, och behåller sin adress för senare återanslutning. En gatewaybunden installation eller fjärrbesökare kan inte använda detta för att inaktivera värdens gateway. Om återgången till lokalt läge misslyckas, verifiera den lokala backend och uppdatera för att försöka igen."
+        ],
+        "screenshot": {
+          "id": "welcome-workspace",
+          "alt": "Identitetsinställning och snabbstartsinträde vid första lanseringen",
+          "caption": "Ange ett lokalt visningsnamn för att komma in i arbetsytan eller påbörja snabbinställning. Den här bilden använder en demonstrationsidentitet."
+        }
+      },
+      {
+        "title": "Förstå tre begrepp",
+        "steps": [
+          "En motor utför uppgifter och anropar verktyg. Denna manual rekommenderar Codex SDK eller Claude Agent SDK först; en separat installerad CLI-motor krävs inte.",
+          "En leverantör tillhandahåller modellen API, API adress och referenser. Den är skild från exekveringsmotorn och dess protokoll måste matcha ett som stöds av den motorn.",
+          "En modell behandlar faktiskt din förfrågan. Installera en motor, autentisera den, välj och testa en modell och skapa sedan en uppgift."
+        ],
+        "tips": [
+          "En SDK kan inkludera eller anropa en underliggande körbar fil. Att välja en SDK betyder inte att det inte finns några underprocesser.",
+          "WorkStep lagrar projektdata lokalt. Under utförandet skickar den valda motorn och leverantören uppgiftssammanhang till modelltjänsten."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sdk-installation",
+    "title": "Steg 1: installera en SDK-motor",
+    "summary": "Börja med en SDK. Ladda ner och hantera motorer genom Install & versioner (安装与版本), utan att kopiera terminalinstallationskommandon.",
+    "sections": [
+      {
+        "title": "Ladda ner och installera via gränssnittet",
+        "steps": [
+          "Öppna Inställningar → Exekveringsmotorer (设置 → 执行引擎). Hitta Codex- eller Claude Code-kortet märkt sdk, motsvarande Codex SDK och Claude Agent SDK. Installera först bara den du tänker använda.",
+          "Klicka på Installera och versioner, vänta på versionslistan och välj sedan en lämplig version under Välj version.",
+          "Klicka på Installera vald version och verifiera versionen. Om tredjepartsvillkor visas, läs och acceptera dem innan du klickar på Bekräfta installation.",
+          "Vänta på huvudpaketets nedladdning, motor- och beroendeinstallation och versionsverifiering. Bekräfta att den nya versionen visas.",
+          "Ändring av en SDK-version kräver omstart av backend. Desktopanvändare kan avsluta pågående arbete, avsluta och öppna WorkStep igen och sedan fortsätta konfigurationen."
+        ],
+        "tips": [
+          "Procentsatsen täcker endast huvudpaketet. Beroendenedladdningar och extraktion kanske inte har någon procentandel; använd fasbeskrivningen för att bedöma framstegen.",
+          "Installationen fortsätter när dess sektion är hopfälld. Skicka inte in igen bara för att framstegen tillfälligt har slutat ändras.",
+          "Om ingen lämplig version visas, uppdatera listan och kontrollera nätverks- och plattformsstöd. När en anpassad körbar sökväg är konfigurerad, rensa den enligt instruktionerna innan du hanterar versioner."
+        ],
+        "screenshot": {
+          "id": "sdk-install-version",
+          "alt": "SDK motorinstallation och versionsval",
+          "caption": "Klicka på Installera och versioner, Välj version och sedan Installera vald version."
+        }
+      },
+      {
+        "title": "Verifiera installation och underhåll versioner",
+        "steps": [
+          "Öppna exekveringsmotorerna igen och kontrollera att SDK har upptäckts som installerad med den förväntade versionen.",
+          "Använd Installera och versioner för senare uppgraderingar. Om en återställningsversion är tillgänglig, klicka på Återställ till... och bekräfta; rollback laddar ner den äldre versionen igen.",
+          "Om installationen misslyckas, läs felet i det avsnittet, kontrollera nätverket, diskutrymmet och installationssökvägen och försök sedan igen. Installationens framgång betyder inte att modellautentiseringen lyckades: slutför konfigurationen och testningen härnäst."
+        ],
+        "screenshot": {
+          "id": "sdk-install-progress",
+          "alt": "Version och framsteg efter SDK-installation",
+          "caption": "Kontrollera den aktuella versionen efter installationen. Den återstående 100%-indikatorn betyder att installationen har slutförts, inte att nedladdningen fortsätter."
+        }
+      }
+    ]
+  },
+  {
+    "id": "sdk-credentials",
+    "title": "Konfigurera leverantörer, autentisering och anslutningstester",
+    "summary": "Konfigurera en kompatibel leverantör i WorkStep och bind den till din SDK. Användare med en befintlig inbyggd inloggning kan också återanvända motorns autentisering.",
+    "sections": [
+      {
+        "title": "Lägg till en leverantör",
+        "steps": [
+          "Öppna Inställningar → Leverantörer → Lägg till leverantör (设置 → 供应商 → 添加供应商). Ange ett igenkännbart namn och välj tjänstens typ och API-protokoll.",
+          "För Claude Agent SDK, välj en kompatibel Anthropic Messages-ändpunkt; för Codex SDK, välj en kompatibel OpenAI Responses-ändpunkt. Ett \"OpenAI-kompatibelt\" påstående ensamt etablerar inte protokollkompatibilitet.",
+          "Ange API-adressen och API-nyckeln som tillhandahålls av leverantören. Behåll versionssökvägar som /v1 eller /v2; använd inte hela chattslutpunkten som basadress.",
+          "Spara leverantören och klicka på Testa anslutning. För att få modeller, klicka på Hämta modeller, välj de modeller du behöver och sedan Spara valda.",
+          "Se till att leverantören är aktiverad. När testet har passerat, återvänd till SDK för att slutföra bindning och motortestning."
+        ],
+        "tips": [
+          "Kontoprenumerationer, API-uppgifter och fakturering bestäms av tjänsteleverantören. Att installera en SDK tillhandahåller inga referenser.",
+          "När du redigerar en leverantör behåller du det gamla värdet om nyckeln lämnas tom. Ange en ny nyckel för att ersätta den, och dölj nycklar före skärmdumpar eller delningskonfiguration.",
+          "I företagshanterat läge kan leverantörer tilldelas av plattformen. Använd en auktoriserad leverantör istället för att lägga till den igen.",
+          "Hämta modeller sammanför protokoll till ett val och sparar efter bekräftelse; misslyckade protokoll behåller cachen. Gatewayhanterade leverantörer redigeras endast i gatewayen. Chattplanering och behörigheter är separata; leverantörsbyte kräver uttrycklig överlämning. Hopfällda spår visar förhandsvisning, utveckling laddar alla detaljer."
+        ],
+        "screenshot": {
+          "id": "provider-create-test",
+          "alt": "Leverantörsnamn, protokoll och API-adressinställningar",
+          "caption": "Konfigurera ett kompatibelt protokoll, spara och testa sedan anslutningen. Bilden visar en offentlig API-adress med ett tomt nyckelfält."
+        }
+      },
+      {
+        "title": "Bind och verifiera SDK",
+        "steps": [
+          "Återgå till Inställningar → Exekveringsmotorer, expandera den installerade SDK:s konfiguration och välj den kompatibla leverantören du sparade.",
+          "Claude Agent SDK kräver ett tillståndsläge. Läs dess beskrivning, välj och bekräfta; andra avancerade fält kan förbli på sina standardinställningar. För Codex SDK, behåll initialt standardinställningarna för resonemang, godkännande och sandlåda.",
+          "Klicka på Spara konfiguration och kontrollera standardmodellen. För en bunden leverantör läser Refresh-modeller endast om sparade markeringar, istället för att hämta alla modeller. Listan är tom om ingen cache eller val finns. För att lägga till modeller, gå tillbaka till Inställningar → Leverantörer, Hämta modeller och Spara valda, uppdatera sedan motorn.",
+          "Klicka på Testa på motorkortet, vänta på resultatet och bekräfta Verified (已验证). Detta är din kontrollpunkt innan du kör uppgifter."
+        ],
+        "tips": [
+          "Motortestning åberopar den valda motorn och kan medföra modellserviceavgifter.",
+          "Codex SDK resonemang ansträngning, godkännande och sandlåda alternativ har kinesiska etiketter. Insatslistan visar motorstödda inställningar även om modellkatalogen är tom; det betyder inte att varje modell stöder alla nivåer. Börja med standardinställningar. Om en modell avvisar en nivå, återgå till Automatisk eller ett värde som stöds.",
+          "Utan en leverantörsbindning återanvänder Codex SDK lokal Codex-autentisering, medan Claude Agent SDK använder sin ursprungliga autentiseringskonfiguration. Nya användare utan befintlig inloggning bör börja med leverantörskonfiguration.",
+          "För autentiseringsfel, kontrollera nyckeln, API-adress, protokoll och kontobehörigheter. För modellfel, kontrollera modell-ID och leverantörssupport. Om märkt Ej installerad, återgå till installationen."
+        ],
+        "screenshot": {
+          "id": "sdk-config-verified",
+          "alt": "Testa, verifiera och spara konfigurationen på ett Codex SDK-kort",
+          "caption": "Codex sdk-kortet visar Verified, vilket indikerar att denna motor klarade sitt test."
+        }
+      },
+      {
+        "title": "Konfigurera leverantörer, autentisering och anslutningstester · Antigravity / Tau",
+        "steps": [
+          "Antigravity och Tau är valfria motorer. Kort med interaktiv inloggning erbjuder en officiell auktoriseringslänk och ett tillfälligt kod-/återanropsfält. Auktorisera, uppdatera modeller, spara standard och testa; avbryt eller försök igen efter utgång. Endast giltiga kvoter från stödda motorer visas, inte en faktura.",
+          "Spara resonemangsnivån i Antigravity eller behåll auto för motorns standard. Den faktiska nivån följer det valda modellstödet; alternativen varierar. Ett tillägg under körning avbryter den aktuella inbyggda turen före nästa prompt. Leveransbekräftelse betyder inte att arbetet är klart."
+        ],
+        "screenshot": {
+          "id": "engine-login",
+          "alt": "Konfigurera leverantörer, autentisering och anslutningstester · Antigravity / Tau",
+          "caption": "Konfigurera leverantörer, autentisering och anslutningstester · Antigravity / Tau"
+        }
+      }
+    ]
+  },
+  {
+    "id": "execution-defaults",
+    "title": "Ställ in standard exekveringsmotor och modell",
+    "summary": "Gör den testade SDK till standardexekveringsmotorn för steg som inte specificerar en annan motor.",
+    "sections": [
+      {
+        "title": "Spara standardinställningarna",
+        "steps": [
+          "Under Inställningar → Exekveringsmotorer → Standardexekveringsmotor, välj den SDK du just verifierade.",
+          "Klicka på Spara standardinställningar och bekräfta meddelandet om framgång. Lämna inte efter att bara ha valt ett rullgardinsvärde.",
+          "Välj en modell i det SDK-kortets standardmodellväljare. Steg utan separat modell använder denna standard.",
+          "När du har skapat ett arbetsflöde, kontrollera varje stegs motor och modell igen. Explicita steginställningar ändras inte automatiskt när globala standardinställningar ändras."
+        ],
+        "tips": [
+          "Assistenter har separata konfigurationsposter. Att ändra standardexekveringsmotorn ändrar inte alla assistenter.",
+          "Slutför först ett arbetsflöde med en verifierad SDK och en modell, prova sedan olika modeller för olika steg."
+        ],
+        "screenshot": {
+          "id": "execution-default-engine",
+          "alt": "Motorväljare för standardkörning och knappen Spara standardinställningar",
+          "caption": "Standardmotorväljaren och Spara standardinställningar. Pydantic AI är okonfigurerad i den här bilden; ingen standard har ändrats eller verifierats."
+        }
+      }
+    ]
+  },
+  {
+    "id": "local-projects",
+    "title": "Anslut ett lokalt projekt",
+    "summary": "Ett projekt motsvarar en lokal kodkatalog. Dess data följer projektet som standard, eller kan lagras med projekt-ID under den aktuella användarens hem.",
+    "sections": [
+      {
+        "title": "Förstå den automatiskt förberedda standardarbetsytan",
+        "steps": [
+          "Vid första inmatningen innehåller sidofältet standardarbetsyta (默认工作区). Utan något valt projekt öppnar WorkStep sin vanliga chattsida. Befintliga projektval och fjärrbindningar har företräde.",
+          "Efter att ha konfigurerat en SDK, använd denna arbetsyta för vanlig chatt. För att arbeta med din kod, använd Lägg till projekt för att ansluta dess faktiska katalog; standardarbetsytan är inte ett redan anslutet arkiv.",
+          "Standardarbetsytan delas också genom att skapa färdigheter, motor, skal och språkpaket. Dessa poster återanvänder vanlig chatt och lagrar sina utdata i den arbetsytan."
+        ],
+        "tips": [
+          "Du kan byta namn på standardarbetsytan men kan inte ta bort den från projektlistan. Det skapar inte automatiskt ett arbetsflöde.",
+          "Standardarbetsytan är ett projekt; en SDK är en exekveringsmotor. Att ha ett projekt betyder inte att en motor är installerad eller autentiserad."
+        ],
+        "screenshot": {
+          "id": "default-workspace",
+          "alt": "Standardarbetsyta och vanlig chattpost i sidofältet",
+          "caption": "En tom vanlig chatt i standardarbetsytan, utan konversationer eller arbetsflöden ännu. Skapa en konversation här; kodprojekt måste fortfarande kopplas explicit."
+        }
+      },
+      {
+        "title": "Börja med en demonstrationskatalog",
+        "steps": [
+          "Förbered en separat demonstrationsmapp, till exempel workstep-demo. För befintlig kod, välj dess projektrot.",
+          "Klicka på Sidebar → Lägg till projekt → Lokalt projekt (侧边栏 → 添加项目 → 本地项目), välj den mappen i katalogwebbläsaren och bekräfta.",
+          "Kontrollera att projektet visas i sidofältet och växla till det. Nya projekt har inget arbetsflöde som standard; skapa en nästa.",
+          "När du återansluter samma katalog senare återställs arbetsflöden, uppgifter och meddelanden från projektdata. Ta inte bort .workstep bara för att öppna ett projekt igen."
+        ],
+        "tips": [
+          "Motorer kan läsa eller ändra projektfiler enligt uppgiftsinstruktioner. Öva i en separat katalog och behåll versionshistorik innan du redigerar riktig kod.",
+          "Som standard finns projektdata i .workstep/workstep.db, uppladdningar i .workstep/uploads/, och artefakter i .workstep/artifacts/. Med centraliserad lagring, säkerhetskopiera motsvarande projektdatakatalog under Hem och projektets identitetsfil.",
+          "Nya eller omdöpta projektnamn får inte innehålla mellanslag, tabbar eller annat blanksteg."
+        ],
+        "screenshot": {
+          "id": "project-connect-local",
+          "alt": "Lägg till ett lokalt projekt och välj dess rotkatalog",
+          "caption": "Välj demonstrationskatalogen och ange sedan det anslutna projektet från sidofältet."
+        }
+      },
+      {
+        "title": "Öppna projektkatalogen och inspektera genererade filer",
+        "steps": [
+          "Välj projektet och klicka på Öppna katalog på dess uppgift eller projekt-chattsida. Använd detta för att inspektera faktiskt genererade filer efter att en uppgift är klar.",
+          "I skrivbordsappen listar den högra pilen upptäckta lokala filhanterare, redigerare och terminaler. Om du väljer en öppnas omedelbart katalogen och det lokala valet kommer ihåg. Endast upptäckta, tillgängliga applikationer visas.",
+          "Fjärrprojekt och fjärråtkomst till webbläsare använder webbkatalogens webbläsare. Skrivbordsbyggen utan katalogöppningsbryggan använder den också; en skrivbordsredigerare behöver inte installeras i behållaren."
+        ],
+        "tips": [
+          "Projektvägar för skrivbordssandlådor mappas tillbaka till värdmonteringskataloger innan de öppnas. Om inget fäste matchar, kontrollera projektmonteringskonfigurationen.",
+          "Om Öppna katalog misslyckas, kontrollera att det valda programmet och katalogen fortfarande finns, eller inspektera projektet direkt i din systemfilhanterare."
+        ]
+      },
+      {
+        "title": "Ordna om sidofältsprojekt",
+        "steps": [
+          "I sidofältet, dra Manuell demonstration (操作手册演示) före eller efter det önskade projektet.",
+          "Lokala och avlägsna projekt kan sammanflätas. Genom att släppa sparas beställningen till lokal konfiguration och återöppning bevarar den."
+        ],
+        "tips": [
+          "Beställning påverkar endast enhetens skärm, inte projektorder på en fjärrvärd. Följ felmeddelandet och försök igen om sparandet misslyckas."
+        ],
+        "screenshot": {
+          "id": "project-order",
+          "alt": "Två lokala demonstrationsprojekt och arbetsflöden i sidofältet",
+          "caption": "Det senaste sidofältet visar två lokala demonstrationsprojekt och standardarbetsytan. Dra projektrader för att ändra ordning; ingen fjärrenhet är ansluten."
+        }
+      },
+      {
+        "title": "Välj var projektdata ska lagras",
+        "steps": [
+          "Efter att ha valt en katalog under Sidebar → Lägg till projekt → Lokalt projekt, markera Datakatalogen följer projektkatalogen (数据目录跟随项目目录), aktiverad som standard för nya projekt.",
+          "När det är markerat lagras uppgifter, arbetsflöden, bilagor, loggar, artefakter, färdigheter och minne i projektets .workstep/. Avmarkering använder ~/.workstep/projects/<项目ID>/, vilket bara lämnar .workstep/project.json som identitetsfil i projektkatalogen.",
+          "För ett befintligt projekt, inspektera dess faktiska datasökväg under Projektkonfiguration → Allmänt. Ändra kryssrutan och bekräfta migreringen. Först stoppa uppgifter, samtal och snabba handlingar; ta bort befintliga Git-arbetsytor.",
+          "Vänta på migreringen och kontrollera sedan den nya sökvägen och de ursprungliga uppgifterna. Fel bevarar originaldata. En icke-tom destination skrivs inte över; lös det rapporterade problemet och försök igen."
+        ],
+        "tips": [
+          "Om du lägger till ett befintligt projekt igen bevaras lagringsläget i dess identitetsfil; den flyttar inte automatiskt data.",
+          "Behåll .workstep/project.json när du flyttar eller byter namn på ett projekt, lägg sedan till det igen för att känna igen det ursprungliga projektet. Att ta bort den identitetsfilen raderar inte hemdata, men förhindrar automatisk associering.",
+          "En kopia med samma projekt-ID kan inte samexistera med den registrerade originalkatalogen: systemet rapporterar en ID-konflikt. För migrering mellan datorer, kopiera även motsvarande hemdatakatalog.",
+          "Centraliserad lagring ignorerar fortfarande automatiskt .workstep/ i projektet. Vanlig komprimering tillämpar inte automatiskt Git ignore-regler, men identitetsfilen innehåller ingen uppgiftsdata."
+        ],
+        "screenshot": {
+          "id": "project-storage-add",
+          "alt": "Datalagringsalternativ och identitetsfilmeddelande när du lägger till ett projekt",
+          "caption": "Det verkliga gränssnittet för Lägg till projekt: avmarkering av standarden visar hemsökvägen och instruktioner för att flytta eller migrera mellan datorer."
+        }
+      },
+      {
+        "title": "Flytta ett befintligt projekts data",
+        "steps": [
+          "Öppna Allmänt i projektkonfigurationen och verifiera den aktuella datasökvägen.",
+          "Klicka på Datakatalogen följer projektkatalogen, läs och bekräfta migreringen och vänta sedan. Aktivt arbete eller en icke-tom destination ger ett fel."
+        ],
+        "screenshot": {
+          "id": "project-storage-settings",
+          "alt": "Datalagringsplats i demonstrationsprojektets inställningar",
+          "caption": "Verifiera den aktuella sökvägen. Om du vill ändra kryssrutan måste du fortfarande bekräfta migreringen i dialogrutan."
+        }
+      }
+    ]
+  },
+  {
+    "id": "first-workflow",
+    "title": "Skapa ditt första arbetsflöde i två steg",
+    "summary": "Använd kravanalys → Utför uppgift för att förstå steg, ingångar, utgångar och anslutningar.",
+    "sections": [
+      {
+        "title": "Skapa ett exempel genom onboarding",
+        "steps": [
+          "Se till att du har sparat en standardexekveringsmotor och valt det anslutna lokala projektet. Om introduktionen är stängd öppnar du Inställningar → Systeminställningar → Onboarding igen och klickar på Onboarding.",
+          "Under Skapa ett arbetsflöde i två steg klickar du på Skapa exempel på arbetsflöde. Vänta på framgång och duken öppnas.",
+          "Exemplet heter Analys och exekvering (分析与执行). Dess första steg, kravanalys (需求分析), matar ut en exekveringsplan (执行计划), kopplad till det andra steget, Execute task (执行任务).",
+          "Öppna båda stegen och kontrollera motor, modell, prompt, ingångar och utgångar, och se till att de använder en verifierad SDK. Exemplet varken startar på skapandet eller kör recensioner; när den väl har startat körs dess två steg i beroendeordning."
+        ],
+        "tips": [
+          "Ett vanligt nytt arbetsflöde börjar med en tom arbetsyta, utan exempelsteg. Välj en mall uttryckligen.",
+          "Bedöm inte installationen enbart efter linjens utseende: verifiera att utgångsporten matchar nästa stegs ingångskrav."
+        ],
+        "screenshot": {
+          "id": "starter-workflow-canvas",
+          "alt": "Tvåstegs canvas för kravanalys och uppgiftsutförande",
+          "caption": "Kravanalys producerar en utförandeplan för Utför uppgift. Klicka på varje steg för att inspektera dess konfiguration."
+        }
+      }
+    ]
+  },
+  {
+    "id": "first-task",
+    "title": "Skapa och slutför din första uppgift",
+    "summary": "Använd en liten, tydlig uppgift som är lätt att kontrollera för att verifiera att ditt SDK, projekt och arbetsflöde fungerar tillsammans.",
+    "sections": [
+      {
+        "title": "Skriv en verifierbar begäran",
+        "steps": [
+          "Förbered README.md och example.txt i demonstrationskatalogen. README.md bör lista fem operationer för att förklara, med kompletterande anteckningar i example.txt. Använd demonstrationsinnehåll snarare än privat material.",
+          "Öppna demonstrationsprojektets uppgiftssida, välj Analys och utförande och klicka sedan på Ny uppgift. Introduktionsposten Skapa uppgift öppnar den också.",
+          "Börja vid Kravanalys och skriv in rubriken Organisera projektinstruktioner (整理项目说明).",
+          "Exempelbeskrivning: Läs README.md och example.txt, skapa en utförandeplan och skapa sedan 使用说明.md vid projektroten. Lista fem operationer i Markdown, en mening per operation. Läs bara de två befintliga filerna; ändra dem inte. Du kan skapa 使用说明.md, men ändra inte andra filer. Rapportera den genererade filens plats när du är klar.",
+          "Välj Manuell start och klicka på Skapa uppgift. Kontrollera begäran och startsteget, sedan Starta uppgift. Alternativt, välj Starta omedelbart efter skapandet."
+        ],
+        "tips": [
+          "Specificera mål, tillåtna åtgärder, leveransformat och acceptanskriterier; detta gör resultaten lättare att kontrollera än en vag begäran.",
+          "Om du börjar i ett senare steg hoppar du över tidigare. För din första övning, börja med kravanalys.",
+          "Att öppna panelen för att skapa uppgifter från onboarding utför inte i sig en uppgift; panelens startalternativ styr exekvering."
+        ],
+        "screenshot": {
+          "id": "first-task-create",
+          "alt": "Uppgiftens titel, beskrivning, startsteg och startläge",
+          "caption": "Skriv en konkret begäran, välj dess startsteg och välj uttryckligen när exekveringen börjar."
+        }
+      },
+      {
+        "title": "Följ stegen och kontrollera utgångar",
+        "steps": [
+          "Öppna uppgiftsinformation och titta på det aktuella steget, status och meddelanden. Vänta medan motorn körs och svara på explicita frågor eller godkännandeförfrågningar i gränssnittet.",
+          "När kravanalysen är klar startar Execute-uppgiften automatiskt enligt beroendekopplingen. Inget extra Startklick behövs. Läs det första stegets plan och kontrollera att det andra använde det.",
+          "När Execute-uppgiften är klar, läs det sista meddelandet och öppna 使用说明.md i projektroten. Kontrollera att det är Markdown, innehåller fem operationer och använder en mening för varje.",
+          "Om ett meddelande visar redigerade … filer, expandera det och klicka på ett filnamn. Visa den inspelade patchen när den är tillgänglig; annars förhandsgranska den aktuella filen. Historiska ändringar kan skilja sig från filen nu, så inspektera fortfarande den faktiska produktionen.",
+          "Verifiera att README.md och example.txt var oförändrade och endast den tillåtna 使用说明.md lades till. Använd projektets filpost eller din systemfilhanterare. Enbart slutförandestatus bevisar inte riktighet."
+        ],
+        "tips": [
+          "Om väntan fortsätter, särskilj väntan på start, godkännande, granskning och aktivt utförande: var och en behöver olika svar.",
+          "Vid fel, bevara felet och testa först SDK-anslutningen igen. Efter att ha reparerat konfigurationen, använd uppgiftens tillgängliga återställnings- eller försök igen.",
+          "Om en API rapporterar att den returnerade en webbsida, bekräfta att backend har uppdaterats och startat om, uppdatera sedan och försök igen. Att enbart misslyckas med att ladda exekveringsdetaljer betyder inte att exekveringen misslyckades; skapa inte en dubblettuppgift av den anledningen."
+        ],
+        "screenshot": {
+          "id": "first-task-result",
+          "alt": "Mata ut 使用说明.md efter att du har slutfört tvåstegsuppgiften",
+          "caption": "När båda stegen är klara, inspektera 使用说明.md och dess fem operationsbeskrivningar."
+        }
+      }
+    ]
+  },
+  {
+    "id": "workflow",
+    "title": "Redigera arbetsflöden",
+    "summary": "Dela upp arbetet i steg och konfigurera exekveringsmotorer, ingångar, utgångar och granskningsregler.",
+    "sections": [
+      {
+        "title": "Felsök ett arbetsflödesutkast",
+        "steps": [
+          "Välj Felsök eller Felsök från detta steg på värdens lokala arbetsyta, ange uppgift och tidigare indataexempel och starta. Utkastet körs på riktigt och kan ändra filer eller kosta pengar. Stoppa eller rensa dess separata historik; detta slutför ingen produktionsuppgift."
+        ],
+        "screenshot": {
+          "id": "workflow-debug",
+          "alt": "Felsök ett arbetsflödesutkast",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Lägg till och anslut steg",
+        "steps": [
+          "Välj ett projekt och arbetsflöde till vänster och gå in i Workflow-canvas. Ett nytt arbetsflöde är tomt; lägga till steg eller uttryckligen tillämpa en mall.",
+          "Klicka på + Steg och ange dess namn och identifierare, till exempel Organisera krav med krav. Identifierare måste vara unika i arbetsflödet, börja med en engelsk bokstav och endast innehålla bokstäver, siffror, understreck eller bindestreck.",
+          "Skriv en uppmaning med ett tydligt mål, begränsningar och resultat. Till exempel: Läs uppgiftsbeskrivningen, lista acceptanskriterier och en implementeringsplan och spara ett kravdokument.",
+          "Konfigurera en installerad, verifierad SDK-motor och modell. För att ärva standardinställningar, välj standardexekveringsmotorn eller standardmodellen för motorn.",
+          "Efter att ha ställt in in- och utgångar, dra från en uppströmsutgångsport till den matchande nedströmsingången och sedan Spara."
+        ],
+        "tips": [
+          "Heldragna linjer bär data. Om du kopplar tillbaka uppströms skapas en streckad returanslutning för omarbetningsfeedback.",
+          "Ett meddelande om osparade ändringar betyder att redigeringar på arbetsytan ännu inte har behållits."
+        ],
+        "screenshot": {
+          "id": "workflow-canvas",
+          "alt": "Arbetsflödesduk med två steg och in-/utgångsanslutningar",
+          "caption": "Hitta knappen Lägg till steg, anslutningsportar och Spara."
+        }
+      },
+      {
+        "title": "Konfigurera ingångar, utgångar och returanslutningar",
+        "steps": [
+          "Öppna stegredigeraren, namnge utgångar tydligt och konfigurera de ingångar som krävs nedströms.",
+          "Anslut varje önskad utgång till dess motsvarande nedströmsingång. Under körning, kontrollera tillgängligheten under Steg ingångar och utgångar i uppgiftsdetaljer.",
+          "För omarbetning skapar du en returanslutning och ställer in maximal avkastning för det steget. Innan du sparar, läs varningar om potentiellt okörbara steg och kontrollera om den initiala exekveringen beror på omarbetningsartefakter som ännu inte har genererats."
+        ],
+        "tips": [
+          "Maximal avkastning styr streckade returanslutningar och är separat från återförsök efter misslyckad granskning.",
+          "Att deklarera en utport skapar inte en fil. Kräv faktiska leveranser i prompten och inspektera dem efteråt."
+        ],
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Inmatningsartefakter och motsvarande utdata i nodredigeraren",
+          "caption": "Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."
+        }
+      },
+      {
+        "title": "Ställ in granskning och automatisk start",
+        "steps": [
+          "Under Steg granskning i editorn, välj Manuell granskning, Automatisk granskning eller Hoppa över granskning. Manuell granskning rekommenderas initialt.",
+          "Manuell granskning pausas efter verkställighet för ditt beslut. För automatisk granskning, skriv verifierbara kriterier och välj eventuellt dess motor och modell.",
+          "Ange omförsök efter att en automatisk granskning avvisar resultatet. Fel i själva granskningsagenten går över till manuell hantering.",
+          "Välj motor, leverantör och modell i den ordningen i steginställningarna. Utan automatisk start klickar du på Starta för steget i uppgiftsdetaljer när beroendena är klara. Uppgiftsstart godkänner bara ingången, inte senare manuella steg. Global utdata delar en fast Global-sökväg. Kontrollera filer och granskningar; använd den inte i returkopplingar."
+        ],
+        "tips": [
+          "Installera och konfigurera SDK-motorer innan du använder dem för antingen exekvering eller granskning."
+        ],
+        "screenshot": {
+          "id": "workflow-review-config",
+          "alt": "Steggranskningslägeskontroller i nodredigeraren",
+          "caption": "Välj granskningsläge i nodredigeraren. Kontrollera automatisk start separat enligt beskrivningen ovan."
+        }
+      },
+      {
+        "title": "Skicka över arbetsflöden och återanvänd canvaselement",
+        "steps": [
+          "För att lämna ut utdata till ett annat projekt eller arbetsflöde, lägg till ett arbetsflödessteg och välj målprojekt, arbetsflöde, startsteg och startläge.",
+          "Konfigurera uppströms inmatningsartefakter och spara. Detta steg passerar omedelbart efter att nedströmsuppgiften har skapats och kan inte ansluta till ytterligare steg i dess överordnade arbetsflöde.",
+          "För att återanvända ett steg, välj Kopiera noder från arbetsflöde, välj ett projekt, arbetsflöde och noder, förhandsgranska, kopiera och spara.",
+          "Använd Layout för att ordna noder. Lägg till bokmärken för anteckningar eller exportera arbetsflödet JSON som en säkerhetskopia. Innan du importerar, kontrollera vad som kommer att ersättas."
+        ],
+        "screenshot": {
+          "id": "workflow-dispatch",
+          "alt": "Nedströms uppgiftsdestination och startinställningar",
+          "caption": "Inspektera målprojektet, arbetsflödet och startsteget."
+        }
+      }
+    ]
+  },
+  {
+    "id": "workflow-hooks",
+    "title": "Arbetsflödesutlösare och aviseringshakar",
+    "summary": "Skapa uppgifter från externa förfrågningar eller skicka arbetsflödesstatus till en vald plattform.",
+    "sections": [
+      {
+        "title": "Skapa uppgifter med en triggerkrok",
+        "steps": [
+          "Välj ett projekt och arbetsflöde. Öppna Workflow hooks i aktivitetslistans verktygsfält eller mobilmeny och sedan Trigger hooks.",
+          "Lägg till en krok, ange dess namn, standardtitel och skapare, välj ett startsteg och om det startar automatiskt, spara sedan. Till exempel: Kravintag, med titel Extern begäran.",
+          "Välj en konfigurerad LAN, extern eller Gateway-adress och kopiera anropet URL. Dess token är en legitimation: ge den endast till betrodda system.",
+          "Under Simulera samtal anger du en titel, skapare och text för att inspektera förhandsvisningen. Simulering skapar inte en uppgift.",
+          "Ha ett externt system POST till den kopierade URL med JSON, vanlig text eller Markdown, till exempel: Organisera acceptanskriterier för denna begäran. Efter att ha mottagit ett uppgifts-ID, kontrollera uppgiftens innehåll och startstatus."
+        ],
+        "tips": [
+          "Projektredigeringsbehörighet krävs. Varje giltig begäran skapar en uppgift. Denna version känner inte igen GitHub/GitLab-händelser automatiskt, deduplicerade förfrågningar eller buffertförfrågningar när enheten är offline.",
+          "Reparera saknade adresser eller frånkopplade enheter först. Återställning av token ogiltigförklarar den gamla URL. Om automatisk start misslyckas, finns uppgiften fortfarande: inspektera run_error och uppgiftsinformation innan du försöker leverera igen."
+        ],
+        "screenshot": {
+          "id": "workflow-trigger-hooks",
+          "alt": "Osparat trigger-hook-namn, standardfält och startstegskonfiguration",
+          "caption": "Detta inaktiverade utkast skapar bara uppgifter. Dess symbol är dold; den har inte sparats och ingen anrop URL har genererats."
+        }
+      },
+      {
+        "title": "Skicka arbetsflödesmeddelanden till externa plattformar",
+        "steps": [
+          "I samma Workflow hooks-fönster byter du till Notification hooks och lägger till en destination.",
+          "Ange ett namn, välj DingTalk group bot, WeCom group bot eller generisk JSON Webhook och ange sedan dess destination URL. Ange en DingTalk-signeringshemlighet om det behövs.",
+          "Välj prenumererade händelser, som standard till uppgiftsslutförande och misslyckande. Ställ eventuellt in ett titelprefix och Gateway, extern eller LAN-adress för uppgiftslänkar och spara sedan.",
+          "Skapa en förhandsvisning under Simulera avisering och kontrollera meddelandeinnehåll och länkar. Förhandsgranskning skickar ingen begäran. För ett riktigt test, bekräfta och klicka på Skicka testmeddelande; den skickar till en sparad, aktiverad destination.",
+          "Inspektera status, försök och redigerade fel i leveransjournaler. Efter att ha reparerat konfigurationen, försök igen misslyckade poster. Efter att uppgiften är klar kontrollerar du den mottagande plattformen och åtkomsten till uppgiftslänken."
+        ],
+        "tips": [
+          "Enheten skickar meddelanden direkt; Gateway förmedlar dem inte. De innehåller varken chattkroppar, artefaktinnehåll eller uppgifter för att skapa uppgifter. Uppgiftslänkar kräver fortfarande normala åtkomsträttigheter.",
+          "Tillfälliga fel görs om automatiskt. Timeout och återställning kan orsaka dubbla leveranser; Generiska mottagare kan deduplicera av event_id. Att inaktivera eller ta bort en destination kan inte dra tillbaka skickade aviseringar.",
+          "Enbart en förhandsgranskning bevisar inte att integration fungerar: verifiera faktisk leverans till plattformen."
+        ],
+        "screenshot": {
+          "id": "workflow-notification-hooks",
+          "alt": "DingTalk aviseringsplattform, prenumererade händelser och tomma adressfält",
+          "caption": "Ett osparat, inaktiverat utkast i det senaste gränssnittet, med uppgiftsslutförande och misslyckande valt. Webhook och signeringshemliga fält är tomma; inget skickades."
+        }
+      },
+      {
+        "title": "Anpassa Markdown-meddelandemallar",
+        "steps": [
+          "Välj en DingTalk- eller WeCom-gruppbot i aviseringskrokar och rulla till Markdown-meddelandemall. Generiska JSON Webhooks använder inte dessa Markdown-mallar.",
+          "Expandera mallvariabler (klicka för att kopiera) och infoga sedan platshållare som {task_title}. Använd inte okända variabler eller en tom mall. Behåll {task_link} eller {task_url} när en uppgiftslänk behövs.",
+          "Spara och använd Simulera avisering för att kontrollera ersättning och länkar utan att skicka. Läs bekräftelsen innan du återställer standardmallen."
+        ],
+        "screenshot": {
+          "id": "workflow-notification-template",
+          "alt": "Markdown meddelandekropp och mallvariabelpost",
+          "caption": "Ett utkast visar standardkroppen och variabler för Markdown. Ingen mall har skickats eller avisering levererats externt."
+        }
+      }
+    ]
+  },
+  {
+    "id": "templates-ai-flow",
+    "title": "Mallar och AI-arbetsflödesassistenten",
+    "summary": "Utgå från en mall eller be AI att föreslå steg och bekräfta vad som ska tillämpas.",
+    "sections": [
+      {
+        "title": "Använd och spara mallar",
+        "steps": [
+          "Öppna arbetsflödesmallar på arbetsytan, sök efter namn eller beskrivningar och granska varje malls syfte och antal steg.",
+          "Välj en lämplig mall och bekräfta. Applicering ersätter varje steg och anslutning på den aktuella arbetsytan.",
+          "Kontrollera varje stegs motor, modell, förfrågan och granska krav, anpassa dem och spara.",
+          "För att återanvända din design, välj Spara aktuell som arbetsflödesmall och ange ett namn och en beskrivning. Hantera redigerbara anpassade mallar under Inställningar → Arbetsflödesmallar."
+        ],
+        "tips": [
+          "Nya projekt skapar inte automatiskt arbetsflöden, och nya arbetsflöden tillämpar inte automatiskt mallar.",
+          "Inbyggda mallar kan inte tas bort. Efter att ha tillämpat en, kontrollera fortfarande att dess nödvändiga motorer är tillgängliga."
+        ],
+        "screenshot": {
+          "id": "workflow-templates",
+          "alt": "Inbyggd kontraktshantering resulterar i sökning på canvasmall",
+          "caption": "Sök kontraktshantering för att se dess syfte och antal steg. Kontrollera ersättningsomfånget innan du väljer."
+        }
+      },
+      {
+        "title": "Be AI att skapa eller ändra ett arbetsflöde",
+        "steps": [
+          "Öppna AI-arbetsflödesassistenten på duken och välj först en konfigurerad motor och modell.",
+          "Förklara målet, steguppdelning, utdataformat och granskningsbehov, till exempel: Skapa kravanalys → implementering → testning, med manuell granskning i varje steg, med en installerad SDK.",
+          "Jämför förslagskort efter titel, antal steg och sammanfattning och applicera sedan ett lämpligt förslag på arbetsytan.",
+          "Inspektera stegändringar för befintliga arbetsflöden. Under Tillämpa ändringar väljer du de tillägg, uppdateringar eller borttagningar du vill ha och tillämpar sedan och sparar."
+        ],
+        "tips": [
+          "AI-förslag kräver din bekräftelse. Generationsframgång ensam är inte en anledning att köra dem: inspektera anslutningar, motorer och granska kriterier.",
+          "Förhandsvisa arbetsflödet från förslagskortet och återvänd för att tillämpa. Förhandsvisningen sparar eller kör inget; noder låses under tillämpningen. Bekräfta ersättning av osparade ändringar och spara. Delegeringar öppnar verkliga körningssamtal med projektets snabbknappar. Huvudsamtalet och aktuell reflektion kan inte arkiveras eller massraderas."
+        ],
+        "screenshot": {
+          "id": "ai-flow-proposal",
+          "alt": "Tvåstegsförslagskort från AI-arbetsflödesassistenten",
+          "caption": "Kortet visar antalet ändrade steg och Verkställ ändringar. Klicka för att bekräfta de specifika stegändringarna."
+        }
+      }
+    ]
+  },
+  {
+    "id": "tasks",
+    "title": "Skapa och hantera uppgifter",
+    "summary": "Ett arbetsflöde definierar hur man arbetar; en uppgift anger vad som ska göras den här gången.",
+    "sections": [
+      {
+        "title": "Förbered flera uppgifter med uppgiftsassistenten",
+        "steps": [
+          "Öppna uppgiftsassistenten på uppgiftssidan. Begär uttryckligen flera uppgifter med individuella tider, till exempel: Skapa tre oberoende uppgifter från och med imorgon kl. 09:00, 10:00 och 11:00.",
+          "Kontrollera varje utkasts titel, innehåll, arbetsflöde, startsteg och schemalagd starttid och bekräfta sedan skapandet via gränssnittet.",
+          "Gå tillbaka till uppgiftslistan och verifiera varje resultat. Om några misslyckas, inspektera befintliga uppgifter innan du skickar in hela batchen igen."
+        ],
+        "tips": [
+          "Att generera utkast skapar eller utför inte uppgifter. Ange tidszoner för framtida tider; schemalagd start kräver att backend fortsätter att köras."
+        ],
+        "screenshot": {
+          "id": "task-ai-batch",
+          "alt": "Förbered flera uppgifter med uppgiftsassistenten",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Begäran har inte skickats; inget AI-resultat har genererats."
+        }
+      },
+      {
+        "title": "Skapa en uppgift och låt AI organisera kraven",
+        "steps": [
+          "Välj ett projekt och arbetsflöde, öppna dess uppgiftssida och klicka sedan på Ny eller Lägg till i lämpligt skede.",
+          "Ange en titel och beskrivning med sammanhang, mål, tillåtna ändringar, utdatavägar och acceptanskriterier. Markdown och inklistrade referensbilder stöds.",
+          "Om det behövs, öppna Aktivitetsassistent, inspektera dess genererade titel, innehåll och val av arbetsflöde och bekräfta sedan.",
+          "Kontrollera startsteget och granska inställningarna för denna körning, skapa sedan uppgiften. Med automatisk start inaktiverad klickar du på Starta uppgift."
+        ],
+        "tips": [
+          "Exempel: Läs README och generera docs/getting-started.md utan att ändra programkoden. Inkludera installation, start och tre vanliga frågor.",
+          "Skapande och start är separata åtgärder; startläge och steginställningar avgör om körningen börjar omedelbart."
+        ],
+        "screenshot": {
+          "id": "task-create",
+          "alt": "Form för uppgiftsskapande med uppgiftsassistenten utökad",
+          "caption": "Ange titel och beskrivning och välj startläge. Assistenten kan organisera krav; granskningsinställningar finns på en annan flik."
+        }
+      },
+      {
+        "title": "Välj körningssteg med @",
+        "steps": [
+          "Öppna uppgiftsdetaljerna och skriv @ först i inmatningsfältet eller efter ett blanksteg. Skriv stegets namn för att filtrera och välj målet i listan. Du kan också klicka på stegmottagaren intill inmatningsfältet.",
+          "Kontrollera att mottagaren har ändrats till rätt steg. Efter valet tas @-texten som användes för sökning bort automatiskt. Att bara välja skickar inget meddelande och startar ingen körning; varje meddelande går till en enda aktuell mottagare.",
+          "Skriv en konkret instruktion och skicka den. Välj till exempel «Kravanalys» och skicka «Lägg till acceptanskriterier för misslyckad inloggning och uppdatera kravdokumentet». Välj ett annat steg innan du skickar ett nytt meddelande dit.",
+          "Om målsteget körs läggs meddelandet i stegets kö för «Infogningsmeddelanden». Om steget kan köras igen startar den skickade instruktionen en ny körning. Om andra aktiva steg påverkas ska du först kontrollera vilka som stoppas och körs om i bekräftelserutan.",
+          "Kontrollera det verkliga resultatet i stegens förlopp, körningshistorik och leveranser. För frågor eller övergripande samordning väljer du @Samordnare i stället för att skicka till fel steg."
+        ],
+        "tips": [
+          "Listan innehåller bara steg som körs eller kan köras på nytt. Väntande steg som aldrig har körts visas inte; deras första körning följer fortfarande uppgiftens start och arbetsflödets beroenden.",
+          "Du måste välja målet i listan och kontrollera mottagaren. Att bara lämna @namn i texten anger inget mål. Omkörning kan ändra filer och anropa modellen igen och ångrar inte tidigare ändringar automatiskt."
+        ],
+        "screenshot": {
+          "id": "task-step-mention",
+          "alt": "Stegkandidater efter @ i uppgiftsdetaljerna och vald mottagare",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Hitta uppgifter på tavlan eller bordet",
+        "steps": [
+          "Växla mellan banor och tabell på uppgiftssidan, inspektera uppgifter per steg och sök efter titel.",
+          "Klicka på en uppgift för att öppna detaljer, inklusive dess nuvarande steg, status, skapare och uppdateringstid.",
+          "Arkivera färdiga uppgifter om så önskas. Hitta dem under Visa arkiv och återställ dem till tavlan. Kontrollera valen före bulkoperationer."
+        ],
+        "tips": [
+          "Kö betyder vanligtvis att samtidig kapacitet är full. Att vänta på granskning kräver bekräftelse; det betyder inte att appen har fastnat.",
+          "Radering skiljer sig från arkivering. Läs bekräftelsen innan permanent radering.",
+          "Håll en uppgift intryckt på mobilen för flerval. Kontrollera urval och bekräftelse före arkivering eller radering. Kopiering kräver en enda vald uppgift; begränsningar för pågående uppgifter kvarstår."
+        ],
+        "screenshot": {
+          "id": "task-board",
+          "alt": "Uppgiftstavla som visar status och stadier",
+          "caption": "Demonstrationsuppgiften är klar. Verktygsfältsposter inkluderar vyer, arbetsflödeshakar, arkiv och Öppna katalog. Skapandet är under kortet; kopiering behandlas härnäst."
+        }
+      },
+      {
+        "title": "Ändra endast den aktuella uppgiftens arbetsflöde",
+        "steps": [
+          "Öppna uppgiftsinformation och klicka på Redigera arbetsflöde under förloppsdiagrammet. Stoppa utförandet eller granska först; arbetsytan är skrivskyddad när den är aktiv.",
+          "Ändra den här uppgiftens steguppmaningar, motorer, modeller och recensioner. Lägg till steg, lägg till artefakter i slutet och justera anslutningar. Befintliga steg, ingångsportar och ursprungliga artefakter kan inte tas bort eller byta namn.",
+          "Spara för att uppdatera förloppsdiagrammet. Nästa start slår samman det senaste huvudarbetsflödet med uppgiftsspecifika skillnader, utan att ändra huvudarbetsflödet eller andra uppgifter.",
+          "För att rensa all anpassning klickar du på Synkronisera huvudarbetsflödet och bekräftar. Tillagda steg lämnar det aktuella arbetsflödet, men historiska meddelanden, artefakter och exekveringsposter finns kvar. Detta startar inte exekvering."
+        ],
+        "tips": [
+          "Utan faktiska ändringar görs ingen fullständig kopia av arbetsflödet. Oöverskrivna fält ärver uppdateringar av huvudarbetsflödet; åsidosättande av uppgifter har företräde.",
+          "Genom att välja ett steg i kompositören och ändra dess motor sparas det till den uppgiften. Återställningssteg återställer endast nästa körs session, inte huvudarbetsflödets motor.",
+          "Att ta bort anslutningar ändrar beroenden och kan tillåta direkt exekvering; det gör inte en stegmanual."
+        ],
+        "screenshot": {
+          "id": "task-workflow-overrides",
+          "alt": "Uppgiftsspecifika arbetsflödesredigering och synkroniseringsposter",
+          "caption": "Demonstrationsuppgiftens separata arbetsyta visar handoff-läge, Synkronisera huvudarbetsflöde och Spara. Inga inställningar ändrades eller körningen startade."
+        }
+      },
+      {
+        "title": "Kopiera en uppgift",
+        "steps": [
+          "Klicka på ikonen Kopiera uppgift bredvid en uppgift på ett kort eller bord.",
+          "Inspektera den nya uppgiften med titeln (kopiera), kontrollera dess beskrivning, arbetsflödesanpassning och startsteget och kör den sedan. Kopierade steg börjar vänta; ursprungliga framsteg och chatthistorik kopieras inte."
+        ],
+        "screenshot": {
+          "id": "task-copy",
+          "alt": "Kopiera uppgiftsikonen bredvid ett uppgiftsnamn i tabellvyn",
+          "caption": "Den lilla ikonen bredvid namnet är kopian. Ingen uppgift kopierades eller startade i den här bilden."
+        }
+      },
+      {
+        "title": "Hantera uppgifter på en telefon",
+        "steps": [
+          "Tryck på en uppgiftsrad för att öppna detaljer. Håll i ungefär en halv sekund för att öppna dess åtgärdsmeny; högerklick med musen fungerar också.",
+          "Enligt behörighet: starta, redigera eller visa, kopiera, arkivera, återställ och radera. Körande, köade eller väntande uppgifter med aktiva steg kan inte arkiveras eller raderas. Hantera bekräftelser eller stoppa körningen först; läs bekräftelsen före radering.",
+          "Efter att alla arbetsflödessteg har körts och gått, visar uppgiften Slutförd, inklusive efter återöppning av detaljer eller omstart. Slutförande arkiverar inte uppgiften; välja om den ska arkiveras."
+        ],
+        "tips": [
+          "Om du rullar eller flyttar fingret avbryts ett långt tryck för att undvika oavsiktliga åtgärder. Skrivskyddad åtkomst kan fortfarande öppna visningsposter utan att få redigeringsrättigheter."
+        ],
+        "screenshot": {
+          "id": "task-mobile-controls",
+          "alt": "Arkivera och ta bort meny för en uppgiftsrad på 390px",
+          "caption": "Fångad från en färdig uppgift i v1.0.13; ingenting arkiverades eller raderades och slutförandet visas inte. De nyligen tillagda start-, redigerings- och kopieringsposterna behöver fortfarande en uppdaterad skärmdump."
+        }
+      },
+      {
+        "title": "Återgå till uppgifter eller sessioner från Senaste chattar",
+        "steps": [
+          "Hitta en besökt uppgift eller session i Senaste chattar (最近聊天) i sidofältet och klicka för att återgå till dess ursprungliga projektdetaljer. Båda sorterna visas här.",
+          "Inspektera löpande, misslyckade och slutförda-olästa indikatorer. Om du öppnar relevant information rensas den olästa indikationen. Auktoriserade poster har arkiverings- eller raderingsmenyer; läsa bekräftelser.",
+          "På skrivbordet, komprimera Projekt eller Senaste chattar, dra rubriker för att byta ordning och dra avdelaren för att ändra storlek på dem. Dubbelklicka på avdelaren för att återställa standardförhållandet."
+        ],
+        "tips": [
+          "De senaste besöken behåller högst 20 objekt under den här webbläsarens enhetsidentitet. Rensa webbläsardata tar bort detta index, inte uppgiftsinnehåll. Historiska poster går inte förbi projektauktorisering.",
+          "Arkivering, radering och borttagning av oläst tillstånd har olika effekter. Om en gammal länk misslyckas, kontrollera att projektet och sessionen fortfarande existerar och att anslutningen fungerar."
+        ],
+        "screenshot": {
+          "id": "recent-activity",
+          "alt": "Ett demonstrationsuppgiftsbesök i de senaste chattarna",
+          "caption": "Sidofältet visar ett demonstrationsuppgiftsbesök, utan sessionsposter eller exempel på oläst tillstånd."
+        }
+      },
+      {
+        "title": "Öppna navigering i en mobil webbläsare",
+        "steps": [
+          "Öppna WorkStep i en telefonwebbläsare och tryck på den runda navigeringsbubblan vid sidkanten för att expandera samma sidofältsnavigering som på skrivbordet.",
+          "Välj ett projekt, arbetsflöde, uppgift eller konversation för att fortsätta. Tryck på bubblan igen för att komprimera navigeringen.",
+          "Om bubblan täcker innehåll, håll och dra den till en tom del av visningsporten. Att dra växlar inte navigering."
+        ],
+        "tips": [
+          "Bubblan visas bara i vanliga mobila webbläsare. Desktop- och Android-appar använder sina egna navigeringsposter."
+        ],
+        "screenshot": {
+          "id": "mobile-navigation-float",
+          "alt": "Navigeringsbubbla och utökat sidofält i en telefonwebbläsare",
+          "caption": "Utökat sidofält vid 390px, med den runda bubblan till höger för att komprimera den. Endast isolerade demonstrationsprojekt visas."
+        }
+      }
+    ]
+  },
+  {
+    "id": "execution",
+    "title": "Utförande, godkännanden och granskningar",
+    "summary": "Förstå körtidstillstånd, hantera behörighetsförfrågningar och besluta om utdata kan flyttas till nästa steg.",
+    "sections": [
+      {
+        "title": "Inspektera utförande och tillståndsbegäranden",
+        "steps": [
+          "Öppna uppgiftsdetaljer och inspektera förloppsdiagrammet och chattposterna för att identifiera det aktiva steget.",
+          "Utöka processposter för att inspektera verktygsanrop, resultat och fel. Expandera subagentposter när motorn rapporterar dem.",
+          "När meddelanden innehåller filändringar, utöka listan och visa registrerade skillnader. Dessa beskriver meddelandets ändringar; att öppna filen visar dess nuvarande innehåll, som senare redigeringar kan ha ändrats. Utan en sparad diff kan det aktuella innehållet inte rekonstruera hela historiken.",
+          "När verktygsgodkännande visas, läs kommandot, banor och påverkan innan du tillåter eller nekar. Svara på frågor med hjälp av de medföljande alternativen eller begärd input.",
+          "Om en uppgift misslyckas, läs först dess senaste fel, kontrollera sedan motorkonfiguration, modellbehörigheter, nätverk och projektkatalog istället för att upprepade gånger."
+        ],
+        "tips": [
+          "Godkännande visas endast när en motor begär det. Processinformation och behörighetsval varierar beroende på motor; saknade detaljer betyder inte att ingen exekvering har inträffat.",
+          "En roterande ikon indikerar asynkront arbete. När du väntar på användaren, hantera den aktuella frågan eller godkännandet."
+        ],
+        "screenshot": {
+          "id": "task-permission",
+          "alt": "Stegförlopp och faktiska utförandeposter i uppgiftsdetaljer",
+          "caption": "Framstegs- och exekveringsposter är synliga. Ingen begäran om tillstånd visas; godkännanden visas endast när motorn verkligen begär dem."
+        }
+      },
+      {
+        "title": "Godkänna, avvisa eller avsluta en recension",
+        "steps": [
+          "I väntan på manuell granskning, inspektera utdataartefakter, granska resultat, filer och testresultat mot acceptanskriterier.",
+          "Om det är tillfredsställande, klicka på Godkänn och fortsätt. Annars anger du specifik feedback och väljer Avvisa och gör om.",
+          "Under automatisk granskning, inspektera dess register. Avslag utlöser konfigurerade repriser; granskningsfel eller begäran om manuell hantering kräver ditt beslut.",
+          "Om exekvering inte längre önskas, välj Avsluta och verifiera bekräftelsen. Tvångsgodkännande hoppar över den aktuella granskningen, så kontrollera först att utgångar är användbara."
+        ],
+        "tips": [
+          "En uppgift kan fortsätta med väntande bekräftelser. Håll på datorn pekaren över antalet för steg och orsaker och hantera granskning, verktygstillstånd eller frågor i rätt steg. Utan annan körbar gren väntar uppgiften. Manuellt stopp, fel och slutfört skiljs åt; avslutad process är inte ett godkännande."
+        ],
+        "screenshot": {
+          "id": "task-review",
+          "alt": "Knappar för manuell granskning av feedback och godkännande/avslag",
+          "caption": "Granska resultat, artefakter och åtgärdsposter."
+        }
+      },
+      {
+        "title": "Koordinator fasta regler och aktuella meddelanden",
+        "steps": [
+          "Öppna uppgiftsdetaljer, välj Koordinator i kompositören, välj Codex SDK-motorn och ställ en uppgiftsfråga som: Vilket steg är oavslutat?",
+          "Fortsätt i samma samordnarsession. Uppgiftsstatus och aktuell avsändaruppdatering som turspecifik kontext; fasta koordinatorregler finns kvar i sessionshistoriken.",
+          "För felsökning, använd utvecklarläge för att inspektera meddelanden med faktiska indataposter. Oförändrade fasta regler som bekräftats som bibehållna under den sessionen återinjiceras inte separat."
+        ],
+        "tips": [
+          "Äldre sessioner kan få en initial reinjektion efter uppgradering. Nya regler, nya sessioner, saknad historik eller osäker retention efter komprimering orsakar återinjicering. Förfrågningar kan fortfarande använda regler i historien; att hoppa över en ny injektion betyder inte att det inte finns några regler."
+        ]
+      },
+      {
+        "title": "Lägg till information under ett koordinatorsvar",
+        "steps": [
+          "Välj koordinator som mottagare och skicka kompletterande instruktioner medan den svarar. De går in i det aktuella svarets väntande infogningskö.",
+          "Inspektera, redigera, ordna om eller radera poster som inte har skickats, eller skicka markerade omedelbart. Flera valda poster slås samman i ordning. Återstående inlägg fortsätter automatiskt till nästa sväng efter att det aktuella svaret är slut; skicka inte upprepade gånger.",
+          "Om du får veta att ett meddelande redan har skickats eller tagits bort, uppdatera och inspektera kön istället för att skicka om batchen."
+        ],
+        "tips": [
+          "Koordinator- och stegköer är separata. Verifiera mottagaren först. Att stoppa ångrar inte redan utförda verktygsoperationer."
+        ],
+        "screenshot": {
+          "id": "task-coordinator-queue",
+          "alt": "Väntande meddelanden under ett koordinatorsvar",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Kompletteringskön använder en simulerad offlinemotor med fasta svar, inte verkliga modellresultat."
+        }
+      },
+      {
+        "title": "Komplettera, stoppa och köra om",
+        "steps": [
+          "Kontrollera mottagaren innan du skriver. Samordnare hanterar frågor och operationsförfrågningar; endast ett specifikt steg får indata i det stegets exekveringskontext.",
+          "Meddelanden till ett löpande steg enter Infoga meddelanden. Redigera, ordna om, skicka omedelbart eller skicka alla; ej skickade meddelanden kan utlösa ytterligare en omgång efter avslutad körning.",
+          "När du har stoppat ett steg, skicka det explicita kompletterande instruktioner och följ anvisningarna för att köra igen.",
+          "För att ändra denna uppgift, redigera och spara steguppmaningar, motorer eller granska inställningar. Åsidosättningar träder i kraft nästa körning; icke åsidosatta fält sammanfogar huvudarbetsflödet vid nästa uppstart. För att rensa all anpassning, bekräfta Synkronisera huvudarbetsflödet."
+        ],
+        "tips": [
+          "Att ändra koordinatorns kompositörs motor påverkar endast efterföljande koordinatormeddelanden, inte arbetsflödesstegmotorer.",
+          "Om omkörning påverkar andra aktiva steg, inspektera effektbekräftelsen och kör omfattningen igen. Om inbyggda sessionsposter går förlorade, följ uppmaningen för att köra om med en ny session."
+        ],
+        "screenshot": {
+          "id": "task-insert-message",
+          "alt": "Stegmottagare och kompletterande utkast i en genomförd uppgift",
+          "caption": "Utför uppgift väljs i kompositören. Tilläggsmeddelandet är fortfarande osänt; ingen insättningskö visas."
+        }
+      }
+    ]
+  },
+  {
+    "id": "results",
+    "title": "Artefakter, exekveringsanalys och projektminne",
+    "summary": "Inspektera levererade filer, förstå förbrukning och behåll återanvändbara lektioner.",
+    "sections": [
+      {
+        "title": "Redigera HTML-prototyper",
+        "steps": [
+          "Öppna projektets HTML-förhandsvisning och prototypredigeraren. För AI-ändringar konfigurerar du motorn under Inställningar → Assistenter → Prototypassistent.",
+          "Klicka på filnamnet ovanför förhandsvisningen för att välja HTML i samma mapp eller en undermapp. Varje HTML har en egen konversation. Dra fönsterkanter och avdelare för att ändra storleken.",
+          "Hovra för markering, klicka för att välja eller högerklicka för att kommentera. Exempel: ”Gör den här knappen grön och lämna knappen bredvid oförändrad.” Skicka till chatten.",
+          "För statiska element ändrar du text, färg eller width (t.ex. 180px) i egenskapspanelen; lämna fältet för att spara. Flytta bara med markeringsramens flytthandtag. Alt stänger av fästning, Esc avbryter. Kontrollera noden före borttagning. Ctrl+Z/⌘Z eller «Ångra» högst upp återställer sparade åtgärder.",
+          "I ändringshistoriken granskar du skillnader, ångrar eller rensar historiken. Efter ett avbrott kontrollerar du den sparade kopian och återupptar sparandet eller kasserar den. Original med konflikter skrivs inte över."
+        ],
+        "tips": [
+          "Direkt redigering gäller statisk HTML. Publicering stöder ändringar i befintliga HTML/CSS/JS, inte nya eller borttagna hela filer. Dynamiska sidor använder nästa avsnitts skrivskyddade inspektion och kommentarer."
+        ],
+        "screenshot": {
+          "id": "prototype-editor",
+          "alt": "Redigera HTML-prototyper",
+          "caption": "Verkligt kinesiskt gränssnitt i det fasta demoprojektet: den andra knappen är 180px bred och kommentaren är oskickad. Ingen riktig modell har anropats."
+        }
+      },
+      {
+        "title": "Inspektera ingångar, utgångar och artefaktfiler",
+        "steps": [
+          "Öppna Step-ingångar och -utgångar i uppgiftsdetaljer för att kontrollera tillgängliga ingångar och slutförda utgångar.",
+          "Klicka på Visa för en fil, eller öppna artefaktwebbläsaren och byt steg för steg och körning.",
+          "Förhandsgranska filer. På skrivbordet låter Öppna innehållande katalog dig inspektera faktiska filer. Fjärrprojektfiler finns kvar på värden och bör ses via webbgränssnittet.",
+          "Jämför rätt omgångar vid omkörning. Samma som rund... betyder identiskt innehåll, inte att exekvering inte inträffade."
+        ],
+        "tips": [
+          "Om en artefakt saknas, kontrollera om en fil genererades, om dess utdatadeklaration matchar och exekveringsmeddelandena.",
+          "Klicka på sökvägen i förhandsvisningens rubrik för att kopiera den och kontrollera meddelandet om resultatet.",
+          "Öppna en bild för att kopiera bilden, adressen eller ladda ned den. Kopiering kräver webbläsarens urklippsbehörighet; ladda ned om kopiering misslyckas."
+        ],
+        "screenshot": {
+          "id": "task-artifacts",
+          "alt": "Uppgiftsartefakter grupperade efter steg",
+          "caption": "Kravanalys och Utför uppgift listar varje artefakt från första omgången. Öppna dess fil eller katalog."
+        }
+      },
+      {
+        "title": "Inspektera lokala körtidsresurser",
+        "steps": [
+          "Gå in i arbetsytan via lokal lokal värd eller en loopback-adress, sedan Statistik → Systemkörning (数据统计 → 系统运行). Vanliga fjärrwebbläsare och Gateway-arbetsytor visar inte den här fliken.",
+          "Inspektera CPU, minne, disklagringskonfiguration, nätverkshastigheter och resurser, trådar och filbeskrivningar eller handtag för WorkStep-backend och barn.",
+          "Välj trendmått och kontrollera provtagningstider. Pausa, återuppta eller uppdatera displayen manuellt. Vänta under den första insamlingen och försök igen misslyckade läsningar."
+        ],
+        "tips": [
+          "Statistik täcker den nuvarande backend-miljön och barn, exklusive skrivbordsskalet. Behållarmått är inte kompletta värddatorresurser.",
+          "Standardvärden är ungefär fem sekunders provtagning och 30 minuters historik; sidan anger faktiska värden. Att pausa skärmuppdatering stoppar inte uppgifter. Otillgängliga mätvärden och luckor är inte noll; gamla prover bevaras och märks inaktuella. Deskriptorvarningar indikerar resurstryck, inte automatisk reparation."
+        ],
+        "screenshot": {
+          "id": "system-statistics",
+          "alt": "System-resursstatistik samplad av den aktuella versionen",
+          "caption": "Lokala resurser och backend-samplingsstatus. Inga underordnade motorprocesser kördes, så detta visar inte förbrukningen av uppgiftskörning."
+        }
+      },
+      {
+        "title": "Inspektera varaktighet, polletter och kostnad",
+        "steps": [
+          "Öppna exekveringsanalys i uppgiftsdetaljer för att inspektera total varaktighet, stegförsök, tokens och kostnader.",
+          "Välj en körrunda och klicka på ett tidslinjesegment för dess motor, modell och användning.",
+          "Öppna Statistik för projektomfattande information. För att uppskatta kostnader, bibehåll modellpriser efter leverantör eller motor under Inställningar → Modellinställningar."
+        ],
+        "tips": [
+          "Orapporterad användning blir inte automatiskt en korrekt siffra. Kontrollera täckning och uppskattade etiketter; modellserviceräkningen är auktoritativ."
+        ],
+        "screenshot": {
+          "id": "task-analysis",
+          "alt": "Utförande-analysomgångar och tidslinje",
+          "caption": "Indikatorer för varaktighet, täckning och kostnadskälla."
+        }
+      },
+      {
+        "title": "Spara minne och arkivera lektioner",
+        "steps": [
+          "Klicka på Minne på uppgiftssidan. Redigera MEMORY.md i projektdatakatalogen till korta, konkreta långsiktiga regler och spara.",
+          "När du arkiverar en uppgift, välj direkt arkivering eller organisera misslyckande lektioner. Inspektera AI-utkastet och bekräfta sedan skrivminne och arkivering.",
+          "Använd arkivlistan för att se historiken igen. Efter att ha återställt en arkiverad uppgift, kontrollera om nödvändiga externa bindningar."
+        ],
+        "tips": [
+          "Bulkarkivering extraherar inte lektioner individuellt. Arkivering eller borttagning av en uppgift tar bort dess kanalgruppbindningar; att återställa den återställer inte gamla bindningar."
+        ],
+        "screenshot": {
+          "id": "project-memory",
+          "alt": "Projektminnesredigerare som innehåller demonstrationskonventioner",
+          "caption": "Redigera och spara konventioner i .workstep/MEMORY.md. Ingen arkiv-lektionsbekräftelse visas."
+        }
+      },
+      {
+        "title": "Inspektera dynamiska HTML-/React-prototyper",
+        "steps": [
+          "Öppna «Prototypredigering» i HTML-förhandsgranskningen. Dynamiska sidor behåller skriptrendering. Välj element eller högerklicka för kommentar, skriv önskemålet och välj «Skicka till chatten». Assistenten ändrar genereringslogiken.",
+          "Dynamiska nodegenskaper är skrivskyddade och saknar handtag; storlek och borttagning kan inte ändras direkt som statisk HTML. Canvas kan bara lokaliseras som hel yta. Öppna undersidor till en dynamisk föräldrasida separat från katalogen.",
+          "I bläddringsläge följer du arbetsytans länkar och väljer sedan element. Statiska underramar kan redigeras på plats. Skicka eller rensa oskickade kommentarer och invänta lagring före sidbyte. Historiken visar fildifferenser sida vid sida eller enhetligt."
+        ],
+        "tips": [
+          "Kommentarer anropar den konfigurerade prototypassistenten; val och manuella egenskaper anropar ingen modell. Kontrollera återförda ändringar; läs in på nytt vid versionskonflikt."
+        ],
+        "screenshot": {
+          "id": "prototype-runtime-inspection",
+          "alt": "Skrivskyddade egenskaper, elementkommentarer och filbyte för dynamiska prototyper",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Dynamiska noder väljs bara för skrivskyddad inspektion; kommentaren har inte skickats."
+        }
+      },
+      {
+        "title": "Ange en formatmall för leveranser",
+        "steps": [
+          "Välj «Mall» på leveransraden i ett arbetsflödessteg och ange struktur och acceptanskrav i Markdown, exempelvis {{任务名称}} som titel följt av slutsats och verifiering. Nya körningar använder kraven efter att flödet sparats.",
+          "Välj mallikonen vid leveransen i uppgiftsdetaljerna för att ändra bara aktuell uppgift, tömma eller återställa flödets standard. Under körning är mallen skrivskyddad; delningssidan tillåter bara visning.",
+          "Kontrollera att den genererade filen följer mallen. Mallen följer med vid kopiering och import/export av flödet, men är inte själv en redan skapad leverans."
+        ],
+        "tips": [
+          "Bara {{任务名称}} ersätts; övriga formatkrav skickas oförändrade till modellen. Strikt efterlevnad garanteras inte; granskning behövs fortfarande."
+        ],
+        "screenshot": {
+          "id": "artifact-output-template",
+          "alt": "Formatmallredigerare för arbetsflödens och uppgifters leveranser",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      }
+    ]
+  },
+  {
+    "id": "chat-skills",
+    "title": "Projektchatt och färdigheter",
+    "summary": "Samarbeta direkt i projektsammanhang och välj vilka lokala färdigheter ett projekt kan använda.",
+    "sections": [
+      {
+        "title": "Fyll ett meddelandeutkast med rösten",
+        "steps": [
+          "Öppna «Inställningar → Talinställningar → Inmatning» och välj lokal modell, molnleverantör eller egen fjärrtjänst. Ladda lokalt ner körmiljö och modell och välj «Använd denna modell». Paraformer stöder mandarin, kantonesiska och engelska; SenseVoice mandarin och engelska. Spara och kontrollera med «Testa mikrofon». Modellerna installeras på WorkStep-värden.",
+          "Använd mikrofonen på datorn. På telefon trycker du på den lilla högtalaren nere till höger vid tomt utkast; med text visas skicka-knappen. Långt tryck behåller systemets textmarkering. Kontrollera transkriptionen efter inspelningen och skicka manuellt. Högst två minuter; avbryt skickar inget."
+        ],
+        "tips": [
+          "Mikrofonen kräver system- och webbplatsbehörighet; webbläsaren behöver HTTPS eller lokal adress. I moln-/fjärrläge skickar värden ljud till vald tjänst. HTTP-transkription ger text först efter avslut och stöder inte aktivering i realtid. Modeller kan tas bort separat; kontrollera aktuell modell först. Talutmatning och -inmatning ställs in var för sig."
+        ],
+        "screenshot": {
+          "id": "voice-input",
+          "alt": "Fyll ett meddelandeutkast med rösten",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Arbeta med flera projektsamtal",
+        "steps": [
+          "På skrivbordets bredd, öppna en vanlig projektkonversation och välj Konversationsfönster (对话窗口) → Lägg till konversationsfönster (增加对话窗口), till höger om Ny konversation.",
+          "Dra en konversation från sidofältet eller Senaste chattar till chattområdet. Auktoriserade projekt kan vara blandade, med högst 4 rutor; Om du släpper en redan öppen konversation fokuseras dess ruta. Uppgiftsposter kan inte dras in som chattar.",
+          "Klicka på rutan du vill använda innan du väljer en konversation i sidofältet. Varje ruta behåller sina egna projekt, session, utkast och motorinställningar; verifiera projektet och sessionen innan du skickar.",
+          "Välj Konversationsfönster → Konversationsarrangemang (对话排列), sedan horisontellt eller vertikalt. Dra avgränsaren för att ändra storlek; fokusera den och använd piltangenterna för att ändra storlek på tangentbordet.",
+          "Med flera fönster stänger × endast den rutan, utan att stoppa eller ta bort konversationen. Använd konversationens stoppknapp för att stoppa genereringen."
+        ],
+        "tips": [
+          "På skrivbordet dubbelklickar du på en konversation i sidofältet eller dess rubrik för att öppna den delade dialogrutan för att byta namn, och skriv sedan in och bekräfta namnet.",
+          "Telefonen visar bara den aktiva panelen, men övriga behåller sitt tillstånd. Paneler, layout och storlekar återställs efter omladdning eller när du kommer tillbaka; stängda paneler öppnas inte igen. Klick på en projektrad i sidofältet fäller bara ut eller ihop trädet; välj ett visst samtal för att byta. Layouten hålls åtskild per konto och enhet och kopierar inte samtalstext.",
+          "Att ta bort eller arkivera en konversation behåller panelen och väljer om möjligt en annan tillåten konversation. Annars skapas en ny endast med behörighet; fel lämnar den tomma panelen för nytt försök."
+        ],
+        "screenshot": {
+          "id": "chat-workspace",
+          "alt": "Konversationsfönster på skrivbordet över projekt och arrangemangsmeny",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Ladda en roll eller expertteam till chatten",
+        "steps": [
+          "Förbered rolluppmaningar eller expertteammedlemmar och ansvar under Inställningar → Rollcenter.",
+          "Öppna vanlig chatt i ett lokalt projekt. Använd + → Roll-/expertteam, sök kategorier eller nyckelord, förhandsgranska och ladda in i chatten. Välj till exempel Kodgranskare och skicka sedan ett specifikt granskningsomfång.",
+          "Kontrollera det laddade namnet i kompositören. Att välja skickar inget meddelande. Binding is saved with the session and restored after refresh; nya sessioner börjar obundna. Click the name to inspect or replace it, or remove it."
+        ],
+        "tips": [
+          "Du kan inte byta medan du springer. Read or save failures preserve the current selection; försök igen när du uppmanas. Välj saknade roller igen. Laddar bara ändrar sessionsbindning; skicka en konkret fråga för att åberopa modellen.",
+          "Expert teams pass member prompts and responsibilities to the current model; de startar inte oberoende motorer. Uppgifter, arbetsflödessteg, kanaler, fjärrprojekt och projektomfattade biljetter är inte integrerade. A full-device Gateway workspace can use this for a local project."
+        ],
+        "screenshot": {
+          "id": "chat-role-binding",
+          "alt": "Code Reviewer-sökning och snabb förhandsgranskning i vanlig chatt",
+          "caption": "Code Reviewer is selected in an empty demonstration conversation. Dess uppmaning och laddningsknapp är synliga; ingen roll laddades eller meddelande skickades."
+        }
+      },
+      {
+        "title": "Öppna projektminnet på en telefon",
+        "steps": [
+          "Öppna projektuppgiftslistan, använd Mer i det övre högra hörnet och sedan Minne.",
+          "Enter short conventions, such as Run project tests before committing, in the memory editor. Kontrollera och spara; detta gäller hela projektet."
+        ],
+        "tips": [
+          "Om du väljer Memory kollapsar mer. På skrivbordet klickar du på Minne direkt på uppgiftssidan."
+        ],
+        "screenshot": {
+          "id": "mobile-project-memory",
+          "alt": "Minnesinmatning i Mer-menyn på en 390px uppgiftssida",
+          "caption": "The mobile task list's expanded More menu includes Memory. Genom att klicka öppnas dess editor; inget minne ändrades här."
+        }
+      },
+      {
+        "title": "Skapa konversationer och ändra konfiguration",
+        "steps": [
+          "Skapa en vanlig session i projektets avsnitt Konversationer till vänster. Select its engine, provider, model and permission mode. Börja med en verifierad SDK.",
+          "Ange en konkret förfrågan. Enter skickar; Shift+Enter infogar en ny rad. Attach or paste reference images only after checking engine image support.",
+          "Stoppa ett svar medan du genererar om det behövs. Additional inserted messages queue, and their order can be changed.",
+          "När du byter motor eller leverantör med befintligt sammanhang, välj Smart handoff, Full chatthistorik eller Ingen i dialogrutan. Fork a conversation for independent exploration and confirm its context mode."
+        ],
+        "tips": [
+          "Projektsamtal skrivs inte till arbetsflödets uppgiftshistorik. I Codex-samtal kan du välja «Hastighet → Standardval / Normal / Snabb / Ultrasnabb» i konfigurationsmenyn. Valet sparas per projekt och samtal och återställs vid byte av motor, leverantör eller överlämning av kontext. Standardvalet följer den ursprungliga konfigurationen; faktisk acceleration beror på kontot och tjänstens stöd.",
+          "Inbyggd gaffel är endast tillgänglig när den faktiskt stöds av motorn. Annars fortsätt genom explicit sammanhangsöverlämning."
+        ],
+        "screenshot": {
+          "id": "project-chat",
+          "alt": "Projektchattmotor, leverantör och modellmeny",
+          "caption": "Konfigurera motorn, leverantören, resonemangsmodellen och relaterade alternativ endast för denna konversation. Behörigheter väljs separat."
+        }
+      },
+      {
+        "title": "Använd rundabordssamtalet",
+        "steps": [
+          "Välj ”Ny konversation → Rundabordssamtal” och skicka ditt mål. Använd @ för att vända dig direkt till en medlem som har anslutit.",
+          "Samordnaren fördelar arbetet vid behov. Medlemmarna diskuterar och delar resultat i Meddelanden. Samordnaren uppdaterar förloppet på tavlan."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "Samordnaren fördelar arbetet vid behov. Medlemmarna diskuterar och delar resultat i Meddelanden. Samordnaren uppdaterar förloppet på tavlan.",
+          "caption": "Illustration av rundabordssamtalet"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Använd rundabordssamtalet",
+          "caption": "Det faktiska demogränssnittet på kinesiska; inga modellförfrågningar skickades."
+        }
+      },
+      {
+        "title": "Aktivera färdigheter och organisera samtal",
+        "steps": [
+          "Öppna det aktuella projektets konfiguration → Färdighetscenter, skanna om och sök efter namn, beskrivning eller källsökväg.",
+          "Läs färdighetssyfte och aktivera det du behöver. Kontrollera det valda intervallet innan massändringar. Färdigheter sparas per projekt och tillämpas nästa körning eller nya session.",
+          "Skriv / och sök efter namnens början bland färdigheterna som den aktuella motorn erbjuder. För att gå från diskussion till körning väljer du «＋ → Arbetsflödesläge» i vanlig chatt i ett lokalt projekt. Diskutera flödesschemat först; först efter uttrycklig bekräftelse skapas och startas arbetsflöde och uppgift. Öppna uppgiftsdetaljerna med knappen i svaret. Ingången finns inte i fjärrprojekt eller inbäddade designsamtal.",
+          "Använd sessionsmenyn för att byta namn eller arkivera. Sök i arkivlistan och återställ nödvändiga konversationer."
+        ],
+        "tips": [
+          "Kompetenscentrum väljer ut befintlig lokal kompetens. Om ingen visas, kontrollera lokala källor först. Fjärrprojekt kan för närvarande inte hantera värdens lokala kompetens."
+        ],
+        "screenshot": {
+          "id": "project-skills",
+          "alt": "Inga resultat efter att ha sökt manuell-demo i Skill Center",
+          "caption": "Skill Center erbjuder namnsökning och källfiltrering. Ingen matchande färdighet eller aktiveringsbrytare visas."
+        }
+      },
+      {
+        "title": "Konfigurera och använd anslutningar",
+        "steps": [
+          "Öppna «Inställningar → Anslutningar → Lägg till anslutning» eller skrivbordets kontaktikon. Ange kommando och argument separat för lokal MCP, med argumentvis redigering eller JSON. Fjärr-MCP använder URL, CLI en körbar fil. Tomt projektval betyder alla projekt.",
+          "Hitta verktyg under Test → Upptäck anslutning. Verktygskörning gör riktiga anrop: granska argumenten. Testet anropar ingen LLM; spara efteråt.",
+          "Vanlig projektchatt och uppgiftens körningsinmatning använder «＋ → Anslutningar», /连接器 eller /apps. Aktivering gäller nästa meddelande; uppgiftssamordnaren ansluter inte automatiskt. MCP kräver motorstöd, CLI det officiella inloggningskommandot. Vid 401 anger du Bearer Token eller autentiseringshuvuden; webbläsar-OAuth stöds inte. Lokal upptäckt kopierar inga inloggningsuppgifter."
+        ],
+        "tips": [
+          "Exempel: HTTP URL: https://mcp.example.com/mcp; stdio command: python3; args: [\"/path/to/server.py\"]"
+        ],
+        "screenshot": {
+          "id": "connector-settings",
+          "alt": "Konfigurera och använd anslutningar",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Samtalsgrupper och arkivgenomgång",
+        "steps": [
+          "Högerklicka på samtalsrubriken, listan eller ett samtal i projektets sidofält för att skapa en grupp. Dra samtal in eller tillbaka till ogrupperat. Vanliga gruppers meny kan skapa samtal direkt. Vanliga grupper och kanalgrupper hanteras separat.",
+          "Arkivera eller ta bort via gruppmenyn. Borttagning löser normalt bara upp gruppen. Först när du markerar att även ta bort samtalen raderas meddelandena; kontrollera omfattningen. Medlemmar som körs eller misslyckas under åtgärden hoppas över och behålls.",
+          "Klicka på titeln i arkivlistan för att visa senaste frågan och svaren skrivskyddat. Det återställer inte samtalet och läser inte in fullständiga körningsdetaljer. Återställ uttryckligen för att fortsätta chatta."
+        ],
+        "tips": [
+          "Arkivering behåller innehållet. Att radera samtal och meddelanden har större konsekvenser; blanda inte ihop «Lös upp grupp» med «Ta även bort samtal».",
+          "Skapa undergrupper via sidofältets gruppmeny; kontrollera målet före dragning. Klicka på kvoten vid inmatningen för flera motorer. Insamlingsfel behåller äldre värden: kontrollera uppdateringstiden, inte en faktura. Markdown-bildknappen laddar upp och infogar en sökväg; kontrollera förhandsvisningen före sparning."
+        ],
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Samtalsgruppsmeny i sidofältet och skrivskyddad arkivförhandsgranskning",
+          "caption": "Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."
+        }
+      }
+    ]
+  },
+  {
+    "id": "quick-actions",
+    "title": "Snabbknappar och skriptåtgärder",
+    "summary": "Förvandla vanliga meddelanden, visa innehåll och projektskript till återanvändbara knappar.",
+    "sections": [
+      {
+        "title": "Skapa prompt- och visningsknappar",
+        "steps": [
+          "Öppna snabbknappar i projektkonfigurationen, lägg till en knapp och välj dess typ.",
+          "För Fråga, ange dess etikett och prompt och välj om ett klick skickar det omedelbart, till exempel: Inspektera aktuella ändringar och lista upptäckta acceptanskriterier.",
+          "För Display, ange innehåll och förhandsgranska dess säkra HTML-rendering. Denna typ skickar inget meddelande.",
+          "Spara och återgå till chatten eller en uppgift för att inspektera knappen. Dra konfigurationslistan för att ändra ordning. Arbetsflödesinställningar styr ärvda projektknappar; scenknappar konfigureras separat."
+        ],
+        "screenshot": {
+          "id": "quick-buttons",
+          "alt": "Arv av projektknappar och lägg till inmatning i snabbknappar för arbetsflödet",
+          "caption": "Välj projektknappar att ärva och lägg till arbetsflödesknappar till vänster. Inget knappinnehåll har angetts."
+        }
+      },
+      {
+        "title": "Konfigurera och kör en åtgärd",
+        "steps": [
+          "Lägg till åtgärdstypen, ange dess åtgärds-ID och välj ett skript från motsvarande åtgärdskatalog.",
+          "Välj exekveringskatalogen: projekt, arbetsflödesuppgiftskatalog eller Git-arbetsyta vald av skriptet. Förhandsgranska och kontrollera skriptet.",
+          "Aktivera bekräftelse före åtgärder som ändrar filer eller externt tillstånd. För inmatning som commit-meddelanden, konfigurera en bekräftelseprompt; skriptet tar emot det via WORKSTEP_ACTION_INPUT.",
+          "Spara och klicka på knappen, bekräfta skriptet och katalogen och inspektera utdata- och utgångskoden. Körande åtgärder kan stoppas."
+        ],
+        "tips": [
+          "Snabba åtgärder kör projektskript direkt. Förstå skriptet och välj rätt katalog först. Filer utanför den aktuella åtgärdskatalogen kan inte godtyckligt väljas som dess skript."
+        ],
+        "screenshot": {
+          "id": "quick-action-script",
+          "alt": "Åtgärdskonfiguration utan något skript valt",
+          "caption": "Fälten inkluderar Action ID, script, exekveringskatalog och bekräftelse. Inget skript kördes."
+        }
+      }
+    ]
+  },
+  {
+    "id": "schedules",
+    "title": "Schemalagda uppgifter",
+    "summary": "Skapa nya uppgifter enligt ett schema, eller skicka tidsinställda koordinatorinstruktioner till befintliga uppgifter, och spåra exekvering och aviseringar.",
+    "sections": [
+      {
+        "title": "Schemalägg meddelanden i en konversation",
+        "steps": [
+          "Öppna Scheman, välj projekt och målet Konversation. Välj en befintlig konversation, ange titel och meddelande, till exempel kontrollera framsteg, välj tid eller intervall, granska nästa körning och spara.",
+          "Backend måste vara igång. Upptagna konversationer väntar; kanalsvar går tillbaka till ursprungskanalen. Borttagning eller arkivering tar bort reglerna, återställning återskapar dem inte. Uppgiftsbundna grupper använder uppgiftskoordinering."
+        ],
+        "screenshot": {
+          "id": "conversation-schedule",
+          "alt": "Schemalägg meddelanden i en konversation",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön."
+        }
+      },
+      {
+        "title": "Kör nu och granska resultat",
+        "steps": [
+          "För ett sparat schema som skapar projektuppgifter, välj Kör nu i listan eller redigeraren. Endast sparade inställningar används; osparade ändringar och nästa tid påverkas inte. Vänta på aktiva körningar.",
+          "Fäll ut JSON för genererade uppgifter i historiken och jämför utkast med skapade uppgifter. Äldre körningar eller fel före generering kan sakna JSON. Kontrollera skapade uppgifter innan ett delvis misslyckat försök upprepas."
+        ],
+        "screenshot": {
+          "id": "schedule-run-now",
+          "alt": "Kör nu och granska resultat",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön."
+        }
+      },
+      {
+        "title": "Generera flera uppgifter från ett schema",
+        "steps": [
+          "Skapa ett projekt skapar uppgiftsschema, välj AI-dynamik och specificera omfattningen och individuella tider för flera uppgifter. Välj kandidatarbetsflöden.",
+          "Använd först Testgenerering för att kontrollera varje utkast och spara sedan. Instruktioner för uppgiftskoordinatorn fungerar fortfarande på en vald uppgift och skapar inte batcher.",
+          "Efter triggning öppnar du varje skapad uppgift från körposter. Misslyckade poster behåller också redan skapade uppgifter; inspektera orsaken innan du skapar ersättningar."
+        ],
+        "tips": [
+          "Att skapa uppgifter betyder inte att alla arbetsflöden har slutförts. Kör inte om en hel batch efter delvis skapande eller startfel."
+        ],
+        "screenshot": {
+          "id": "schedule-batch",
+          "alt": "Schemalagd förhandsgranskning av batchgenerering och körningsposter med flera uppgifter",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Begäran har inte skickats; inget AI-resultat har genererats."
+        }
+      },
+      {
+        "title": "Hantera schemalagda instruktioner från uppgiftsdetaljer",
+        "steps": [
+          "Öppna uppgiftsinformation och klicka på klockan bredvid Bind BOT; on phones it is to the right of the main tabs. Its count includes task rules except completed one-time rules, not just enabled rules. Check paused and other states in the list.",
+          "Inspect this task's rules in the window. Med redigeringsbehörighet kan du lägga till, redigera, pausa, återuppta eller ta bort regler och visa körningsposter. New rules bind automatically to the current task.",
+          "Ange en titel, frekvens och koordinatorinstruktion, till exempel: Kontrollera framsteg och sammanfatta var tionde minut. Check the stop condition and save. When closing with unsaved edits, choose to continue or discard.",
+          "Skrivskyddade resurser använder samma klocka för att inspektera denna uppgifts regler. Med drifträttigheter, använd förvaltningsposter som faktiskt erbjuds av den aktuella aktien."
+        ],
+        "tips": [
+          "Engångslistan behåller exekveringstider för slutförda regler; the task badge excludes them, so counts can differ."
+        ],
+        "screenshot": {
+          "id": "task-schedule-entry",
+          "alt": "Uppgiftsomfattat schemafönster öppnas från detaljklockan",
+          "caption": "Att skapa en regel från klockan låser arbetsflödet och uppgiften till demonstrationsuppgiften. Title and instructions are empty; nothing was saved or executed."
+        }
+      },
+      {
+        "title": "Skapa ett fast schema",
+        "steps": [
+          "Öppna Schemalagda uppgifter från sidofältets verktygslist, välj en projektflik och skapa sedan ett schema för Projekt skapar uppgifter. Välj arbetsflöde, startsteg, titel och innehåll.",
+          "Välj en gång, dagligen, veckovis, månadsvis, timintervall eller Cron. Check timezone, effective dates and the next-run preview.",
+          "Välj Följ arbetsflöde, Omedelbar eller Manuell körning och ställ in överlappshantering på Hoppa över, Parallell eller Kö.",
+          "Check review settings and save. Verifiera ett engångsschema på kort sikt innan du aktiverar en långvarig återkommande plan."
+        ],
+        "tips": [
+          "WorkStep-backend måste vara igång för att utlösa scheman. Anta inte att de utlöses normalt medan datorn vilar eller backend är stoppad."
+        ],
+        "screenshot": {
+          "id": "schedule-fixed",
+          "alt": "Fast uppgiftsinnehåll, daglig frekvens och nästa körning",
+          "caption": "Ställ in innehåll, frekvens, start- och överlappningspolicy och inspektera sedan kommande körningstider."
+        }
+      },
+      {
+        "title": "Skicka schemalagda instruktioner till en befintlig uppgift",
+        "steps": [
+          "Öppna Schemalagda uppgifter i sidofältet, välj ett projekt och byt ny regeltyp till instruktioner för uppgiftskoordinator. Den arbetar på en befintlig uppgift snarare än att skapa en varje gång.",
+          "Ange titel, filtrera efter arbetsflöde och sök efter måluppgiften. Skriv en konkret instruktion, såsom: Kontrollera framstegen och rapportera om mänskligt agerande behövs; do not automatically confirm dangerous actions. Saved rules cannot be rebound to another task.",
+          "Set one-time or recurring execution, including Every few minutes. Verifiera tider för nästa körning och välj Fortsätt tills manuellt inaktiverat eller Stoppa när uppgiften slutar.",
+          "Hitta den sparade regeln i engångs- eller återkommande listor. Filter by target type and task ID. Öppna en uppgift från en körningspost för att hitta det samordnarsvaret och inspektera status för schemalagda meddelanden i dess historik."
+        ],
+        "tips": [
+          "Varje utlösare använder en separat samordnarsession och kan stå i kö medan uppgiften är upptagen. Förslag som behöver bekräftas kräver fortfarande dig. Att stoppa ett schemalagt svar stoppar bara det meddelandet; pausa eller inaktivera regeln för att förhindra senare utlösare.",
+          "Archiving or deleting a target invalidates the rule. Med Stopp när uppgiften slutar, slutförd, misslyckad eller stoppad slutar terminalen den. Körningar som avbryts av omstart av backend är inte garanterade att spelas om; inspektera register innan du skickar om."
+        ],
+        "screenshot": {
+          "id": "task-schedule",
+          "alt": "Osparat schema för uppgiftskoordinator",
+          "caption": "The demonstration repeats every ten minutes until manually disabled. Den är osparad, utan körningsresultat."
+        }
+      },
+      {
+        "title": "Konfigurera kanalaviseringar för schemalagda körningar",
+        "steps": [
+          "I ett projektschema eller en uppgiftskoordinatorregel, inspektera Notify channel-bot efter exekvering.",
+          "Välj en sänd-kapabel bot och konversation. A task's bound group may be selected by default, but check it before saving. Without a destination, configure the bot and task binding first or disable notification.",
+          "Inspect notification status and failure reasons in run records. Retry notification failures without rerunning the task. För okända leveransresultat, kontrollera kanalen först för att undvika dubbletter."
+        ],
+        "tips": [
+          "Schemalagda meddelanden och arbetsflöde Webhooks konfigureras separat. En lyckad körning bevisar inte leverans, och ett misslyckat meddelande betyder inte att uppgiften misslyckats.",
+          "Task-coordinator notifications follow completion of that reply. Meddelande efter att ett projektschema skapar en uppgift betyder inte att hela arbetsflödet har avslutats."
+        ],
+        "screenshot": {
+          "id": "schedule-notifications",
+          "alt": "Kanalavisering utan ett valt mål i en projektuppgiftsform",
+          "caption": "Avisering är markerad men ingen bot eller konversation är vald, så sparandet är inaktiverat. Ingenting avrättades eller skickades."
+        }
+      },
+      {
+        "title": "AI dynamisk generering och körningsrekord",
+        "steps": [
+          "Ändra generering till AI dynamisk, beskriv vad som ska genereras varje gång, fixa eventuellt en referenstitel och välj kandidatarbetsflöden.",
+          "Konfigurera generationsförsök och använd testgenerering för att inspektera om utdata uppfyller förväntningarna.",
+          "Spara och filtrera sedan körningsposter till höger efter status. Inspektera orsakerna till utlösningstid, fel eller hoppa över och öppna motsvarande uppgift.",
+          "Pausa scheman behövs inte längre, radera sedan efter kontroll."
+        ],
+        "tips": [
+          "AI-genereringsförsök, steggranskning igen och återkopplingsgränser är separata inställningar."
+        ],
+        "screenshot": {
+          "id": "schedule-ai",
+          "alt": "AI dynamiskt formulär för att skapa schemalagda uppgifter",
+          "caption": "Ange instruktioner, arbetsflöden för kandidater och räkna igen. Ingen uppgift har genererats eller körningsposter visas."
+        }
+      }
+    ]
+  },
+  {
+    "id": "git",
+    "title": "Git och uppgift arbetsytor",
+    "summary": "Inspektera kodändringar, isolera parallella uppgifter i separata arbetskataloger, slå sedan samman och driva deras arbete.",
+    "sections": [
+      {
+        "title": "Inspektera filer, skillnader och historik",
+        "steps": [
+          "Klicka på Git på ett lokalt eller anslutet fjärrprojekts uppgiftssida och välj roten eller ett upptäckt underordnat arkiv. Remote Git operations execute on the host device.",
+          "Inspektera ändrade filer och skillnader för att verifiera AI-ändringar mot krav; använd commit history för att kontrollera engagerat arbete.",
+          "Hantera oengagerade ändringar innan du byter gren. Uppdatera fjärrtillståndet för att kontrollera framåt, bakom eller divergerad status.",
+          "Dra snabbspolning framåt; Push skickar endast engagerat innehåll. Välj en fjärrkontroll och gren, bekräfta och kör."
+        ],
+        "tips": [
+          "Cachade fjärrposter är inte livestatus. Synkronisering kan blockeras medan projektuppgifter eller chattar är aktiva.",
+          "Återanslut först offline eller obehöriga fjärrprojekt. Webbläsaren kopierar inte värdarkiv till din dator. Läsning kräver Git-view-tillstånd; commit, branch, merge och synkroniseringsåtgärder har separata anslag. Kontrollera behörigheter om knappar saknas.",
+          "Välj filer i Git-ändringslistan för att kasta dem tillsammans. Granska skillnader före bekräftelse: innehåll utan commit kan vara omöjligt att återställa. Att kasta är ingen säkerhetskopiering."
+        ],
+        "screenshot": {
+          "id": "git-changes",
+          "alt": "Oengagerade ändringar i ett Git-förråd",
+          "caption": "Ett lokalt arkivs väntande filer. Commit history finns på en annan flik; fjärrbehörigheter och utökade fildifferenser visas inte."
+        }
+      },
+      {
+        "title": "Skapa en Worktree för en uppgift",
+        "steps": [
+          "Öppna Git-arbetsytan i uppgiftsinformation och välj arkiv som uppgiften faktiskt behöver.",
+          "Ange ett uppgiftskatalognamn, källgren och ny gren och Skapa sedan Worktree. Om roten ännu inte är ett Git-förråd, initiera det och gör den första commit.",
+          "Efter utförande, inspektera och genomför ändringar i arbetsytan. I Git, slå samman till den aktuella grenen eller slå samman den nuvarande grenen till ett mål.",
+          "Kontrollera det sammanslagna resultatet och tryck manuellt efter behov. Läs de exakta effekterna och varningarna om oengagerad förändring innan rensning eller historikåterställning."
+        ],
+        "tips": [
+          "Att skapa en arbetsyta slår inte ihop eller trycker inte automatiskt. Endast engagerade förändringar deltar i filialsammanslagningar.",
+          "Att ta bort en uppgiftsarbetsyta tar bort katalogen och dess funktionsgren; commits utan sammanslagning blockerar borttagningen och måste slås samman först. Med osparade ändringar eller en ofärdig Git-operation nekas det första borttagningsförsöket, och du kan sedan bekräfta en tvingad borttagning: katalogen och osparat innehåll kasseras, men funktionsgrenen och committat innehåll behålls. Pågående uppgifter eller konversationer blockerar alltid borttagningen. Rengöring är inte ett sätt att spara resultat."
+        ],
+        "screenshot": {
+          "id": "git-task-worktree",
+          "alt": "Uppgift Git-arbetsyta med en befintlig Worktree",
+          "caption": "Demonstrationsarbetsytan finns utan filskillnader. Öppna den, lägg till arkiv eller hantera grenar; detta är inte dess skapelseform."
+        }
+      }
+    ]
+  },
+  {
+    "id": "sharing-remote",
+    "title": "Uppgiftsdelning och fjärrprojekt",
+    "summary": "Skilj en länk till en uppgift från fjärråtkomst till en hel enhet.",
+    "sections": [
+      {
+        "title": "Dela en uppgift",
+        "steps": [
+          "Klicka på Dela i uppgiftsinformation och välj Skrivskyddat eller Interaktivt.",
+          "Formuläret genererar ett slumpmässigt lösenord och har som standard sju dagars giltighet. Ändra eller rensa lösenordet efter behov; när den är inställd måste den ha minst fyra tecken. Lägg till en valfri titel, se till att utgången är inom de närmaste 90 dagarna, generera och kopiera sedan länken.",
+          "Öppna det i ett separat webbläsarfönster, ange ett lösenord om det är inställt och kontrollera framsteg, meddelanden, artefakter och valda behörigheter.",
+          "För att sluta dela, öppna den aktuella delingen och återkalla den. Redan öppna tittare förlorar också fortsatt åtkomst."
+        ],
+        "tips": [
+          "Skrivskyddad är för visning. Interactive visitors use the original task controller: they can send coordinator or step messages, stop execution, handle approvals and questions, and use available task configuration and Git workspace actions. Dessa påverkar den ursprungliga uppgiften, inom den aktiens uppgiftsomfång. För endast visning, välj Skrivskyddad och verifiera läget i en separat webbläsare.",
+          "Mottagare måste nå backend-adressen i länken. Att generera en länk skapar inte en offentlig nätverkstunnel."
+        ],
+        "screenshot": {
+          "id": "task-share",
+          "alt": "Interaktiv uppgiftsdelningsformulär innan länkgenerering",
+          "caption": "Interaktivt läge är valt och lösenordet är tomt. Ingen delningslänk har skapats."
+        }
+      },
+      {
+        "title": "WebRTC-anslutning och parkoppling",
+        "steps": [
+          "Spara signaleringsadressen under Inställningar → Fjärråtkomst → WebRTC. QR-koden visas först efter godkänd signalerings- och UDP-kontroll. Värden måste vara online och vanliga behörigheter gäller. Koden innehåller en hemlighet: publicera den aldrig. Kontrollera nätverket vid fel; godkända kontroller garanterar inte anslutning mellan nätverk."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "WebRTC-anslutning och parkoppling",
+          "caption": "Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."
+        }
+      },
+      {
+        "title": "Konfigurera värdåtkomst och bjud in enheter",
+        "steps": [
+          "På värden, öppna Inställningar → Fjärråtkomst, aktivera anslutningar och kontrollera den interna adressen. Allmän åtkomst kräver en extern HTTPS/WSS-adress som kan nås.",
+          "Ställ in och spara en åtkomstnyckel och testa sedan tillgängligheten från en annan enhet.",
+          "Generate a project invitation under Project configuration → Sharing. Importera den i en annan WorkSteps fjärråtkomstpost och följ anslutningsanvisningarna.",
+          "Inspektera auktoriserade enheter och aktiva inbjudningar. Ändra behörighetsperioder eller återkalla vid behov. Om den är frånkopplad, kontrollera värdens tillgänglighet, adress, nyckel och utgångsdatum."
+        ],
+        "tips": [
+          "WorkStep har inget inbyggt publikt relä. Tillhandahåll en nåbar nätverksingång själv. Task passwords, host access keys and device invitations are separate.",
+          "Fjärrkataloger och motorer stannar på värden. Your local file manager cannot directly open its directories."
+        ],
+        "screenshot": {
+          "id": "remote-access",
+          "alt": "Fjärråtkomstbrytare och adressformulär innan värden skrivs in",
+          "caption": "Internal and external fields show example placeholders and the key is empty. Ingen enhetsauktoriseringslista visas."
+        }
+      },
+      {
+        "title": "Anslut en Enterprise Gateway vid behov",
+        "steps": [
+          "Om din organisation tillhandahåller Gateway anger du dess adress i Fjärråtkomst → Gateway-plattform.",
+          "Aktivera uttryckligen Gateway-läge och spara, logga sedan in för att auktorisera den här datorn. Att enbart spara en adress gör det inte möjligt.",
+          "Om administratörens godkännande väntar, slutför godkännandet och autentisera igen. När du är ansluten använder du projektpublicering och åtkomstbidrag inom dina behörigheter.",
+          "Inaktivera Gateway-läge och spara för att återgå till lokal användning."
+        ],
+        "tips": [
+          "Fristående lokal användning behöver ingen gateway. Organizational permissions and approval depend on the actual platform."
+        ],
+        "screenshot": {
+          "id": "gateway-settings",
+          "alt": "Plattformsadress innan Gateway-läget är aktiverat",
+          "caption": "Gateway är inaktiverad och adressen är en platshållare. Saving an address and enabling Gateway are distinct actions."
+        }
+      }
+    ]
+  },
+  {
+    "id": "gateway-workspace",
+    "title": "Gateway arbetsyta och lokal delning",
+    "summary": "Särskilj lokala inbjudningar, plattformsbidrag och uppgiftsdelning och fortsätt arbetet på olika enheter.",
+    "sections": [
+      {
+        "title": "Konfigurera företagsidentitet för Feishu eller Lark",
+        "steps": [
+          "En administratör öppnar Plattformsinställningar → Organisationssynkronisering och QR-inloggning, lägger till en Feishu eller Lark anpassad företagsapplikation och anger Tenant Key, App ID och App Secret.",
+          "Copy the complete displayed login callback into the matching developer platform. Ställ in omkopplare för applikation, QR-inloggning och organisationssynkronisering separat. Befintliga App IDs kan inte ändras; använda en ny identitetskälla för en annan applikation.",
+          "Authorize directory reads, limit application visibility and follow Read preview → Select organizations or users → Inspect changes → Confirm synchronization. Verifiera resultat och misslyckanden."
+        ],
+        "tips": [
+          "Gateway företagsidentitet och lokala kanalbotar är separata och delar inte automatiskt referenser. Verkliga hyresgästens QR-inloggnings- och katalogbehörigheter kräver fortfarande integrationstestning; simulerad API framgång bevisar inte verklig anslutning."
+        ],
+        "screenshot": {
+          "id": "gateway-enterprise-feishu",
+          "alt": "Feishu eller Lark identitetskälla och katalogsynkroniseringsinställningar",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön."
+        }
+      },
+      {
+        "title": "Låt andra webbplatser logga in via Gateway",
+        "steps": [
+          "En superadministratör öppnar Gateway Platform-inställningar → Tredjeparts inloggningsauktorisering och klickar på Redigera återuppringningsgodkännandelista.",
+          "Ange en fullständig återuppringning URL per rad, till exempel https://business.example.com/login/callback, upp till 100 poster. Schema, port, sökväg och fasta frågeparametrar måste matcha exakt. Slutför administratörsverifiering och spara.",
+          "Börja logga in från den integrerande webbplatsen. Om du inte är inloggad på Gateway, använd först dess befintliga lösenord eller företagets QR-inloggning och återvänd sedan. Webbplatsens backend utbyter en engångs-auktoriseringskod för användar-ID, konto och visningsnamn.",
+          "För att avbryta en integration, ta bort dess URL och spara. An empty allowlist disables third-party login authorization; pending codes for removed addresses become invalid immediately."
+        ],
+        "tips": [
+          "Återuppringningar stöder HTTP/HTTPS, inte jokertecken, fragment, inbäddade referenser eller förinställd kod, tillstånd eller request_id-parametrar. Använd HTTPS i produktionen.",
+          "Om en återuppringning är obehörig, kontrollera dess fullständiga URL. Om en kod löpte ut eller användes, starta om inloggningen från den integrerande webbplatsen. Protokoll och körbara exempel finns i docs/gateway-third-party-login-integration.md."
+        ],
+        "screenshot": {
+          "id": "gateway-third-party-auth",
+          "alt": "Tillståndslista för återuppringning från tredje part i Gateway-inställningarna",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön."
+        }
+      },
+      {
+        "title": "Hantera två typer av projektdelning",
+        "steps": [
+          "Öppna Delning i projektinställningar. Configuring a Gateway address enables Platform access. The local interface also offers remote-project invitations; Gateway-fjärrwebbläsare kan inte konfigurera lokala inbjudningar.",
+          "För lokala inbjudningar, välj LAN eller extern adress och enhetsåtkomstperiod, generera och kopiera sedan. Ett anpassat utgångsdatum måste vara i framtiden; invitation redemption and device authorization expiries are shown separately.",
+          "Efter import på den mottagande enheten, kontrollera dess namn, IP, anslutning och utgång under Auktoriserade enheter. Ändra perioder eller återkalla vid behov. Platform access instead uses accounts, project publication and grants.",
+          "For one task, choose mode, password and title in its Share window. Lokal- och Gateway-delningar är båda som standard sju dagar och tillåter högst 90. Testa i en separat webbläsare, hantera eller återkalla sedan från det ursprungliga fönstret."
+        ],
+        "tips": [
+          "Att dela en lokal uppgift via en ansluten gateway kräver en giltig plattformsidentitet. An address or desktop credential alone does not confer platform permission.",
+          "Lokala uppgiftslänkar använder värdadressen; Gateway-resurser använder den plattformsreturnerade adressen. Never publish invitation credentials, share links or passwords in screenshots.",
+          "Båda typerna stöder utgångsdatum. Gateway kan kräva inloggning; interactive Gateway shares must require it and use login instead of an access key. Kontrollera fälten i det aktuella delningsfönstret."
+        ],
+        "screenshot": {
+          "id": "project-sharing-tabs",
+          "alt": "Flik för delning av fjärråtkomst och enhetsauktoriseringsperiod",
+          "caption": "Utan någon gateway konfigurerad visas fjärråtkomst. Inga enheter är auktoriserade och ingen inbjudan genereras."
+        }
+      },
+      {
+        "title": "Byt enhet och återställ sidan",
+        "steps": [
+          "Gå in i en auktoriserad enhetsarbetsyta på plattformen och använd sedan de övre enhetsflikarna för att byta till en annan onlineenhet.",
+          "Varje konto och enhet kommer ihåg det senaste projektet, uppgiften eller sessionssidan i den här webbläsaren. Returning still checks authorization and does not bypass inaccessible targets.",
+          "Fjärrprojekt laddas endast när de är valda. Efter laddningsfel eller frånkoppling, klicka på det aktuella projektet igen för att uppdatera manuellt; enheter avfrågas inte kontinuerligt i bakgrunden.",
+          "Kontrollera enhetens namn och projekt-, uppgifts- eller samtalssidan efter bytet. Meddelanden tillhör bara aktuell enhet; kontrollera målenheten före sändning.",
+          "Use Return to Gateway platform to choose another device. En utgången webbläsarbehörighetsåteruppringning startar om inloggningen; efter att ha avbrutit skrivbordsauktorisering, försök igen manuellt eller återgå till den lokala arbetsytan."
+        ],
+        "tips": [
+          "Gatewayens arbetsyta försöker automatiskt ansluta igen högst 3 gånger efter ett avbrott. Därefter visas en dialog och realtidsanslutningen, sessionskontrollerna och uppdateringen av enhetslistan pausas. Kontrollera nätverk, gateway och enhet och välj att ansluta igen. Stängning, uppskjutning, återgång till fönstret eller återställt nätverk återupptar inte försöken; knappen finns kvar på sidan. Räknaren nollställs efter 30 sekunders stabil anslutning. Utgången behörighet kräver ny ingång via gatewayen. Lokala anslutningar utan gateway påverkas inte.",
+          "Page memory is browser-local, not synchronized across browsers. Åtkomst fungerar utan webbläsarlagring men platser behålls inte.",
+          "Reconnect as prompted for offline devices, revoked authorization or network failures. Sparade platser ersätter inte behörigheter.",
+          "Enhetsflikar byter bara åtkomstmål; de kopierar inte samtals- eller uppgiftsmeddelanden till andra enheter."
+        ],
+        "screenshot": {
+          "id": "gateway-workspace-notifications",
+          "alt": "Gatewayens enhetsflikar och återställning av arbetsytans sida",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Två enheter simulerade via det riktiga protokollet delar demo-backend; de är inte två fysiska datorer. Visar enhetsbyte och sidåterställning."
+        }
+      }
+    ]
+  },
+  {
+    "id": "bots",
+    "title": "Kanalbotar och gruppaviseringar",
+    "summary": "Konfigurera WeCom, DingTalk, Feishu, Lark, Telegram, Discord, Slack eller QQ, särskilj chatt från Webhook-meddelanden.",
+    "sections": [
+      {
+        "title": "Använd botens katalog",
+        "steps": [
+          "Spara en DingTalk-, WeCom- eller Feishu-bot och aktivera läsning under Redigera → Katalog. Ge medlemsläsbehörighet; WeCom kräver också företags-ID, Agent ID och Secret. Spara, sök i cachen och uppdatera vid personaländringar.",
+          "Katalogen cachelagras på den aktuella WorkStep-värden och kan användas direkt efter omstart; uppdatera den manuellt när personalen ändras. Skicka via CLI eller assistenten med ett exakt och unikt namn eller kontakt-ID; välj uttryckligen rätt person vid identiska namn. WeCom-medlemmar måste först interagera med samma bot och deras användar-ID måste stämma överens; använd annars en befintlig kanalkonversation."
+        ],
+        "screenshot": {
+          "id": "bot-directory",
+          "alt": "Botens kataloginställningar och information om lokal cache",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön."
+        }
+      },
+      {
+        "title": "Välj en kanal och anslut en ny plattform",
+        "steps": [
+          "Öppna Inställningar → Kanalbotar, välj en plattform till vänster och ange ett namn, autentiseringsuppgifter och lokalt standardprojekt till höger. Aktivera och spara. Tomma hemligheter behåller befintliga värden vid redigering; kontrollera osparade ändringar innan du byter. Att stänga inställningar, trycka på Escape eller byta inställningssektioner ber om bekräftelse när ändringarna inte sparas; om du avbryter bevaras utkastet.",
+          "För Feishu eller Lark, skapa en anpassad företagsapp med botstöd och ange App ID och App Secret. After connection, enable long-connection events, subscribe to im.message.receive_v1 and card.action.trigger, configure message/card permissions and publish. Send a private message or mention the bot in a group.",
+          "For Telegram, create a bot with BotFather and enter its Bot Token. Lång polling används; no other program can poll that bot simultaneously. Administratörer måste först ta bort alla befintliga Webhook. Send private text, or mention/reply to it in groups.",
+          "För Discord, skriv in Application ID och Bot Token, aktivera Message Content Intent och ge kanal läs-/sändbehörighet. Nämn boten i serverkanaler; binda uppgifter med kanal- eller tråd-ID:n.",
+          "För Slack, aktivera Socket Mode och ange App ID, en App-Level Token med connections:write och Bot Token. Konfigurera chat:write, app_mentions:read och im:history, prenumerera på app_mention och message.im och installera sedan. Bjud in boten innan du nämner den i kanaler.",
+          "För QQ, skapa en officiell bot på QQ Open Platform, välj WebSocket-åtkomst och aktivera privata/gruppmeddelandehändelser. Ange App ID, App Secret och ett lokalt standardprojekt, aktivera och spara. Skicka privat sms eller nämn boten i en grupp. Efter att ha tagit emot ett meddelande, bind uppgifter med group_openid och konfigurera godkännandelistor med medlemmen OpenIDs, inte QQ-konto- eller gruppnummer. Endast text; passiva svar har tids- och räknegränser. Läs långa resultat i WorkStep.",
+          "Återgå till WorkStep för att inspektera anslutningar och kanalsessioner, bind sedan uppgifter efter behov. För fel, kontrollera region, referenser, plattformsbehörigheter och backend-nätverk."
+        ],
+        "tips": [
+          "Telegram, Discord, Slack och QQ stöder för närvarande endast text. Återgå till WorkStep för stopp, tillståndssvar, förslagsbekräftelse och granskning; bilder, filer och interaktiva kort utlovas inte.",
+          "Nya plattformstester använder simulerade ramar. Verklig hyresgästinstallation, behörigheter och meddelanden kräver fortfarande integrationstestning. Håll hemligheter, fullständiga tokens och privata grupp-ID:n borta från skärmdumpar."
+        ],
+        "screenshot": {
+          "id": "bot-channels",
+          "alt": "Kanalväljare och separat botredigerare",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön."
+        }
+      },
+      {
+        "title": "Skicka meddelanden endast till Feishu- eller Lark-grupper",
+        "steps": [
+          "Lägg till ett Feishu- eller Lark-gruppbot-mål i arbetsflödeshookarna → Notification-hooks på uppgiftssidan och klistra in den kompletta custom-bot Webhook URL för den regionen.",
+          "Om signering är aktiverat anger du botens signeringshemlighet, inte App ID eller App Secret. Konfigurera nödvändiga nyckelord, händelser och Markdown-mall, spara och inspektera simulering.",
+          "Bekräfta mottagargruppen innan du skickar ett test och inspekterar leveransposterna. Förhandsgranskning skickar ingenting; efter en timeout, kontrollera gruppen innan du försöker igen."
+        ],
+        "tips": [
+          "Webhooks skickar endast arbetsflödeshändelser och tar inte emot gruppchatt. Använd en applikationsbot för tvåvägskonversationer."
+        ],
+        "screenshot": {
+          "id": "notification-feishu-lark",
+          "alt": "Feishu eller Lark meddelande URL, signatur och mall",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön."
+        }
+      },
+      {
+        "title": "Lägg till en bot",
+        "steps": [
+          "Öppna Inställningar → Kanalbotar, välj WeCom eller DingTalk till vänster, lägg till en bot och namnge den.",
+          "För WeCom, välj lång anslutning i intelligent-bot-inställningar och kopiera Bot ID och Secret. För DingTalk, skapa en app, aktivera dess Stream-bot och kopiera Client ID och Client Secret.",
+          "Välj ett standardprojekt, aktivera den långa anslutningen, spara och vänta på Connected.",
+          "Lägg till boten i en grupp, nämn den med ett testmeddelande och inspektera konversationen och svara under projektkanalchattar."
+        ],
+        "tips": [
+          "Ange bara hemligheter i inställningarna, inte skärmdumpar eller meddelanden. För anslutningsfel, kontrollera plattformsläge, referenser och backend-nätverk.",
+          "DingTalk-knappkort kräver skapa, leverera och uppdatera behörigheter. Anpassade mallar måste matcha fälten som beskrivs i gränssnittet."
+        ],
+        "screenshot": {
+          "id": "bot-settings",
+          "alt": "Gammalt Lägg till bot-formulär innan autentiseringsuppgifter skrivs in",
+          "caption": "Det gamla formuläret illustrerar endast namn, referenser och standardprojektfält. Det var inte sparat eller anslutet; den nya plattformslistan på vänster sida behöver fortfarande en skärmdump."
+        }
+      },
+      {
+        "title": "Bind en arbetsgrupp och hantera recensioner",
+        "steps": [
+          "Öppna Bind BOT i uppgiftsinformation och välj en aktiverad bot.",
+          "Nämn det en gång i gruppen och välj sedan gruppen under Nyligen mottagna grupper. Alternativt klistra in ett känt grupp-ID, verifiera den aktuella uppgiften och bind.",
+          "Gruppfrågor anger den uppgiftens koordinator. Inspektera etappresultat och skickade bilagor.",
+          "När recensions- eller frågekort visas, läs innan du agerar och återvänd till WorkStep för att verifiera om det behövs. Avbind när det inte längre behövs."
+        ],
+        "tips": [
+          "Standardprojektet hanterar kanalchatt som inte är bunden till en uppgift. Gruppbindningar avgör vilken uppgift som tar emot gruppens meddelanden.",
+          "Att arkivera eller ta bort en uppgift tar bort bindningar; återställning kräver ombindning. Knappåtergivning beror på kanalklienter. Om den inte är tillgänglig, agera i uppgiftsinformationen."
+        ],
+        "screenshot": {
+          "id": "bot-task-binding",
+          "alt": "Dialogrutan Uppgift BOT utan bunden grupp",
+          "caption": "Välj en bot och senaste grupp, ange och bind sedan dess identifierare. Ingen arbetsgrupp är bunden ännu."
+        }
+      }
+    ]
+  },
+  {
+    "id": "sandbox",
+    "title": "Skrivbordssandlåda",
+    "summary": "Kör backend och motorer i en separat behållare, med explicit associerade projektkataloger.",
+    "sections": [
+      {
+        "title": "Slutför sandlådeguiden i fem steg",
+        "steps": [
+          "På skrivbordet, öppna Sandbox, det sista inställningsobjektet. Avsluta aktiva uppgifter och konversationer och verifiera virtualiseringsstöd; Windows behöver WSL2.",
+          "Välj först separat sandlådelagring och ladda ner/förbered hjälpprogramvara.",
+          "För det andra, kontrollera bilden och ladda ner den rekommenderade versionsbilden, eller skanna körande lokal Docker för en kompatibel WorkStep-bild.",
+          "För det tredje välj befintliga eller nya projektkataloger; fjärde välj leverantör, motor och preferensmigrering; femte inspektera sammanfattningen och spara eller bekräfta och starta om."
+        ],
+        "tips": [
+          "Att associera ett projekt kopierar inte dess filer. Sandlåderedigeringar påverkar fortfarande den ursprungliga katalogen. Kör inte samma projekt i båda miljöerna samtidigt.",
+          "Oassocierade projekt är tillfälligt dolda, inte raderade. Sandlåda och projektkataloger kan inte innehålla varandra."
+        ],
+        "screenshot": {
+          "id": "sandbox-wizard",
+          "alt": "Projektval och bekräftelse i sandlådeguiden i fem steg",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Bara första sandboxsteget visas; femstegsinställningen är inte klar."
+        }
+      },
+      {
+        "title": "Byt lägen och bibehåll konfigurationen",
+        "steps": [
+          "Efter omstart, kontrollera Sandbox-lägets sidofältsmärke för att verifiera den faktiska miljön.",
+          "Kontrollera leverantörsadresser, motorinstallation och inloggning igen. Host localhost betyder något annat i behållaren, och sökvägar kan behöva justeras.",
+          "Innan du importerar eller ändrar kataloger, inaktivera sandlådan och starta om, använd sedan sandlådehantering. Läs säkerhetskopierings- och ersättningsinformation före import.",
+          "Inaktivera sandlådan och starta om för att återgå till vanligt läge. För fel, öppna loggkatalogen och inspektera framsteg och misslyckanden."
+        ],
+        "tips": [
+          "Vanligt läge och sandlådeläge har separat konfiguration. Byte synkroniserar inte ändringar automatiskt.",
+          "Överväg kompatibilitetsbehörigheter endast om en motors inre sandlåda inte kan köras; gränssnittet förklarar minskad isolering. Radering av sandlådedata är oåterkallelig: inspektera först vad som kommer att behållas."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "settings-troubleshooting",
+    "title": "Vanliga inställningar och felsökning",
+    "summary": "Förstå konfigurationens omfattning, läs först status och fel och gör sedan riktade reparationer.",
+    "sections": [
+      {
+        "title": "Diagnostik och prestanda",
+        "steps": [
+          "Öppna Inställningar → Rapportera problem → Diagnostik; även via Hjälp på datorn eller långt tryck på Androids flytande knapp. Filtrera loggar efter källa, nivå och tid. Spela in 15 sekunder under Prestanda, återskapa problemet och granska sedan långsamma bildrutor och händelser. Kopiera eller exportera rapporten uttryckligen och kontrollera känsliga uppgifter före delning. Ingen automatisk uppladdning; webbläsaren innehåller inte alla backendloggar."
+        ],
+        "screenshot": {
+          "id": "runtime-diagnostics",
+          "alt": "Diagnostik och prestanda",
+          "caption": "Diagnostik och prestanda"
+        }
+      },
+      {
+        "title": "Kontrollera skrivbordsversionen och ladda ner uppdateringar",
+        "steps": [
+          "På skrivbordet, öppna Inställningar → Systeminställningar → Skrivbordsuppdateringar för att inspektera den aktuella versionen.",
+          "Spara ändringar och avsluta aktivt arbete efter kontrollen. Klicka på automatisk uppdatering eller knappen längst till vänster; efter nedladdningsförlopp och verifiering installeras appen och startas om.",
+          "Vid fel, se orsaken i systeminställningarna och försök igen, eller hämta rätt installationsprogram från GitHub och installera manuellt."
+        ],
+        "tips": [
+          "Kontrollen sker dagligen. Endast en nyare publicerad Release erbjuds, inte kodpushar eller utkast. Nedladdning börjar först när uppdateringsknappen klickas.",
+          "Stöder Windows NSIS, Linux AppImage och macOS. macOS kräver en skrivbar installationsmapp utanför DMG och App Translocation. Systemvarningar kan fortfarande visas. Andra Linux-format hämtas manuellt; webbappen har ingen skrivbordsuppdatering."
+        ],
+        "screenshot": {
+          "id": "desktop-update",
+          "alt": "Aktuell skrivbordsversion och uppdateringskontroll i systeminställningarna",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Verklig utvecklingsskalvy, ingen acceptanstest av uppgradering av ett installerat officiellt paket."
+        }
+      },
+      {
+        "title": "Samtidighet, assistenter och display",
+        "steps": [
+          "När du kör många uppgifter, ställ in uppgifts- och konversationskapacitet i globala samtidighetsgränser eller projektkonfiguration, och inspektera effektiva värden.",
+          "Om schemalagda uppgifter inte skulle förbruka kapacitet, verifiera tillräckliga resurser innan du aktiverar det alternativet. Överflödiga uppgifter och chattkö.",
+          "Konfigurera varje assistents motor och modell under Assistenter. Kontrollera inställningarna för stegutförande och uppgiftskoordinator separat.",
+          "Ändra användarnamnet i systeminställningarna. Språk, teckensnitt, storlek och skal finns under Inställningar → Utseende; repository scanning scope är under Git-inställningar."
+        ],
+        "tips": [
+          "Ändring av standardmotorn gäller nya uppgifter och steg och ersätter inte befintliga inställningar. «Systeminställningar → Meddelanden per inläsning» har standardvärdet 20 och tillåter heltal från 1 till 300. Det påverkar senare inläsning av historiken och laddar inte om öppna samtal direkt."
+        ],
+        "screenshot": {
+          "id": "concurrency-settings",
+          "alt": "Globala gränser för samtidiga uppgifter och konversationer",
+          "caption": "Ställ in globala kapaciteter och undantaget för schemalagda uppgifter."
+        }
+      },
+      {
+        "title": "Felsök i ordning",
+        "steps": [
+          "Om en uppgift inte startar, särskilj tillstånden redo, köade och väntar på granskning. Kontrollera startsteg, automatisk start och motortillgänglighet.",
+          "Vid exekveringsfel, läs det senaste felet. Kontrollera SDK-installationen, leverantörsautentisering, modellnamn, nätverks- och filbehörigheter och kör sedan om.",
+          "För historik eller API-laddningsfel, använd Försök igen. Om API returnerade en webbsida, bekräfta backend-versionen och starta om med din vanliga metod.",
+          "Om den ursprungliga sessionshistoriken försvann, läs Kör igen med en ny session, ange aktuella mål och nödvändiga artefaktreferenser, och behandla det inte som fullständig återställning av ursprunglig kontext.",
+          "För saknade artefakter eller misslyckande med fjärråtkomst, kontrollera faktisk filgenerering eller värdtillgänglighet, adress, nyckel respektive auktoriseringsutgång."
+        ],
+        "tips": [
+          "När du rapporterar problem, inkludera version, OS, motor, reproduktionssteg och redigerade skärmdumpar av fel, aldrig referenser. Utan en explicit inställning utlöser 20 sammanhängande minuter utan motorhändelser tomgångstiden samtidigt som sessionen bibehålls. Befintliga anpassade tidsgränser kvarstår; 0 inaktiverar den. Tyst tänkande eller verktyg stannar inte nödvändigtvis: inspektera loggar innan de körs igen."
+        ],
+        "screenshot": {
+          "id": "task-error",
+          "alt": "Demonstrationsfel orsakat av en obefintlig modell",
+          "caption": "Felet säger att den valda modellen inte stöds. Reparera stegets modellkonfiguration innan du kör igen; det är inte reparerat i denna bild."
+        }
+      },
+      {
+        "title": "Konfigurera valfria beslutsmodeller",
+        "steps": [
+          "Öppna «Inställningar → Modeller och funktioner → Beslutsmodeller» och välj lokalt hanterad modell, lokal eller fjärrtjänst. Lokal hantering kräver godkänd värdmiljö; komponenter och modell laddas ner manuellt var för sig. Använd befintlig tjänst om kraven inte uppfylls.",
+          "I tjänsteläge anger du adress och autentisering. «Läs modellista» ger sökning och val; manuell inmatning går också. Testa utkastet utan att spara. Kontrollera resultatet och välj «Spara konfiguration».",
+          "Aktivera «Tillåt andra enheter att anropa lokal modell» bara om den lokalt hanterade modellen behöver exponeras. Ange eller återanvänd fjärråtkomstnyckeln, spara och använd visad adress. Saknade resurser laddas inte ner automatiskt; försök igen vid upptaget."
+        ],
+        "tips": [
+          "Detta är ett valfritt Jev-beslutsgränssnitt, inte allmän chatt. Det tar inte automatiskt över uppgifter eller samtal. Nedladdning och proxyaktivering är separata åtgärder.",
+          "Modellen använder värdens CPU och minne. Lyckat test bevisar inte verksamhetsmässig träffsäkerhet. Proxyinferensens token ger inte resursadministration; visa inte nycklar i bilder."
+        ],
+        "screenshot": {
+          "id": "decision-model-settings",
+          "alt": "Beslutsmodellens lägen, resurser, test, lagring och valfria proxy",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Läs handboken från frågetecknet i inställningarna",
+        "steps": [
+          "Klicka på frågetecknet vid avsnittsrubriken för rätt kapitel i appen. Använd innehållsförteckning och sökning. Handboken följer gränssnittsspråket; på dator kan läsfönstret ändra storlek.",
+          "Försök igen vid laddningsfel. «Öppna i webbläsare» visar hela sidan med samma kapitel och språk. Avsnitt utan motsvarande instruktion visar inget frågetecken."
+        ],
+        "tips": [
+          "Inbäddad handbok kräver webbplatsresurser i backend. Kontrollera installationsversion och resurser vid laddningsfel; ersätt inte med orelaterade kapitel."
+        ],
+        "screenshot": {
+          "id": "settings-help",
+          "alt": "Frågetecken vid inställningsrubriker och flerspråkig handbok i appen",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      }
+    ]
+  },
+  {
+    "id": "digital-person",
+    "title": "Digital person och globalt minne",
+    "summary": "Konfigurera samtalsstil, huvudsamtal, proaktiv reflektion och kanalmottagning. Se källbelagda minnen och aktivera röst och personigenkänning vid behov.",
+    "sections": [
+      {
+        "title": "Schema och systemkalendrar",
+        "steps": [
+          "Öppna schemat på den digitala hubbens startsida och välj ett datum. Ett tomt datum öppnar skapandet; innehållet stöder Markdown. Anslut och godkänn en inbyggd kalender under Inställningar → Åtgärder och välj en skrivbar kalender. Med synkronisering sparas nya poster där, annars bara i WorkStep. Befintliga synkroniserade poster flyttas eller tas inte bort automatiskt. Webbläsaren stöder den interna kalendern; inbyggda åtgärder kräver en kompatibel macOS- eller Android-app online. Vid fel eller okänt resultat ska originalposten kontrolleras innan ofärdiga åtgärder återupptas för att undvika dubbletter.",
+          "När du lägger till eller redigerar en händelse anger du start- och slutdatum och tid separat. Kontrollera tidsintervallet innan du sparar."
+        ],
+        "screenshot": {
+          "id": "native-calendar",
+          "alt": "Schema och systemkalendrar",
+          "caption": "Schema och systemkalendrar"
+        }
+      },
+      {
+        "title": "Välkomna bekanta tillbaka",
+        "steps": [
+          "Öppna Inställningar → Datacenter → Syn → Ansiktsväckning. Registrera personer med samtycke och aktivera igenkänning; kameran måste förbli på. En fras per rad, högst 12 rader med 160 tecken, med {name} och {relationship}. Slumpförhandsvisning visar bara text. Välj textning eller tal, frånvarotid, väntetid och globala gränser, spara sedan. Tysta timmar och pågående interaktion hindrar hälsningar. Identitet och behörigheter ändras inte."
+        ],
+        "screenshot": {
+          "id": "face-welcome",
+          "alt": "Välkomna bekanta tillbaka",
+          "caption": "Välkomna bekanta tillbaka"
+        }
+      },
+      {
+        "title": "Utforska minneskartan",
+        "steps": [
+          "Öppna Inställningar → Datacenter (tidigare Digital person). Byt till minneskartan på startsidan, panorera, zooma och välj en stjärna för kunskap och ursprungliga källor. Högst 500 stjärnor visas, inte hela minnet."
+        ],
+        "screenshot": {
+          "id": "memory-atlas",
+          "alt": "Utforska minneskartan",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Konfigurera personlighet, uppgifter och huvudsamtal",
+        "steps": [
+          "Aktivera Inställningar → Digitalt nav för att öppna startsidan utan obligatoriskt frågeformulär. Det första huvudsamtalet samlar namn, personlighet, ton och uppgifter stegvis; hoppa över, pausa och fortsätt. Bekräfta hela sammanfattningen före lagring. Befintlig identitet återställs inte automatiskt och kan ändras under Personlighet och uppgifter.",
+          "Spara profilen och öppna startsidan via «Prata med den digitala personen» i sidofältet. Tangentbordsknappen ger textinmatning; «Visa samtal» öppnar samma huvudsamtal. Du kan återgå till vanliga arbetsytan.",
+          "Personlighet, uppgifter och bestående minne använder Markdown; förval uppdaterar bara sin del. Vid sparfel behålls utkastet; försök enligt anvisningarna. Hantera osparade ändringar innan du byter sida eller stänger."
+        ],
+        "tips": [
+          "Bestående minne är manuella överenskommelser, inte historikarkivet. Språkbyte översätter inte sparad text. Den digitala personen kommunicerar och följer upp; arbetet utförs av målprojektets körningssamtal."
+        ],
+        "screenshot": {
+          "id": "digital-person-workspace",
+          "alt": "Digital person-guide, personlighetsdokument och huvudsamtal",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Sök i minnet och kontrollera källor",
+        "steps": [
+          "Sök efter innehåll, entitet eller projektnamn under «Digital person → Minne». Filtrera preferenser, erfarenheter, fakta eller händelser och växla mellan tankekarta och tidsöversikt.",
+          "Öppna en post för kunskapsdetaljer och sedan källan för sidvis läsning av originalmeddelanden. Jämför originalet vid tveksamhet; sammanfattningar är inte ordagranna användarcitat eller bevis för slutförda uppgifter.",
+          "Interaktionen registreras först efter ett fullständigt assistentsvar. Vanlig chatt och uppgifter söker med minnesverktyg vid behov; hela historiken läggs inte i varje anrop och all gammal projekthistorik registreras inte automatiskt."
+        ],
+        "tips": [
+          "Det gemensamma minnet kan sökas över projekt och samtal inom identitets- och projektbehörigheter. Kategoriantal, totalstatistik och aktuella sökresultat är olika mått.",
+          "Bestående överenskommelser, projektets MEMORY.md och historisk kunskap har olika syften. Obearbetade meddelanden är inte färdig utvunnen kunskap; gränssnittet saknar ännu en glöm-knapp."
+        ],
+        "screenshot": {
+          "id": "memory-knowledge-search",
+          "alt": "Global minnessökning, kategorier och sidvisade originalkällor",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Proaktiv reflektion och körningshistorik",
+        "steps": [
+          "Spara automatisk aktivering, reflektionsintervall, proaktiv kontakt, minsta kontaktintervall och stör ej under «Digital person → Proaktiv reflektion». Meddelanden per bearbetningsomgång ställs in under minne: standard 100, intervall 1–1000.",
+          "Välj «Reflektera nu» för direkt kontroll. I «Körningshistorik» visas delegeringsaviseringar och reflektioner separat; uppdatera, bläddra och öppna sammanfattningar eller fel. Delegeringar kan öppna det verkliga körningssamtalet.",
+          "Försök aviseringen igen vid leveransfel. Kontrollera slutförd reflektion och levererat meddelande separat. Avstängd automatisk reflektion pausar schemalagda kontroller; vanlig chatt och manuell reflektion fungerar fortfarande."
+        ],
+        "tips": [
+          "Standardintervallet är 5 minuter. Tillåten proaktiv kontakt betyder inte ett meddelande varje omgång; utan väntande händelser kan den avslutas tyst. Modellanrop kan kosta; sammanfattningen är ingen fullständig tankekedja.",
+          "Delegeringstitlar får ha 60 tecken och ersätter inte hela instruktionen. Fortsättningar kan ärva titeln; befintliga chattar döps inte om. Antalet nya minnen öppnar sammanfattningar, högerpilen hela posten. Noll döljs; tyst avslut är inte leveransfel.",
+          "Automatiskt proaktivt tänkande stängs av efter tre fel i rad. Läs historiken och åtgärda orsaken innan det aktiveras igen. Tillbaka i den mobila digitala hubben öppnar föregående sida."
+        ],
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Proaktiv reflektionskonfiguration och separat sidvisad körningshistorik",
+          "caption": "Aktuell konfiguration i den fasta demonstrationsmiljön; ingen uppgift, modell eller parkoppling kördes och inga autentiseringsuppgifter publicerades."
+        }
+      },
+      {
+        "title": "Koppla kanaler för mottagning och aviseringar",
+        "steps": [
+          "Konfigurera först en bot under «Inställningar → Kanalbotar» och skicka ett meddelande för att identifiera målet. Lägg sedan till en koppling under «Digital person → Kanalbotar» och välj bot samt grupp eller kontakt.",
+          "Aktivera «Ta emot proaktiva aviseringar» vid behov. Att bara ta emot inkommande meddelanden tillåter inte automatiskt proaktiva utskick. Kontrollera mottagningsmålet efter bekräftelse; befintliga uppgiftsgrupper följer fortfarande uppgiftskopplingen.",
+          "Kontrollera målet och bekräfta före «Skicka test». Ta bort kopplingen när den inte behövs. Framgång betyder att plattformen accepterat meddelandet, inte att mottagaren läst det."
+        ],
+        "tips": [
+          "Testet skickar ett riktigt meddelande. Använd demomottagare; en felaktigt antagen kontakt är ingen behörig mottagare."
+        ],
+        "screenshot": {
+          "id": "digital-person-channels",
+          "alt": "Digitala personens kanalkopplingar, proaktiva aviseringar och leveransstatus",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Konfigurera röst, aktivering och mikrofon",
+        "steps": [
+          "Välj systemröst, lokal modell, molnleverantör eller egen fjärrtjänst under «Talinställningar → Utmatning». Lokala resurser laddas ner manuellt; ange tjänst och autentisering för moln/fjärr, provlyssna och spara. Justera klang, hastighet och andra parametrar på digitala personens röstsida.",
+          "Ställ in aktiveringsord och känslighet under «Hörsel» och starta lyssningen uttryckligen. Tillgänglig strömmande talinmatning krävs. Att spara ordet startar inte inspelning; HTTP-transkription efter avslut kan inte aktivera i realtid.",
+          "På startsidan startar mikrofonen röstsamtal och högtalaren styr uppläsningen på sidan. Stäng av mikrofonen för att stoppa upptagning; att tysta högtalaren stänger inte av den. Dold, omladdad eller lämnad sida stoppar lyssningen."
+        ],
+        "tips": [
+          "Mikrofon, kamera och uppspelning kräver separata system-/webbplatsbehörigheter. Fjärrtjänster tar emot relevant ljud. Faktiskt ljud på telefon och dator behöver fortfarande verifieras på enheterna.",
+          "Bara nya svar läses upp. Hela samtalspanelen pausar automatisk uppläsning när den öppnas; stängning spelar inte upp äldre innehåll. Anta inte fortsatt lyssning med låst skärm eller stängd app.",
+          "Första talsegmentet skapas genast; senare meningar samlas i högst 350ms, delas enligt modellgränser och slutförs vid avslut. Stopp, tyst läge eller chattbyte rensar väntande ljud. Resurser kan välja nedladdningskälla, pausas, återupptas eller rensas; verifiera före användning. Mikrofonen aktiveras inte automatiskt."
+        ],
+        "screenshot": {
+          "id": "speech-output",
+          "alt": "Talutmatningslägen, provlyssning och uttrycklig lyssningsstyrning",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Registrera bekanta och känna igen med kamera",
+        "steps": [
+          "Konfigurera modellen under «Digital person → Syn → Ansiktsigenkänning». Öppna sedan «Hantera bekanta → Registrera ansikte», fyll i namn och relation och bekräfta personens samtycke.",
+          "Öppna kameran och ta tre tydliga prover med en person: framifrån och lätt åt vänster respektive höger. Kontrollera och spara. Kontrollera namnet i igenkänningstestet; prover kan kompletteras, inaktiveras eller tas bort.",
+          "Välj vid behov namnvisning och att bifoga person och relation till meddelanden; skicka sedan bilden uttryckligen. Vid fel kontrollerar du modell, kamerabehörighet och bild i stället för att gissa identiteten."
+        ],
+        "tips": [
+          "Bilderna sparas inte långsiktigt, men personkännetecken är ändå känsliga data. Att synas i bild betyder inte att personen talar och ändrar inte avsändare, behörighet eller inloggning. Bilder och personuppgifter som skickas till modeller kan inte sägas alltid stanna lokalt."
+        ],
+        "screenshot": {
+          "id": "face-recognition",
+          "alt": "Samtyckt registrering, insamling i tre steg och personigenkänning",
+          "caption": "Verkligt kinesiskt gränssnitt från den fasta demomiljön. Visar inställningar, ingångar eller tomma listor; ingen modell anropades och inget meddelande skickades under denna fotografering."
+        }
+      },
+      {
+        "title": "Konfigurera röst, aktivering och mikrofon · CAMPPlus",
+        "steps": [
+          "Ladda ned en lokal talmodell och CAMPPlus under Hörsel → Inmatning. Registrera minst 6 sekunder tal och testa innan Bara min röst aktiveras för kontinuerliga samtal eller all inmatning. Egenskaper krypteras på ansluten värd; registrerings-/testljud sparas inte. Radering stänger av filtret. Det är inte inloggningsautentisering."
+        ],
+        "screenshot": {
+          "id": "voiceprint",
+          "alt": "Konfigurera röst, aktivering och mikrofon · CAMPPlus",
+          "caption": "Konfigurera röst, aktivering och mikrofon · CAMPPlus"
+        }
+      }
+    ]
+  },
+  {
+    "id": "custom-engines",
+    "title": "Egna motorer",
+    "summary": "Anslut nya SDK-, CLI- eller ACP-motorer genom ett vanligt samtal, eller importera ett befintligt motorpaket. Använd dem först efter verklig verifiering och registrering.",
+    "sections": [
+      {
+        "title": "Skapa en motor genom samtal",
+        "steps": [
+          "Om befintliga motorer inte räcker öppnar du «Inställningar → Körmotorer» med administratörsbehörighet för värden och väljer «Egen integration». För nybörjare rekommenderas fortfarande att först konfigurera en inbyggd SDK.",
+          "I ett vanligt samtal i standardarbetsytan väljer du en redan konfigurerad motor och anger namn, officiell dokumentation, autentisering och önskade funktioner. Exempel: «Integrera leverantörens officiella SDK med textchatt och möjlighet att stoppa generering».",
+          "Kontrollera det förifyllda utkastet innan du skickar. Att bara öppna integrationssamtalet skapar eller installerar ingen motor. Be samtalet följa integrationskraven, kontrollera om namnet redan finns, skapa adaptern och installera beroenden i en separat katalog.",
+          "Följ samtalets instruktioner för autentisering, verklig verifiering och registrering. Genererad kod eller slutförd installation innebär inte att integrationen fungerar. Spara nycklar i inställningarna, inte i chatt, källkod eller skärmbilder."
+        ],
+        "tips": [
+          "Verklig verifiering anropar modelltjänster och kan kosta pengar. Egen kod har lokala behörigheter; en isolerad underprocess är ingen sandlåda för filer eller nätverk. Använd bara betrodda källor."
+        ],
+        "screenshot": {
+          "id": "custom-engine-onboarding",
+          "alt": "Skapa en motor genom samtal",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Ett verkligt nytt integrationssamtal; installationsutkastet har inte skickats."
+        }
+      },
+      {
+        "title": "Importera ett befintligt motorpaket",
+        "steps": [
+          "Välj «Importera motor» under «Inställningar → Körmotorer» och välj ett ZIP-motorpaket exporterat från en betrodd källa.",
+          "Importen kontrollerar innehållet och skapar ett vanligt integrationssamtal med ett utkast. Den kör inte paketets kod och skriver inte över registrerade motorer. Lyckad import betyder inte slutförd installation eller godkänd verifiering.",
+          "Kontrollera paketkatalogen och integrationskraven i samtalet. Installera om beroenden för det lokala systemet, konfigurera autentisering, genomför verklig verifiering och registrera sedan motorn. Vid ersättning av en befintlig motor ska du först kontrollera ID och att ersättning är avsikten."
+        ],
+        "tips": [
+          "ZIP innehåller varken installerade beroenden eller lokal autentiseringskonfiguration. Mottagaren måste själv slutföra konfigurering och verifiering. Om importen misslyckas läser du felet på inställningssidan och försöker igen med rätt paket."
+        ],
+        "screenshot": {
+          "id": "custom-engine-import",
+          "alt": "Integrationssamtal och utkast som skapas efter import av ett motorpaket",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Ett riktigt offline-exempelpaket används; detta validerar inte en verklig modellintegration."
+        }
+      },
+      {
+        "title": "Använda, exportera, inaktivera och återställa",
+        "steps": [
+          "När samtalet bekräftar lyckad registrering går du tillbaka till «Inställningar → Körmotorer» och väljer «Skanna igen». Den nya motorn visas i listan; själva registreringen kräver ingen omstart.",
+          "Kontrollera motorkonfiguration, leverantör och modell och välj motorn i ett vanligt samtal eller ett arbetsflödessteg. Kör först en liten uppgift för att kontrollera det verkliga resultatet.",
+          "Kortet för en egen motor erbjuder «Exportera ZIP», «Inaktivera körning» och «Återuppta körning». Kortets reglage «På / Av» styr bara synligheten i vallistorna; befintliga uppgifter kan fortfarande använda motorn. Inaktivering av körning stänger däremot motorns aktiva anslutningar; stoppa berörda uppgifter eller samtal först.",
+          "Om en uppdatering ger problem och en tidigare version finns avslutar du berörda körningar och väljer «Återställ version». Verifiera och registrera på nytt och starta om när gränssnittet ber om det. Utan en tidigare version går det inte att återställa."
+        ],
+        "tips": [
+          "Ändringar i kod, beroenden eller konfiguration kan göra tidigare verifiering ogiltig. Verifiera på nytt före registrering. Om du bara ändrar tjänsteadress eller autentisering bör du använda leverantörskonfigurationen utan att skapa motorn igen."
+        ],
+        "screenshot": {
+          "id": "custom-engine-management",
+          "alt": "Export-, inaktiverings- och återställningskontroller för en registrerad egen motor",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön. Ett riktigt offline-exempelpaket används; detta validerar inte en verklig modellintegration."
+        }
+      }
+    ]
+  },
+  {
+    "id": "appearance",
+    "title": "Utseende, skinn och språk",
+    "summary": "Välj personliga visningsinställningar eller skapa förhandsgranskningsbara skal och språkpaket genom vanlig projektchatt.",
+    "sections": [
+      {
+        "title": "Välj och spara personligt utseende",
+        "steps": [
+          "För fullständig åtkomst till enheten, öppna Inställningar → Utseende. Projektauktoriserade användare anger Utseende och skal från sidofältet.",
+          "Välj teckensnitt, storlek och språk. Sök i temabiblioteket eller filtrera på «Alla / Mina teman». Att välja ett kort visar bara ett exempel. Öppna förhandsgranskningen och avbryt eller bekräfta i det fasta förhandsgranskningsfältet.",
+          "Autentiserade Gateway-användares val sparas per konto och enhet, och återställs i en annan webbläsare på samma enhet. Försök igen misslyckades med att spara. Lokala val utan plattformsinloggning finns kvar i den här webbläsaren."
+        ],
+        "tips": [
+          "Tema- och språkpaket delas på enheten, medan personliga val hålls åtskilda. Användare med projektbehörighet kan bara välja installerade paket. Värdadministratörer kan importera ZIP; uppdatering med samma namn kräver bekräftad ersättning och att temat tillämpas igen. Ett valt eget tema kan exporteras som ZIP; standardtemat kan varken exporteras eller tas bort.",
+          "Saknade eller trasiga paket faller tillbaka till standardutseendet. Lägg till ?skin=default eller ?language=default för att återställa standardskalet eller förenklad kinesiska."
+        ],
+        "screenshot": {
+          "id": "appearance-personal",
+          "alt": "Arbetsyta och chattfält med det ljusa utseendet tillämpat",
+          "caption": "Den faktiska arbetsytan med det ljusa demoutseendet tillämpat; den tomma konversationen har inte skickats."
+        }
+      },
+      {
+        "title": "Skapa skal och språk via chatt",
+        "steps": [
+          "Med administratörsbehörighet för värden klickar du på «Prata om att ändra utseendet», väljer en tillgänglig motor i chattens konfigurationsmeny och skickar önskemålet, till exempel «Utgå från «det vita standardutseendet», behåll en ljus bakgrund och använd en uppåtpil på skicka-knappen». Förslag och förifyllda instruktioner skickas inte automatiskt; du behöver inte välja version av temaformatet.",
+          "Chatten finns till vänster, redigering och förhandsgranskning till höger; på telefon växlar du med flikar. Justera namn, färger, teckensnitt, storlek, skicka-ikon eller layout och välj «Spara justeringar» för att uppdatera samma utkast. Det sparas också automatiskt före sändning och läses in på nytt efter generering. Redigering är låst under körning; vid versionskonflikt läser du först in utkastet igen. I designfönstret kontrollerar du chattexemplen för dator och telefon; efter att ha sparat i temabiblioteket kan du också kontrollera exemplen för uppgiftstavla och arbetsflöde.",
+          "För ett språkpaket, fråga i samma chatt, till exempel: Lägg till spanska samtidigt som du behåller utseendet. Byt höger sida till Språk. Den laddar efter generation; använd Läs och validera för att kontrollera dess katalog, täckning, saknade strängar och exempel.",
+          "För skal, klicka på Spara utseende och förhandsgranska; för språk, Installera och förhandsgranska. Bekräfta eller avbryt i förhandsgranskningsfältet. Att spara till biblioteket bekräftar inte personlig ansökan. Exportera ZIP för återanvändning och inspektera ersättningsuppmaningar för importer eller uppdateringar med samma ID."
+        ],
+        "tips": [
+          "När du öppnar verktyget igen återställs designsamtalet och utkastet; om samtalet har tagits bort eller arkiverats skapas ett nytt. Skickade önskemål anropar den valda modellen; välkomstinnehåll, manuella justeringar och lokala förhandsgranskningar anropar ingen modell och kör inga verkliga uppgifter.",
+          "Du kan välja systemteckensnitt eller lokala teckensnitt från temapaketet. Skicka-ikonen har inbyggda stilar; egna vektorikoner måste valideras. Tidigare meddelanden och användarfiler översätts inte automatiskt när du byter tema eller språk.",
+          "Språkpaket är oberoende av skal och stöder för närvarande språk från vänster till höger. Saknade strängar och datumkontroller använder den angivna inbyggda reservfunktionen. Täckning bevisar inte översättningens kvalitet; använd chatt för att uppdatera föråldrade strängkataloger."
+        ],
+        "screenshot": {
+          "id": "appearance-studio",
+          "alt": "Chatta och redigera/förhandsgranska områden i framträdande",
+          "caption": "Det faktiska designfönstret med ett ljust utkast, justeringar och PC-förhandsvisning till höger; begäran till vänster har inte skickats och ingen modell har anropats."
+        }
+      },
+      {
+        "title": "Använd egna teman och funktionstillägg",
+        "steps": [
+          "Välj ett tema under «Inställningar → Utseende». Kortet uppdaterar bara ett lokalt exempel och miniatyren kör inga skript. Förhandsgranskningen ändrar tillfälligt hela arbetsytan; bekräfta för att spara eller avbryt för att återställa föregående utseende.",
+          "När du har valt ett tema med skript styr du funktionerna med «Kör temaskript», utan ytterligare bekräftelseruta. Utan skript är reglaget inte tillgängligt. För ett tema som inte används sparas bara inställningen; skripten körs först vid förhandsgranskning av hela arbetsytan eller när temat används. Menyer, anteckningar och kalendrar kommer från det installerade temat och är inte förinstallerade appfunktioner.",
+          "Temat kan placera inmatningsområdet ovanför, nedanför, till vänster eller till höger; kompakta vyer behåller lodrät placering. När skripten stängs av inaktiveras tilläggsfunktionerna och deras komponenter och prenumerationer rensas bort, men utseendet behålls. Vissa menyer kan finnas kvar men vara otillgängliga. Om ett skript inte kan läsas in, kontrollera felet, stäng av reglaget och slå på det igen för att försöka på nytt.",
+          "Tilläggsdata är åtskilda efter webbläsaridentitet, enhet, skal och funktion. Att byta eller ta bort ett skal raderar det inte. Använd tilläggets egen export för säkerhetskopiering. Om gränssnittet går sönder, lägg till skin=default i URL och uppdatera."
+        ],
+        "tips": [
+          "Skript har samma behörigheter som den aktuella sidan. Aktivera bara betrodda källor; att avbryta förhandsgranskningen ångrar inte redan utförda åtgärder. Valet sparas per aktuell identitet, åtkomstomfattning för enheten och tema och behålls efter omladdning och uppdatering av samma tema.",
+          "Tilläggsdata ingår inte i skin ZIP-exporter eller synkroniseras mellan webbläsare/enheter. Säkerhetskopiera innan du tömmer lagring; misslyckat sparande får inte behandlas som framgång."
+        ],
+        "screenshot": {
+          "id": "skin-v2-extensions",
+          "alt": "Skriptreglage för ett eget tema och ingångar till tillägg",
+          "caption": "ZIP-export, förhandsvisning och tillämpning av ett ljust anpassat tema; demopaketet innehåller inget skript. Resultat av att köra eller inaktivera tillägg visas inte."
+        }
+      },
+      {
+        "title": "Välj ett inbyggt språk",
+        "steps": [
+          "I Inställningar → Utseende väljer du förenklad kinesiska, traditionell kinesiska, engelska, japanska, franska, tyska eller arabiska och inspektera vanliga poster och datumkontroller.",
+          "Välj visningsspråk för webbplatsen och användarhandboken i språkmenyn högst upp. Där finns bland annat japanska, traditionell kinesiska och koreanska. Webbläsaren sparar ditt val; utan ett sparat val används webbläsarens språk."
+        ],
+        "tips": [
+          "Franska, tyska och arabiska appöversättningar täcker för närvarande stora poster; andra strängar kan förbli kinesiska, och appens arabiska layout är fortfarande från vänster till höger. Webbplats och manuell text följer den översta språkväljaren, med höger till vänster arabisk layout. Riktiga skärmdumpar förblir kinesiska. Språkbyte översätter inte tidigare konversationer eller användarfiler."
+        ],
+        "screenshot": {
+          "id": "builtin-languages",
+          "alt": "Välj ett inbyggt språk",
+          "caption": "Verkliga kinesiska inställningar eller ingångar i den fasta demomiljön."
+        }
+      },
+      {
+        "title": "Läs och förhandsgranska ett språkpaket",
+        "steps": [
+          "Byt utseendestudions högra sida till Language och kolla språkpaketkatalogen. Skapa genom samma chatt eller importera ett befintligt språk ZIP.",
+          "Genererade paket laddas automatiskt. Läs och validera checktäckning, saknade strängar och exempel. Ett meddelande som väntar på generering för en tom katalog betyder att skapandet är oavslutat.",
+          "Efter validering, Installera och förhandsgranska, bekräfta eller avbryt sedan personlig applikation. Täckning kan inte ersätta en recension av översättningskvalitet."
+        ],
+        "tips": [
+          "Endast språk från vänster till höger stöds för närvarande. Datumkontroller och saknade strängar använder paketets specificerade inbyggda reserv."
+        ],
+        "screenshot": {
+          "id": "appearance-language",
+          "alt": "Språkkatalog och valideringspost i en tom skapande chatt",
+          "caption": "Språkfliken erbjuder katalog, Läs och validera och ZIP-import. Inget språkpaket har genererats, installerats eller applicerats."
+        }
+      }
+    ]
+  },
+  {
+    "id": "project-audit",
+    "title": "Revision av projekt på distans",
+    "summary": "Inspektera fjärrbesökarnas handlingar och om de lyckades, nekades eller misslyckades.",
+    "sections": [
+      {
+        "title": "Filtrera och inspektera fjärroperationer",
+        "steps": [
+          "På enheten som är värd för projektet, öppna det lokala projektets Konfiguration → Driftrevision. Fjärrprojekt, Gateway-arbetsytor och projektbunden åtkomst erbjuder inte denna flik.",
+          "Filtrera efter åtgärd och resultat, inspektera sedan aktör, tid, källa och uppgift, arbetsflöde eller filidentifierare.",
+          "Gå till nästa sida eller första sida, uppdatera för de senaste posterna och försök igen misslyckades med att ladda."
+        ],
+        "tips": [
+          "Denna granskning täcker åtgärder från fjärrkälla och nekade/misslyckade resultat, inte fullständiga chattar, och lagrar inga referenser. API är endast lokalt på värden. Standardlagring är 30 dagar; följ sidans faktiska varaktighet. Public share besökares riktiga namn är okända; Fjärrwebbläsare (självrapporterad identitet) är inte autentiserad identitet."
+        ],
+        "screenshot": {
+          "id": "project-remote-audit",
+          "alt": "Granska filter och tomma poster för ett lokalt projekt",
+          "caption": "Den faktiska lokala granskningsinmatningen och åtgärds-/resultatfiltren. Inga fjärrregister finns i demonstrationsprojektet; inga handlingar eller identiteter tillverkades."
+        }
+      }
+    ]
+  },
+  {
+    "id": "faq",
+    "title": "Vanliga frågor",
+    "summary": "Förstå motorer, modelltjänster, filändringar och återställningsgränser innan du startar.",
+    "sections": [
+      {
+        "title": "Hur skiljer sig SDK och CLI, och vilka ska jag börja med?",
+        "steps": [
+          "Båda är motorintegrationsmetoder för modellkapacitet. SDK integreras genom utvecklar-API:er; CLI kör kommandoradsprogram. Inte heller ett modellnamn.",
+          "Börja med att installera Codex SDK eller Claude Agent SDK, slutför autentiseringen, välj och verifiera en modell och gör den sedan till standardexekveringsmotorn. Befintliga CLI-användare kan välja den motorn istället.",
+          "Leverantören tillhandahåller serviceadress och autentisering, modellen identifierar vad som hanterar begäran och motorn tillhandahåller sessioner, verktyg och exekvering. Följ den valda motorns formulär; referenser är inte nödvändigtvis utbytbara."
+        ],
+        "tips": [
+          "SDK-installationen etablerar endast runtime-beroenden, inte autentisering, behörigheter eller kvoter. Skilj Codex- och Claude Code SDK-poster från de som är markerade med CLI."
+        ],
+        "screenshot": {
+          "id": "faq-sdk-cli",
+          "alt": "SDK och CLI val i motorinställningar",
+          "caption": "Inspektera rekommenderade SDK-motorer och deras separata installations- och verifieringstillstånd."
+        }
+      },
+      {
+        "title": "Hur debiteras program- och modellsamtal?",
+        "steps": [
+          "Kontrollera den valda modelltjänstens plan, autentisering och kvot innan en liten inledande uppgift. En SDK i sig är inte modellkredit.",
+          "Uppgiftskörning, automatisk granskning, assistenter och återförsök kan alla anropa modeller. Inspektera modellerna separat i steg, granskning och assistentinställningar.",
+          "Använd exekveringsanalys för att inspektera användnings- och kostnadskällor. Uppskattningar hjälper till att förklara konsumtion; slutliga avgifter följer tjänsteleverantörens regler och räkning."
+        ],
+        "tips": [
+          "Anta inte att du laddar ner en SDK eller loggar in gör samtal gratis, eller att ett abonnemang gäller för varje motor."
+        ],
+        "screenshot": {
+          "id": "faq-usage",
+          "alt": "Tokenanvändning och kostnadskällor i exekveringsanalys",
+          "caption": "Leverantörsrapporterade kostnader och täckning visas. Uppskattad kostnad märks endast när prisuppskattningar faktiskt används."
+        }
+      },
+      {
+        "title": "Var lagras data och kan AI modifiera mina filer?",
+        "steps": [
+          "Lokala uppgifter, arbetsflöden och meddelanden lagras som standard i Project .workstep. Inaktivering av datakatalog följer projektkatalog använder ~/.workstep/projects/<项目ID>/. Projektets .workstep/project.json återassocierar originaldata.",
+          "Förfrågningar och sammanhang som läses av motorn kan skickas till din konfigurerade modelltjänst. Kanaler, delning och fjärråtkomst avslöjar också information inom deras auktoriserade omfattning till motsvarande parter.",
+          "AI med skrivbehörighet kan ändra projektfiler. Öva i ett separat projekt, kontrollera behörigheter före körning och inspektera Git-diffar och faktiska artefakter efteråt.",
+          "Sandlådeföreningar ändrar fortfarande originalmonterade filer. Uppgift Worktrees tillhandahåller separata kataloger, men sammanslagningsresultat behöver fortfarande inspekteras."
+        ],
+        "tips": [
+          "Lokal lagring betyder inte offline-modellsamtal. Håll nycklar, kontouppgifter och irrelevanta känsliga filer borta från uppgiftsbeskrivningar, bilagor och skärmdumpar."
+        ],
+        "screenshot": {
+          "id": "faq-permissions",
+          "alt": "Panel för konversationsbehörighetsläge på en telefon",
+          "caption": "Default, Read-only, Workspace write och andra val listas. Faktiskt stöd och beteende beror på motorn."
+        }
+      },
+      {
+        "title": "Hur skiljer sig stopp, omförsök, omarbetning och återställning?",
+        "steps": [
+          "Att stoppa avbryter aktuell körning eller ett svar men ångrar inte redan skrivna filer. Inspektera befintliga resultat innan du fortsätter.",
+          "Om du försöker igen eller kör på nytt anropar motorn igen, eventuellt fortsätter sammanhanget eller använder en ny session när du uppmanas. Den återställer inte varje ändring till sitt pre-run-läge.",
+          "Rework korrigerar utdata enligt granskningsfeedback eller returanslutningar, med förbehåll för arbetsflödesberoenden och begränsningar. Läs bekräftelser när omfånget ändras.",
+          "Efter att ha öppnat WorkStep igen, inspektera uppgiften och sessionstillståndet först. Motorer som stöder återställning kan återuppta sin ursprungliga session; förlorade inbyggda poster kräver en ny session och körning igen."
+        ],
+        "tips": [
+          "Automatisk återställning beror på motorn och tillgänglig historik. Full återhämtning garanteras inte för varje motor eller avbrott."
+        ],
+        "screenshot": {
+          "id": "faq-restart",
+          "alt": "Återställ steg valt i en slutförd uppgift",
+          "caption": "Denna slutförda uppgift har Återställ steg valt, vilket endast påverkar meddelandet för nästa steg. Det är inte en raderingsbekräftelse eller varning för missad session."
+        }
+      }
+    ]
+  }
+]

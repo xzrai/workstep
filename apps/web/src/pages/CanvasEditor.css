@@ -1,0 +1,21 @@
+/* Keep the same live canvas visible while selecting AI changes on a narrow screen. */
+@media (max-width: 1023px) {
+  .canvas-editor-shell--assistant { flex-direction: column !important; }
+  .canvas-editor-shell--assistant > .canvas-editor-content { flex: 0 0 36% !important; min-height: 160px; overflow: hidden; }
+  .canvas-editor-shell--assistant > .ai-flow-editor-host { position: relative; inset: auto; z-index: auto; flex: 1; min-height: 0; border-top: 1px solid var(--border-soft); }
+}
+
+.canvas-editor-back-button { width: 30px; min-height: 32px; padding: 0; }
+.canvas-editor-workflow-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.canvas-editor-workflow-caption { flex: none; color: var(--text-primary); font-size: var(--text-body); font-weight: 600; white-space: nowrap; }
+.canvas-editor-workflow-heading .canvas-editor-workflow-select { min-width: 0; max-width: 100%; width: auto; }
+.canvas-editor-workflow-heading strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-body); }
+.canvas-editor-assistant-button { gap: 6px; }
+@media (max-width: 600px) {
+  .canvas-editor-back-button { width: 24px; }
+  .canvas-editor-workflow-caption { display: none; }
+  .flow-canvas-toolbar--workspace .canvas-editor-assistant-button { padding: 0; }
+  .canvas-editor-workflow-heading .canvas-editor-workflow-select { min-width: 0; width: 100%; }
+}
+
+.canvas-editor-shell { min-width: 0; max-width: 100%; }

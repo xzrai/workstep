@@ -1,0 +1,58 @@
+.settings-nav {
+  width: 184px;
+  flex-shrink: 0;
+  padding: 12px 10px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border-soft);
+}
+
+.settings-nav-heading {
+  padding: 0 10px 6px;
+  color: var(--meta);
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+
+.settings-nav-button {
+  width: 100%;
+  min-height: 30px;
+  height: auto;
+  padding: 4px 11px;
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 600;
+}
+
+.settings-nav-button + .settings-nav-button { margin-top: 5px; }
+.settings-nav-button[aria-current="page"] { background: var(--bg); color: var(--fg); }
+.settings-nav-glyph { font-size: calc(16px * var(--font-scale)); }
+
+@media (max-width: 760px) {
+  .settings-nav { width: 100%; padding: 8px 12px; border-right: none; border-bottom: 1px solid var(--border-soft); }
+  .settings-nav-button { width: auto; margin-top: 0; min-height: var(--mobile-control-menu); }
+}
+
+.settings-nav-item + .settings-nav-item { margin-top: 2px; }
+.settings-nav-model-heading { margin-top: 16px; }
+.settings-nav-group-heading { border-top:1px solid var(--border-soft); padding-top:10px; margin-top:8px; }
+.settings-nav-separator { height:1px; background:var(--border-soft); margin:8px 10px; }
+.settings-nav-caption { color:var(--meta); font-size:var(--text-caption); padding:6px 10px 4px; }
+.settings-nav-button[aria-current="page"] { background:var(--bg); color:var(--fg); box-shadow:var(--ring); }
+@media (min-width:761px) and (max-height:800px) {
+ .settings-nav-button { min-height:28px; }
+}
+@media (max-width:760px) {
+ .settings-nav { display:flex; gap:5px; overflow-x:auto; flex-wrap:nowrap; }
+ .settings-nav-item { flex-shrink:0; }
+ .settings-nav-item + .settings-nav-item { margin-top:0; }
+ .settings-nav-heading,.settings-nav-separator,.settings-nav-caption { display:none; }
+}

@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gateway-postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: workstep
+          POSTGRES_PASSWORD: workstep-test
+          POSTGRES_DB: workstep_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U workstep -d workstep_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with: { enable-cache: true }
+      - name: PostgreSQL migrations and transaction
+        env:
+          WORKSTEP_TEST_POSTGRES_URL: postgresql+asyncpg://workstep:workstep-test@127.0.0.1:5432/workstep_test
+        run: |
+          uv sync --project apps/gateway --frozen --group dev
+          uv run --project apps/gateway --no-sync pytest apps/gateway/tests/test_database.py::test_postgres_migration_and_core_transaction
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with: { enable-cache: true }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: "24.18.0", cache: yarn, cache-dependency-path: apps/web/yarn.lock }
+      - name: Repository health
+        run: |
+          python scripts/check_repository_health.py
+          node --test scripts/tests/extract-release-notes.test.cjs
+          node --test --test-concurrency=2 apps/desktop/tests/icon-resources.test.cjs
+          python -m unittest discover -s scripts/tests -p test_check_secrets.py
+          python -m unittest scripts.tests.test_android_release scripts.tests.test_shared_image
+          python scripts/check_secrets.py
+      - name: Daemon tests
+        working-directory: apps/daemon
+        # Optional SDKs are installed only for CI contracts, outside uv.lock.
+        # Legacy deselections below remain; current parametrized SDK contracts run.
+        run: |
+          uv sync --frozen --group dev
+          uv pip install --python .venv/bin/python 'claude-agent-sdk>=0.1.0' 'openai-codex>=0.147.0' 'qoder-agent-sdk==1.0.11'
+          uv run --no-sync pytest -k 'not does_not_block_health' \
+            --deselect='tests/test_acp_command_inspection.py::test_hermes_inspection_discovers_and_caches_acp_commands[asyncio]' \
+            --deselect=tests/test_assistant_api.py::test_assistant_set_and_read_config \
+            --deselect=tests/test_assistant_api.py::test_chat_session_config_stores_full_defaults \
+            --deselect=tests/test_assistant_api.py::test_assistant_config_accepts_auto_and_xhigh \
+            --deselect=tests/test_assistant_api.py::test_assistant_config_accepts_compatible_external_engine_provider \
+            --deselect=tests/test_deepseek_harness_engine.py::test_deepseek_harness_rejects_unknown_preset \
+            --deselect=tests/test_engine_base_hierarchy.py::test_acp_native_engine_declares_full_vocabulary \
+            --deselect='tests/test_engine_live_injection.py::test_qoder_sdk_client_injects_live_message[asyncio]' \
+            --deselect='tests/test_engine_live_injection.py::test_qoder_sdk_client_reports_failed_injection[asyncio]' \
+            --deselect=tests/test_engine_live_injection.py::test_registered_engines_advertise_live_support_honestly \
+            --deselect=tests/test_engine_live_injection.py::test_acp_base_engine_advertises_live_support \
+            --deselect=tests/test_engines.py::test_registry_has_claude \
+            --deselect=tests/test_engines.py::test_create_engine \
+            --deselect='tests/test_p2_engines.py::test_qoder_sdk_spawn_uses_message_dicts_and_resume[asyncio]' \
+            --deselect='tests/test_p2_engines.py::test_qoder_sdk_can_use_tool_permission_round_trip[asyncio]' \
+            --deselect=tests/test_p2_engines.py::test_qoder_sdk_resolve_bundled_cli \
+            --deselect=tests/test_p2_engines.py::test_qoder_sdk_maps_subagent_task_lifecycle \
+            --deselect=tests/test_p2_engines.py::test_qoder_sdk_maps_real_sdk_blocks_without_type_field \
+            --deselect=tests/test_p2_engines.py::test_qoder_sdk_real_task_tools_produce_plan_events \
+            --deselect=tests/test_chat_session.py::test_chat_history_converts_legacy_visualize_markers \
+            --deselect=tests/test_chat_session.py::test_chat_history_converts_bare_visualize_marker \
+            --deselect=tests/test_chat_session.py::test_chat_history_converts_visualize_marker_in_events \
+            --deselect=tests/test_chat_session.py::test_quick_buttons_defaults_and_validation \
+            --deselect=tests/test_chat_session.py::test_system_prompt_persistence_validation_and_clear \
+            --deselect='tests/test_live_step_message.py::test_runner_delivers_live_message_to_running_step[asyncio]' \
+            --deselect='tests/test_recovery.py::test_e2e_three_step_run_resumes_after_crash[asyncio]' \
+            --deselect=tests/test_recovery.py::test_graceful_shutdown_leaves_run_recoverable \
+            --deselect=tests/test_recovery.py::test_recovery_takes_over_expired_lease
+      - name: Gateway and protocol tests
+        run: |
+          uv sync --project apps/gateway --frozen --group dev
+          uv run --project apps/gateway --no-sync pytest apps/gateway/tests packages/gateway-protocol/tests packages/webrtc-signal/tests apps/webrtc-signal/tests -k 'not does_not_block_health'
+          uv run --project apps/gateway --no-sync python packages/gateway-protocol/scripts/schema.py --check
+      - name: Isolation-sensitive Gateway contracts
+        run: uv run --project apps/gateway --no-sync pytest apps/gateway/tests packages/gateway-protocol/tests packages/webrtc-signal/tests apps/webrtc-signal/tests -k does_not_block_health
+      - name: Isolation-sensitive daemon contracts
+        working-directory: apps/daemon
+        run: |
+          uv run --no-sync pytest -k does_not_block_health
+          uv run --no-sync pytest \
+            tests/test_chat_session.py::test_chat_history_converts_legacy_visualize_markers \
+            tests/test_chat_session.py::test_chat_history_converts_bare_visualize_marker \
+            tests/test_chat_session.py::test_chat_history_converts_visualize_marker_in_events \
+            tests/test_chat_session.py::test_quick_buttons_defaults_and_validation \
+            tests/test_chat_session.py::test_system_prompt_persistence_validation_and_clear \
+            'tests/test_live_step_message.py::test_runner_delivers_live_message_to_running_step[asyncio]' \
+            'tests/test_recovery.py::test_e2e_three_step_run_resumes_after_crash[asyncio]' \
+            tests/test_recovery.py::test_graceful_shutdown_leaves_run_recoverable \
+            tests/test_recovery.py::test_recovery_takes_over_expired_lease
+      - name: Desktop dependency compatibility and security
+        working-directory: apps/desktop
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          node -e 'require("node:fs").mkdirSync("../../tmp", { recursive: true })'
+          node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
+      - name: Desktop protocol tests
+        run: |
+          uv run --project apps/daemon --frozen --group dev pytest \
+            apps/desktop/tests/test_backend_entry.py \
+            apps/desktop/tests/test_build_script.py \
+            apps/desktop/tests/test_package_payload.py \
+            apps/desktop/tests/test_optional_engine_dependencies.py \
+            apps/desktop/tests/test_public_entrypoints.py
+          node --test apps/desktop/tests/sidecar.test.cjs apps/desktop/tests/managed-config.test.cjs apps/desktop/tests/windows-acceptance.test.cjs apps/desktop/tests/macos-acceptance.test.cjs apps/desktop/tests/auto-update.test.cjs apps/desktop/tests/macos-update.test.cjs
+          node --test apps/desktop/tests/diagnostics.test.cjs apps/desktop/tests/diagnostic-privacy.test.cjs apps/desktop/tests/feedback.test.cjs
+          node --test apps/desktop/tests/feedback-summary.test.cjs apps/desktop/tests/feedback-window.test.cjs apps/desktop/tests/desktop-update.test.cjs
+      - name: Web tests and build
+        working-directory: apps/web
+        run: corepack enable && yarn install --frozen-lockfile && yarn test && yarn build
+      - name: Gateway Web tests and build
+        working-directory: apps/gateway-web
+        run: corepack enable && yarn install --frozen-lockfile && yarn test && yarn build
+      - name: Landing tests and build
+        working-directory: apps/landing
+        run: corepack enable && yarn install --frozen-lockfile && yarn test && LANDING_BASE=/workstep/ yarn build

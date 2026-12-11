@@ -1,0 +1,14 @@
+.voice-wake-settings { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-4); width: 100%; max-width: 720px; min-width: 0; margin: 0; padding: 0; text-align: start; }
+.voice-wake-settings > label { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); font-size: var(--text-body); }
+.voice-wake-settings > label.voice-wake-sound { flex-direction: row; align-items: center; }
+.voice-wake-settings > label.voice-wake-greeting { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.voice-wake-greeting .ws-input { width: 100%; min-width: 0; }
+.voice-wake-settings p { margin: 0; color: var(--text-muted); font-size: var(--text-body); }
+.voice-wake-switch-row { display: flex; align-items: center; gap: var(--space-2); }
+.voice-wake-switch-row { justify-content: space-between; }
+.voice-wake-switch-row .settings-switch { flex-shrink: 0; background: var(--border); }
+.voice-wake-switch-row .settings-switch[aria-checked="true"] { background: var(--accent); }
+.voice-wake-test { display: contents; }
+.voice-wake-test > span { display: flex; align-items: center; flex: 0 0 100%; order: 1; gap: var(--space-2); overflow-wrap: anywhere; }
+.voice-wake-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.voice-wake-settings [role=alert] { color: var(--danger); }

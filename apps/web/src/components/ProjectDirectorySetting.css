@@ -1,0 +1,52 @@
+.project-directory-setting {
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+.project-directory-setting h2 {
+  font-size: calc(14px * var(--font-scale));
+  font-weight: 650;
+  margin: 0 0 var(--space-2);
+}
+.project-directory-setting-hint {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  margin: 0 0 var(--space-2);
+  line-height: 1.6;
+}
+.project-directory-setting-fields {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.project-directory-setting-input { flex: 1 1 240px; min-width: 0; }
+.project-directory-setting-restriction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-soft);
+  margin-top: var(--space-3);
+  margin-bottom: var(--space-2);
+  font-size: calc(13px * var(--font-scale));
+}
+.project-directory-setting-browser { margin-top: 10px; }
+.project-directory-setting-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-3);
+}
+.project-directory-setting-restriction .settings-switch { flex-shrink: 0; }
+.project-directory-setting-error, .project-directory-setting-saved {
+  margin-top: 7px;
+  font-size: calc(12px * var(--font-scale));
+}
+.project-directory-setting-error { color: var(--danger); }
+.project-directory-setting-saved { color: var(--success); }
+@media (max-width: 1023px) {
+  .project-directory-setting { padding: var(--space-4); }
+}

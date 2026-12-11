@@ -1,0 +1,195 @@
+{
+  "id": "data-workflow",
+  "default": true,
+  "name": "数据流程",
+  "description": "数据采集 → 清洗 → 建模 → 评估 → 报告",
+  "steps": {
+    "nodes": [
+      {
+        "id": 1,
+        "type": "collect",
+        "title": "数据采集",
+        "position": {
+          "x": 100,
+          "y": 200
+        },
+        "engine": "claude",
+        "model": "",
+        "prompt": "根据数据需求，设计数据采集方案并执行。",
+        "inputs": [
+          {
+            "name": "数据需求",
+            "type": "文档",
+            "outputs": [
+              {
+                "name": "原始数据",
+                "type": "CSV"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "原始数据",
+            "type": "CSV"
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "type": "clean",
+        "title": "数据清洗",
+        "position": {
+          "x": 380,
+          "y": 200
+        },
+        "engine": "codex",
+        "model": "",
+        "prompt": "清洗原始数据，处理缺失值、异常值，标准化格式。",
+        "inputs": [
+          {
+            "name": "原始数据",
+            "type": "CSV",
+            "outputs": [
+              {
+                "name": "清洗数据",
+                "type": "CSV"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "清洗数据",
+            "type": "CSV"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "type": "model",
+        "title": "建模",
+        "position": {
+          "x": 660,
+          "y": 200
+        },
+        "engine": "codex",
+        "model": "",
+        "prompt": "基于清洗后的数据，训练机器学习模型。",
+        "inputs": [
+          {
+            "name": "清洗数据",
+            "type": "CSV",
+            "outputs": [
+              {
+                "name": "模型文件",
+                "type": "Pickle"
+              },
+              {
+                "name": "训练日志",
+                "type": "Markdown"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "模型文件",
+            "type": "Pickle"
+          },
+          {
+            "name": "训练日志",
+            "type": "Markdown"
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "type": "evaluate",
+        "title": "评估",
+        "position": {
+          "x": 940,
+          "y": 200
+        },
+        "engine": "codex",
+        "model": "",
+        "prompt": "评估模型性能，生成评估报告。",
+        "inputs": [
+          {
+            "name": "模型文件",
+            "type": "Pickle",
+            "outputs": [
+              {
+                "name": "评估报告",
+                "type": "Markdown"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "评估报告",
+            "type": "Markdown"
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "type": "report",
+        "title": "报告",
+        "position": {
+          "x": 1220,
+          "y": 200
+        },
+        "engine": "claude",
+        "model": "",
+        "prompt": "汇总整个数据分析流程，生成最终报告。",
+        "inputs": [
+          {
+            "name": "评估报告",
+            "type": "Markdown",
+            "outputs": [
+              {
+                "name": "最终报告",
+                "type": "Markdown"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "最终报告",
+            "type": "Markdown"
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "from": 1,
+        "fromPort": 0,
+        "to": 2,
+        "toPort": 0
+      },
+      {
+        "from": 2,
+        "fromPort": 0,
+        "to": 3,
+        "toPort": 0
+      },
+      {
+        "from": 3,
+        "fromPort": 0,
+        "to": 4,
+        "toPort": 0
+      },
+      {
+        "from": 4,
+        "fromPort": 0,
+        "to": 5,
+        "toPort": 0
+      }
+    ]
+  },
+  "locale": "zh-CN"
+}

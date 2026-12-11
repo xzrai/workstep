@@ -1,0 +1,2052 @@
+[
+  {
+    "id": "getting-started",
+    "title": "Baixe, instale e abra WorkStep",
+    "summary": "Instale primeiro o WorkStep e depois um mecanismo SDK. O aplicativo de desktop inclui seu tempo de execução de back-end; você não precisa instalar o Python primeiro.",
+    "sections": [
+      {
+        "title": "Escolha um instalador",
+        "steps": [
+          "Use o link de download do site para escolher o instalador de desktop para seu sistema operacional e chip. No Mac, escolha o arm64 DMG para chips da série M da Apple ou o x64 DMG para Intel.",
+          "Instale e abra o WorkStep usando o processo normal de instalação do seu sistema. Aguarde até que o back-end local fique pronto e o espaço de trabalho seja aberto.",
+          "Na primeira inicialização, insira um nome de exibição quando solicitado. Para revisitar a integração, abra Configurações → Configurações do sistema → Integração (设置 → 系统设置 → 新手引导) e clique em Integração."
+        ],
+        "tips": [
+          "Os instaladores de desktop não incluem mecanismos opcionais como Codex SDK ou Claude Agent SDK. Instale-os através da interface no próximo capítulo.",
+          "As primeiras compilações macOS ou Windows não assinadas podem acionar prompts de segurança do sistema. Verifique a fonte do download antes de seguir as instruções do seu sistema.",
+          "O uso local independente não requer login no Gateway. Se você ativar voluntariamente o Gateway e a autenticação não puder ser iniciada, a entrada local tentará retornar ao modo local e desabilitar o Gateway, mantendo seu endereço para reconexão posterior. Uma instalação vinculada ao gateway ou visitante remoto não pode usar isso para desabilitar o gateway do host. Se o retorno ao modo local falhar, verifique o back-end local e atualize para tentar novamente."
+        ],
+        "screenshot": {
+          "id": "welcome-workspace",
+          "alt": "Configuração de identidade e entrada de início rápido na primeira inicialização",
+          "caption": "Insira um nome de exibição local para entrar no espaço de trabalho ou iniciar a configuração rápida. Esta imagem usa uma identidade de demonstração."
+        }
+      },
+      {
+        "title": "Entenda três conceitos",
+        "steps": [
+          "Um mecanismo executa tarefas e chama ferramentas. Este manual recomenda Codex SDK ou Claude Agent SDK primeiro; não é necessário um motor CLI instalado separadamente.",
+          "Um provedor fornece o modelo API, endereço e credenciais API. Ele é separado do mecanismo de execução e seu protocolo deve corresponder ao protocolo suportado por esse mecanismo.",
+          "Um modelo realmente processa sua solicitação. Instale um mecanismo, autentique-o, selecione e teste um modelo e, em seguida, crie uma tarefa."
+        ],
+        "tips": [
+          "Um SDK pode incluir ou invocar um executável subjacente. Escolher um SDK não significa que não haja subprocessos.",
+          "WorkStep armazena dados do projeto localmente. Durante a execução, o mecanismo e o provedor escolhidos enviam o contexto da tarefa ao serviço modelo."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sdk-installation",
+    "title": "Etapa 1: instale um mecanismo SDK",
+    "summary": "Comece com um SDK. Baixe e gerencie mecanismos por meio de Instalação e versões (安装与版本), sem copiar comandos de instalação do terminal.",
+    "sections": [
+      {
+        "title": "Baixe e instale através da interface",
+        "steps": [
+          "Abra Configurações → Mecanismos de execução (设置 → 执行引擎). Encontre o cartão Codex ou Claude Code marcado como SDK, correspondente a Codex SDK e Claude Agent SDK. Inicialmente instale apenas aquele que você pretende usar.",
+          "Clique em Instalar e versões, aguarde a lista de versões e escolha uma versão apropriada em Selecionar versão.",
+          "Clique em Instalar a versão selecionada e verifique a versão. Se aparecerem termos de terceiros, leia-os e aceite-os antes de clicar em Confirmar instalação.",
+          "Aguarde o download do pacote principal, instalação do mecanismo e das dependências e verificação da versão. Confirme se a nova versão é exibida.",
+          "A alteração de uma versão SDK requer a reinicialização do back-end. Os usuários de desktop podem concluir o trabalho atual, sair e reabrir o WorkStep e, em seguida, continuar a configuração."
+        ],
+        "tips": [
+          "A percentagem cobre apenas o pacote principal. Os downloads e extrações de dependência podem não ter porcentagem; use a descrição da fase para avaliar o progresso.",
+          "A instalação continua quando sua seção é recolhida. Não envie novamente apenas porque o progresso parou temporariamente de mudar.",
+          "Se nenhuma versão adequada aparecer, atualize a lista e verifique o suporte de rede e plataforma. Quando um caminho executável personalizado for configurado, limpe-o conforme as instruções antes de gerenciar versões."
+        ],
+        "screenshot": {
+          "id": "sdk-install-version",
+          "alt": "Instalação do motor SDK e seleção de versão",
+          "caption": "Clique em Instalar e versões, Selecionar versão e Instalar a versão selecionada."
+        }
+      },
+      {
+        "title": "Verifique a instalação e mantenha as versões",
+        "steps": [
+          "Reabra os motores de execução e verifique se o SDK foi detectado como instalado com a versão esperada.",
+          "Use Instalar e versões para atualizações posteriores. Se uma versão rollback estiver disponível, clique em Reverter para… e confirme; rollback baixa a versão mais antiga novamente.",
+          "Se a instalação falhar, leia o erro nessa seção, verifique a rede, o espaço em disco e o caminho de instalação e tente novamente. O sucesso da instalação não significa que a autenticação do modelo foi bem-sucedida: conclua a configuração e os testes a seguir."
+        ],
+        "screenshot": {
+          "id": "sdk-install-progress",
+          "alt": "Versão e progresso após a instalação do SDK",
+          "caption": "Verifique a versão atual após a instalação. O indicador de 100% restante significa que a instalação foi concluída, e não que o download continua."
+        }
+      }
+    ]
+  },
+  {
+    "id": "sdk-credentials",
+    "title": "Configurar provedores, autenticação e testes de conexão",
+    "summary": "Configure um provedor compatível no WorkStep e vincule-o ao seu SDK. Os usuários com login nativo existente também podem reutilizar a autenticação do mecanismo.",
+    "sections": [
+      {
+        "title": "Adicionar um provedor",
+        "steps": [
+          "Abra Configurações → Provedores → Adicionar provedor (设置 → 供应商 → 添加供应商). Insira um nome reconhecível e escolha o tipo de serviço e o protocolo API.",
+          "Para Claude Agent SDK, selecione um endpoint Anthropic Messages compatível; para Codex SDK, selecione um endpoint OpenAI Responses compatível. Uma declaração 'compatível com OpenAI' por si só não estabelece compatibilidade de protocolo.",
+          "Insira o endereço API e a chave API fornecidas pelo provedor. Mantenha caminhos de versão como /v1 ou /v2; não use o endpoint completo do chat como endereço base.",
+          "Salve o provedor e clique em Testar conexão. Para obter modelos, clique em Obter modelos, selecione os modelos necessários e, em seguida, Salvar selecionados.",
+          "Certifique-se de que o provedor esteja habilitado. Após a aprovação no teste, retorne ao SDK para concluir a ligação e os testes do motor."
+        ],
+        "tips": [
+          "Assinaturas de conta, credenciais API e cobrança são determinadas pelo provedor de serviços. A instalação de um SDK não fornece credenciais.",
+          "Ao editar um provedor, deixar a chave em branco mantém o valor antigo. Insira uma nova chave para substituí-la e oculte as chaves antes das capturas de tela ou do compartilhamento de configurações.",
+          "No modo gerenciado pela empresa, os provedores podem ser atribuídos pela plataforma. Use um fornecedor autorizado em vez de adicioná-lo novamente.",
+          "Buscar modelos reúne protocolos para uma seleção única e salva após confirmação; protocolos que falham mantêm o cache. Edite fornecedores gerenciados pelo gateway apenas nele. Planejamento e permissões são separados; trocar de fornecedor exige transferência explícita. Registros recolhidos mostram prévias; expanda para carregar todos os detalhes."
+        ],
+        "screenshot": {
+          "id": "provider-create-test",
+          "alt": "Nome do provedor, protocolo e configurações de endereço API",
+          "caption": "Configure um protocolo compatível, salve e teste a conexão. A imagem mostra um endereço API público com um campo-chave vazio."
+        }
+      },
+      {
+        "title": "Vincule e verifique o SDK",
+        "steps": [
+          "Volte para Configurações → Mecanismos de execução, expanda a configuração do SDK instalado e selecione o provedor compatível que você salvou.",
+          "Claude Agent SDK requer um modo de permissão. Leia a sua descrição, escolha e confirme; outros campos avançados podem permanecer com seus padrões. Para Codex SDK, inicialmente mantenha as configurações padrão de raciocínio, aprovação e sandbox.",
+          "Clique em Salvar configuração e verifique o modelo padrão. Para um provedor vinculado, os modelos Atualizar relê apenas as seleções salvas, em vez de buscar todos os modelos. A lista estará vazia se não existir cache ou seleções. Para adicionar modelos, volte para Configurações → Provedores, Obtenha modelos e Salvar selecionados e atualize o mecanismo.",
+          "Clique em Testar na placa do motor, aguarde o resultado e confirme Verificado (已验证). Este é o seu ponto de verificação antes de executar tarefas."
+        ],
+        "tips": [
+          "O teste do motor invoca o motor selecionado e pode incorrer em custos de serviço do modelo.",
+          "O esforço de raciocínio, aprovação e opções de sandbox do Codex SDK têm rótulos chineses. A lista de esforços mostra as configurações suportadas pelo mecanismo mesmo se o catálogo de modelos estiver vazio; isso não implica que todo modelo suporte todos os níveis. Comece com os padrões. Se um modelo rejeitar um nível, retorne para Automático ou para um valor suportado.",
+          "Sem uma ligação de provedor, o Codex SDK reutiliza a autenticação local do Codex, enquanto o Claude Agent SDK usa sua configuração de autenticação nativa. Novos usuários sem login existente devem começar com a configuração do provedor.",
+          "Para erros de autenticação, verifique a chave, endereço API, protocolo e permissões de conta. Para erros de modelo, verifique o ID do modelo e o suporte do provedor. Se marcado como Não instalado, retorne à instalação."
+        ],
+        "screenshot": {
+          "id": "sdk-config-verified",
+          "alt": "Teste, verifique e salve a configuração em uma placa Codex SDK",
+          "caption": "O cartão SDK do Codex exibe Verificado, indicando que este mecanismo passou no teste."
+        }
+      },
+      {
+        "title": "Configurar provedores, autenticação e testes de conexão · Antigravity / Tau",
+        "steps": [
+          "Antigravity e Tau são motores opcionais. Cartões com login interativo fornecem link oficial e campo temporário de código/retorno. Autorize, atualize os modelos, salve o padrão e teste; cancele ou tente novamente após expirar. Cotas só aparecem com resultados válidos em motores compatíveis e não representam uma fatura.",
+          "Salve o esforço de raciocínio no Antigravity ou mantenha auto para o padrão do motor. O nível efetivo segue o suporte do modelo escolhido; as opções variam. Uma mensagem durante a execução interrompe o turno nativo antes do próximo prompt. Confirmação de entrega não significa trabalho concluído."
+        ],
+        "screenshot": {
+          "id": "engine-login",
+          "alt": "Configurar provedores, autenticação e testes de conexão · Antigravity / Tau",
+          "caption": "Configurar provedores, autenticação e testes de conexão · Antigravity / Tau"
+        }
+      }
+    ]
+  },
+  {
+    "id": "execution-defaults",
+    "title": "Defina o mecanismo e modelo de execução padrão",
+    "summary": "Torne o SDK testado o mecanismo de execução padrão para etapas que não especificam outro mecanismo.",
+    "sections": [
+      {
+        "title": "Salve os padrões",
+        "steps": [
+          "Em Configurações → Mecanismos de execução → Mecanismo de execução padrão, selecione o SDK que você acabou de verificar.",
+          "Clique em Salvar padrões e confirme a mensagem de sucesso. Não saia depois de apenas selecionar um valor suspenso.",
+          "Escolha um modelo no seletor de modelo padrão da placa SDK. As etapas sem um modelo separado usam esse padrão.",
+          "Depois de criar um fluxo de trabalho, verifique novamente o mecanismo e o modelo de cada etapa. As configurações de etapas explícitas não são alteradas automaticamente quando os padrões globais são alterados."
+        ],
+        "tips": [
+          "Os assistentes possuem entradas de configuração separadas. Alterar o mecanismo de execução padrão não altera todos os assistentes.",
+          "Primeiro, conclua um fluxo de trabalho com um SDK verificado e um modelo e, em seguida, experimente modelos diferentes para etapas diferentes."
+        ],
+        "screenshot": {
+          "id": "execution-default-engine",
+          "alt": "Seletor de mecanismo de execução padrão e botão Salvar padrões",
+          "caption": "O seletor de mecanismo padrão e a entrada Salvar padrões. Pydantic AI não está configurado nesta imagem; nenhum padrão foi alterado ou verificado."
+        }
+      }
+    ]
+  },
+  {
+    "id": "local-projects",
+    "title": "Conecte um projeto local",
+    "summary": "Um projeto corresponde a um diretório de código local. Seus dados seguem o projeto por padrão ou podem ser armazenados pelo ID do projeto na página inicial do usuário atual.",
+    "sections": [
+      {
+        "title": "Entenda o espaço de trabalho padrão preparado automaticamente",
+        "steps": [
+          "Na primeira entrada, a barra lateral inclui o espaço de trabalho padrão (默认工作区). Sem nenhum projeto selecionado, WorkStep abre sua página de chat normal. As seleções de projetos existentes e as ligações remotas têm precedência.",
+          "Depois de configurar um SDK, use esta área de trabalho para bate-papo normal. Para trabalhar em seu código, use Adicionar projeto para conectar seu diretório real; o espaço de trabalho padrão não é um repositório já conectado.",
+          "O espaço de trabalho padrão também é compartilhado pela criação de habilidade, mecanismo, skin e pacote de idiomas. Essas entradas reutilizam bate-papo comum e armazenam suas saídas nesse espaço de trabalho."
+        ],
+        "tips": [
+          "Você pode renomear o espaço de trabalho padrão, mas não pode removê-lo da lista de projetos. Ele não cria automaticamente um fluxo de trabalho.",
+          "A área de trabalho padrão é um projeto; um SDK é um mecanismo de execução. Ter um projeto não significa que um mecanismo esteja instalado ou autenticado."
+        ],
+        "screenshot": {
+          "id": "default-workspace",
+          "alt": "Espaço de trabalho padrão e entrada de bate-papo comum na barra lateral",
+          "caption": "Um chat comum vazio no espaço de trabalho padrão, sem conversas ou fluxos de trabalho ainda. Crie uma conversa aqui; projetos de código ainda precisam ser conectados explicitamente."
+        }
+      },
+      {
+        "title": "Comece com um diretório de demonstração",
+        "steps": [
+          "Prepare uma pasta de demonstração separada, como workstep-demo. Para código existente, selecione a raiz do projeto.",
+          "Clique em Barra lateral → Adicionar projeto → Projeto local (侧边栏 → 添加项目 → 本地项目), selecione essa pasta no navegador de diretório e confirme.",
+          "Verifique se o projeto aparece na barra lateral e mude para ele. Novos projetos não possuem fluxo de trabalho por padrão; crie um próximo.",
+          "Ao reconectar o mesmo diretório posteriormente, fluxos de trabalho, tarefas e mensagens são restaurados a partir dos dados do projeto. Não exclua .workstep apenas para reabrir um projeto."
+        ],
+        "tips": [
+          "Os mecanismos podem ler ou modificar arquivos de projeto de acordo com as instruções da tarefa. Pratique em um diretório separado e retenha o histórico de versões antes de editar o código real.",
+          "Por padrão, os dados do projeto estão em .workstep/workstep.db,, uploads em .workstep/uploads/, e artefatos em .workstep/artifacts/.. Com armazenamento centralizado, faça backup do diretório de dados do projeto correspondente em Home e do arquivo de identidade do projeto.",
+          "Nomes de projetos novos ou renomeados não podem conter espaços, tabulações ou outros espaços em branco."
+        ],
+        "screenshot": {
+          "id": "project-connect-local",
+          "alt": "Adicione um projeto local e selecione seu diretório raiz",
+          "caption": "Selecione o diretório de demonstração e insira o projeto conectado na barra lateral."
+        }
+      },
+      {
+        "title": "Abra o diretório do projeto e inspecione os arquivos gerados",
+        "steps": [
+          "Selecione o projeto e clique em Abrir diretório na tarefa ou na página de bate-papo do projeto. Use isso para inspecionar os arquivos reais gerados após a conclusão de uma tarefa.",
+          "No aplicativo de desktop, a seta à direita lista gerenciadores de arquivos, editores e terminais locais detectados. Selecionar um abre imediatamente o diretório e lembra a escolha local. Somente aplicativos detectados e disponíveis são exibidos.",
+          "Projetos remotos e acesso remoto ao navegador usam o navegador de diretório da web. Compilações de desktop sem a ponte de abertura de diretório também a utilizam; um editor de desktop não precisa ser instalado dentro do contêiner."
+        ],
+        "tips": [
+          "Os caminhos do projeto de área restrita da área de trabalho são mapeados de volta para os diretórios de montagem do host antes de serem abertos. Se nenhuma montagem corresponder, verifique a configuração de montagem do projeto.",
+          "Se Abrir diretório falhar, verifique se o aplicativo e o diretório selecionados ainda existem ou inspecione o projeto diretamente no gerenciador de arquivos do sistema."
+        ]
+      },
+      {
+        "title": "Reordenar projetos da barra lateral",
+        "steps": [
+          "Na barra lateral, arraste Demonstração manual (操作手册演示) antes ou depois do projeto desejado.",
+          "Projetos locais e remotos podem ser intercalados. A liberação salva o pedido na configuração local e a reabertura o preserva."
+        ],
+        "tips": [
+          "A ordem afeta apenas a exibição deste dispositivo e não a ordem do projeto em um host remoto. Siga a mensagem de erro e tente novamente se o salvamento falhar."
+        ],
+        "screenshot": {
+          "id": "project-order",
+          "alt": "Dois projetos de demonstração locais e fluxos de trabalho na barra lateral",
+          "caption": "A barra lateral mais recente mostra dois projetos de demonstração locais e o espaço de trabalho padrão. Arraste as linhas do projeto para reordenar; nenhum dispositivo remoto está conectado."
+        }
+      },
+      {
+        "title": "Escolha onde os dados do projeto serão armazenados",
+        "steps": [
+          "Depois de selecionar um diretório em Barra lateral → Adicionar projeto → Projeto local, marque O diretório de dados segue o diretório do projeto (数据目录跟随项目目录), habilitado por padrão para novos projetos.",
+          "Quando marcado, tarefas, fluxos de trabalho, anexos, logs, artefatos, habilidades e memória são armazenados no .workstep/. do projeto. A desmarcação usa ~/.workstep/projects/<项目ID>/, deixando apenas .workstep/project.json como arquivo de identidade no diretório do projeto.",
+          "Para um projeto existente, inspecione seu caminho de dados real em Configuração do projeto → Geral. Altere a caixa de seleção e confirme a migração. Primeiro pare tarefas, conversas e ações rápidas; remova os espaços de trabalho Git existentes.",
+          "Aguarde a migração e verifique o novo caminho e as tarefas originais. A falha preserva os dados originais. Um destino não vazio não é substituído; resolva o problema relatado e tente novamente."
+        ],
+        "tips": [
+          "Adicionar novamente um projeto existente preserva o modo de armazenamento em seu arquivo de identidade; ele não move dados automaticamente.",
+          "Mantenha .workstep/project.json ao mover ou renomear um projeto e, em seguida, adicione-o novamente para reconhecer o projeto original. A exclusão desse arquivo de identidade não exclui os dados da página inicial, mas impede a associação automática.",
+          "Uma cópia com o mesmo ID de projeto não pode coexistir com o diretório original registrado: o sistema reporta um conflito de ID. Para migração entre computadores, copie também o diretório de dados inicial correspondente.",
+          "O armazenamento centralizado ainda ignora automaticamente .workstep/ no projeto. A compactação comum não aplica automaticamente as regras de ignorar do Git, mas o arquivo de identidade não contém dados de tarefa."
+        ],
+        "screenshot": {
+          "id": "project-storage-add",
+          "alt": "Opção de armazenamento de dados e aviso de arquivo de identidade ao adicionar um projeto",
+          "caption": "A verdadeira interface Adicionar projeto: desmarcar o padrão mostra o caminho inicial e instruções para mover ou migrar entre computadores."
+        }
+      },
+      {
+        "title": "Mover os dados de um projeto existente",
+        "steps": [
+          "Abra Geral na configuração do projeto e verifique o caminho de dados atual.",
+          "Clique em Diretório de dados após diretório do projeto, leia e confirme a migração e aguarde. O trabalho ativo ou um destino não vazio produz um erro."
+        ],
+        "screenshot": {
+          "id": "project-storage-settings",
+          "alt": "Local de armazenamento de dados em configurações de projeto de demonstração",
+          "caption": "Verifique o caminho atual. Alterar a caixa de seleção ainda requer a confirmação da migração na caixa de diálogo."
+        }
+      }
+    ]
+  },
+  {
+    "id": "first-workflow",
+    "title": "Crie seu primeiro fluxo de trabalho em duas etapas",
+    "summary": "Use Análise de requisitos → Executar tarefa para entender etapas, entradas, saídas e conexões.",
+    "sections": [
+      {
+        "title": "Crie um exemplo por meio de integração",
+        "steps": [
+          "Certifique-se de salvar um mecanismo de execução padrão e selecionar o projeto local conectado. Se a integração estiver fechada, reabra Configurações → Configurações do sistema → Integração e clique em Integração.",
+          "Em Criar um fluxo de trabalho em duas etapas, clique em Criar fluxo de trabalho de exemplo. Aguarde o sucesso e a tela seja aberta.",
+          "O exemplo é denominado Análise e execução (分析与执行). Sua primeira etapa, Análise de Requisitos (需求分析), gera um Plano de Execução (执行计划), conectado à segunda etapa, Executar tarefa (执行任务).",
+          "Abra ambas as etapas e verifique o mecanismo, modelo, prompt, entradas e saídas, garantindo que utilizem um SDK verificado. O exemplo não começa na criação nem executa revisões; uma vez iniciado, suas duas etapas são executadas em ordem de dependência."
+        ],
+        "tips": [
+          "Um novo fluxo de trabalho comum começa com uma tela vazia, sem etapas de exemplo. Escolha um modelo explicitamente.",
+          "Não julgue a configuração apenas pela aparência da linha: verifique se a porta de saída corresponde aos requisitos de entrada da próxima etapa."
+        ],
+        "screenshot": {
+          "id": "starter-workflow-canvas",
+          "alt": "Canvas em duas etapas para análise de requisitos e execução de tarefas",
+          "caption": "A análise de requisitos produz um plano de execução para a tarefa Executar. Clique em cada etapa para inspecionar sua configuração."
+        }
+      }
+    ]
+  },
+  {
+    "id": "first-task",
+    "title": "Crie e conclua sua primeira tarefa",
+    "summary": "Use uma tarefa pequena, explícita e fácil de verificar para verificar se seu SDK, projeto e fluxo de trabalho funcionam juntos.",
+    "sections": [
+      {
+        "title": "Escreva uma solicitação verificável",
+        "steps": [
+          "Prepare README.md e example.txt no diretório de demonstração. README.md deve listar cinco operações a serem explicadas, com notas suplementares em example.txt. Use conteúdo de demonstração em vez de material privado.",
+          "Abra a página de tarefas do projeto de demonstração, selecione Análise e execução e clique em Nova tarefa. A entrada Criar tarefa de integração também a abre.",
+          "Comece em Análise de requisitos e insira o título Organizar instruções do projeto (整理项目说明).",
+          "Descrição de exemplo: Leia README.md e example.txt, produza um plano de execução e, em seguida, crie 使用说明.md na raiz do projeto. Liste cinco operações em Markdown, uma frase por operação. Leia apenas esses dois arquivos existentes; não os modifique. Você pode criar 使用说明.md, mas não modifique outros arquivos. Informe a localização do arquivo gerado quando terminar.",
+          "Selecione Início manual e clique em Criar tarefa. Verifique a solicitação e a etapa inicial e, em seguida, inicie a tarefa. Como alternativa, escolha Iniciar imediatamente após a criação."
+        ],
+        "tips": [
+          "Especifique o objetivo, ações permitidas, formato de entrega e critérios de aceitação; isso torna os resultados mais fáceis de verificar do que uma solicitação vaga.",
+          "Começar em uma etapa posterior ignora as etapas anteriores. Para o seu primeiro exercício, comece com a análise de requisitos.",
+          "Abrir o painel de criação de tarefas a partir da integração não executa uma tarefa; a opção de inicialização do painel controla a execução."
+        ],
+        "screenshot": {
+          "id": "first-task-create",
+          "alt": "Título da tarefa, descrição, etapa inicial e modo de inicialização",
+          "caption": "Escreva uma solicitação concreta, selecione sua etapa inicial e escolha explicitamente quando a execução começa."
+        }
+      },
+      {
+        "title": "Siga as etapas e verifique os resultados",
+        "steps": [
+          "Abra os detalhes da tarefa e observe a etapa, o status e as mensagens atuais. Aguarde enquanto o mecanismo funciona e responda a perguntas explícitas ou solicitações de aprovação na interface.",
+          "Após a conclusão da análise de requisitos, a tarefa Executar é iniciada automaticamente de acordo com a conexão de dependência. Nenhum clique inicial adicional é necessário. Leia o plano do primeiro passo e verifique se o segundo o utilizou.",
+          "Após a conclusão da tarefa Executar, leia a mensagem final e abra 使用说明.md na raiz do projeto. Verifique se é Markdown, inclui cinco operações e usa uma frase para cada uma.",
+          "Se uma mensagem mostrar arquivos editados…, expanda-a e clique em um nome de arquivo. Veja o patch gravado quando disponível; caso contrário, visualize o arquivo atual. As alterações históricas podem diferir do arquivo agora, portanto, inspecione a saída real.",
+          "Verifique se README.md e example.txt permaneceram inalterados e apenas o 使用说明.md permitido foi adicionado. Use a entrada de arquivo do projeto ou o gerenciador de arquivos do sistema. O status de conclusão por si só não prova correção."
+        ],
+        "tips": [
+          "Se a espera continuar, diferencie espera para início, aprovação, revisão e execução ativa: cada uma precisa de uma resposta diferente.",
+          "Em caso de falha, preserve o erro e primeiro teste a conexão SDK novamente. Após reparar a configuração, use a recuperação disponível da tarefa ou tente novamente.",
+          "Se um API relatar que retornou uma página da Web, confirme se o back-end foi atualizado e reiniciado, atualize e tente novamente. A falha ao carregar os detalhes da execução por si só não significa que a execução falhou; não crie uma tarefa duplicada por esse motivo."
+        ],
+        "screenshot": {
+          "id": "first-task-result",
+          "alt": "Saída 使用说明.md após concluir a tarefa de duas etapas",
+          "caption": "Após a conclusão de ambas as etapas, inspecione 使用说明.md e suas cinco descrições de operação."
+        }
+      }
+    ]
+  },
+  {
+    "id": "workflow",
+    "title": "Editar fluxos de trabalho",
+    "summary": "Divida o trabalho em etapas e configure mecanismos de execução, entradas, saídas e regras de revisão.",
+    "sections": [
+      {
+        "title": "Depurar um rascunho de fluxo",
+        "steps": [
+          "Na tela local do host, escolha Depurar ou Depurar a partir desta etapa, informe a tarefa e amostras anteriores e inicie. O rascunho é executado de verdade e pode alterar arquivos ou gerar custos. Pare ou limpe seu histórico separado; isso não conclui uma tarefa de produção."
+        ],
+        "screenshot": {
+          "id": "workflow-debug",
+          "alt": "Depurar um rascunho de fluxo",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Adicionar e conectar etapas",
+        "steps": [
+          "Selecione um projeto e fluxo de trabalho à esquerda e entre na tela do fluxo de trabalho. Um novo fluxo de trabalho está vazio; adicione etapas ou aplique explicitamente um modelo.",
+          "Clique em + Etapa e insira seu nome e identificador, por exemplo Organizar requisitos com requisitos. Os identificadores devem ser exclusivos no fluxo de trabalho, começar com uma letra em inglês e conter apenas letras, dígitos, sublinhados ou hífens.",
+          "Escreva um prompt com um objetivo, restrições e resultados claros. Por exemplo: Leia a descrição da tarefa, liste os critérios de aceitação e um plano de implementação e salve um documento de requisitos.",
+          "Configure um motor e modelo SDK verificado e instalado. Para herdar padrões, selecione o mecanismo de execução padrão ou o modelo padrão do mecanismo.",
+          "Depois de definir entradas e saídas, arraste de uma porta de saída upstream para a entrada downstream correspondente e salve."
+        ],
+        "tips": [
+          "Linhas sólidas transportam dados. A conexão back upstream cria uma conexão de retorno tracejada para feedback de retrabalho.",
+          "Um aviso de alterações não salvas significa que as edições da tela ainda não foram persistidas."
+        ],
+        "screenshot": {
+          "id": "workflow-canvas",
+          "alt": "Tela de fluxo de trabalho com duas etapas e conexões de entrada/saída",
+          "caption": "Encontre o botão Adicionar etapa, portas de conexão e Salvar entrada."
+        }
+      },
+      {
+        "title": "Configurar entradas, saídas e conexões de retorno",
+        "steps": [
+          "Abra o editor de etapas, nomeie as saídas claramente e configure as entradas necessárias no downstream.",
+          "Conecte cada saída necessária à sua entrada downstream correspondente. Durante a execução, verifique a disponibilidade em Entradas e saídas da etapa nos detalhes da tarefa.",
+          "Para retrabalho, crie uma conexão de retorno e defina Retornos máximos para essa etapa. Antes de salvar, leia os avisos sobre estágios potencialmente inexequíveis e verifique se a execução inicial depende de artefatos de retrabalho ainda não gerados."
+        ],
+        "tips": [
+          "O máximo de retornos controla conexões de retorno tracejadas e é separado das novas tentativas após falha na revisão.",
+          "Declarar uma porta de saída não cria um arquivo. Exija entregas reais no prompt e inspecione-as depois."
+        ],
+        "screenshot": {
+          "id": "workflow-io",
+          "alt": "Artefatos de entrada e saídas correspondentes no editor de nós",
+          "caption": "Configuração atual do ambiente fixo de demonstração; nenhuma tarefa, modelo ou pareamento foi executado e nenhuma credencial foi publicada."
+        }
+      },
+      {
+        "title": "Definir revisão e inicialização automática",
+        "steps": [
+          "Em Revisão de etapas no editor, escolha Revisão manual, Revisão automática ou Ignorar revisão. A revisão manual é recomendada inicialmente.",
+          "A revisão manual faz uma pausa após a execução para sua decisão. Para revisão automática, escreva critérios verificáveis ​​e, opcionalmente, escolha seu motor e modelo.",
+          "Definir novas tentativas após uma revisão automática rejeitar o resultado. Erros no próprio agente de revisão passam para tratamento manual.",
+          "Nas configurações da etapa, escolha mecanismo, provedor e modelo, nessa ordem. Sem início automático, clique em Iniciar na etapa dos detalhes quando as dependências estiverem prontas. Iniciar a tarefa autoriza apenas a entrada, não as etapas manuais seguintes. Uma saída global compartilha um caminho fixo Global. Confira arquivos e revisões; não a use em conexões de retorno."
+        ],
+        "tips": [
+          "Instale e configure mecanismos SDK antes de usá-los para execução ou revisão."
+        ],
+        "screenshot": {
+          "id": "workflow-review-config",
+          "alt": "Controles do modo de revisão de etapas no editor de nós",
+          "caption": "Selecione o modo de revisão no editor de nós. Verifique a inicialização automática separadamente conforme descrito acima."
+        }
+      },
+      {
+        "title": "Distribua fluxos de trabalho e reutilize elementos de tela",
+        "steps": [
+          "Para entregar saídas para outro projeto ou fluxo de trabalho, adicione uma etapa de fluxo de trabalho e escolha o projeto de destino, o fluxo de trabalho, a etapa inicial e o modo de inicialização.",
+          "Configure artefatos de entrada upstream e salve. Esta etapa passa imediatamente após a criação da tarefa downstream e não pode se conectar a etapas adicionais de seu fluxo de trabalho pai.",
+          "Para reutilizar uma etapa, escolha Copiar nós do fluxo de trabalho, selecione um projeto, fluxo de trabalho e nós, visualize, copie e salve.",
+          "Use Layout para organizar nós. Adicione marcadores para notas ou exporte o fluxo de trabalho JSON como backup. Antes de importar, verifique o que será substituído."
+        ],
+        "screenshot": {
+          "id": "workflow-dispatch",
+          "alt": "Destino da tarefa downstream e configurações de inicialização",
+          "caption": "Inspecione o projeto de destino, o fluxo de trabalho e a etapa inicial."
+        }
+      }
+    ]
+  },
+  {
+    "id": "workflow-hooks",
+    "title": "Gatilho de fluxo de trabalho e ganchos de notificação",
+    "summary": "Crie tarefas a partir de solicitações externas ou envie o status do fluxo de trabalho para uma plataforma escolhida.",
+    "sections": [
+      {
+        "title": "Crie tarefas com um gancho de gatilho",
+        "steps": [
+          "Selecione um projeto e fluxo de trabalho. Abra os ganchos do fluxo de trabalho na barra de ferramentas da lista de tarefas ou no menu móvel e, em seguida, acione os ganchos.",
+          "Adicione um gancho, insira seu nome, título padrão e criador, escolha uma etapa inicial e se ele inicia automaticamente e salve. Por exemplo: Entrada de requisitos, com título Solicitação externa.",
+          "Escolha um endereço LAN, externo ou de gateway configurado e copie a chamada URL. Seu token é uma credencial: forneça-o apenas a sistemas confiáveis.",
+          "Em Simular chamada, insira um título, criador e corpo para inspecionar a visualização. A simulação não cria uma tarefa.",
+          "Ter um sistema externo POST ao URL copiado utilizando JSON, texto simples ou Markdown, por exemplo: Organize critérios de aceitação para esta solicitação. Depois de receber um ID de tarefa, verifique o conteúdo da tarefa e o estado de inicialização."
+        ],
+        "tips": [
+          "É necessária permissão de edição do projeto. Cada solicitação válida cria uma tarefa. Esta versão não reconhece eventos GitHub/GitLab automaticamente, desduplica solicitações ou solicitações de buffer enquanto o dispositivo está offline.",
+          "Repare primeiro endereços ausentes ou dispositivos desconectados. A redefinição do token invalida o antigo URL. Se a inicialização automática falhar, a tarefa ainda existirá: inspecione o run_error e os detalhes da tarefa antes de tentar novamente a entrega."
+        ],
+        "screenshot": {
+          "id": "workflow-trigger-hooks",
+          "alt": "Nome do gancho do gatilho não salvo, campos padrão e configuração do estágio inicial",
+          "caption": "Este rascunho desativado apenas cria tarefas. Seu token está oculto; ele não foi salvo e nenhuma chamada URL foi gerada."
+        }
+      },
+      {
+        "title": "Envie notificações de fluxo de trabalho para plataformas externas",
+        "steps": [
+          "Na mesma janela de ganchos de fluxo de trabalho, alterne para ganchos de notificação e adicione um destino.",
+          "Insira um nome, escolha bot de grupo DingTalk, bot de grupo WeCom ou Webhook JSON genérico e insira seu destino URL. Forneça um segredo de assinatura DingTalk, se necessário.",
+          "Selecione eventos assinados, padronizando a conclusão e a falha da tarefa. Opcionalmente, defina um prefixo de título e o endereço Gateway, externo ou LAN para links de tarefas e salve.",
+          "Gere uma visualização em Simular notificação e verifique o conteúdo e os links das mensagens. A visualização não envia nenhuma solicitação. Para um teste real, confirme e clique em Enviar notificação de teste; ele envia para um destino salvo e habilitado.",
+          "Inspecione status, tentativas e erros redigidos nos registros de entrega. Após reparar a configuração, tente novamente os registros com falha. Após a conclusão da tarefa, verifique a plataforma receptora e o acesso ao link da tarefa."
+        ],
+        "tips": [
+          "O dispositivo envia notificações diretamente; O Gateway não os retransmite. Eles não contêm corpos de bate-papo, conteúdo de artefatos nem credenciais de criação de tarefas. Os links de tarefas ainda exigem direitos de acesso normais.",
+          "Erros temporários são repetidos automaticamente. Tempos limite e recuperação podem causar entrega duplicada; receptores genéricos podem ser desduplicados por event_id. Desativar ou excluir um destino não pode retrair as notificações enviadas.",
+          "Uma prévia por si só não prova que a integração funciona: verifique a entrega real na plataforma."
+        ],
+        "screenshot": {
+          "id": "workflow-notification-hooks",
+          "alt": "Plataforma de notificação DingTalk, eventos inscritos e campos de endereço vazios",
+          "caption": "Um rascunho não salvo e desativado na interface mais recente, com conclusão e falha da tarefa selecionadas. Os campos Webhook e Signing-Secret estão vazios; nada foi enviado."
+        }
+      },
+      {
+        "title": "Personalize modelos de notificação Markdown",
+        "steps": [
+          "Escolha um bot de grupo DingTalk ou WeCom nos ganchos de notificação e vá até o modelo de mensagem Markdown. Webhooks JSON genéricos não usam esses modelos Markdown.",
+          "Expanda Variáveis ​​de modelo (clique para copiar) e insira espaços reservados como {task_title}. Não use variáveis ​​desconhecidas ou um modelo vazio. Mantenha {task_link} ou {task_url} quando um link de tarefa for necessário.",
+          "Salve e use Simular notificação para verificar substituição e links sem enviar. Leia a confirmação antes de restaurar o modelo padrão."
+        ],
+        "screenshot": {
+          "id": "workflow-notification-template",
+          "alt": "Corpo de notificação Markdown e entrada de variável de modelo",
+          "caption": "Um rascunho exibe o corpo e as variáveis padrão do Markdown. Nenhum modelo foi enviado ou nenhuma notificação foi entregue externamente."
+        }
+      }
+    ]
+  },
+  {
+    "id": "templates-ai-flow",
+    "title": "Modelos e assistente de fluxo de trabalho de IA",
+    "summary": "Comece com um modelo ou peça à IA para propor etapas e confirmar o que aplicar.",
+    "sections": [
+      {
+        "title": "Aplicar e salvar modelos",
+        "steps": [
+          "Abra modelos de fluxo de trabalho na tela, pesquise nomes ou descrições e revise a finalidade e a contagem de etapas de cada modelo.",
+          "Selecione um modelo adequado e confirme. A aplicação substitui todas as etapas e conexões na tela atual.",
+          "Verifique o motor, modelo, prompt e requisitos de revisão de cada etapa, adapte-os e salve.",
+          "Para reutilizar seu design, escolha Salvar atual como modelo de fluxo de trabalho e insira um nome e uma descrição. Gerencie modelos personalizados editáveis ​​em Configurações → Modelos de fluxo de trabalho."
+        ],
+        "tips": [
+          "Novos projetos não criam fluxos de trabalho automaticamente e novos fluxos de trabalho não aplicam modelos automaticamente.",
+          "Os modelos integrados não podem ser excluídos. Depois de aplicar um, verifique ainda se os motores necessários estão disponíveis."
+        ],
+        "screenshot": {
+          "id": "workflow-templates",
+          "alt": "Resultado integrado do gerenciamento de contratos na pesquisa de modelos de tela",
+          "caption": "Pesquise Gerenciamento de contratos para ver sua finalidade e contagem de etapas. Verifique o escopo de substituição antes de selecionar."
+        }
+      },
+      {
+        "title": "Peça à IA para criar ou modificar um fluxo de trabalho",
+        "steps": [
+          "Abra o assistente de fluxo de trabalho de IA na tela e primeiro escolha um mecanismo e modelo configurados.",
+          "Explique o objetivo, detalhamento das etapas, formato de saída e necessidades de revisão, por exemplo: Criar análise de requisitos → implementação → testes, com revisão manual em cada etapa, usando um SDK instalado.",
+          "Compare os cartões de proposta por título, contagem de etapas e resumo e, em seguida, aplique uma proposta adequada à tela.",
+          "Para fluxos de trabalho existentes, inspecione as alterações nas etapas. Em Aplicar alterações, selecione as adições, atualizações ou exclusões desejadas, aplique e salve."
+        ],
+        "tips": [
+          "As propostas de IA exigem sua confirmação. O sucesso da geração por si só não é motivo para executá-los: inspecionar conexões, motores e revisar critérios.",
+          "Visualize o fluxo no cartão da proposta antes de voltar e aplicar. A prévia não salva nem executa; os nós ficam bloqueados durante a aplicação. Confirme a substituição de alterações não salvas e salve. Delegações abrem conversas reais com botões rápidos do projeto. A conversa principal e a reflexão atual não podem ser arquivadas nem excluídas em lote."
+        ],
+        "screenshot": {
+          "id": "ai-flow-proposal",
+          "alt": "Cartão de proposta em duas etapas do assistente de fluxo de trabalho de IA",
+          "caption": "O cartão mostra o número de etapas modificadas e Aplicar alterações. Clique para confirmar as alterações da etapa específica."
+        }
+      }
+    ]
+  },
+  {
+    "id": "tasks",
+    "title": "Criar e gerenciar tarefas",
+    "summary": "Um fluxo de trabalho define como trabalhar; uma tarefa especifica o que fazer desta vez.",
+    "sections": [
+      {
+        "title": "Prepare várias tarefas com o assistente de tarefas",
+        "steps": [
+          "Abra o assistente de tarefas na página de tarefas. Solicite explicitamente várias tarefas com horários individuais, por exemplo: Gere três tarefas independentes a partir de amanhã às 09h00, 10h00 e 11h00.",
+          "Verifique o título, conteúdo, fluxo de trabalho de cada rascunho, etapa inicial e horário de início programado e, em seguida, confirme a criação por meio da interface.",
+          "Retorne à lista de tarefas e verifique cada resultado. Se algumas falharem, inspecione as tarefas existentes antes de reenviar o lote inteiro."
+        ],
+        "tips": [
+          "A geração de rascunhos não cria nem executa tarefas. Especifique fusos horários para horários futuros; a inicialização agendada requer que o back-end permaneça em execução."
+        ],
+        "screenshot": {
+          "id": "task-ai-batch",
+          "alt": "Prepare várias tarefas com o assistente de tarefas",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. A solicitação não foi enviada; nenhum resultado de IA foi gerado."
+        }
+      },
+      {
+        "title": "Crie uma tarefa e deixe a IA organizar os requisitos",
+        "steps": [
+          "Escolha um projeto e fluxo de trabalho, abra sua página de tarefas e clique em Novo ou Adicionar no estágio apropriado.",
+          "Insira um título e uma descrição com contexto, objetivos, alterações permitidas, caminhos de saída e critérios de aceitação. Markdown e imagens de referência coladas são suportadas.",
+          "Se necessário, abra o Assistente de tarefas, inspecione o título gerado, o conteúdo e a seleção do fluxo de trabalho e confirme.",
+          "Verifique a etapa inicial e revise as configurações desta execução e, em seguida, crie a tarefa. Com a inicialização automática desativada, clique em Iniciar tarefa."
+        ],
+        "tips": [
+          "Exemplo: Leia README e gere docs/getting-started.md sem alterar o código do programa. Inclui instalação, inicialização e três perguntas comuns.",
+          "Criação e inicialização são ações separadas; o modo de inicialização e as configurações de etapa determinam se a execução começa imediatamente."
+        ],
+        "screenshot": {
+          "id": "task-create",
+          "alt": "Formulário de criação de tarefas com o assistente de tarefas expandido",
+          "caption": "Insira o título e a descrição e escolha o modo de inicialização. O assistente pode organizar os requisitos; as configurações de revisão estão em outra guia."
+        }
+      },
+      {
+        "title": "Usar @ para escolher a etapa de execução",
+        "steps": [
+          "Abra os detalhes da tarefa e digite @ no início do campo ou após um espaço. Digite o nome da etapa para filtrar e escolha o destino na lista. Você também pode clicar no destinatário de etapa perto do campo de entrada.",
+          "Confira se o destinatário mudou para a etapa desejada. Após a seleção, o texto @ usado na busca é removido automaticamente. Apenas selecionar não envia mensagens nem inicia a execução; cada mensagem vai somente para um destinatário atual.",
+          "Escreva uma instrução específica e envie. Por exemplo, escolha «Análise de requisitos» e envie «Acrescente os critérios de aceitação para falhas de login e atualize o documento de requisitos». Para encaminhar a outra etapa, selecione-a antes de enviar novamente.",
+          "Se a etapa de destino estiver em execução, a mensagem entra na fila de «Mensagens de inserção» dessa etapa. Se ela puder ser reexecutada, enviar a instrução inicia uma nova execução. Se outras etapas ativas forem afetadas, confira antes na confirmação quais serão interrompidas e reexecutadas.",
+          "Confira o resultado real no progresso das etapas, nos registros de execução e nos artefatos. Para perguntas ou coordenação geral, escolha @Coordenador em vez de enviar à etapa errada."
+        ],
+        "tips": [
+          "A lista contém apenas etapas em execução ou que podem ser reexecutadas. Etapas pendentes que nunca foram executadas não aparecem; a primeira execução ainda segue o início da tarefa e as dependências do fluxo.",
+          "É necessário selecionar o destino na lista e conferir o destinatário. Apenas deixar @nome no texto não define o destino. Reexecutar pode alterar arquivos e chamar o modelo novamente; não desfaz automaticamente as alterações anteriores."
+        ],
+        "screenshot": {
+          "id": "task-step-mention",
+          "alt": "Lista de etapas após digitar @ nos detalhes da tarefa e destinatário selecionado",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Encontre tarefas no quadro ou mesa",
+        "steps": [
+          "Alterne entre pistas e tabela na página de tarefas, inspecione as tarefas por estágio e pesquise por título.",
+          "Clique em uma tarefa para abrir detalhes, incluindo etapa atual, status, criador e horário de atualização.",
+          "Arquive as tarefas concluídas, se desejar. Encontre-os em Ver arquivo e restaure-os no quadro. Verifique as seleções antes das operações em massa."
+        ],
+        "tips": [
+          "Na fila geralmente significa que a capacidade de simultaneidade está cheia. Aguardar revisão requer confirmação; isso não significa que o aplicativo esteja travado.",
+          "A exclusão difere do arquivamento. Leia a confirmação antes da exclusão permanente.",
+          "No celular, mantenha uma tarefa pressionada para selecionar várias. Confira o escopo e a confirmação antes de arquivar ou excluir. A cópia exige uma única tarefa selecionada; as restrições de tarefas em execução permanecem."
+        ],
+        "screenshot": {
+          "id": "task-board",
+          "alt": "Quadro de tarefas mostrando status e estágios",
+          "caption": "A tarefa de demonstração está pronta. As entradas da barra de ferramentas incluem visualizações, ganchos de fluxo de trabalho, arquivo e diretório aberto. O horário de criação está abaixo do cartão; a cópia é abordada a seguir."
+        }
+      },
+      {
+        "title": "Modifique apenas o fluxo de trabalho da tarefa atual",
+        "steps": [
+          "Abra os detalhes da tarefa e clique em Editar fluxo de trabalho da tarefa abaixo do gráfico de progresso. Pare a execução ou revise primeiro; a tela é somente leitura enquanto está ativa.",
+          "Altere os prompts de etapa, mecanismos, modelos e revisões desta tarefa. Adicione etapas, anexe artefatos no final e ajuste as conexões. Etapas, portas de entrada e artefatos originais existentes não podem ser excluídos ou renomeados.",
+          "Salve para atualizar o gráfico de progresso. A próxima inicialização mescla o fluxo de trabalho principal mais recente com diferenças específicas de tarefas, sem alterar o fluxo de trabalho principal ou outras tarefas.",
+          "Para limpar toda a personalização, clique em Sincronizar fluxo de trabalho principal e confirme. As etapas adicionadas saem do fluxo de trabalho atual, mas as mensagens históricas, os artefatos e os registros de execução permanecem. Isso não inicia a execução."
+        ],
+        "tips": [
+          "Sem alterações reais, nenhuma cópia completa do fluxo de trabalho é feita. Os campos não substituídos herdam atualizações do fluxo de trabalho principal; as substituições de tarefas têm precedência.",
+          "Selecionar uma etapa no compositor e alterar seu mecanismo salva-a nessa tarefa. A etapa de redefinição redefine apenas a sessão da próxima execução, e não o mecanismo do fluxo de trabalho principal.",
+          "A remoção de conexões altera dependências e pode permitir execução direta; não faz um manual de passos."
+        ],
+        "screenshot": {
+          "id": "task-workflow-overrides",
+          "alt": "Entradas de sincronização e edição de fluxo de trabalho específicas de tarefas",
+          "caption": "A tela separada da tarefa de demonstração mostra o modo de transferência, Sincronizar fluxo de trabalho principal e Salvar. Nenhuma configuração foi alterada ou a execução foi iniciada."
+        }
+      },
+      {
+        "title": "Copiar uma tarefa",
+        "steps": [
+          "Clique no ícone Copiar tarefa ao lado de uma tarefa em um cartão ou tabela.",
+          "Inspecione a nova tarefa intitulada com (cópia), verifique sua descrição, personalização do fluxo de trabalho e etapa inicial e execute-a. As etapas copiadas ficam pendentes; o progresso original e o histórico de bate-papo não são copiados."
+        ],
+        "screenshot": {
+          "id": "task-copy",
+          "alt": "Copiar ícone de tarefa ao lado do nome de uma tarefa na visualização de tabela",
+          "caption": "O pequeno ícone próximo ao nome é a entrada de cópia. Nenhuma tarefa foi copiada ou iniciada nesta imagem."
+        }
+      },
+      {
+        "title": "Gerenciar tarefas em um telefone",
+        "steps": [
+          "Toque em uma linha de tarefa para abrir os detalhes. Segure por cerca de meio segundo para abrir o menu de ação; clicar com o botão direito do mouse também funciona.",
+          "Conforme suas permissões, inicie, edite ou visualize, copie, arquive, restaure ou exclua. Tarefas em execução, na fila ou aguardando com etapas ativas não podem ser arquivadas nem excluídas. Trate as confirmações ou pare a execução primeiro; leia a confirmação antes de excluir.",
+          "Depois que todas as etapas do fluxo de trabalho forem executadas e aprovadas, a tarefa mostrará Concluída, inclusive após reabrir detalhes ou reiniciar. A conclusão não arquiva a tarefa; escolha se deseja arquivá-lo."
+        ],
+        "tips": [
+          "Rolar ou mover o dedo cancela um toque longo para evitar ações acidentais. O acesso somente leitura ainda pode abrir entradas de visualização sem receber direitos de edição."
+        ],
+        "screenshot": {
+          "id": "task-mobile-controls",
+          "alt": "Arquivar e excluir menu para uma linha de tarefa em 390px",
+          "caption": "Capturado de uma tarefa pronta em v1.0.13; nada foi arquivado ou excluído e a conclusão não é mostrada. As entradas de início, edição e cópia recém-adicionadas ainda precisam de uma captura de tela atualizada."
+        }
+      },
+      {
+        "title": "Retornar às tarefas ou sessões dos bate-papos recentes",
+        "steps": [
+          "Encontre uma tarefa ou sessão visitada em Bate-papos recentes (最近聊天) na barra lateral e clique para retornar aos detalhes originais do projeto. Ambos os tipos aparecem aqui.",
+          "Inspecione indicadores em execução, com falha e não lidos concluídos. Abrir os detalhes relevantes limpa a indicação de não lida. As entradas autorizadas possuem menus de arquivamento ou exclusão; leia as confirmações.",
+          "No desktop, recolha Projetos ou Bate-papos recentes, arraste os títulos para trocar sua ordem e arraste o divisor para redimensioná-los. Clique duas vezes no divisor para restaurar a proporção padrão."
+        ],
+        "tips": [
+          "As visitas recentes retêm no máximo 20 itens na identidade do dispositivo deste navegador. A limpeza dos dados do navegador remove esse índice, não o conteúdo da tarefa. As entradas históricas não ignoram a autorização do projeto.",
+          "Arquivar, excluir e limpar o estado não lido têm efeitos diferentes. Se um link antigo falhar, verifique se o projeto e a sessão ainda existem e se a conexão está funcionando."
+        ],
+        "screenshot": {
+          "id": "recent-activity",
+          "alt": "Uma visita de tarefa de demonstração em bate-papos recentes",
+          "caption": "A barra lateral mostra uma visita de tarefa de demonstração, sem entradas de sessão ou exemplos de estado não lido."
+        }
+      },
+      {
+        "title": "Abra a navegação em um navegador móvel",
+        "steps": [
+          "Abra WorkStep em um navegador de telefone e toque no balão de navegação redondo na borda da página para expandir a mesma navegação da barra lateral do desktop.",
+          "Selecione um projeto, fluxo de trabalho, tarefa ou conversa para continuar. Toque no balão novamente para recolher a navegação.",
+          "Se a bolha cobrir o conteúdo, segure-a e arraste-a para uma parte vazia da janela de visualização. Arrastar não alterna a navegação."
+        ],
+        "tips": [
+          "A bolha aparece apenas em navegadores móveis comuns. Os aplicativos para desktop e Android usam suas próprias entradas de navegação."
+        ],
+        "screenshot": {
+          "id": "mobile-navigation-float",
+          "alt": "Bolha de navegação e barra lateral expandida em um navegador de telefone",
+          "caption": "Barra lateral expandida em 390px, com o balão redondo à direita para recolhê-la. Apenas são mostrados projetos de demonstração isolados."
+        }
+      }
+    ]
+  },
+  {
+    "id": "execution",
+    "title": "Execução, aprovações e revisões",
+    "summary": "Entenda os estados do tempo de execução, lide com solicitações de permissão e decida se as saídas podem passar para o próximo estágio.",
+    "sections": [
+      {
+        "title": "Inspecionar solicitações de execução e permissão",
+        "steps": [
+          "Abra os detalhes da tarefa e inspecione o gráfico de progresso e os registros de bate-papo para identificar a etapa ativa.",
+          "Expanda os registros do processo para inspecionar chamadas, resultados e erros de ferramentas. Expanda os registros do subagente quando o mecanismo os reportar.",
+          "Quando as mensagens incluírem alterações de arquivo, expanda a lista e visualize as diferenças registradas. Descrevem as alterações dessa mensagem; abrir o arquivo mostra seu conteúdo atual, que edições posteriores podem ter sido alteradas. Sem uma comparação salva, o conteúdo atual não pode reconstruir o histórico completo.",
+          "Quando a aprovação da ferramenta aparecer, leia o comando, os caminhos e o impacto antes de permitir ou negar. Responda às perguntas usando as opções fornecidas ou as informações solicitadas.",
+          "Se uma tarefa falhar, primeiro leia o erro mais recente e, em seguida, verifique a configuração do mecanismo, as permissões do modelo, a rede e o diretório do projeto, em vez de tentar novamente."
+        ],
+        "tips": [
+          "A aprovação aparece apenas quando um mecanismo a solicita. As informações do processo e as opções de permissão variam de acordo com o mecanismo; detalhes ausentes não significam que nenhuma execução ocorreu.",
+          "Um ícone giratório indica trabalho assíncrono. Ao aguardar o usuário, trate da pergunta ou aprovação atual."
+        ],
+        "screenshot": {
+          "id": "task-permission",
+          "alt": "Progresso da etapa e registros reais de execução nos detalhes da tarefa",
+          "caption": "Os registros de progresso e execução são visíveis. Nenhuma solicitação de permissão é mostrada; as aprovações aparecem somente quando o mecanismo realmente as solicita."
+        }
+      },
+      {
+        "title": "Aprovar, rejeitar ou encerrar uma revisão",
+        "steps": [
+          "Enquanto aguarda a revisão manual, inspecione os artefatos de saída, revise os resultados, os arquivos e os resultados dos testes em relação aos critérios de aceitação.",
+          "Se for satisfatório, clique em Aprovar e continuar. Caso contrário, insira comentários específicos e escolha Rejeitar e refazer.",
+          "Durante a revisão automática, inspecione seus registros. A rejeição aciona reexecuções configuradas; erros de revisão ou solicitações de tratamento manual exigem sua decisão.",
+          "Se a execução não for mais desejada, escolha Encerrar e verifique a confirmação. A aprovação forçada ignora a revisão atual, portanto, primeiro verifique se os resultados são utilizáveis."
+        ],
+        "tips": [
+          "Uma tarefa pode continuar executando com confirmações pendentes. No computador, passe o cursor sobre a quantidade para ver etapas e motivos e trate revisões, permissões ou perguntas na etapa correspondente. Sem outro ramo executável, ela aguarda. Parada manual, falha e conclusão são distintos; encerrar o processo não significa aprovar a revisão."
+        ],
+        "screenshot": {
+          "id": "task-review",
+          "alt": "Feedback de revisão manual e botões de aprovação/rejeição",
+          "caption": "Revise resultados, artefatos e entradas de ação."
+        }
+      },
+      {
+        "title": "O coordenador fixou regras e mensagens atuais",
+        "steps": [
+          "Abra os detalhes da tarefa, selecione Coordenador no compositor, escolha o mecanismo Codex SDK e faça uma pergunta da tarefa como: Qual estágio está inacabado?",
+          "Continue na mesma sessão do coordenador. Status da tarefa e atualização atual do remetente conforme contexto específico do turno; as regras fixas do coordenador permanecem no histórico da sessão.",
+          "Para depuração, use o modo de desenvolvedor para inspecionar mensagens com registros de entrada reais. Regras fixas inalteradas confirmadas como retidas naquela sessão não são reinjetadas separadamente."
+        ],
+        "tips": [
+          "Sessões mais antigas podem receber uma reinjeção inicial após a atualização. Novas regras, novas sessões, falta de histórico ou retenção incerta após a compactação causam reinjeção. As solicitações ainda podem usar regras no histórico; pular uma nova injeção não significa que não haja regras."
+        ]
+      },
+      {
+        "title": "Adicionar informações durante uma resposta do coordenador",
+        "steps": [
+          "Selecione o Coordenador como destinatário e envie instruções complementares enquanto ele responde. Eles entram na fila de inserção pendente da resposta atual.",
+          "Inspecione, edite, reordene ou exclua entradas não enviadas ou envie as selecionadas imediatamente. Várias entradas selecionadas são mescladas em ordem. As entradas restantes continuam automaticamente no próximo turno após o término da resposta atual; não envie repetidamente.",
+          "Se for informado que uma mensagem já foi enviada ou excluída, atualize e inspecione a fila em vez de reenviar o lote."
+        ],
+        "tips": [
+          "As filas do coordenador e da etapa são separadas. Verifique o destinatário primeiro. A parada não desfaz as operações da ferramenta já executadas."
+        ],
+        "screenshot": {
+          "id": "task-coordinator-queue",
+          "alt": "Mensagens pendentes durante uma resposta do coordenador",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. A fila de complementos usa um mecanismo simulado offline com respostas fixas, não resultados de um modelo real."
+        }
+      },
+      {
+        "title": "Suplementar, parar e repetir",
+        "steps": [
+          "Verifique o destinatário antes de digitar. Coordenador atende dúvidas e solicitações de operação; apenas uma etapa específica recebe entrada no contexto de execução dessa etapa.",
+          "Mensagens para uma etapa em execução insira Inserir mensagens. Edite, reordene, envie imediatamente ou envie tudo; mensagens não enviadas podem desencadear outra rodada após o término da execução.",
+          "Depois de interromper uma etapa, envie instruções complementares explícitas e siga as instruções para executá-la novamente.",
+          "Para alterar esta tarefa, edite e salve prompts de etapa, mecanismos ou configurações de revisão. As substituições entram em vigor na próxima execução; campos não substituídos mesclam o fluxo de trabalho principal na próxima inicialização. Para limpar toda a personalização, confirme o fluxo de trabalho principal do Sync."
+        ],
+        "tips": [
+          "A alteração do mecanismo do compositor do coordenador afeta apenas as mensagens subsequentes do coordenador, e não os mecanismos de etapas do fluxo de trabalho.",
+          "Se a nova execução afetar outras etapas ativas, inspecione a confirmação do impacto e execute novamente o escopo. Se os registros da sessão nativa forem perdidos, siga o prompt para executar novamente com uma nova sessão."
+        ],
+        "screenshot": {
+          "id": "task-insert-message",
+          "alt": "Destinatário da etapa e rascunho suplementar em uma tarefa concluída",
+          "caption": "Executar tarefa está selecionado no compositor. A mensagem suplementar ainda não foi enviada; nenhuma fila de inserção é mostrada."
+        }
+      }
+    ]
+  },
+  {
+    "id": "results",
+    "title": "Artefatos, análise de execução e memória de projeto",
+    "summary": "Inspecione os arquivos entregues, entenda o consumo e retenha lições reutilizáveis.",
+    "sections": [
+      {
+        "title": "Editar protótipos HTML",
+        "steps": [
+          "Abra a prévia HTML do projeto e o editor de protótipos. Para alterações com IA, configure o mecanismo em Configurações → Assistentes → Assistente de protótipos.",
+          "Clique no nome acima da prévia para escolher outro HTML da mesma pasta ou de uma subpasta. Cada HTML mantém sua conversa. Arraste bordas e divisórias para ajustar o tamanho.",
+          "Passe o cursor para destacar, clique para selecionar ou use o botão direito para comentar. Exemplo: “Deixe este botão verde e mantenha o botão ao lado”. Envie ao chat.",
+          "Em elementos estáticos, altere texto, cor ou width (por exemplo 180px) nas propriedades; sair do campo salva. Mova somente pela alça de movimento da seleção. Alt desliga o encaixe, Esc cancela. Confira o nó antes de excluir. Ctrl+Z/⌘Z ou «Desfazer» no topo revertem operações salvas.",
+          "No histórico, confira diferenças, desfaça alterações ou limpe os registros. Após uma interrupção, revise a cópia preservada e retome o salvamento ou descarte-a. Originais em conflito não são sobrescritos."
+        ],
+        "tips": [
+          "Edição direta aplica-se a HTML estático. A publicação aceita alterações em HTML/CSS/JS existentes, não a criação ou exclusão de arquivos inteiros. Para páginas dinâmicas, use a inspeção somente leitura e os comentários da próxima seção."
+        ],
+        "screenshot": {
+          "id": "prototype-editor",
+          "alt": "Editar protótipos HTML",
+          "caption": "Interface real em chinês do projeto fixo de demonstração: o segundo botão está com 180px e o comentário ainda não foi enviado. Nenhum modelo real foi chamado."
+        }
+      },
+      {
+        "title": "Inspecione entradas, saídas e arquivos de artefatos",
+        "steps": [
+          "Abra as entradas e saídas da etapa nos detalhes da tarefa para verificar as entradas disponíveis e as saídas concluídas.",
+          "Clique em Visualizar para um arquivo ou abra o navegador de artefatos e alterne por etapa e rodada de execução.",
+          "Visualize arquivos. No desktop, Abrir o diretório que contém permite inspecionar arquivos reais. Os arquivos do projeto remoto permanecem no host e devem ser visualizados através da interface web.",
+          "Compare as rodadas certas ao repetir. O mesmo que round… significa conteúdo idêntico, não que a execução não tenha ocorrido."
+        ],
+        "tips": [
+          "Se um artefato estiver faltando, verifique se um arquivo foi gerado, se sua declaração de saída corresponde e as mensagens de execução.",
+          "Clique no caminho no título da prévia para copiá-lo e confira o aviso de sucesso ou falha.",
+          "Abra uma imagem para copiá-la, copiar seu endereço ou baixá-la. A cópia exige permissão da área de transferência; se falhar, use o download."
+        ],
+        "screenshot": {
+          "id": "task-artifacts",
+          "alt": "Artefatos de tarefas agrupados por etapa",
+          "caption": "A análise de requisitos e a tarefa Executar listam, cada uma, um artefato de primeira rodada. Abra seu arquivo ou diretório."
+        }
+      },
+      {
+        "title": "Inspecionar recursos de tempo de execução local",
+        "steps": [
+          "Entre no espaço de trabalho por meio do host local local ou de um endereço de loopback e, em seguida, Estatísticas → Tempo de execução do sistema (数据统计 → 系统运行). Navegadores remotos comuns e áreas de trabalho do Gateway não mostram essa guia.",
+          "Inspecione CPU, memória, configuração de retenção de disco, taxas de rede e recursos, threads e descritores de arquivo ou identificadores para o back-end e filhos do WorkStep.",
+          "Escolha métricas de tendência e inspecione os tempos de amostragem. Pause, retome ou atualize manualmente a exibição. Aguarde durante a coleta inicial e tente novamente as leituras com falha."
+        ],
+        "tips": [
+          "As estatísticas cobrem o ambiente de back-end atual e os filhos, excluindo o shell da área de trabalho. As medições do contêiner não são recursos completos da máquina host.",
+          "Os padrões são amostragem de aproximadamente cinco segundos e histórico de 30 minutos; a página indica valores reais. Pausar a atualização da tela não interrompe as tarefas. Métricas e lacunas indisponíveis não são zero; amostras antigas são retidas e marcadas como obsoletas. Os avisos do descritor indicam pressão de recursos, não reparo automático."
+        ],
+        "screenshot": {
+          "id": "system-statistics",
+          "alt": "Estatísticas de recursos do sistema amostradas pela versão atual",
+          "caption": "Recursos locais e status de amostragem de back-end. Nenhum processo filho do mecanismo estava em execução, portanto, isso não mostra o consumo de execução de tarefas."
+        }
+      },
+      {
+        "title": "Inspecione duração, tokens e custo",
+        "steps": [
+          "Abra a análise de execução nos detalhes da tarefa para inspecionar a duração total, tentativas de etapas, tokens e custos.",
+          "Selecione uma rodada de execução e clique em um segmento da linha do tempo para ver seu mecanismo, modelo e uso.",
+          "Para obter informações sobre todo o projeto, abra Estatísticas. Para estimar custos, atualize os preços do modelo por fornecedor ou mecanismo em Configurações → Configurações do modelo."
+        ],
+        "tips": [
+          "O uso não relatado não se torna um número preciso automaticamente. Verifique cobertura e rótulos estimados; o modelo de conta de serviço é oficial."
+        ],
+        "screenshot": {
+          "id": "task-analysis",
+          "alt": "Rodadas de análise de execução e cronograma",
+          "caption": "Indicadores de duração, cobertura e fonte de custos."
+        }
+      },
+      {
+        "title": "Economize memória e arquive lições",
+        "steps": [
+          "Clique em Memória na página da tarefa. Edite MEMORY.md no diretório de dados do projeto em regras curtas e concretas de longo prazo e salve.",
+          "Ao arquivar uma tarefa, escolha arquivamento direto ou organize lições fracassadas. Inspecione o rascunho de IA e confirme a gravação da memória e o arquivamento.",
+          "Use a lista de arquivos para revisitar a história. Após restaurar uma tarefa arquivada, verifique novamente as ligações externas necessárias."
+        ],
+        "tips": [
+          "O arquivamento em massa não extrai lições individualmente. Arquivar ou excluir uma tarefa remove suas ligações de grupo de canais; restaurá-lo não restaura ligações antigas."
+        ],
+        "screenshot": {
+          "id": "project-memory",
+          "alt": "Editor de memória de projeto contendo convenções de demonstração",
+          "caption": "Edite e salve convenções em .workstep/MEMORY.md. Nenhuma confirmação de arquivo de lição é mostrada."
+        }
+      },
+      {
+        "title": "Inspecionar protótipos dinâmicos HTML/React",
+        "steps": [
+          "Na prévia HTML, abra «Editar protótipo». Páginas dinâmicas mantêm a renderização por scripts. Selecione um elemento ou abra um comentário com o botão direito, descreva a mudança e escolha «Enviar ao chat». O assistente altera a lógica de geração.",
+          "Propriedades de nós dinâmicos são somente leitura, sem alças; não é possível redimensionar ou excluir diretamente como no HTML estático. Canvas só permite localizar a tela inteira. Abra páginas aninhadas de um pai dinâmico separadamente pelo diretório.",
+          "No modo de navegação, siga links internos da área de trabalho e selecione elementos. Subquadros estáticos podem ser selecionados e editados no lugar. Envie ou limpe comentários pendentes e aguarde o salvamento antes de trocar de página. No histórico, veja diferenças por arquivo lado a lado ou unificadas."
+        ],
+        "tips": [
+          "Enviar comentários aciona o assistente configurado; selecionar e ajustar propriedades manualmente não usa modelo. Confira as alterações gravadas; em conflito de versão, releia primeiro."
+        ],
+        "screenshot": {
+          "id": "prototype-runtime-inspection",
+          "alt": "Propriedades somente leitura, comentários e troca de arquivos de protótipos dinâmicos",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. Nós dinâmicos são selecionados apenas para inspeção de leitura; o comentário não foi enviado."
+        }
+      },
+      {
+        "title": "Definir um modelo de formato para artefatos",
+        "steps": [
+          "Na linha de artefato da etapa, clique em «Modelo» e escreva estrutura e critérios de aceitação em Markdown; por exemplo, título {{任务名称}} seguido de conclusões e verificações. Após salvar o fluxo, novas execuções usam os requisitos.",
+          "Nos detalhes da tarefa, clique no ícone de modelo ao lado do artefato para alterar só a tarefa atual, limpar ou restaurar o padrão do fluxo. Durante execução fica somente leitura; a página compartilhada permite apenas visualizar.",
+          "Confira se o arquivo gerado atende ao modelo. O modelo permanece ao copiar e importar/exportar o fluxo, mas não é um artefato já gerado."
+        ],
+        "tips": [
+          "Só {{任务名称}} é substituído; os demais requisitos seguem intactos para o modelo. O formato não garante obediência estrita; a revisão continua necessária."
+        ],
+        "screenshot": {
+          "id": "artifact-output-template",
+          "alt": "Editor de modelo de formato dos artefatos de fluxos e tarefas",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      }
+    ]
+  },
+  {
+    "id": "chat-skills",
+    "title": "Bate-papo e habilidades do projeto",
+    "summary": "Colabore diretamente no contexto do projeto e escolha quais habilidades locais um projeto pode utilizar.",
+    "sections": [
+      {
+        "title": "Preencher um rascunho por voz",
+        "steps": [
+          "Abra «Configurações → Configurações de voz → Entrada» e escolha modelo local, fornecedor em nuvem ou serviço remoto próprio. No modo local, baixe runtime e modelo e clique em «Usar este modelo». Paraformer suporta mandarim, cantonês e inglês; SenseVoice mandarim e inglês. Salve e confira com «Testar microfone». Os modelos ficam no host WorkStep.",
+          "No computador, use o microfone; no celular, com rascunho vazio, toque no pequeno alto-falante no canto inferior direito. Com texto, aparece enviar; pressionar prolongadamente mantém a seleção de texto do sistema. Ao terminar, confira a transcrição e envie manualmente. Limite de dois minutos por gravação; cancelar não envia."
+        ],
+        "tips": [
+          "O microfone exige permissões do sistema e do site; o navegador exige HTTPS ou endereço local. No modo nuvem/remoto, o host envia áudio ao serviço escolhido. Transcrição HTTP só retorna texto ao final e não permite ativação em tempo real. Exclua modelos individualmente após conferir o atual. Entrada e saída de voz têm configurações separadas."
+        ],
+        "screenshot": {
+          "id": "voice-input",
+          "alt": "Preencher um rascunho por voz",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Trabalhe com várias conversas de projeto",
+        "steps": [
+          "Na largura da área de trabalho, abra uma conversa de projeto comum e escolha Janelas de conversa (对话窗口) → Adicionar janela de conversa (增加对话窗口), à direita de Nova conversa.",
+          "Arraste uma conversa da barra lateral ou de Conversas recentes para a área de bate-papo. Você pode combinar projetos autorizados em até 4 painéis. Ao soltar uma conversa que já está aberta, o foco vai para o painel existente. Registros de tarefas não podem ser arrastados como conversas.",
+          "Clique no painel que deseja usar antes de selecionar uma conversa na barra lateral. Cada painel mantém suas próprias configurações de projeto, sessão, rascunho e mecanismo; verifique o projeto e a sessão antes de enviar.",
+          "Escolha Janelas de conversa → Disposição da conversa (对话排列) e depois horizontal ou vertical. Arraste o separador para redimensionar; foque-o e use as teclas de seta para redimensionar o teclado.",
+          "Com vários painéis, × fecha apenas esse painel, sem interromper ou excluir a conversa. Use o botão Parar da conversa para interromper a geração."
+        ],
+        "tips": [
+          "No desktop, clique duas vezes em uma conversa da barra lateral ou no título do cabeçalho para abrir a caixa de diálogo de renomeação compartilhada e, em seguida, insira e confirme o nome.",
+          "No celular, apenas o painel ativo é exibido; os demais mantêm seu estado. Recarregar ou sair e voltar restaura painéis, disposição e tamanhos; painéis fechados não são reabertos. Clicar na linha de um projeto na barra lateral apenas expande ou recolhe a árvore; clique em uma conversa específica para alternar. A disposição é isolada por conta e dispositivo e não copia o conteúdo das conversas.",
+          "Excluir ou arquivar uma conversa mantém o painel e seleciona outra autorizada quando possível. Sem alternativa, uma nova só é criada com permissão; falhas deixam o painel vazio para tentar novamente."
+        ],
+        "screenshot": {
+          "id": "chat-workspace",
+          "alt": "Painéis de conversação na área de trabalho em projetos e menu de organização",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Carregue uma função ou equipe de especialistas no chat",
+        "steps": [
+          "Prepare avisos de função ou membros da equipe de especialistas e responsabilidades em Configurações → Centro de funções.",
+          "Abra um bate-papo comum em um projeto local. Use + → Função / equipe de especialistas, pesquise categorias ou palavras-chave, visualize e carregue no chat. Por exemplo, selecione Code Reviewer e envie um escopo de revisão específico.",
+          "Verifique o nome carregado no compositor. Selecionar não envia uma mensagem. A vinculação é salva com a sessão e restaurada após a atualização; novas sessões começam desvinculadas. Clique no nome para inspecioná-lo, substituí-lo ou removê-lo."
+        ],
+        "tips": [
+          "Você não pode alternar durante a execução. Falhas de leitura ou salvamento preservam a seleção atual; tente novamente conforme solicitado. Selecione novamente as funções ausentes. Carregar apenas altera a ligação da sessão; envie uma pergunta concreta para invocar o modelo.",
+          "As equipes de especialistas passam as instruções e responsabilidades dos membros para o modelo atual; eles não dão partida em motores independentes. Tarefas, etapas de fluxo de trabalho, canais, projetos remotos e tickets no escopo do projeto não são integrados. Um espaço de trabalho Gateway de dispositivo completo pode usar isso para um projeto local."
+        ],
+        "screenshot": {
+          "id": "chat-role-binding",
+          "alt": "Pesquisa do Code Reviewer e visualização imediata no chat comum",
+          "caption": "O Code Reviewer é selecionado em uma conversa de demonstração vazia. Seu prompt e botão de carregamento estão visíveis; nenhuma função foi carregada ou mensagem enviada."
+        }
+      },
+      {
+        "title": "Abra a memória do projeto em um telefone",
+        "steps": [
+          "Abra a lista de tarefas do projeto, use Mais no canto superior direito e depois Memória.",
+          "Insira convenções curtas, como Executar testes do projeto antes de confirmar, no editor de memória. Verifique e salve; isso se aplica a todo o projeto."
+        ],
+        "tips": [
+          "Escolher A memória recolhe mais. Na área de trabalho, clique em Memória diretamente na página da tarefa."
+        ],
+        "screenshot": {
+          "id": "mobile-project-memory",
+          "alt": "Entrada de memória no menu Mais de uma página de tarefas de 390px",
+          "caption": "O menu Mais expandido da lista de tarefas móveis inclui Memória. Clicar abre seu editor; nenhuma memória foi alterada aqui."
+        }
+      },
+      {
+        "title": "Crie conversas e altere a configuração",
+        "steps": [
+          "Crie uma sessão normal na seção Conversas do projeto à esquerda. Selecione seu mecanismo, provedor, modelo e modo de permissão. Comece com um SDK verificado.",
+          "Insira uma solicitação concreta. Insira envios; Shift+Enter insere uma nova linha. Anexe ou cole imagens de referência somente após verificar o suporte da imagem do mecanismo.",
+          "Interrompa uma resposta durante a geração, se necessário. Fila de mensagens inseridas adicionais e sua ordem pode ser alterada.",
+          "Ao alterar o mecanismo ou provedor com contexto existente, escolha Transferência inteligente, Histórico completo de bate-papo ou Nenhum na caixa de diálogo. Bifurque uma conversa para exploração independente e confirme seu modo de contexto."
+        ],
+        "tips": [
+          "As conversas do projeto não são gravadas no histórico de tarefas do fluxo. Em conversas Codex, o menu de configuração oferece «Velocidade → Padrão / Normal / Rápida / Ultrarrápida». A escolha é salva por projeto e conversa e redefinida ao trocar o mecanismo ou fornecedor, ou transferir o contexto. A opção padrão mantém a configuração original; a aceleração real depende da conta e do suporte do serviço.",
+          "A bifurcação nativa está disponível apenas quando realmente suportada pelo mecanismo. Caso contrário, continue através da transferência de contexto explícita."
+        ],
+        "screenshot": {
+          "id": "project-chat",
+          "alt": "Mecanismo de bate-papo do projeto, provedor e menu de modelo",
+          "caption": "Configure o mecanismo, o provedor, o modelo de raciocínio e as opções relacionadas somente para esta conversa. As permissões são selecionadas separadamente."
+        }
+      },
+      {
+        "title": "Usar a conversa de mesa redonda",
+        "steps": [
+          "Escolha “Nova conversa → Mesa redonda” e envie seu objetivo. Use @ para chamar diretamente um membro que já entrou.",
+          "A coordenação distribui o trabalho quando necessário. Os membros discutem e entregam resultados em Mensagens, e a coordenação atualiza o progresso no quadro."
+        ],
+        "illustration": {
+          "id": "roundtable-overview",
+          "alt": "A coordenação distribui o trabalho quando necessário. Os membros discutem e entregam resultados em Mensagens, e a coordenação atualiza o progresso no quadro.",
+          "caption": "Ilustração da mesa redonda"
+        },
+        "screenshot": {
+          "id": "roundtable-chat",
+          "alt": "Usar a conversa de mesa redonda",
+          "caption": "Interface real de demonstração em chinês; nenhuma solicitação ao modelo foi enviada."
+        }
+      },
+      {
+        "title": "Habilite habilidades e organize conversas",
+        "steps": [
+          "Abra Configuração → Centro de habilidades do projeto atual, verifique novamente e pesquise por nome, descrição ou caminho de origem.",
+          "Leia os propósitos das habilidades e habilite o que você precisa. Verifique o intervalo selecionado antes de alterações em massa. As habilidades são salvas por projeto e aplicadas na próxima execução ou nova sessão.",
+          "Digite / e pesquise pelo início do nome entre as habilidades oferecidas pelo mecanismo atual. Para passar da discussão à execução, no chat comum de um projeto local clique em «＋ → Modo de fluxo». Discuta primeiro o diagrama; somente após confirmação explícita o fluxo e a tarefa são criados e iniciados. Use o botão de detalhes da tarefa na resposta para abrir o resultado. Projetos remotos e conversas de criação incorporadas não têm essa entrada.",
+          "Use o menu de sessão para renomear ou arquivar. Pesquise a lista de arquivos e restaure as conversas necessárias."
+        ],
+        "tips": [
+          "O centro de habilidades seleciona as habilidades locais existentes. Se nada aparecer, verifique primeiro as fontes locais. Atualmente, os projetos remotos não podem gerenciar as habilidades locais do anfitrião."
+        ],
+        "screenshot": {
+          "id": "project-skills",
+          "alt": "Nenhum resultado após pesquisar demonstração manual no Centro de habilidades",
+          "caption": "O centro de habilidades oferece pesquisa de nomes e filtragem de fontes. Nenhuma habilidade correspondente ou chave de habilitação é exibida."
+        }
+      },
+      {
+        "title": "Configurar e usar conectores",
+        "steps": [
+          "Abra «Configurações → Conectores → Adicionar conector» ou o atalho de plugue no computador. Em MCP local, separe comando e argumentos, editáveis por item ou JSON; em MCP remoto, informe URL; em CLI, o executável. Projetos vazios significam todos os projetos.",
+          "Em Teste → Detectar conexão, descubra ferramentas. A execução faz chamadas reais: confira os argumentos. O teste não chama um LLM; salve depois.",
+          "Na conversa comum do projeto e na entrada de execução de tarefas, selecione por «＋ → Conectores», /连接器 ou /apps. Ativar vale para a próxima mensagem; a coordenação de tarefas não os carrega automaticamente. MCP exige suporte do mecanismo; CLI usa o login oficial. Para 401, configure Bearer Token ou cabeçalhos de autenticação; OAuth pelo navegador não é suportado. A descoberta local não copia credenciais."
+        ],
+        "tips": [
+          "Exemplo: HTTP URL: https://mcp.example.com/mcp; stdio command: python3; args: [\"/path/to/server.py\"]"
+        ],
+        "screenshot": {
+          "id": "connector-settings",
+          "alt": "Configurar e usar conectores",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Grupos de conversas e consulta ao arquivo",
+        "steps": [
+          "Clique com o botão direito no título das conversas, na lista ou em uma conversa da barra lateral para criar um grupo. Arraste conversas para dentro ou de volta às não agrupadas; o menu de grupos comuns cria conversas diretamente. Grupos comuns e de canais são separados.",
+          "Arquive ou exclua pelo menu do grupo. Excluir, por padrão, apenas dissolve o grupo. Só marcar a exclusão conjunta das conversas apaga suas mensagens; confira o alcance. Membros em execução ou cuja operação falhe são ignorados e mantidos.",
+          "No arquivo, clique no título para expandir somente leitura a última rodada de pergunta e respostas. Isso não restaura a conversa nem carrega todos os detalhes de execução. Para continuar conversando, restaure explicitamente."
+        ],
+        "tips": [
+          "Arquivar preserva conteúdo; excluir conversas e mensagens tem maior impacto. Não confunda «Dissolver grupo» com «Excluir também conversas».",
+          "Crie subgrupos pelo menu do grupo na lateral; confira o destino antes de arrastar. Clique na cota junto à entrada para consultar vários mecanismos. Se a coleta falhar, os valores antigos permanecem: confira a atualização, não é uma fatura. O botão de imagem Markdown envia e insere o caminho; confira a prévia antes de salvar."
+        ],
+        "screenshot": {
+          "id": "conversation-groups",
+          "alt": "Menu de grupos na barra lateral e prévia somente leitura de conversas arquivadas",
+          "caption": "Configuração atual do ambiente fixo de demonstração; nenhuma tarefa, modelo ou pareamento foi executado e nenhuma credencial foi publicada."
+        }
+      }
+    ]
+  },
+  {
+    "id": "quick-actions",
+    "title": "Botões rápidos e ações de script",
+    "summary": "Transforme prompts comuns, exiba conteúdo e scripts de projeto em botões reutilizáveis.",
+    "sections": [
+      {
+        "title": "Crie botões de prompt e exibição",
+        "steps": [
+          "Abra os botões rápidos na configuração do projeto, adicione um botão e selecione seu tipo.",
+          "Para Prompt, insira seu rótulo e prompt e escolha se clicar para enviá-lo imediatamente, por exemplo: Inspecione as alterações atuais e liste os critérios de aceitação descobertos.",
+          "Para Display, insira o conteúdo e visualize sua renderização HTML segura. Este tipo não envia mensagem.",
+          "Salve e retorne ao chat ou tarefa para inspecionar o botão. Arraste a lista de configurações para reordená-la. As configurações de fluxo de trabalho controlam botões de projeto herdados; os botões de estágio são configurados separadamente."
+        ],
+        "screenshot": {
+          "id": "quick-buttons",
+          "alt": "Herança de botão de projeto e adição de entrada em botões rápidos de fluxo de trabalho",
+          "caption": "Selecione botões de projeto para herdar e adicione botões de fluxo de trabalho à esquerda. Nenhum conteúdo do botão foi inserido."
+        }
+      },
+      {
+        "title": "Configurar e executar uma ação",
+        "steps": [
+          "Adicione o tipo de ação, insira seu ID de ação e selecione um script em seu diretório de ação correspondente.",
+          "Escolha o diretório de execução: projeto, diretório de tarefas de fluxo de trabalho ou espaço de trabalho Git selecionado pelo script. Visualize e verifique o script.",
+          "Habilite a confirmação antes de ações que modifiquem arquivos ou estado externo. Para entradas como mensagens de commit, configure um prompt de confirmação; o script o recebe por meio de WORKSTEP_ACTION_INPUT.",
+          "Salve e clique no botão, confirme o script e o diretório e inspecione a saída e o código de saída. As ações em execução podem ser interrompidas."
+        ],
+        "tips": [
+          "Ações rápidas executam scripts de projeto diretamente. Entenda o script e escolha primeiro o diretório correto. Arquivos fora do diretório Action atual não podem ser selecionados arbitrariamente como seu script."
+        ],
+        "screenshot": {
+          "id": "quick-action-script",
+          "alt": "Configuração de ação sem script selecionado",
+          "caption": "Os campos incluem Action ID, script, diretório de execução e confirmação. Nenhum script foi executado."
+        }
+      }
+    ]
+  },
+  {
+    "id": "schedules",
+    "title": "Tarefas agendadas",
+    "summary": "Crie novas tarefas de acordo com um cronograma ou envie instruções cronometradas ao coordenador para tarefas existentes e acompanhe a execução e as notificações.",
+    "sections": [
+      {
+        "title": "Agendar mensagens em uma conversa",
+        "steps": [
+          "Abra Agendamentos, escolha o projeto e o destino Conversa. Selecione uma conversa existente, informe título e mensagem, como verificar o progresso, defina horário ou frequência, confira a próxima execução e salve.",
+          "O backend deve estar ativo. Conversas ocupadas aguardam; respostas de canal voltam à origem. Excluir ou arquivar a conversa remove as regras; restaurar não as recupera. Grupos ligados a tarefas usam coordenação de tarefas."
+        ],
+        "screenshot": {
+          "id": "conversation-schedule",
+          "alt": "Agendar mensagens em uma conversa",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração."
+        }
+      },
+      {
+        "title": "Executar agora e conferir resultados",
+        "steps": [
+          "Em um agendamento salvo que cria tarefas de projeto, clique em Executar agora na lista ou editor. Usa apenas configurações salvas; ignora mudanças pendentes e preserva o próximo horário. Aguarde execuções ativas.",
+          "Expanda o JSON das tarefas geradas no histórico e compare rascunhos e tarefas criadas. Registros antigos ou falhas antes da geração podem não ter JSON. Confira tarefas já criadas antes de repetir uma falha parcial."
+        ],
+        "screenshot": {
+          "id": "schedule-run-now",
+          "alt": "Executar agora e conferir resultados",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração."
+        }
+      },
+      {
+        "title": "Gere várias tarefas a partir de um agendamento",
+        "steps": [
+          "Criar um projeto cria cronograma de tarefas, seleciona IA dinâmica e especifica o escopo e os tempos individuais de múltiplas tarefas. Selecione fluxos de trabalho candidatos.",
+          "Primeiro use a geração de teste para verificar cada rascunho e depois salve. As instruções do coordenador de tarefas ainda operam em uma tarefa selecionada e não criam lotes.",
+          "Após o acionamento, abra cada tarefa criada nos registros de execução. Os registros com falha também retêm tarefas já criadas; inspecione o motivo antes de criar substituições."
+        ],
+        "tips": [
+          "A criação de tarefas não significa que todos os fluxos de trabalho foram concluídos. Não execute novamente um lote inteiro após criação parcial ou falha na inicialização."
+        ],
+        "screenshot": {
+          "id": "schedule-batch",
+          "alt": "Pré-visualização programada de geração em lote e registros de execução de múltiplas tarefas",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. A solicitação não foi enviada; nenhum resultado de IA foi gerado."
+        }
+      },
+      {
+        "title": "Gerencie instruções agendadas a partir de detalhes da tarefa",
+        "steps": [
+          "Abra os detalhes da tarefa e clique no relógio ao lado de Bind BOT; nos telefones, fica à direita das guias principais. Sua contagem inclui regras de tarefas, exceto regras únicas concluídas, e não apenas regras habilitadas. Verifique pausado e outros estados na lista.",
+          "Inspecione as regras desta tarefa na janela. Com permissão de edição, adicione, edite, pause, retome ou exclua regras e visualize registros de execução. Novas regras são vinculadas automaticamente à tarefa atual.",
+          "Insira um título, frequência e instrução para o coordenador, por exemplo: Verifique o progresso e faça um resumo a cada dez minutos. Verifique a condição de parada e salve. Ao fechar com edições não salvas, opte por continuar ou descartar.",
+          "Os compartilhamentos somente leitura usam o mesmo relógio para inspecionar as regras desta tarefa. Com direitos de operação, utilize as entradas de gerenciamento efetivamente oferecidas pelo compartilhamento atual."
+        ],
+        "tips": [
+          "A lista única retém os tempos de execução das regras concluídas; o emblema da tarefa os exclui, portanto as contagens podem ser diferentes."
+        ],
+        "screenshot": {
+          "id": "task-schedule-entry",
+          "alt": "Janela de agendamento com escopo de tarefa aberta no relógio detalhado",
+          "caption": "A criação de uma regra a partir do relógio bloqueia o fluxo de trabalho e a tarefa para a tarefa de demonstração. O título e as instruções estão vazios; nada foi salvo ou executado."
+        }
+      },
+      {
+        "title": "Crie um cronograma fixo",
+        "steps": [
+          "Abra Tarefas agendadas na barra de ferramentas da barra lateral, escolha uma guia de projeto e crie um cronograma de projeto e criação de tarefas. Selecione o fluxo de trabalho, etapa inicial, título e conteúdo.",
+          "Escolha uma vez, diariamente, semanalmente, mensalmente, intervalo de hora em hora ou Cron. Verifique o fuso horário, as datas efetivas e a visualização da próxima execução.",
+          "Escolha Seguir fluxo de trabalho, Execução imediata ou manual e defina o tratamento de sobreposição como Ignorar, Paralelo ou Fila.",
+          "Verifique as configurações de revisão e salve. Verifique uma programação única de curto prazo antes de ativar um plano recorrente de longa duração."
+        ],
+        "tips": [
+          "O backend WorkStep deve estar em execução para acionar agendamentos. Não presuma que eles são acionados normalmente enquanto o computador está suspenso ou o back-end está parado."
+        ],
+        "screenshot": {
+          "id": "schedule-fixed",
+          "alt": "Conteúdo de tarefa corrigido, frequência diária e visualização da próxima execução",
+          "caption": "Defina o conteúdo, a frequência, a política de inicialização e sobreposição e, em seguida, inspecione os próximos tempos de execução."
+        }
+      },
+      {
+        "title": "Envie instruções agendadas para uma tarefa existente",
+        "steps": [
+          "Abra Tarefas agendadas na barra lateral, selecione um projeto e mude o tipo de nova regra para Instruções do coordenador de tarefas. Ele opera em uma tarefa existente em vez de criar uma de cada vez.",
+          "Insira o título, filtre por fluxo de trabalho e pesquise a tarefa de destino. Escreva uma instrução concreta, tal como: Verifique o progresso e relate se a ação humana é necessária; não confirmam automaticamente ações perigosas. As regras salvas não podem ser vinculadas a outra tarefa.",
+          "Defina uma execução única ou recorrente, incluindo a cada poucos minutos. Verifique os horários da próxima execução e escolha Continuar até ser desabilitado manualmente ou Parar quando a tarefa terminar.",
+          "Encontre a regra salva em listas únicas ou recorrentes. Filtre por tipo de destino e ID de tarefa. Abra uma tarefa a partir de um registro de execução para localizar a resposta do coordenador e inspecionar o status da mensagem agendada em seu histórico."
+        ],
+        "tips": [
+          "Cada gatilho usa uma sessão de coordenador separada e pode ficar na fila enquanto a tarefa estiver ocupada. As propostas que precisam de confirmação ainda exigem você. Interromper uma resposta agendada interrompe apenas essa mensagem; pause ou desative a regra para evitar acionamentos posteriores.",
+          "Arquivar ou excluir um destino invalida a regra. Com Parar quando a tarefa termina, os estados de terminal concluído, com falha ou interrompido a encerram. Não é garantido que as execuções interrompidas pela reinicialização do back-end sejam reproduzidas; inspecionar os registros antes de reenviar."
+        ],
+        "screenshot": {
+          "id": "task-schedule",
+          "alt": "Formulário de agendamento do coordenador de tarefas não salvo",
+          "caption": "A demonstração se repete a cada dez minutos até ser desativada manualmente. Ele não foi salvo, sem resultados de execução."
+        }
+      },
+      {
+        "title": "Configurar notificações de canal para execuções agendadas",
+        "steps": [
+          "Em um cronograma de projeto ou regra de coordenador de tarefas, inspecione o bot do canal Notify após a execução.",
+          "Escolha um bot e uma conversa com capacidade de envio. O grupo vinculado de uma tarefa pode ser selecionado por padrão, mas verifique-o antes de salvar. Sem um destino, configure primeiro a ligação do bot e da tarefa ou desative a notificação.",
+          "Inspecione o status da notificação e os motivos da falha nos registros de execução. Tente novamente as falhas de notificação sem executar novamente a tarefa. Para resultados de entrega desconhecidos, verifique primeiro o canal para evitar duplicatas."
+        ],
+        "tips": [
+          "Notificações agendadas e Webhooks de fluxo de trabalho são configurados separadamente. Uma execução bem-sucedida não prova a entrega e uma notificação com falha não significa falha na tarefa.",
+          "As notificações do coordenador de tarefas seguem a conclusão dessa resposta. A notificação após um cronograma de projeto criar uma tarefa não significa que todo o fluxo de trabalho foi concluído."
+        ],
+        "screenshot": {
+          "id": "schedule-notifications",
+          "alt": "Notificação de canal sem alvo selecionado em formulário de tarefa de projeto",
+          "caption": "A notificação está marcada, mas nenhum bot ou conversa está selecionado, então o salvamento está desabilitado. Nada foi executado ou enviado."
+        }
+      },
+      {
+        "title": "Geração dinâmica de IA e registros de execução",
+        "steps": [
+          "Mude a geração para IA dinâmica, descreva o que gerar a cada vez, opcionalmente, fixe um título de referência e escolha fluxos de trabalho candidatos.",
+          "Configure novas tentativas de geração e use a geração de teste para inspecionar se a saída atende às expectativas.",
+          "Salve e filtre os registros de execução à direita por status. Inspecione o tempo de disparo, os motivos da falha ou do salto e abra a tarefa correspondente.",
+          "Pausar programações não é mais necessário e exclua após verificar."
+        ],
+        "tips": [
+          "Novas tentativas de geração de IA, novas tentativas de revisão passo a passo e limites de conexão de retorno são configurações separadas."
+        ],
+        "screenshot": {
+          "id": "schedule-ai",
+          "alt": "Formulário de criação de tarefa agendada dinâmica de IA",
+          "caption": "Insira instruções, fluxos de trabalho de candidatos e contagem de novas tentativas. Nenhuma tarefa foi gerada ou registros de execução mostrados."
+        }
+      }
+    ]
+  },
+  {
+    "id": "git",
+    "title": "Espaços de trabalho Git e tarefas",
+    "summary": "Inspecione as alterações de código, isole tarefas paralelas em diretórios de trabalho separados e, em seguida, mescle e envie seu trabalho.",
+    "sections": [
+      {
+        "title": "Inspecione arquivos, diferenças e histórico",
+        "steps": [
+          "Clique em Git na página de tarefas de um projeto local ou remoto conectado e selecione a raiz ou um repositório filho descoberto. As operações remotas do Git são executadas no dispositivo host.",
+          "Inspecione arquivos e diferenças alterados para verificar as alterações de IA em relação aos requisitos; use o histórico de commits para verificar o trabalho confirmado.",
+          "Lide com alterações não confirmadas antes de mudar de ramificação. Atualize o estado remoto para verificar o status adiantado, atrasado ou divergido.",
+          "Avançar rapidamente; Push envia apenas conteúdo confirmado. Escolha um remoto e uma filial, confirme e execute."
+        ],
+        "tips": [
+          "Os registros remotos armazenados em cache não têm status ativo. A sincronização pode ser bloqueada enquanto as tarefas do projeto ou os chats estiverem ativos.",
+          "Reconecte primeiro projetos off-line ou remotos não autorizados. O navegador não copia repositórios host para o seu computador. A leitura requer permissão de visualização do Git; As ações de commit, branch, merge e synchronization possuem concessões separadas. Verifique as permissões se os botões estiverem faltando.",
+          "Selecione arquivos na lista de alterações Git para descartá-los juntos. Revise as diferenças antes de confirmar: conteúdo sem commit pode ser irrecuperável. Descartar não faz backup."
+        ],
+        "screenshot": {
+          "id": "git-changes",
+          "alt": "Alterações não confirmadas em um repositório Git",
+          "caption": "Os arquivos pendentes de um repositório local. O histórico de commits está em outra aba; permissões remotas e diferenças de arquivos expandidos não são mostradas."
+        }
+      },
+      {
+        "title": "Crie um Worktree para uma tarefa",
+        "steps": [
+          "Abra o espaço de trabalho Git nos detalhes da tarefa e selecione os repositórios que a tarefa realmente precisa.",
+          "Insira um nome de diretório de tarefas, ramificação de origem e nova ramificação e, em seguida, crie Worktree. Se a raiz ainda não for um repositório Git, inicialize-o e faça o primeiro commit.",
+          "Após a execução, inspecione e confirme as alterações no espaço de trabalho. No Git, faça merge no branch atual ou mescle o branch atual em um destino.",
+          "Verifique o resultado mesclado e pressione manualmente conforme necessário. Leia os efeitos exatos e os avisos de alterações não confirmadas antes da limpeza ou recuperação do histórico."
+        ],
+        "tips": [
+          "A criação de um espaço de trabalho não é mesclada nem enviada automaticamente. Somente alterações confirmadas participam de fusões de ramificações.",
+          "A exclusão de um espaço de trabalho de tarefa remove o diretório e sua ramificação de recursos; commits não mesclados bloqueiam a exclusão e devem ser mesclados primeiro. Com alterações não salvas ou uma operação do Git inacabada, a primeira tentativa de exclusão é rejeitada e depois você pode confirmar a exclusão forçada: o diretório e o conteúdo não salvo são descartados, mas a ramificação de recursos e o conteúdo já commitado são mantidos. Tarefas ou conversas em execução sempre bloqueiam a exclusão. A limpeza não é uma forma de salvar resultados."
+        ],
+        "screenshot": {
+          "id": "git-task-worktree",
+          "alt": "Tarefa espaço de trabalho Git com um Worktree existente",
+          "caption": "A área de trabalho de demonstração existe sem diferenças de arquivo. Abra-o, adicione repositórios ou gerencie filiais; esta não é a sua forma de criação."
+        }
+      }
+    ]
+  },
+  {
+    "id": "sharing-remote",
+    "title": "Compartilhamento de tarefas e projetos remotos",
+    "summary": "Distinguir um link para uma tarefa de acesso remoto a um dispositivo inteiro.",
+    "sections": [
+      {
+        "title": "Compartilhe uma tarefa",
+        "steps": [
+          "Clique em Compartilhar nos detalhes da tarefa e escolha Somente leitura ou Interativo.",
+          "O formulário gera uma senha aleatória e tem validade padrão de sete dias. Altere ou limpe a senha conforme necessário; quando definido, deve ter pelo menos quatro caracteres. Adicione um título opcional, certifique-se de que a expiração ocorra nos próximos 90 dias e, em seguida, gere e copie o link.",
+          "Abra-o em uma janela separada do navegador, digite uma senha, se definida, e verifique o progresso, as mensagens, os artefatos e as permissões selecionadas.",
+          "Para interromper o compartilhamento, abra o compartilhamento atual e revogue-o. Os visualizadores já abertos também perdem o acesso contínuo."
+        ],
+        "tips": [
+          "Somente leitura é para visualização. Visitantes interativos usam o controlador de tarefas original: eles podem enviar mensagens de coordenador ou de etapa, interromper a execução, lidar com aprovações e perguntas e usar a configuração de tarefas disponível e as ações do espaço de trabalho Git. Estes afetam a tarefa original, dentro do escopo da tarefa desse compartilhamento. Para somente visualização, escolha Somente leitura e verifique o modo em um navegador separado.",
+          "Os destinatários devem acessar o endereço de back-end no link. A geração de um link não cria um túnel de rede pública."
+        ],
+        "screenshot": {
+          "id": "task-share",
+          "alt": "Formulário interativo de compartilhamento de tarefas antes da geração do link",
+          "caption": "O modo interativo está selecionado e a senha está vazia. Nenhum link de compartilhamento foi criado."
+        }
+      },
+      {
+        "title": "Conexão e pareamento WebRTC",
+        "steps": [
+          "Em Configurações → Acesso remoto → WebRTC, salve o endereço de sinalização. O QR de pareamento aparece apenas após os testes de sinalização e UDP. O host precisa continuar online e as permissões normais se aplicam. O código contém um segredo: não o publique. Em caso de falha, verifique a rede; passar nos testes não garante conexão entre redes."
+        ],
+        "screenshot": {
+          "id": "webrtc-pairing",
+          "alt": "Conexão e pareamento WebRTC",
+          "caption": "Configuração atual do ambiente fixo de demonstração; nenhuma tarefa, modelo ou pareamento foi executado e nenhuma credencial foi publicada."
+        }
+      },
+      {
+        "title": "Configurar o acesso ao host e convidar dispositivos",
+        "steps": [
+          "No host, abra Configurações → Acesso remoto, habilite as conexões e verifique o endereço interno. O acesso público requer um endereço externo HTTPS/WSS acessível.",
+          "Defina e salve uma chave de acesso e teste a acessibilidade de outro dispositivo.",
+          "Gere um convite de projeto em Configuração do projeto → Compartilhamento. Importe-o em outra entrada de acesso remoto do WorkStep e siga as instruções de conexão.",
+          "Inspecione dispositivos autorizados e convites ativos. Altere os períodos de autorização ou revogue conforme necessário. Se desconectado, verifique a disponibilidade do host, endereço, chave e validade."
+        ],
+        "tips": [
+          "WorkStep não possui retransmissão pública integrada. Forneça você mesmo uma entrada de rede acessível. Senhas de tarefas, chaves de acesso de host e convites de dispositivos são separados.",
+          "Diretórios e mecanismos remotos permanecem no host. Seu gerenciador de arquivos local não pode abrir diretamente seus diretórios."
+        ],
+        "screenshot": {
+          "id": "remote-access",
+          "alt": "Chave de acesso remoto e formulário de endereço antes da inserção dos valores",
+          "caption": "Os campos internos e externos mostram exemplos de espaços reservados e a chave está vazia. Nenhuma lista de autorização de dispositivos é mostrada."
+        }
+      },
+      {
+        "title": "Conecte um gateway corporativo quando necessário",
+        "steps": [
+          "Se sua organização fornece Gateway, insira seu endereço em Acesso remoto → Plataforma Gateway.",
+          "Ative explicitamente o modo Gateway, salve e faça login para autorizar este computador. Salvar um endereço por si só não o habilita.",
+          "Se a aprovação do administrador estiver pendente, conclua a aprovação e autentique novamente. Uma vez conectado, use a publicação do projeto e concessões de acesso dentro de suas permissões.",
+          "Desative o modo Gateway e salve para retornar ao uso local."
+        ],
+        "tips": [
+          "O uso local independente não precisa de gateway. As permissões e aprovações organizacionais dependem da plataforma real."
+        ],
+        "screenshot": {
+          "id": "gateway-settings",
+          "alt": "Endereço da plataforma antes do modo Gateway ser ativado",
+          "caption": "O gateway está desativado e o endereço é um espaço reservado. Salvar um endereço e habilitar o Gateway são ações distintas."
+        }
+      }
+    ]
+  },
+  {
+    "id": "gateway-workspace",
+    "title": "Espaço de trabalho gateway e compartilhamento local",
+    "summary": "Distinga convites locais, concessões de plataforma e compartilhamentos de tarefas e continue o trabalho em vários dispositivos.",
+    "sections": [
+      {
+        "title": "Configurar a identidade corporativa Feishu ou Lark",
+        "steps": [
+          "Um administrador abre Configurações da plataforma → Sincronização da organização e login QR, adiciona um aplicativo corporativo personalizado Feishu ou Lark e insere Tenant Key, App ID e App Secret.",
+          "Copie o retorno de chamada de login completo exibido na plataforma do desenvolvedor correspondente. Defina os interruptores de aplicativo, login QR e sincronização da organização separadamente. Os App IDs existentes não podem ser alterados; use uma nova fonte de identidade para outro aplicativo.",
+          "Autorize leituras de diretório, limite a visibilidade do aplicativo e siga Visualização de leitura → Selecionar organizações ou usuários → Inspecionar alterações → Confirmar sincronização. Verifique resultados e registros de falhas."
+        ],
+        "tips": [
+          "A identidade corporativa do gateway e os bots de canal local são separados e não compartilham credenciais automaticamente. O login QR do locatário real e as permissões de diretório ainda exigem testes de integração; O sucesso simulado do API não prova conectividade real."
+        ],
+        "screenshot": {
+          "id": "gateway-enterprise-feishu",
+          "alt": "Fonte de identidade Feishu ou Lark e configurações de sincronização de diretório",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração."
+        }
+      },
+      {
+        "title": "Permitir que outros sites façam login através do Gateway",
+        "steps": [
+          "Um superadministrador abre Configurações da plataforma Gateway → Autorização de login de terceiros e clica em Editar lista de permissões de retorno de chamada.",
+          "Insira um retorno de chamada completo URL por linha, como https://business.example.com/login/callback, até 100 entradas. Esquema, porta, caminho e parâmetros de consulta fixos devem corresponder exatamente. Conclua a verificação do administrador e salve.",
+          "Inicie o login no site de integração. Se não estiver conectado ao Gateway, primeiro use a senha existente ou o login QR corporativo e depois retorne. O back-end do site troca um código de autorização único para ID de usuário, conta e nome de exibição.",
+          "Para descontinuar uma integração, remova seu URL e salve. Uma lista de permissões vazia desativa a autorização de login de terceiros; códigos pendentes para endereços removidos tornam-se inválidos imediatamente."
+        ],
+        "tips": [
+          "Os retornos de chamada suportam HTTP/HTTPS, não curingas, fragmentos, credenciais incorporadas ou código predefinido, estado ou parâmetros request_id. Use HTTPS na produção.",
+          "Se um retorno de chamada não for autorizado, verifique seu URL completo. Se um código expirou ou foi usado, reinicie o login no site integrador. Exemplos de protocolo e executáveis ​​estão em docs/gateway-third-party-login-integration.md."
+        ],
+        "screenshot": {
+          "id": "gateway-third-party-auth",
+          "alt": "Lista de permissões de retorno de chamada de terceiros nas configurações do gateway",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração."
+        }
+      },
+      {
+        "title": "Gerencie dois tipos de compartilhamento de projetos",
+        "steps": [
+          "Abra Compartilhamento nas configurações do projeto. Configurar um endereço de gateway permite o acesso à plataforma. A interface local também oferece convites para projetos remotos; Os navegadores remotos do gateway não podem configurar convites locais.",
+          "Para convites locais, escolha LAN ou endereço externo e período de acesso ao dispositivo, depois gere e copie. A expiração personalizada deve ocorrer no futuro; o resgate de convites e as expirações de autorização do dispositivo são mostrados separadamente.",
+          "Após importar no dispositivo receptor, inspecione seu nome, IP, conexão e validade em Dispositivos autorizados. Altere os períodos ou revogue conforme necessário. O acesso à plataforma utiliza contas, publicação de projetos e subsídios.",
+          "Para uma tarefa, escolha modo, senha e título na janela Compartilhar. Os compartilhamentos locais e de gateway são padronizados para sete dias e permitem no máximo 90. Teste em um navegador separado e gerencie ou revogue na janela original."
+        ],
+        "tips": [
+          "Compartilhar uma tarefa local por meio de um Gateway conectado requer uma identidade de plataforma válida. Um endereço ou credencial de desktop por si só não confere permissão de plataforma.",
+          "Os links de tarefas locais usam o endereço do host; Os compartilhamentos de gateway usam o endereço retornado pela plataforma. Nunca publique credenciais de convite, compartilhe links ou senhas em capturas de tela.",
+          "Ambos os tipos suportam expiração. O gateway pode exigir login; Os compartilhamentos de gateway interativos devem exigir isso e usar login em vez de uma chave de acesso. Verifique os campos na janela de compartilhamento atual."
+        ],
+        "screenshot": {
+          "id": "project-sharing-tabs",
+          "alt": "Guia de compartilhamento de acesso remoto e período de autorização do dispositivo",
+          "caption": "Sem nenhum Gateway configurado, o acesso remoto é mostrado. Nenhum dispositivo é autorizado e nenhum convite é gerado."
+        }
+      },
+      {
+        "title": "Alternar dispositivos e restaurar a página",
+        "steps": [
+          "Entre em um espaço de trabalho de dispositivo autorizado na plataforma e use as guias superiores do dispositivo para mudar para outro dispositivo online.",
+          "Cada conta e dispositivo lembra a última página de projeto, tarefa ou sessão neste navegador. O retorno ainda verifica a autorização e não ignora alvos inacessíveis.",
+          "Projetos remotos são carregados somente quando selecionados. Após falha no carregamento ou desconexão, clique novamente no projeto atual para atualizar manualmente; os dispositivos não são monitorados continuamente em segundo plano.",
+          "Após alternar, confira o nome do dispositivo e a página do projeto, tarefa ou conversa. As mensagens pertencem apenas ao dispositivo atual; confirme o destino antes de enviar.",
+          "Use a plataforma Return to Gateway para escolher outro dispositivo. Um retorno de chamada de autorização do navegador expirado reinicia o login; após cancelar a autorização da área de trabalho, tente novamente manualmente ou retorne ao espaço de trabalho local."
+        ],
+        "tips": [
+          "O espaço de trabalho do gateway tenta reconectar automaticamente até 3 vezes após uma queda. Se continuar falhando, exibe um diálogo e pausa a conexão em tempo real, as verificações de sessão e a atualização dos dispositivos. Verifique a rede, o gateway e o dispositivo e escolha reconectar. Fechar ou adiar o diálogo, voltar à janela ou recuperar a rede não retoma as tentativas; o botão permanece na página. O contador é reiniciado após 30 segundos de conexão estável. Uma autorização expirada exige entrar novamente pelo gateway. Conexões locais sem gateway não são afetadas.",
+          "A memória da página é local do navegador e não é sincronizada entre navegadores. O acesso funciona sem armazenamento no navegador, mas os locais não são retidos.",
+          "Reconecte conforme solicitado em caso de dispositivos off-line, autorização revogada ou falhas de rede. Os locais salvos não substituem as permissões.",
+          "As abas só alteram o dispositivo acessado; não copiam mensagens de conversas ou tarefas para outros dispositivos."
+        ],
+        "screenshot": {
+          "id": "gateway-workspace-notifications",
+          "alt": "Abas de dispositivos do gateway e restauração da página de trabalho",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. Dois dispositivos simulados pelo protocolo real compartilham o backend demonstrativo; não são dois computadores físicos. Mostra alternância e restauração de página."
+        }
+      }
+    ]
+  },
+  {
+    "id": "bots",
+    "title": "Bots de canal e notificações de grupo",
+    "summary": "Configure WeCom, DingTalk, Feishu, Lark, Telegram, Discord, Slack ou QQ, distinguindo chat de notificações de Webhook.",
+    "sections": [
+      {
+        "title": "Usar o diretório do bot",
+        "steps": [
+          "Salve um bot DingTalk, WeCom ou Feishu e habilite a leitura em Editar → Diretório. Conceda acesso aos membros; WeCom também exige ID da empresa, Agent ID e Secret. Salve, pesquise o cache e atualize após mudanças de pessoal.",
+          "O diretório fica em cache no host atual do WorkStep e pode ser usado após reiniciar; atualize-o manualmente quando houver mudanças de pessoal. Envie pela CLI ou pelo assistente usando um nome exato e único ou um ID de contato; selecione explicitamente a pessoa em caso de nomes iguais. Os membros do WeCom precisam primeiro interagir com o mesmo bot e ter um ID de usuário correspondente; caso contrário, use uma conversa de canal existente."
+        ],
+        "screenshot": {
+          "id": "bot-directory",
+          "alt": "Configurações do diretório do robô e informações do cache local",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração."
+        }
+      },
+      {
+        "title": "Escolha um canal e conecte uma nova plataforma",
+        "steps": [
+          "Abra Configurações → Bots de canal, selecione uma plataforma à esquerda e insira um nome, credenciais e projeto local padrão à direita. Habilite e salve. Os segredos vazios retêm os valores existentes durante a edição; verifique as alterações não salvas antes de mudar. Fechar as configurações, pressionar Escape ou alternar as seções de configurações solicita confirmação quando as alterações não são salvas; o cancelamento preserva o rascunho.",
+          "Para Feishu ou Lark, crie um aplicativo empresarial personalizado com suporte para bot e insira App ID e App Secret. Após a conexão, habilite eventos de conexão longa, assine im.message.receive_v1 e card.action.trigger, configure permissões de mensagem/cartão e publique. Envie uma mensagem privada ou mencione o bot em um grupo.",
+          "Para Telegram, crie um bot com BotFather e insira seu Bot Token. A votação longa é usada; nenhum outro programa pode pesquisar esse bot simultaneamente. Os administradores devem primeiro remover qualquer Webhook existente. Envie texto privado ou mencione/responda em grupos.",
+          "Para Discord, insira Application ID e Bot Token, habilite Message Content Intent e conceda permissões de leitura/envio ao canal. Mencione o bot nos canais do servidor; vincular tarefas usando IDs de canal ou thread.",
+          "Para Slack, ative Socket Mode e insira App ID, um App-Level Token com connections:write e Bot Token. Configure chat:write, app_mentions:read e im:history, assine app_mention e message.im e instale. Convide o bot antes de mencioná-lo nos canais.",
+          "Para QQ, crie um bot oficial na QQ Open Platform, selecione o acesso WebSocket e habilite eventos de mensagens privadas/de grupo. Insira App ID, App Secret e um projeto local padrão, habilite e salve. Send private text or mention the bot in a group. Depois de receber uma mensagem, vincule tarefas usando group_openid e configure listas de permissões com OpenIDs de membros, não com contas QQ ou números de grupo. Somente texto; respostas passivas têm limites de tempo e contagem. Leia resultados longos em WorkStep.",
+          "Return to WorkStep to inspect connections and channel sessions, then bind tasks as needed. Para falhas, verifique região, credenciais, permissões de plataforma e rede de back-end."
+        ],
+        "tips": [
+          "Telegram, Discord, Slack e QQ atualmente suportam apenas texto. Retorne ao WorkStep para parada, respostas de permissão, confirmação e revisão da proposta; imagens, arquivos e cartões interativos não são prometidos.",
+          "Os testes da nova plataforma usam frames simulados. A instalação, as permissões e as mensagens do locatário real ainda exigem testes de integração. Mantenha segredos, tokens completos e IDs de grupos privados fora das capturas de tela."
+        ],
+        "screenshot": {
+          "id": "bot-channels",
+          "alt": "Seletor de canais e editor de bot separado",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração."
+        }
+      },
+      {
+        "title": "Envie notificações apenas para grupos Feishu ou Lark",
+        "steps": [
+          "Nos ganchos de fluxo de trabalho da página de tarefas → Ganchos de notificação, adicione um destino de bot de grupo Feishu ou Lark e cole o Webhook de bot personalizado completo URL para essa região.",
+          "Se a assinatura estiver habilitada, insira o segredo de assinatura do bot, não App ID ou App Secret. Configure palavras-chave, eventos e modelo Markdown necessários, salve e inspecione a simulação.",
+          "Confirme o grupo de destinatários antes de enviar um teste e inspecionar os registros de entrega. A visualização não envia nada; após um tempo limite, verifique o grupo antes de tentar novamente."
+        ],
+        "tips": [
+          "Webhooks enviam apenas eventos de fluxo de trabalho e não recebem bate-papo em grupo. Use um bot de aplicativo para conversas bidirecionais."
+        ],
+        "screenshot": {
+          "id": "notification-feishu-lark",
+          "alt": "Notificação Feishu ou Lark URL, assinatura e modelo",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração."
+        }
+      },
+      {
+        "title": "Adicionar um bot",
+        "steps": [
+          "Abra Configurações → Bots de canal, selecione WeCom ou DingTalk à esquerda, adicione um bot e nomeie-o.",
+          "Para WeCom, selecione conexão longa nas configurações do bot inteligente e copie Bot ID e Secret. Para DingTalk, crie um aplicativo, habilite seu bot Stream e copie Client ID e Client Secret.",
+          "Escolha um projeto padrão, habilite a conexão longa, salve e aguarde Conectado.",
+          "Adicione o bot a um grupo, mencione-o com uma mensagem de teste, inspecione a conversa e responda nos bate-papos do canal do projeto."
+        ],
+        "tips": [
+          "Insira segredos apenas nas configurações, não em capturas de tela ou mensagens. Para falhas de conexão, verifique o modo da plataforma, as credenciais e a rede de back-end.",
+          "Os cartões de botão DingTalk exigem permissões de criação, entrega e atualização. Os modelos personalizados devem corresponder aos campos descritos na interface."
+        ],
+        "screenshot": {
+          "id": "bot-settings",
+          "alt": "Antigo formulário Adicionar bot antes de as credenciais serem inseridas",
+          "caption": "O formulário antigo ilustra apenas o nome, as credenciais e os campos padrão do projeto. Não foi salvo ou conectado; a nova lista de plataformas do lado esquerdo ainda precisa de uma captura de tela."
+        }
+      },
+      {
+        "title": "Vincule um grupo de tarefas e lide com revisões",
+        "steps": [
+          "Abra Bind BOT nos detalhes da tarefa e selecione um bot habilitado.",
+          "Mencione-o uma vez no grupo e escolha o grupo em Grupos recebidos recentemente. Como alternativa, cole um ID de grupo conhecido, verifique a tarefa atual e vincule.",
+          "As perguntas do grupo entram no coordenador dessa tarefa. Inspecione os resultados do estágio e os anexos encaminhados.",
+          "Quando aparecerem cartões de revisão ou pergunta, leia antes de agir e retorne ao WorkStep para verificar se necessário. Desvincule quando não for mais necessário."
+        ],
+        "tips": [
+          "O projeto padrão lida com o chat do canal não vinculado a uma tarefa. As ligações de grupo determinam qual tarefa recebe as mensagens desse grupo.",
+          "Arquivar ou excluir uma tarefa remove ligações; restaurar requer religação. A renderização do botão depende dos clientes do canal. Se não estiver disponível, atue nos detalhes da tarefa."
+        ],
+        "screenshot": {
+          "id": "bot-task-binding",
+          "alt": "Caixa de diálogo Tarefa BOT sem grupo vinculado",
+          "caption": "Escolha um bot e um grupo recente e insira e vincule seu identificador. Nenhum grupo de tarefas está vinculado ainda."
+        }
+      }
+    ]
+  },
+  {
+    "id": "sandbox",
+    "title": "Caixa de areia da área de trabalho",
+    "summary": "Execute o back-end e os mecanismos em um contêiner separado, com diretórios de projeto explicitamente associados.",
+    "sections": [
+      {
+        "title": "Conclua o guia sandbox de cinco etapas",
+        "steps": [
+          "Na área de trabalho, abra Sandbox, o último item de Configurações. Conclua tarefas e conversas ativas e verifique o suporte à virtualização; Windows precisa de WSL2.",
+          "Primeiro, escolha um armazenamento sandbox separado e baixe/prepare o software auxiliar.",
+          "Em segundo lugar, verifique a imagem e baixe a imagem de lançamento recomendada ou verifique executando o Docker local em busca de uma imagem WorkStep compatível.",
+          "Terceiro, selecione diretórios de projetos novos ou existentes; quarto, escolha a migração de provedor, mecanismo e preferência; quinto, inspecione o resumo e salve ou confirme e reinicie."
+        ],
+        "tips": [
+          "Associar um projeto não copia seus arquivos. As edições do sandbox ainda afetam o diretório original. Não execute o mesmo projeto em ambos os ambientes simultaneamente.",
+          "Os projetos não associados ficam temporariamente ocultos e não apagados. Os diretórios sandbox e de projeto não podem conter um ao outro."
+        ],
+        "screenshot": {
+          "id": "sandbox-wizard",
+          "alt": "Seleção e confirmação de projetos no guia sandbox de cinco etapas",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. Apenas o primeiro passo da sandbox é mostrado; a configuração em cinco etapas não foi concluída."
+        }
+      },
+      {
+        "title": "Alternar modos e manter a configuração",
+        "steps": [
+          "Após reiniciar, verifique o emblema da barra lateral do modo Sandbox para verificar o ambiente real.",
+          "Verifique novamente os endereços dos provedores, a instalação do mecanismo e o login. Host localhost significa algo diferente no contêiner e os caminhos podem precisar de ajustes.",
+          "Antes de importar ou alterar diretórios, desative o sandbox e reinicie, depois use o gerenciamento do sandbox. Leia os detalhes de backup e substituição antes de importar.",
+          "Desative o sandbox e reinicie para retornar ao modo normal. Para erros, abra o diretório de log e inspecione o progresso e as falhas."
+        ],
+        "tips": [
+          "Os modos comum e sandbox mantêm configurações separadas. A troca não sincroniza as alterações automaticamente.",
+          "Considere as permissões de compatibilidade somente se a sandbox interna de um mecanismo não puder ser executada; a interface explica o isolamento reduzido. A exclusão de dados do sandbox é irreversível: inspecione primeiro o que será retido."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "settings-troubleshooting",
+    "title": "Configurações comuns e solução de problemas",
+    "summary": "Entenda o escopo da configuração, leia primeiro o status e os erros e, em seguida, faça reparos direcionados.",
+    "sections": [
+      {
+        "title": "Diagnóstico e desempenho",
+        "steps": [
+          "Abra Configurações → Relatar problema → Diagnóstico; também pelo menu Ajuda do desktop ou toque longo no botão flutuante Android. Filtre registros por origem, nível e horário. Grave 15 segundos em Desempenho, reproduza na página afetada e volte para examinar quadros lentos e eventos. Copie ou exporte o relatório por ação explícita e revise dados sensíveis antes de compartilhar. Não há envio automático; o navegador não reúne todos os logs do backend."
+        ],
+        "screenshot": {
+          "id": "runtime-diagnostics",
+          "alt": "Diagnóstico e desempenho",
+          "caption": "Diagnóstico e desempenho"
+        }
+      },
+      {
+        "title": "Verifique a versão desktop e baixe atualizações",
+        "steps": [
+          "Na área de trabalho, abra Configurações → Configurações do sistema → Atualizações da área de trabalho para inspecionar a versão atual.",
+          "Após verificar, salve as alterações e conclua os trabalhos ativos. Clique na atualização automática ou no botão da barra à esquerda; acompanhe o download e, após a verificação, a instalação e a reinicialização.",
+          "Se falhar, consulte o motivo nas configurações do sistema e tente novamente, ou baixe no GitHub o instalador adequado para instalar manualmente."
+        ],
+        "tips": [
+          "A verificação é diária. Apenas uma Release publicada mais recente é oferecida, não envios de código ou rascunhos. O download só começa ao clicar no botão de atualização.",
+          "Compatível com Windows NSIS, Linux AppImage e macOS. macOS exige uma pasta de instalação gravável, fora de DMG e App Translocation. Avisos de segurança ainda podem aparecer. Outros formatos Linux usam download manual; a versão web não tem atualização de desktop."
+        ],
+        "screenshot": {
+          "id": "desktop-update",
+          "alt": "Versão atual do desktop e entrada de verificação de atualização nas configurações do sistema",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. Interface real do shell de desenvolvimento, sem validar a atualização de um pacote oficial instalado."
+        }
+      },
+      {
+        "title": "Simultaneidade, assistentes e exibição",
+        "steps": [
+          "Ao executar muitas tarefas, defina a capacidade de tarefas e conversas nos limites globais de simultaneidade ou na configuração do projeto e inspecione os valores efetivos.",
+          "Se as tarefas agendadas não consumirem capacidade, verifique os recursos adequados antes de ativar essa opção. Excesso de tarefas e fila de chats.",
+          "Configure o mecanismo e o modelo de cada assistente em Assistentes. Verifique as configurações de execução de etapas e do coordenador de tarefas separadamente.",
+          "Altere o nome de usuário nas configurações do sistema. Idioma, fontes, tamanho e skins estão em Configurações → Aparência; o escopo de verificação do repositório está nas configurações do Git."
+        ],
+        "tips": [
+          "Alterar o mecanismo de execução padrão afeta novas tarefas e etapas, sem substituir configurações existentes. «Configurações do sistema → Mensagens por carregamento» tem padrão 20 e aceita inteiros de 1 a 300. A mudança afeta os próximos carregamentos do histórico, sem recarregar imediatamente conversas abertas."
+        ],
+        "screenshot": {
+          "id": "concurrency-settings",
+          "alt": "Limites globais de simultaneidade de tarefas e conversas",
+          "caption": "Defina capacidades globais e a exceção de tarefa agendada."
+        }
+      },
+      {
+        "title": "Solucionar problemas em ordem",
+        "steps": [
+          "Se uma tarefa não for iniciada, diferencie os estados pronto, em fila e aguardando revisão. Verifique o passo de partida, partida automática e disponibilidade do motor.",
+          "Em caso de falha na execução, leia o erro mais recente. Verifique a instalação do SDK, autenticação do provedor, nome do modelo, permissões de rede e arquivo e execute novamente.",
+          "Para erros de histórico ou de carregamento do API, use Tentar novamente. Se o API retornou uma página da web, confirme a versão do back-end e reinicie usando o método usual.",
+          "Se o histórico da sessão nativa foi perdido, leia Executar novamente com uma nova sessão, forneça as metas atuais e as referências de artefato necessárias e não trate isso como uma recuperação completa do contexto nativo.",
+          "Para artefatos ausentes ou falha de acesso remoto, verifique a geração real do arquivo ou a disponibilidade do host, endereço, chave e expiração da autorização, respectivamente."
+        ],
+        "tips": [
+          "Ao relatar problemas, inclua versão, sistema operacional, mecanismo, etapas de reprodução e capturas de tela de erros editadas, nunca credenciais. Sem uma configuração explícita, 20 minutos contínuos sem eventos de mecanismo acionam o tempo limite de inatividade enquanto mantêm a sessão. Os tempos limite personalizados existentes permanecem; 0 o desativa. O pensamento silencioso ou as ferramentas não estão necessariamente paralisadas: inspecione os logs antes de executar novamente."
+        ],
+        "screenshot": {
+          "id": "task-error",
+          "alt": "Falha na demonstração causada por um modelo inexistente",
+          "caption": "O erro diz que o modelo escolhido não é compatível. Repare a configuração do modelo da etapa antes de executar novamente; não é reparado nesta imagem."
+        }
+      },
+      {
+        "title": "Configurar modelos de decisão opcionais",
+        "steps": [
+          "Abra «Configurações → Modelos e capacidades → Modelos de decisão» e escolha gerenciado localmente, serviço local ou remoto. O modo gerenciado depende das condições do host; componentes e modelo são baixados manualmente e separadamente. Se não houver suporte, use um serviço existente.",
+          "No modo serviço, informe endereço e autenticação. Use «Ler lista de modelos» para pesquisar e escolher, ou digite manualmente. Teste o rascunho sem salvar; confira o resultado e clique em «Salvar configuração».",
+          "Ative «Permitir que outros dispositivos chamem o modelo local» apenas se precisar expor o modelo gerenciado. Defina ou reutilize a chave de acesso remoto, salve e use o endereço mostrado. Recursos ausentes não são baixados automaticamente; tente novamente se estiver ocupado."
+        ],
+        "tips": [
+          "É uma interface de decisão Jev opcional, não um chat genérico, e não assume tarefas ou conversas automaticamente. Download e ativação do proxy são operações separadas.",
+          "O modelo usa CPU e memória do host. Um teste bem-sucedido não comprova precisão no uso real. O token de inferência do proxy não concede administração de recursos; não mostre chaves em capturas."
+        ],
+        "screenshot": {
+          "id": "decision-model-settings",
+          "alt": "Modos, recursos, teste, salvamento e proxy opcional do modelo de decisão",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Ler o manual pelo ponto de interrogação nas configurações",
+        "steps": [
+          "Clique no ponto de interrogação ao lado do título da seção para ler o capítulo correspondente no aplicativo. Use sumário e busca. O manual segue o idioma da interface; no computador, a janela é redimensionável.",
+          "Se o carregamento falhar, tente novamente. Para a página completa, clique em «Abrir no navegador», mantendo capítulo e idioma. Seções sem orientação correspondente não exibem interrogação."
+        ],
+        "tips": [
+          "O manual incorporado exige os recursos do site no backend. Se não carregar, confira versão instalada e recursos; não o substitua por capítulos sem relação."
+        ],
+        "screenshot": {
+          "id": "settings-help",
+          "alt": "Interrogação no título de configurações e manual multilíngue no aplicativo",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      }
+    ]
+  },
+  {
+    "id": "digital-person",
+    "title": "Pessoa digital e memória global",
+    "summary": "Configure estilo de comunicação, conversa principal, reflexão proativa e atendimento em canais. Consulte memórias com fontes e ative voz e reconhecimento de pessoas conforme necessário.",
+    "sections": [
+      {
+        "title": "Agenda e calendários do sistema",
+        "steps": [
+          "Abra a agenda na página inicial da central digital e selecione uma data; uma data vazia permite criar uma entrada com Markdown. Conecte e autorize um calendário nativo em Configurações → Operações e escolha um calendário editável. Com a sincronização ativa, novas entradas são salvas nele; caso contrário, ficam apenas no WorkStep. Entradas já sincronizadas não são movidas nem excluídas automaticamente. O navegador oferece o calendário interno; operações nativas exigem um aplicativo macOS ou Android compatível conectado. Em caso de falha ou resultado desconhecido, confira o registro original antes de continuar os itens pendentes, evitando duplicações.",
+          "Ao adicionar ou editar um evento, defina separadamente as datas e os horários de início e término. Confira o intervalo antes de salvar."
+        ],
+        "screenshot": {
+          "id": "native-calendar",
+          "alt": "Agenda e calendários do sistema",
+          "caption": "Agenda e calendários do sistema"
+        }
+      },
+      {
+        "title": "Cumprimentar conhecidos ao retornarem",
+        "steps": [
+          "Abra Configurações → Central de dados → Visão → Ativação facial. Cadastre pessoas com consentimento e ative o reconhecimento; a câmera precisa permanecer ligada. Uma frase por linha, até 12 linhas de 160 caracteres, usando {name} e {relationship}. A prévia aleatória só mostra texto. Escolha legendas ou voz, ausência mínima, intervalo por pessoa e limites globais; salve. Horários silenciosos e interações em andamento impedem cumprimentos. A identidade e as permissões não mudam."
+        ],
+        "screenshot": {
+          "id": "face-welcome",
+          "alt": "Cumprimentar conhecidos ao retornarem",
+          "caption": "Cumprimentar conhecidos ao retornarem"
+        }
+      },
+      {
+        "title": "Explorar o mapa de memórias",
+        "steps": [
+          "Abra Configurações → Central de dados (antes Pessoa digital). Na página inicial, mude para o mapa de memórias, arraste, amplie e selecione uma estrela para consultar conhecimento e fontes originais. São mostradas no máximo 500 estrelas, não toda a memória."
+        ],
+        "screenshot": {
+          "id": "memory-atlas",
+          "alt": "Explorar o mapa de memórias",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Configurar personalidade, responsabilidades e conversa principal",
+        "steps": [
+          "Ative Configurações → Central digital para abrir a página inicial sem questionário obrigatório. A conversa principal coleta nome, personalidade, tom e responsabilidades por etapas; é possível pular, pausar e continuar. Confirme o resumo completo antes de salvar. Identidades existentes não são redefinidas e podem ser editadas em Personalidade e responsabilidades.",
+          "Após salvar o perfil, entre pela opção «Conversar com a pessoa digital» na barra lateral. O botão de teclado permite escrever; «Ver conversa» abre o mesmo histórico principal. É possível voltar à área de trabalho comum.",
+          "Personalidade, responsabilidades e memória permanente usam Markdown; predefinições atualizam só a parte correspondente. Falhas de salvamento preservam o rascunho; tente novamente conforme indicado. Resolva mudanças não salvas antes de trocar de página ou fechar."
+        ],
+        "tips": [
+          "Memória permanente contém acordos manuais, não o banco histórico. Trocar idioma não traduz texto salvo. A pessoa digital comunica e acompanha; o trabalho real é delegado a sessões do projeto de destino."
+        ],
+        "screenshot": {
+          "id": "digital-person-workspace",
+          "alt": "Guia da pessoa digital, documentos de personalidade e conversa principal",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Pesquisar memória e conferir fontes",
+        "steps": [
+          "Em «Pessoa digital → Memória», pesquise conteúdo, entidade ou projeto; filtre preferências, experiências, fatos ou eventos e alterne entre mapa mental e visão temporal.",
+          "Abra um registro para os detalhes do conhecimento e clique na fonte para ler mensagens originais por páginas. Em caso de dúvida compare o original; resumos não são falas literais nem comprovantes de tarefa concluída.",
+          "A interação só é registrada após a resposta completa do assistente. Chats comuns e tarefas usam ferramentas de memória sob demanda, sem inserir todo o histórico em cada pedido nem importar automaticamente todo o passado de projetos antigos."
+        ],
+        "tips": [
+          "A memória unificada pesquisa entre projetos e conversas, respeitando identidade e permissões. Contagens por categoria, estatísticas globais e número de resultados atuais são medidas diferentes.",
+          "Acordos permanentes, MEMORY.md do projeto e conhecimento histórico têm usos distintos. Mensagens não processadas não são conhecimento já extraído; a interface ainda não oferece botão para esquecer."
+        ],
+        "screenshot": {
+          "id": "memory-knowledge-search",
+          "alt": "Busca global de memória, categorias e fontes originais paginadas",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Reflexão proativa e registros de execução",
+        "steps": [
+          "Em «Pessoa digital → Reflexão proativa», salve ativação automática, intervalo de reflexão, contato proativo, intervalo mínimo de contato e não perturbe. O tamanho dos lotes fica nas configurações de memória: padrão 100, faixa 1–1000.",
+          "Clique em «Refletir agora» para verificar imediatamente. Em «Registros de execução», veja notificações de delegação e reflexões separadamente, atualize, pagine e expanda resumos ou erros. Itens delegados podem abrir a sessão real de execução.",
+          "Se a entrega falhar, tente reenviar a notificação. Confira separadamente reflexão concluída e mensagem entregue. Desativar reflexão automática pausa verificações periódicas; chat comum e reflexão manual continuam disponíveis."
+        ],
+        "tips": [
+          "O intervalo padrão é 5 minutos. Permitir contato proativo não significa mensagem a cada rodada; sem eventos pendentes, pode terminar em silêncio. Chamadas de modelo podem gerar custos; o resumo não é a cadeia de pensamento completa.",
+          "O título da delegação aceita 60 caracteres e não substitui a instrução completa. Continuações podem herdá-lo sem renomear conversas existentes. Clique na quantidade de memórias adicionadas para resumos ou na seta direita para o registro completo. Zero fica oculto; silêncio não é falha de entrega.",
+          "O pensamento proativo automático é desativado após três falhas consecutivas. Confira o histórico e corrija a causa antes de reativar. Voltar no centro digital móvel retorna à página anterior."
+        ],
+        "screenshot": {
+          "id": "digital-person-activity",
+          "alt": "Configuração de reflexão proativa e registros com paginação independente",
+          "caption": "Configuração atual do ambiente fixo de demonstração; nenhuma tarefa, modelo ou pareamento foi executado e nenhuma credencial foi publicada."
+        }
+      },
+      {
+        "title": "Vincular canais para atendimento e notificações",
+        "steps": [
+          "Configure primeiro um robô em «Configurações → Robôs de canais» e envie-lhe uma mensagem para identificar o destino. Depois adicione um vínculo em «Pessoa digital → Robôs de canais», escolhendo robô e grupo ou contato.",
+          "Ative «Receber notificações proativas» se necessário. Só atender mensagens recebidas não autoriza envios proativos. Após confirmar, confira o destino; grupos já ligados a tarefas continuam seguindo o vínculo da tarefa.",
+          "Antes de «Enviar teste», confira o destino e confirme. Remova vínculos desnecessários. Sucesso significa aceitação pela plataforma, não leitura pelo destinatário."
+        ],
+        "tips": [
+          "O teste envia mensagem de verdade. Use destinos demonstrativos; um contato presumido incorretamente não é um destinatário autorizado."
+        ],
+        "screenshot": {
+          "id": "digital-person-channels",
+          "alt": "Vínculos de canais, notificações proativas e estado de entrega da pessoa digital",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Configurar voz, ativação e microfone",
+        "steps": [
+          "Em «Configurações de voz → Saída», escolha voz do sistema, modelo local, fornecedor em nuvem ou serviço remoto próprio. Baixe recursos locais manualmente; para serviços, preencha configuração e autenticação, ouça a amostra e salve. Na página de voz da pessoa digital, ajuste timbre, velocidade e outros parâmetros.",
+          "Em «Audição», configure palavra de ativação e sensibilidade e inicie a escuta explicitamente. É necessária entrada de voz em streaming disponível. Salvar a palavra não inicia gravação; transcrição HTTP após o término não ativa em tempo real.",
+          "Na página principal, o microfone inicia a conversa por voz e o alto-falante controla a leitura nesta página. Para parar a captura, desligue o microfone; silenciar o alto-falante não o desliga. Ocultar, recarregar ou sair da página interrompe a escuta."
+        ],
+        "tips": [
+          "Microfone, câmera e reprodução precisam de permissões separadas do sistema/site. Serviços remotos recebem o áudio pertinente. A emissão real de som no celular e computador ainda precisa ser verificada nos dispositivos.",
+          "Só novas respostas são lidas. Abrir o painel completo da conversa pausa a leitura automática; fechá-lo não reproduz conteúdos antigos. Não suponha escuta contínua com tela bloqueada ou aplicativo fechado.",
+          "O primeiro trecho de voz é sintetizado imediatamente; os seguintes agrupam frases por até 350ms, respeitam os limites do modelo e processam o restante ao concluir. Parar, silenciar ou trocar de conversa limpa o áudio pendente. Recursos permitem escolher origem, pausar, retomar e limpar; verifique antes de usar. O microfone não liga automaticamente."
+        ],
+        "screenshot": {
+          "id": "speech-output",
+          "alt": "Modos de saída de voz, amostra e controle explícito da escuta",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Cadastrar conhecidos e reconhecer pela câmera",
+        "steps": [
+          "Em «Pessoa digital → Visão → Reconhecimento facial», configure o modelo; depois abra «Gerenciar conhecidos → Cadastrar rosto», informe nome e relação e confirme o consentimento da pessoa.",
+          "Abra a câmera e capture três amostras nítidas de uma única pessoa: frente, levemente à esquerda e à direita. Confira e salve. Verifique o nome no teste de reconhecimento; amostras podem ser acrescentadas, desativadas ou excluídas.",
+          "Escolha se deseja mostrar o nome e anexar pessoa e relação às mensagens; depois envie a imagem explicitamente. Se falhar, confira modelo, permissão da câmera e enquadramento, sem substituir a identidade por um palpite."
+        ],
+        "tips": [
+          "As fotos não são guardadas por longo prazo, mas características pessoais continuam sendo dados sensíveis. Aparecer na imagem não identifica quem fala nem altera autor, permissões ou login. Imagens e informações enviadas ao modelo não podem ser descritas como sempre locais."
+        ],
+        "screenshot": {
+          "id": "face-recognition",
+          "alt": "Cadastro com consentimento, captura em três passos e reconhecimento de pessoas",
+          "caption": "Interface chinesa real do ambiente fixo de demonstração. Mostra configurações, acessos ou listas vazias; nesta captura não houve chamada de modelo nem envio de mensagem."
+        }
+      },
+      {
+        "title": "Configurar voz, ativação e microfone · CAMPPlus",
+        "steps": [
+          "Em Audição → Entrada, baixe um modelo de voz local e CAMPPlus. Cadastre pelo menos 6 segundos e teste antes de ativar Somente minha voz, para conversas contínuas ou todas as entradas. Características ficam criptografadas no host conectado; áudios de cadastro/teste não são mantidos. Excluir desativa o filtro. Não é autenticação de login."
+        ],
+        "screenshot": {
+          "id": "voiceprint",
+          "alt": "Configurar voz, ativação e microfone · CAMPPlus",
+          "caption": "Configurar voz, ativação e microfone · CAMPPlus"
+        }
+      }
+    ]
+  },
+  {
+    "id": "custom-engines",
+    "title": "Mecanismos personalizados",
+    "summary": "Integre novos mecanismos SDK, CLI ou ACP por uma conversa comum ou importe um pacote existente. Use-os somente após a validação real e o registro.",
+    "sections": [
+      {
+        "title": "Criar um mecanismo por conversa",
+        "steps": [
+          "Se os mecanismos existentes não atenderem às necessidades, com permissão de administração do host abra «Configurações → Mecanismos de execução» e clique em «Integração personalizada». Para começar, ainda recomendamos configurar primeiro um SDK integrado.",
+          "Na conversa comum do espaço de trabalho padrão, escolha um mecanismo já configurado e informe nome, documentação oficial, autenticação e capacidades desejadas. Por exemplo: «Integre o SDK oficial de um fornecedor com conversa por texto e interrupção da geração».",
+          "Confira o rascunho preenchido antes de enviar. Apenas abrir a conversa de integração não gera nem instala um mecanismo. Peça que a conversa siga as especificações, verifique se já existe um mecanismo com o mesmo nome, crie o adaptador e instale as dependências em um diretório separado.",
+          "Siga as orientações da conversa para autenticação, validação real e registro. Código gerado ou instalação concluída não significam integração bem-sucedida. Salve chaves nas configurações, nunca no chat, no código-fonte ou em capturas de tela."
+        ],
+        "tips": [
+          "A validação real chama serviços de modelos e pode gerar custos. Código personalizado tem permissões locais; isolar um subprocesso não cria uma área restrita para arquivos ou rede. Use apenas fontes confiáveis."
+        ],
+        "screenshot": {
+          "id": "custom-engine-onboarding",
+          "alt": "Criar um mecanismo por conversa",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. Conversa de integração realmente criada; o rascunho de orientação não foi enviado."
+        }
+      },
+      {
+        "title": "Importar um pacote de mecanismo existente",
+        "steps": [
+          "Em «Configurações → Mecanismos de execução», clique em «Importar mecanismo» e selecione um pacote ZIP exportado por uma fonte confiável.",
+          "A importação verifica o conteúdo e cria uma conversa comum de integração com um rascunho. Não executa o código do pacote nem substitui mecanismos registrados. Uma importação bem-sucedida não significa instalação concluída ou validação aprovada.",
+          "Confira o diretório do pacote e os requisitos na conversa. Reinstale dependências para o sistema local, configure a autenticação, conclua a validação real e registre o mecanismo. Para substituir um existente, confira antes o ID e a intenção de substituição."
+        ],
+        "tips": [
+          "O ZIP não contém dependências instaladas nem configurações locais de autenticação. O destinatário ainda precisa concluir a configuração e a validação. Se a importação falhar, leia o erro na página de configurações e tente novamente com o pacote correto."
+        ],
+        "screenshot": {
+          "id": "custom-engine-import",
+          "alt": "Conversa de integração e rascunho criados após importar um pacote de mecanismo",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. Usa um pacote de exemplo offline real; não valida a integração de um modelo real."
+        }
+      },
+      {
+        "title": "Usar, exportar, desativar e reverter",
+        "steps": [
+          "Após a conversa informar o registro bem-sucedido, volte a «Configurações → Mecanismos de execução» e clique em «Verificar novamente». O novo mecanismo aparecerá na lista; o registro em si não exige reiniciar o programa.",
+          "Confira a configuração do mecanismo, o fornecedor e o modelo; selecione-o em uma conversa comum ou etapa de fluxo. Execute primeiro uma tarefa pequena para verificar o resultado real.",
+          "O cartão de um mecanismo personalizado oferece «Exportar ZIP», «Desativar execução» e «Retomar execução». O interruptor «Ativar / Desativar» do cartão controla apenas a visibilidade nas listas de seleção; tarefas existentes ainda podem usar o mecanismo. Já desativar a execução fecha as conexões ativas do mecanismo; pare antes as tarefas ou conversas relacionadas.",
+          "Se uma atualização apresentar problemas e houver uma versão anterior, encerre as execuções relacionadas e clique em «Reverter versão». Repita a validação e o registro e reinicie conforme solicitado pela interface. Sem versão anterior, não é possível reverter."
+        ],
+        "tips": [
+          "Alterações no código, nas dependências ou na configuração podem invalidar a validação anterior. Valide novamente antes de registrar. Para alterar apenas o endereço do serviço ou a autenticação, prefira a configuração do fornecedor, sem recriar o mecanismo."
+        ],
+        "screenshot": {
+          "id": "custom-engine-management",
+          "alt": "Controles de exportação, desativação e reversão de um mecanismo personalizado registrado",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração. Usa um pacote de exemplo offline real; não valida a integração de um modelo real."
+        }
+      }
+    ]
+  },
+  {
+    "id": "appearance",
+    "title": "Aparência, skins e idiomas",
+    "summary": "Escolha preferências de exibição pessoais ou crie skins e pacotes de idiomas pré-visualizáveis por meio de bate-papo comum do projeto.",
+    "sections": [
+      {
+        "title": "Escolha e salve a aparência pessoal",
+        "steps": [
+          "Para acesso completo ao dispositivo, abra Configurações → Aparência. Usuários autorizados pelo projeto inserem Aparência e skins na barra lateral.",
+          "Escolha fonte, tamanho e idioma. Pesquise na biblioteca de temas ou filtre por «Todos / Meus temas». Selecionar um cartão mostra apenas uma amostra. Abra a prévia e cancele ou confirme a aplicação na barra fixa de prévia.",
+          "As escolhas dos usuários do Gateway autenticado são salvas por conta e dispositivo, restaurando em outro navegador no mesmo dispositivo. Tente novamente salvamentos com falha. As opções locais sem login na plataforma permanecem neste navegador."
+        ],
+        "tips": [
+          "Os pacotes de temas e idiomas são compartilhados no dispositivo, mas as escolhas pessoais ficam separadas. Usuários com autorização de projeto só podem selecionar pacotes instalados. Administradores do host podem importar ZIP; atualizar um pacote com o mesmo nome exige confirmar a substituição e aplicá-lo novamente. Um tema personalizado selecionado pode ser exportado em ZIP; o tema padrão não pode ser exportado nem excluído.",
+          "Pacotes ausentes ou quebrados voltam à aparência padrão. Adicione ?skin=default ou ?language=default para restaurar a capa padrão ou chinês simplificado."
+        ],
+        "screenshot": {
+          "id": "appearance-personal",
+          "alt": "Área de trabalho e campo de chat com a aparência clara aplicada",
+          "caption": "Área de trabalho real com a aparência clara de demonstração aplicada; a conversa vazia não foi enviada."
+        }
+      },
+      {
+        "title": "Crie skins e idiomas através do chat",
+        "steps": [
+          "Com permissão de administração do host, clique em «Vamos conversar sobre a aparência», escolha um mecanismo disponível no menu de configuração do chat e envie sua solicitação, por exemplo: «Use «a aparência branca padrão» como base, mantenha um fundo claro e use uma seta para cima no botão de envio». Sugestões e instruções preenchidas previamente não são enviadas automaticamente; não é necessário escolher a versão do formato do tema.",
+          "O chat fica à esquerda, e a edição e a prévia à direita; no celular, alterne pelas abas. Ajuste nome, cores, fonte, tamanho, ícone de envio ou disposição e clique em «Salvar ajustes» para atualizar o mesmo rascunho. Os ajustes também são salvos automaticamente antes do envio, e o rascunho é relido ao fim da geração. Não é possível editar durante a execução; em caso de conflito de versão, releia o rascunho primeiro. Na janela de criação, confira as amostras de chat para computador e celular; após salvar na biblioteca de temas, confira também as amostras do quadro de tarefas e do fluxo.",
+          "Para um pacote de idiomas, pergunte no mesmo chat, por exemplo: Adicione espanhol preservando a aparência. Mude o lado direito para Idioma. Carrega após geração; use Ler e validar para verificar seu diretório, cobertura, strings ausentes e exemplos.",
+          "Para skins, clique em Salvar aparência e visualização; para idiomas, instale e visualize. Confirme ou cancele na barra de visualização. Salvar na biblioteca não confirma a aplicação pessoal. Exporte ZIP para reutilização e inspecione solicitações de substituição para importações ou atualizações com o mesmo ID."
+        ],
+        "tips": [
+          "Reabrir a ferramenta restaura a conversa de criação e o rascunho; se a conversa foi excluída ou arquivada, uma nova é criada. Enviar uma solicitação aciona o modelo selecionado; boas-vindas, ajustes manuais e prévias locais não acionam modelos nem executam tarefas reais.",
+          "Você pode escolher fontes do sistema ou fontes locais incluídas no pacote do tema. O ícone de envio oferece estilos integrados; ícones vetoriais personalizados precisam passar pela validação. Mensagens anteriores e arquivos do usuário não são traduzidos automaticamente ao trocar o tema ou idioma.",
+          "Os pacotes de idiomas são independentes de skins e atualmente suportam idiomas da esquerda para a direita. Strings e controles de data ausentes usam o substituto integrado especificado. A cobertura não comprova a qualidade da tradução; use o chat para atualizar catálogos de strings desatualizados."
+        ],
+        "screenshot": {
+          "id": "appearance-studio",
+          "alt": "Áreas de bate-papo e edição/visualização na criação de aparência",
+          "caption": "Janela de criação real com um rascunho claro, ajustes e prévia de PC à direita; a solicitação à esquerda não foi enviada e nenhum modelo foi chamado."
+        }
+      },
+      {
+        "title": "Usar temas personalizados e extensões de funcionalidades",
+        "steps": [
+          "Em «Configurações → Aparência», escolha um tema. O cartão atualiza apenas uma amostra local, e a miniatura não executa scripts. A prévia altera temporariamente toda a área de trabalho: confirme para salvar ou cancele para restaurar a aparência anterior.",
+          "Ao selecionar um tema com scripts, controle as funcionalidades com «Executar scripts do tema», sem outra janela de confirmação. Sem scripts, a opção fica indisponível. Para um tema ainda não aplicado, ela apenas salva a preferência; os scripts só são executados na prévia global ou após a aplicação. Menus, notas e calendários dependem do tema instalado e não são recursos pré-instalados do aplicativo.",
+          "O tema pode posicionar a área de entrada em cima, embaixo, à esquerda ou à direita; a interface compacta mantém a disposição vertical. Desativar os scripts desabilita as funções das extensões e remove seus componentes e assinaturas, mas mantém a aparência. Alguns menus podem continuar visíveis, porém indisponíveis. Se um script não carregar, consulte o erro, desative a opção e ative-a novamente para tentar outra vez.",
+          "Os dados de extensão são separados por identidade do navegador, dispositivo, skin e recurso. Trocar ou excluir uma capa não a apaga. Use a exportação da própria extensão para backup. Se a interface quebrar, adicione skin=default ao URL e atualize."
+        ],
+        "tips": [
+          "Os scripts têm as mesmas permissões da página atual. Ative apenas fontes confiáveis; cancelar a prévia não desfaz operações já executadas. A opção é salva por identidade atual, escopo de acesso ao dispositivo e tema, sendo mantida após recarregar ou atualizar o mesmo tema.",
+          "Os dados de extensão não são incluídos nas exportações de skin ZIP ou sincronizados entre navegadores/dispositivos. Faça backup antes de limpar o armazenamento; a falha na poupança não deve ser tratada como sucesso."
+        ],
+        "screenshot": {
+          "id": "skin-v2-extensions",
+          "alt": "Controle de execução de scripts do tema personalizado e acessos às extensões",
+          "caption": "Exportação ZIP, prévia e aplicação de um tema claro personalizado; este pacote de demonstração não contém script. Os resultados de execução e desativação de extensões não são mostrados."
+        }
+      },
+      {
+        "title": "Escolha um idioma integrado",
+        "steps": [
+          "Em Configurações → Aparência, escolha Chinês Simplificado, Chinês Tradicional, Inglês, Japonês, Francês, Alemão ou Árabe e inspecione entradas comuns e controles de data.",
+          "Escolha o idioma de exibição do site e do manual no seletor de idiomas na parte superior, que inclui japonês, chinês tradicional, coreano e outros idiomas disponíveis. O navegador salva sua escolha; se não houver uma preferência salva, será usado o idioma do navegador."
+        ],
+        "tips": [
+          "As traduções de aplicativos em francês, alemão e árabe atualmente cobrem as principais entradas; outras strings podem permanecer em chinês e o layout árabe do aplicativo ainda é da esquerda para a direita. O texto do site e do manual segue o seletor de idioma superior, com layout árabe da direita para a esquerda. As capturas de tela reais permanecem chinesas. A troca de idioma não traduz conversas anteriores ou arquivos de usuários."
+        ],
+        "screenshot": {
+          "id": "builtin-languages",
+          "alt": "Escolha um idioma integrado",
+          "caption": "Configurações ou entradas reais em chinês no ambiente fixo de demonstração."
+        }
+      },
+      {
+        "title": "Ler e visualizar um pacote de idiomas",
+        "steps": [
+          "Mude o lado direito do estúdio de aparência para Idioma e verifique o diretório do pacote de idiomas. Gere através do mesmo chat ou importe um idioma existente ZIP.",
+          "Os pacotes gerados são carregados automaticamente. Ler e validar cobertura de cheques, strings faltantes e exemplos. Um aviso de espera de geração para um diretório vazio significa que a criação está inacabada.",
+          "Após a validação, instale e visualize e confirme ou cancele a inscrição pessoal. A cobertura não pode substituir uma revisão da qualidade da tradução."
+        ],
+        "tips": [
+          "Atualmente, apenas idiomas da esquerda para a direita são suportados. Os controles de data e as strings ausentes usam o substituto integrado especificado do pacote."
+        ],
+        "screenshot": {
+          "id": "appearance-language",
+          "alt": "Diretório de idioma e entrada de validação em um chat de criação vazio",
+          "caption": "A guia Idioma oferece diretório, leitura e validação e importação ZIP. Nenhum pacote de idiomas foi gerado, instalado ou aplicado."
+        }
+      }
+    ]
+  },
+  {
+    "id": "project-audit",
+    "title": "Auditoria de operação remota do projeto",
+    "summary": "Inspecione as ações dos visitantes remotos e verifique se elas foram bem-sucedidas, foram negadas ou falharam.",
+    "sections": [
+      {
+        "title": "Filtre e inspecione operações remotas",
+        "steps": [
+          "No dispositivo que hospeda o projeto, abra Configuração → Auditoria de operação do projeto local. Projetos remotos, espaços de trabalho do Gateway e acesso vinculado ao projeto não oferecem essa guia.",
+          "Filtre por ação e resultado e, em seguida, inspecione ator, horário, origem e tarefa, fluxo de trabalho ou identificador de arquivo.",
+          "Vá para a próxima página ou primeira página, atualize para obter os registros mais recentes e tente novamente o carregamento com falha."
+        ],
+        "tips": [
+          "Esta auditoria cobre ações de origem remota e resultados negados/com falha, não bate-papos completos e não armazena credenciais. O API é apenas local no host. A retenção padrão é de 30 dias; siga a duração real da página. Os nomes reais dos visitantes do compartilhamento público são desconhecidos; O navegador remoto (identidade auto-relatada) não é uma identidade autenticada."
+        ],
+        "screenshot": {
+          "id": "project-remote-audit",
+          "alt": "Filtros de auditoria e registros vazios para um projeto local",
+          "caption": "A entrada de auditoria local real e os filtros de ação/resultado. Não existem registros remotos no projeto de demonstração; nenhuma ação ou identidade foi fabricada."
+        }
+      }
+    ]
+  },
+  {
+    "id": "faq",
+    "title": "Perguntas frequentes",
+    "summary": "Entenda mecanismos, serviços de modelo, alterações de arquivos e limites de recuperação antes de começar.",
+    "sections": [
+      {
+        "title": "Qual a diferença entre SDK e CLI e com qual devo começar?",
+        "steps": [
+          "Ambos são métodos de integração de mecanismos para capacidades de modelo. SDK integra-se por meio de APIs de desenvolvedor; CLI executa programas de linha de comando. Nenhum dos dois é um nome de modelo.",
+          "Comece instalando Codex SDK ou Claude Agent SDK, conclua a autenticação, escolha e verifique um modelo e, em seguida, torne-o o mecanismo de execução padrão. Os usuários existentes do CLI podem escolher esse mecanismo.",
+          "O provedor fornece endereço de serviço e autenticação, o modelo identifica quem trata a solicitação e o mecanismo fornece sessões, ferramentas e execução. Siga o formulário do motor selecionado; as credenciais não são necessariamente intercambiáveis."
+        ],
+        "tips": [
+          "A instalação do SDK estabelece apenas dependências de tempo de execução, não autenticação, permissões ou cota. Distinguir as entradas Codex e Claude Code SDK daquelas marcadas como CLI."
+        ],
+        "screenshot": {
+          "id": "faq-sdk-cli",
+          "alt": "Opções SDK e CLI nas configurações do motor",
+          "caption": "Inspecione os motores SDK recomendados e seus estados separados de instalação e verificação."
+        }
+      },
+      {
+        "title": "Como são cobradas as chamadas de software e modelo?",
+        "steps": [
+          "Verifique o plano, a autenticação e a cota do serviço modelo selecionado antes de uma pequena tarefa inicial. Um SDK em si não é crédito de modelo.",
+          "A execução de tarefas, revisão automática, assistentes e novas tentativas podem invocar modelos. Inspecione modelos separadamente nas configurações de etapa, revisão e assistente.",
+          "Use a análise de execução para inspecionar fontes de uso e custo. As estimativas ajudam a explicar o consumo; as cobranças finais seguem as regras e a fatura da operadora."
+        ],
+        "tips": [
+          "Não presuma que o download de um SDK ou o login torne as chamadas gratuitas ou que uma assinatura se aplique a cada mecanismo."
+        ],
+        "screenshot": {
+          "id": "faq-usage",
+          "alt": "Uso de token e fontes de custo na análise de execução",
+          "caption": "O custo e a cobertura informados pelo provedor são mostrados. O custo estimado é rotulado apenas quando as estimativas de preços são realmente utilizadas."
+        }
+      },
+      {
+        "title": "Onde os dados são armazenados e a IA pode modificar meus arquivos?",
+        "steps": [
+          "Tarefas locais, fluxos de trabalho e mensagens são armazenados no projeto .workstep por padrão. Desativar o diretório de dados segue o diretório do projeto usa ~/.workstep/projects/<项目ID>/. O .workstep/project.json do projeto reassocia os dados originais.",
+          "As solicitações e o contexto lidos pelo mecanismo podem ser enviados para o serviço de modelo configurado. Canais, compartilhamento e acesso remoto também divulgam informações dentro do seu escopo autorizado às partes correspondentes.",
+          "AI com permissão de gravação pode modificar arquivos de projeto. Pratique em um projeto separado, verifique as permissões antes da execução e inspecione as diferenças do Git e os artefatos reais posteriormente.",
+          "As associações de sandbox ainda modificam os arquivos montados originais. As tarefas Worktrees fornecem diretórios separados, mas os resultados da mesclagem ainda precisam de inspeção."
+        ],
+        "tips": [
+          "O armazenamento local não significa chamadas de modelo offline. Mantenha chaves, credenciais de conta e arquivos confidenciais irrelevantes fora de descrições de tarefas, anexos e capturas de tela."
+        ],
+        "screenshot": {
+          "id": "faq-permissions",
+          "alt": "Painel de modo de permissão de conversa em um telefone",
+          "caption": "Padrão, Somente leitura, Gravação no espaço de trabalho e outras opções são listadas. O suporte e o comportamento reais dependem do mecanismo."
+        }
+      },
+      {
+        "title": "Qual a diferença entre parar, tentar novamente, retrabalhar e recuperar?",
+        "steps": [
+          "A parada interrompe a execução atual ou uma resposta, mas não desfaz os arquivos já gravados. Inspecione os resultados existentes antes de continuar.",
+          "Tentar novamente ou executar novamente invoca o mecanismo novamente, possivelmente continuando o contexto ou usando uma nova sessão conforme solicitado. Ele não reverte todas as alterações ao estado anterior à execução.",
+          "O retrabalho corrige as saídas de acordo com o feedback da revisão ou conexões de retorno, sujeito às dependências e limites do fluxo de trabalho. Leia as confirmações quando reexecutar alterações de escopo.",
+          "Após reabrir o WorkStep, inspecione primeiro o estado da tarefa e da sessão. Os mecanismos que suportam recuperação podem retomar sua sessão nativa; registros nativos perdidos exigem uma nova sessão e nova execução."
+        ],
+        "tips": [
+          "A recuperação automática depende do motor e do histórico disponível. A recuperação total não é garantida para todos os motores ou interrupções."
+        ],
+        "screenshot": {
+          "id": "faq-restart",
+          "alt": "Redefinir etapa selecionada em uma tarefa concluída",
+          "caption": "Esta tarefa concluída tem a etapa Redefinir selecionada, afetando apenas a mensagem da próxima etapa. Não é uma confirmação de exclusão ou aviso de sessão perdida."
+        }
+      }
+    ]
+  }
+]

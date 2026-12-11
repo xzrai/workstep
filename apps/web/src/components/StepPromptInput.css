@@ -1,0 +1,46 @@
+.step-prompt-templates {
+  --mobile-control-font-size: var(--text-caption);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) calc(var(--space-1) / 2);
+  margin-top: var(--space-2);
+}
+
+.step-prompt-template-label {
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+}
+
+.step-prompt-templates .step-prompt-template-button {
+  min-height: var(--mobile-control-regular);
+  padding: 0 var(--space-1);
+  border-color: var(--border-soft);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg));
+  color: var(--text-accent);
+  font-size: var(--text-caption);
+  line-height: 1.2;
+}
+
+.step-prompt-templates .step-prompt-template-button:enabled:hover,
+.step-prompt-templates .step-prompt-template-button:enabled:active {
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+
+@media (max-width: 1023px) {
+  .step-prompt-input {
+    --step-prompt-line: calc(24px * var(--font-scale));
+    --step-prompt-mobile-min-height: calc(6 * var(--step-prompt-line) + var(--space-3));
+  }
+
+  .step-prompt-input .markdown-editor-shell { padding-bottom: var(--space-3); }
+
+  .step-prompt-input .markdown-editor-shell textarea.markdown-editor-input {
+    padding-block: var(--space-3) 0;
+    font-size: max(16px, calc(16px * var(--font-scale)));
+    line-height: var(--step-prompt-line);
+    resize: none;
+  }
+}

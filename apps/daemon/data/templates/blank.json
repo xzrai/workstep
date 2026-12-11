@@ -1,0 +1,11 @@
+{
+  "id": "blank",
+  "default": true,
+  "name": "空白模板",
+  "description": "从零开始创建工作流",
+  "steps": {
+    "nodes": [],
+    "connections": []
+  },
+  "locale": "zh-CN"
+}

@@ -1,0 +1,166 @@
+.webrtc-remote-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.webrtc-remote-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: 4px var(--space-4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-soft);
+  font-size: var(--text-caption);
+  flex-shrink: 0;
+}
+
+.webrtc-remote-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.webrtc-remote-device {
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.webrtc-remote-path {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.webrtc-remote-latency {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.webrtc-remote-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.webrtc-remote-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.webrtc-remote-content > .app-shell {
+  height: 100%;
+}
+
+.webrtc-pair-card {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.webrtc-pair-card:focus {
+  outline: none;
+}
+
+.webrtc-pair-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.webrtc-pair-error {
+  color: var(--danger);
+  font-size: var(--text-caption);
+  margin: 0;
+}
+
+.webrtc-secret-group {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+}
+
+.webrtc-secret-group:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+.webrtc-pair-card .webrtc-secret-group .ws-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.webrtc-secret-group .webrtc-secret-toggle {
+  flex: 0 0 auto;
+  aspect-ratio: 1;
+  border: 0;
+  padding: 0 var(--space-2);
+  justify-content: center;
+}
+
+.webrtc-pair-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.webrtc-pair-footer .btn {
+  white-space: nowrap;
+}
+
+.webrtc-mode-select {
+  width: 100%;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+@media (max-width: 1023px) {
+  .webrtc-remote-banner {
+    display: none;
+  }
+  .modal-overlay.webrtc-pair-overlay {
+    align-items: center;
+    bottom: auto;
+    height: var(--app-viewport-height, 100dvh);
+  }
+  .webrtc-pair-overlay .modal.webrtc-pair-card {
+    max-width: min(420px, calc(100vw - 24px)) !important;
+    border-radius: var(--radius-xl);
+  }
+  .webrtc-pair-card .modal-body {
+    overscroll-behavior: contain;
+  }
+  .webrtc-pair-card .webrtc-secret-group .ws-input {
+    --mobile-control-regular: var(--mobile-control-menu);
+  }
+  .webrtc-secret-group .webrtc-secret-toggle,
+  .webrtc-pair-footer .btn,
+  .webrtc-mode-select {
+    min-height: var(--mobile-control-menu);
+  }
+  .webrtc-secret-group .webrtc-secret-toggle,
+  .webrtc-pair-footer .btn {
+    min-width: var(--mobile-control-menu);
+  }
+}
+
+.webrtc-error-details { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.webrtc-error-details[hidden] { display: none; }
+.webrtc-error-details .webrtc-pair-error { flex-basis: 100%; }
+.webrtc-error-details .btn { flex-shrink: 0; }

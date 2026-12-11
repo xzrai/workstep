@@ -1,0 +1,52 @@
+.flow-standalone-output {
+  position: absolute;
+  left: 28px;
+  right: 14px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: calc(11px * var(--font-scale));
+  color: var(--meta);
+}
+.flow-standalone-output-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.flow-canvas-dropdown {
+  position: fixed;
+  z-index: 1500;
+  width: max-content;
+  min-width: min(160px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--elev-raised);
+}
+
+.flow-canvas-dropdown-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--font-scale));
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.flow-canvas-debug-menu-action.btn {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: var(--space-4);
+  border-color: transparent;
+  white-space: nowrap;
+}

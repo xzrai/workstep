@@ -1,0 +1,370 @@
+name: Desktop package smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag, or commit to package
+        required: true
+        default: main
+      acceptance_tag:
+        description: Published release to install and verify on Windows (empty builds all platforms)
+        required: false
+        default: ""
+      previous_tag:
+        description: Published upgrade baseline for Windows acceptance
+        required: false
+        default: v1.0.10
+      windows_only:
+        description: Build and verify only Windows from source, without publishing
+        type: boolean
+        required: false
+        default: false
+      acceptance_run:
+        description: Reuse a source-built Windows installer artifact from this repository's Actions run
+        required: false
+        default: ""
+      sandbox_tag:
+        description: Published Windows release to verify with real Podman and WSL2 (no build or publish)
+        required: false
+        default: ""
+      sandbox_ascii_root:
+        description: Diagnostic run using an ASCII sandbox root; does not validate Chinese storage paths
+        type: boolean
+        required: false
+        default: false
+      sandbox_source:
+        description: Verify checked-out sandbox source fixes against the immutable published image (not a rebuilt installer)
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: desktop-package-smoke-${{ inputs.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows-sandbox:
+    if: ${{ inputs.sandbox_tag != '' }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: "24.18.0" }
+      - name: Record Windows virtualization prerequisites
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/windows-sandbox-report" | Out-Null
+          $diagnostic = @{
+            wslVersion = (wsl --version | Out-String)
+            wslStatus = (wsl --status | Out-String)
+            features = @(Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -in @('VirtualMachinePlatform','Microsoft-Windows-Subsystem-Linux') } | Select-Object FeatureName,State)
+            processors = @(Get-CimInstance Win32_Processor | Select-Object VirtualizationFirmwareEnabled,SecondLevelAddressTranslationExtensions,VMMonitorModeExtensions)
+          }
+          $diagnostic | ConvertTo-Json -Depth 5 | Set-Content "$env:RUNNER_TEMP/windows-sandbox-report/prerequisites.json" -Encoding utf8
+      - name: Install acceptance tooling
+        working-directory: apps/desktop
+        run: corepack enable && yarn install --frozen-lockfile
+      - name: Download published installer without changing the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SANDBOX_TAG: ${{ inputs.sandbox_tag }}
+        run: |
+          if ($env:SANDBOX_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid release tag" }
+          $draft = gh release view $env:SANDBOX_TAG --repo $env:GITHUB_REPOSITORY --json isDraft --jq .isDraft
+          if ($LASTEXITCODE -ne 0 -or $draft -ne "false") { throw "Release must already be published" }
+          gh release download $env:SANDBOX_TAG --repo $env:GITHUB_REPOSITORY --dir "$env:RUNNER_TEMP/sandbox-installer" --pattern WorkStep-windows-x64.exe --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw "Installer download failed" }
+      - name: Verify real published Windows sandbox lifecycle
+        shell: pwsh
+        env:
+          SANDBOX_TAG: ${{ inputs.sandbox_tag }}
+          WORKSTEP_ENV: production
+          SANDBOX_ASCII_ROOT: ${{ inputs.sandbox_ascii_root }}
+          SANDBOX_SOURCE: ${{ inputs.sandbox_source }}
+        run: |
+          $pathArgs = @()
+          if ($env:SANDBOX_ASCII_ROOT -eq 'true') { $pathArgs = @('--ascii-sandbox-root') }
+          if ($env:SANDBOX_SOURCE -eq 'true') { $pathArgs += '--source-modules' }
+          node scripts/windows-sandbox-acceptance.cjs --installer "$env:RUNNER_TEMP/sandbox-installer/WorkStep-windows-x64.exe" --checksums "$env:RUNNER_TEMP/sandbox-installer/SHA256SUMS.txt" --version $env:SANDBOX_TAG @pathArgs
+          if ($LASTEXITCODE -ne 0) { throw "Windows sandbox acceptance failed" }
+          $sandboxReport = Get-Content "$env:RUNNER_TEMP/windows-sandbox-report/report.json" -Raw | ConvertFrom-Json
+          if ($sandboxReport.success -ne $true) { throw "Windows sandbox acceptance did not complete" }
+      - name: Upload real sandbox acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-sandbox-evidence
+          path: ${{ runner.temp }}/windows-sandbox-report
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-acceptance:
+    if: ${{ inputs.sandbox_tag == '' && (inputs.acceptance_tag != '' || inputs.acceptance_run != '') }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: "24.18.0" }
+      - name: Install acceptance tooling
+        working-directory: apps/desktop
+        run: corepack enable && yarn install --frozen-lockfile
+      - name: Download original published installers and checksum manifests
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACCEPTANCE_TAG: ${{ inputs.acceptance_tag }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          ACCEPTANCE_RUN: ${{ inputs.acceptance_run }}
+        run: |
+          if ($env:ACCEPTANCE_TAG -and $env:ACCEPTANCE_RUN) { throw "Choose a release tag OR a build run" }
+          $tags = @($env:PREVIOUS_TAG)
+          if ($env:ACCEPTANCE_TAG) { $tags += $env:ACCEPTANCE_TAG }
+          foreach ($tag in $tags) {
+            if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid release tag" }
+            $draft = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft --jq .isDraft
+            if ($LASTEXITCODE -ne 0 -or $draft -ne "false") { throw "Release must already be published" }
+          }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/current", "$env:RUNNER_TEMP/previous" | Out-Null
+          if ($env:ACCEPTANCE_RUN) {
+            if ($env:ACCEPTANCE_RUN -notmatch '^[0-9]+$') { throw "Invalid build run ID" }
+            gh run download $env:ACCEPTANCE_RUN --repo $env:GITHUB_REPOSITORY --name desktop-smoke-windows-x64 --dir "$env:RUNNER_TEMP/current"
+          } else {
+            gh release download $env:ACCEPTANCE_TAG --repo $env:GITHUB_REPOSITORY --dir "$env:RUNNER_TEMP/current" --pattern WorkStep-windows-x64.exe --pattern SHA256SUMS.txt
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Target download failed" }
+          gh release download $env:PREVIOUS_TAG --repo $env:GITHUB_REPOSITORY --dir "$env:RUNNER_TEMP/previous" --pattern WorkStep-windows-x64.exe --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw "Baseline download failed" }
+      - name: Verify installed Windows desktop and upgrade
+        shell: pwsh
+        env:
+          ACCEPTANCE_TAG: ${{ inputs.acceptance_tag }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          ACCEPTANCE_RUN: ${{ inputs.acceptance_run }}
+        run: |
+          $runnerTemp = $env:RUNNER_TEMP
+          $env:WORKSTEP_ACCEPTANCE_REPORT_DIR = "$runnerTemp/windows-acceptance-report"
+          $env:RUNNER_TEMP = Join-Path $env:USERPROFILE 'workstep-acceptance-temp'
+          New-Item -ItemType Directory -Force $env:RUNNER_TEMP | Out-Null
+          $version = $env:ACCEPTANCE_TAG
+          $checksumArgs = @('--checksums', "$runnerTemp/current/SHA256SUMS.txt")
+          if ($env:ACCEPTANCE_RUN) {
+            $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+            $checksumArgs = @()
+          }
+          node scripts/windows-desktop-acceptance.cjs --installer "$runnerTemp/current/WorkStep-windows-x64.exe" --version $version @checksumArgs --previous-installer "$runnerTemp/previous/WorkStep-windows-x64.exe" --previous-version $env:PREVIOUS_TAG --previous-checksums "$runnerTemp/previous/SHA256SUMS.txt"
+          if ($LASTEXITCODE -ne 0) { throw "Windows acceptance failed" }
+          $report = Get-Content "$env:WORKSTEP_ACCEPTANCE_REPORT_DIR/report.json" -Raw | ConvertFrom-Json
+          if ($report.success -ne $true) { throw "Windows acceptance did not complete" }
+      - name: Upload Windows acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-acceptance-evidence
+          path: ${{ runner.temp }}/windows-acceptance-report
+          if-no-files-found: warn
+          retention-days: 14
+
+  macos:
+    if: ${{ inputs.sandbox_tag == '' && inputs.acceptance_tag == '' && inputs.acceptance_run == '' && !inputs.windows_only }}
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.18.0"
+          cache: yarn
+          cache-dependency-path: |
+            apps/web/yarn.lock
+            apps/desktop/yarn.lock
+      - name: Build React application
+        working-directory: apps/web
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build website and user manual
+        working-directory: apps/landing
+        env:
+          LANDING_BASE: /landing/
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build bundled backend
+        env:
+          BUILD_PLATFORM: mac
+          WORKSTEP_BUILD_VERSION: smoke-${{ github.sha }}
+        run: ./apps/desktop/build-backend.sh
+      - name: Build unsigned macOS package
+        working-directory: apps/desktop
+        env:
+          BUILD_PLATFORM: mac
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          ./inject-backend.sh
+          WORKSTEP_NOFILE_LIMIT=65536 source ../../scripts/file-limits.sh
+          node -e 'require("graceful-fs").gracefulify(require("fs")); process.argv.splice(1, 0, require.resolve("electron-builder/cli.js")); require("electron-builder/cli.js")' -- --mac dmg zip --arm64 --publish never --config.mac.notarize=false
+          test -x resources-placeholder/backend/python/bin/python3
+          test -f resources-placeholder/backend/legal/sbom.cdx.json
+          test -n "$(find dist -name 'WorkStep*.app' -type d -print -quit)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-smoke-macos-arm64
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/*.yml
+          if-no-files-found: error
+
+  windows:
+    if: ${{ inputs.sandbox_tag == '' && inputs.acceptance_tag == '' && inputs.acceptance_run == '' }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.18.0"
+      - name: Verify native Windows socket isolation
+        shell: pwsh
+        run: |
+          uv run --no-project --python 3.12 --with pytest==9.1.1 python -m pytest apps/desktop/tests/test_backend_entry.py -k 'socket or occupied or port or loopback or windows_reserves' -q
+          if ($LASTEXITCODE -ne 0) { throw "Windows listener isolation failed" }
+      - name: Verify native Windows CLI credential isolation
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}/apps/daemon
+        run: |
+          uv run --no-project --python 3.12 --with pytest==9.1.1 python -m pytest apps/desktop/tests/test_local_cli_windows.py -q
+          if ($LASTEXITCODE -ne 0) { throw "Windows CLI credential isolation failed" }
+      - name: Build React application
+        working-directory: apps/web
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build website and user manual
+        working-directory: apps/landing
+        env:
+          LANDING_BASE: /landing/
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build bundled backend
+        shell: pwsh
+        run: ./apps/desktop/build-backend.ps1
+      - name: Build unsigned Windows installer
+        id: windows_installer
+        shell: pwsh
+        working-directory: apps/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          ./inject-backend.ps1
+          yarn electron-builder --win nsis --x64 --publish never --config.win.forceCodeSigning=false
+          if (-not (Test-Path "resources-placeholder/backend/python/python.exe")) { throw "Bundled Python missing" }
+          if (-not (Test-Path "resources-placeholder/backend/legal/sbom.cdx.json")) { throw "SBOM missing" }
+          if (-not (Test-Path "dist/WorkStep-windows-x64.exe")) { throw "Windows installer missing" }
+      - name: Download published Windows upgrade baseline
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        run: |
+          if ($env:PREVIOUS_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid baseline tag" }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/previous" | Out-Null
+          gh release download $env:PREVIOUS_TAG --repo $env:GITHUB_REPOSITORY --dir "$env:RUNNER_TEMP/previous" --pattern WorkStep-windows-x64.exe --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw "Baseline download failed" }
+      - name: Verify source-built Windows installer and upgrade
+        shell: pwsh
+        env:
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+        run: |
+          $runnerTemp = $env:RUNNER_TEMP
+          $env:WORKSTEP_ACCEPTANCE_REPORT_DIR = "$runnerTemp/windows-acceptance-report"
+          $env:RUNNER_TEMP = Join-Path $env:USERPROFILE 'workstep-acceptance-temp'
+          New-Item -ItemType Directory -Force $env:RUNNER_TEMP | Out-Null
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          node scripts/windows-desktop-acceptance.cjs --installer apps/desktop/dist/WorkStep-windows-x64.exe --version $version --previous-installer "$runnerTemp/previous/WorkStep-windows-x64.exe" --previous-version $env:PREVIOUS_TAG --previous-checksums "$runnerTemp/previous/SHA256SUMS.txt"
+          if ($LASTEXITCODE -ne 0) { throw "Windows acceptance failed" }
+          $report = Get-Content "$env:WORKSTEP_ACCEPTANCE_REPORT_DIR/report.json" -Raw | ConvertFrom-Json
+          if ($report.success -ne $true) { throw "Windows acceptance did not complete" }
+      - name: Upload Windows acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-acceptance-evidence
+          path: ${{ runner.temp }}/windows-acceptance-report
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.windows_installer.outcome == 'success' }}
+        with:
+          name: desktop-smoke-windows-x64
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/*.yml
+          if-no-files-found: error
+
+  linux:
+    if: ${{ inputs.sandbox_tag == '' && inputs.acceptance_tag == '' && inputs.acceptance_run == '' && !inputs.windows_only }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.ref }}" }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.18.0"
+          cache: yarn
+          cache-dependency-path: |
+            apps/web/yarn.lock
+            apps/desktop/yarn.lock
+      - name: Build React application
+        working-directory: apps/web
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build website and user manual
+        working-directory: apps/landing
+        env:
+          LANDING_BASE: /landing/
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build bundled backend
+        env:
+          BUILD_PLATFORM: linux
+          WORKSTEP_BUILD_VERSION: smoke-${{ github.sha }}
+        run: ./apps/desktop/build-backend.sh
+      - name: Build Linux AppImage
+        working-directory: apps/desktop
+        env:
+          BUILD_PLATFORM: linux
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          ./inject-backend.sh
+          yarn electron-builder --linux AppImage --x64 --publish never
+          test -x resources-placeholder/backend/python/bin/python3
+          test -f resources-placeholder/backend/legal/sbom.cdx.json
+          test -f dist/WorkStep-linux-x64.AppImage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-smoke-linux-x64
+          path: |
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/*.yml
+          if-no-files-found: error

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="canonical" href="https://workstep.me/" />
+    <meta
+      name="description"
+      content="WorkStep 是开源、本地优先的 AI 编程工作流工具。接入 CLI、SDK、ACP 或自定义 Agent 引擎，串联需求、开发、测试与人工审核。复用流程，分享项目与任务，共同交付。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://workstep.me/" />
+    <meta property="og:site_name" content="WorkStep" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:title" content="WorkStep — 开源 AI 编程工作流，支持自定义 Agent 引擎" />
+    <meta
+      property="og:description"
+      content="WorkStep 是开源、本地优先的 AI 编程工作流工具。接入 CLI、SDK、ACP 或自定义 Agent 引擎，串联需求、开发、测试与人工审核。复用流程，分享项目与任务，共同交付。"
+    />
+    <meta property="og:image" content="https://workstep.me/og-image.jpg" />
+    <meta property="og:image:alt" content="WorkStep — AI 编程工作流与人工审核" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="WorkStep — 开源 AI 编程工作流，支持自定义 Agent 引擎" />
+    <meta name="twitter:description" content="WorkStep 是开源、本地优先的 AI 编程工作流工具。接入 CLI、SDK、ACP 或自定义 Agent 引擎，串联需求、开发、测试与人工审核。复用流程，分享项目与任务，共同交付。" />
+    <meta name="twitter:image" content="https://workstep.me/og-image.jpg" />
+    <meta name="twitter:image:alt" content="WorkStep — AI 编程工作流与人工审核" />
+    <title>WorkStep — 开源 AI 编程工作流，支持自定义 Agent 引擎</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "WorkStep",
+        "url": "https://workstep.me/",
+        "description": "WorkStep 是开源、本地优先的 AI 编程工作流工具。接入 CLI、SDK、ACP 或自定义 Agent 引擎，串联需求、开发、测试与人工审核。复用流程，分享项目与任务，共同交付。",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS, Windows, Linux",
+        "sameAs": "https://github.com/xzrai/workstep",
+        "downloadUrl": "https://github.com/xzrai/workstep/releases/latest",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "image": "https://workstep.me/og-image.jpg"
+      }
+    </script>
+    <script>
+      ;(() => {
+        let storedTheme = null
+        try {
+          storedTheme = localStorage.getItem('workstep-landing-theme')
+        } catch {}
+        const theme =
+          storedTheme === 'light' || storedTheme === 'dark'
+            ? storedTheme
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+        document.documentElement.dataset.theme = theme
+        document.documentElement.style.colorScheme = theme
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

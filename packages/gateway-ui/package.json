@@ -1,0 +1,22 @@
+{
+  "name": "@workstep/gateway-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./DeviceTabs": "./src/DeviceTabs.tsx",
+    "./openRemoteAccess": "./src/openRemoteAccess.ts",
+    "./androidNotifications": "./src/androidNotifications.ts",
+    "./workspaceResume": "./src/workspaceResume.ts",
+    "./DeviceTabs.css": "./src/DeviceTabs.css",
+    "./TaskShareLoginToggle": "./src/TaskShareLoginToggle.tsx",
+    "./TaskShareLoginToggle.css": "./src/TaskShareLoginToggle.css",
+    "./ActivityHeatmap": "./src/ActivityHeatmap.tsx",
+    "./ActivityHeatmap.css": "./src/ActivityHeatmap.css",
+    "./SearchableSelect": "./src/SearchableSelect.tsx",
+    "./SearchableSelect.css": "./src/SearchableSelect.css"
+  },
+  "peerDependencies": {
+    "react": "^19.2.7"
+  }
+}

@@ -1,0 +1,8 @@
+.execution-default-settings { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-4); margin-bottom: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+.execution-default-settings-summary { flex: 1; min-width: 0; }
+.execution-default-settings-title { margin-bottom: var(--space-1); font-size: calc(13px * var(--font-scale)); font-weight: 650; }
+.execution-default-settings-current { color: var(--muted); font-size: calc(13px * var(--font-scale)); overflow-wrap: anywhere; }
+.execution-default-settings-select { width: 100%; }
+.execution-default-settings-feedback { flex-basis: 100%; margin-top: var(--space-2); font-size: calc(11px * var(--font-scale)); }
+.execution-default-settings-feedback--error { color: var(--danger); }
+.execution-default-settings-feedback--success { color: var(--success); }

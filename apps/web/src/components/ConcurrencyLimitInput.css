@@ -1,0 +1,28 @@
+.concurrency-limit-input {
+  display: block;
+  position: relative;
+  min-width: 0;
+}
+
+.concurrency-limit-input.is-unlimited > input:not(:focus) {
+  color: transparent;
+}
+
+.concurrency-limit-unlimited {
+  position: absolute;
+  inset-block: 0;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  color: var(--fg);
+  font-size: var(--text-body);
+  pointer-events: none;
+}
+
+.concurrency-limit-input:focus-within > .concurrency-limit-unlimited {
+  display: none;
+}
+
+.concurrency-limit-input > input::-webkit-inner-spin-button {
+  opacity: 1;
+}

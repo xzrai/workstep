@@ -1,0 +1,5 @@
+.remote-access-gate { z-index: 4000; }
+.remote-access-gate .remote-access-dialog { width: 420px; max-width: calc(100vw - 32px); }
+.remote-access-intro { margin: 0 0 16px; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+.remote-access-error { margin-top: 8px; color: var(--danger); font-size: calc(11px * var(--font-scale)); }
+.remote-access-dialog .remote-access-gateway-login { margin-right: auto; }

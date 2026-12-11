@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><title>WORKSTEP 平台</title>
+    <link rel="stylesheet" href="/src/gateway.css" />
+    <link rel="stylesheet" href="/src/AdminTabs.css" />
+    <link rel="stylesheet" href="/src/DirectWorkstepWorkspace.css" />
+    <link rel="stylesheet" href="/src/AdminPermissionsPage.css" />
+    <link rel="stylesheet" href="/src/projectInvitations.css" />
+    <link rel="stylesheet" href="/src/AdminCompact.css" />
+    <link rel="stylesheet" href="/src/GrantSubjectPicker.css" />
+    <link rel="stylesheet" href="/src/ThirdPartyAuthSettings.css" />
+    <link rel="stylesheet" href="/src/PortalExperience.css" />
+    <link rel="stylesheet" href="/src/AdminOverviewPage.css" />
+    <link rel="stylesheet" href="/src/GatewayActionLink.css" />
+    <link rel="stylesheet" href="/src/GatewaySelect.css" />
+    <link rel="stylesheet" href="/src/AdminProviderModelsDialog.css" />
+  <style>
+.app-loading {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #64748b;
+}
+.app-loading-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid #dce3ee;
+  border-top-color: #4b7bec;
+  border-radius: 50%;
+  animation: app-loading-spin 1s linear infinite;
+}
+@keyframes app-loading-spin { to { transform: rotate(360deg); } }
+</style>
+  </head>
+  <body><div id="root"><div class="app-loading" role="status"><span class="app-loading-spinner" aria-hidden="true"></span>正在加载 WorkStep…</div></div><script type="module" src="/src/main.tsx"></script></body>
+</html>

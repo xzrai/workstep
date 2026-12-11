@@ -1,0 +1,2 @@
+# Signature verification for managed Gateway bundles.
+cryptography==50.0.2

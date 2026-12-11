@@ -1,0 +1,132 @@
+{
+  "name": "workstep-desktop",
+  "version": "1.0.35",
+  "packageManager": "yarn@1.22.22",
+  "private": true,
+  "description": "Electron shell for the WorkStep FastAPI sidecar",
+  "license": "Apache-2.0",
+  "author": "WorkStep contributors",
+  "homepage": "https://github.com/xzrai/workstep",
+  "repository": "github:xzrai/workstep",
+  "main": "src/main.cjs",
+  "engines": {
+    "node": ">=24.18.0 <25"
+  },
+  "scripts": {
+    "postinstall": "node scripts/patch-node-gyp-tar.cjs",
+    "postversion": "node ../../scripts/sync-app-version.cjs",
+    "icons": "node scripts/generate-icons.cjs",
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "dist": "electron-builder --publish never",
+    "dist:mac:local": "node -e 'require(\"graceful-fs\").gracefulify(require(\"fs\")); process.argv.splice(1, 0, require.resolve(\"electron-builder/cli.js\")); require(\"electron-builder/cli.js\")' -- --mac dmg --arm64 --publish never --config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false --config.publish.channel=latest-arm64",
+    "bundle:managed": "node scripts/create-managed-bundle.cjs",
+    "dist:managed": "node scripts/build-managed.cjs"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.0"
+  },
+  "devDependencies": {
+    "electron": "43.8.1",
+    "electron-builder": "26.15.3",
+    "playwright-core": "1.64.0"
+  },
+  "resolutions": {
+    "tar": "8.1.0",
+    "node-gyp": "12.4.0",
+    "cross-spawn": "^7.1.1",
+    "**/app-builder-lib/minimatch": "^11.0.10",
+    "**/@electron/universal/minimatch": "^11.0.10"
+  },
+  "volta": {
+    "node": "24.18.0",
+    "yarn": "1.22.22"
+  },
+  "build": {
+    "beforePack": "scripts/validate-sandbox-release.cjs",
+    "appId": "com.workstep.desktop",
+    "productName": "WorkStep",
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icons/32x32.png",
+        "to": "tray-icon.png"
+      },
+      {
+        "from": "resources-placeholder/backend",
+        "to": "backend"
+      }
+    ],
+    "protocols": [
+      {
+        "name": "WorkStep",
+        "schemes": [
+          "workstep"
+        ]
+      }
+    ],
+    "publish": {
+      "provider": "github",
+      "owner": "xzrai",
+      "repo": "workstep"
+    },
+    "mac": {
+      "extendInfo": {
+        "NSCameraUsageDescription": "WorkStep 使用摄像头在发送消息时提供当前画面。",
+        "NSMicrophoneUsageDescription": "WorkStep 使用麦克风将语音转换为消息草稿。",
+        "NSCalendarsUsageDescription": "WorkStep 在你授权后创建、查询、修改和删除日程。",
+        "NSCalendarsFullAccessUsageDescription": "WorkStep 需要日历访问权限来管理你通过聊天或页面安排的日程。"
+      },
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "hardenedRuntime": true,
+      "notarize": true,
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "WorkStep-macos-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "build/calendar-helper",
+          "to": "calendar-helper"
+        }
+      ]
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis"
+      ],
+      "forceCodeSigning": true,
+      "artifactName": "WorkStep-windows-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "icon": "build/icons",
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development",
+      "artifactName": "WorkStep-linux-x64.${ext}"
+    }
+  }
+}

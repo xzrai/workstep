@@ -1,0 +1,100 @@
+.manual-section .manual-roundtable-walkthrough { margin: 0 0 20px; }
+.roundtable-walkthrough-start {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  block-size: clamp(168px, 24vw, 300px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #10223c;
+  padding: 0;
+  cursor: pointer;
+}
+.roundtable-walkthrough-start picture,
+.roundtable-walkthrough-start::after {
+  position: absolute;
+  inset: 0;
+}
+.manual-section .roundtable-walkthrough-start img {
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  border: 0;
+  border-radius: 0;
+}
+.roundtable-walkthrough-start::after { content: ''; background: rgb(9 22 39 / .28); }
+.roundtable-walkthrough-play { position: relative; z-index: 1; box-shadow: 0 4px 16px rgb(9 22 39 / .22); }
+.roundtable-walkthrough-start:hover .roundtable-walkthrough-play { background: var(--accent-hover); border-color: var(--accent-hover); }
+.roundtable-walkthrough-start:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.roundtable-walkthrough-play span { font-variant-numeric: tabular-nums; }
+.roundtable-walkthrough-views,
+.roundtable-walkthrough-chapters,
+.roundtable-walkthrough-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.roundtable-walkthrough-views { justify-content: flex-end; margin-block-end: 8px; }
+.roundtable-walkthrough-chapters { flex-wrap: wrap; margin-block-start: 8px; }
+.roundtable-walkthrough-views button,
+.roundtable-walkthrough-chapters button,
+.roundtable-walkthrough-controls button {
+  padding: 4px 10px;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.roundtable-walkthrough-views button[aria-pressed=true],
+.roundtable-walkthrough-chapters button[aria-current] { border-color: var(--accent); color: var(--accent); }
+.roundtable-walkthrough-player { overflow: hidden; border-radius: 14px; background: #10223c; }
+.roundtable-walkthrough-player.phone { max-width: 500px; margin-inline: auto; }
+.roundtable-walkthrough-controls { padding: 7px 9px; color: #e9f3ff; border-top: 1px solid #496584; }
+.roundtable-walkthrough-controls button { background: #203b5a; border-color: #547393; }
+.roundtable-walkthrough-controls input { flex: 1; min-width: 0; accent-color: #70acff; }
+.roundtable-walkthrough-controls span { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.roundtable-animation-frame { background: #10223c; color: #fff; }
+.roundtable-animation-shot { position: relative; overflow: hidden; background: #334660; }
+.manual-section .roundtable-animation-shot > img { position: absolute; border: 0; border-radius: 0; }
+.roundtable-animation-focus,
+.roundtable-animation-target { position: absolute; border: 3px solid #0b71f2; border-radius: 7px; pointer-events: none; }
+.roundtable-animation-target { border-width: 2px; }
+.roundtable-animation-pointer {
+  position: absolute;
+  width: 28px;
+  height: 35px;
+  background: #0c1a2a;
+  clip-path: polygon(0 0,0 95%,31% 67%,58% 100%,76% 88%,54% 58%,95% 58%);
+  transform-origin: top left;
+  pointer-events: none;
+}
+.roundtable-animation-pointer::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  background: #fff;
+  clip-path: polygon(0 0,0 94%,30% 68%,59% 100%,71% 89%,49% 58%,93% 58%);
+}
+.roundtable-animation-pointer.touch {
+  width: 29px;
+  height: 29px;
+  margin: -14px 0 0 -14px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #155fd5;
+  clip-path: none;
+}
+.roundtable-animation-pointer.touch::after { display: none; }
+.roundtable-animation-caption { display: grid; gap: 5px; padding: 12px 32px 0; }
+.roundtable-animation-caption strong { font-size: 38px; line-height: 1.2; letter-spacing: -.035em; }
+.roundtable-animation-caption span { color: #d4e6ff; font-size: 23px; line-height: 1.35; }
+.roundtable-animation-frame.phone .roundtable-animation-caption { padding: 16px 22px 0; gap: 7px; }
+.roundtable-animation-frame.phone .roundtable-animation-caption strong { font-size: 30px; }
+.roundtable-animation-frame.phone .roundtable-animation-caption span { font-size: 22px; }

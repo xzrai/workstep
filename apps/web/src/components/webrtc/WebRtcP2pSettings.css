@@ -1,0 +1,177 @@
+.webrtc-p2p-settings {
+  width:100%;
+  max-width:880px;
+  margin:0 auto;
+}
+
+.webrtc-p2p-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.webrtc-p2p-header h1 {
+  font-size: var(--text-title-1);
+  margin: 0;
+}
+
+.webrtc-p2p-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.webrtc-p2p-card {
+  display:flex;
+  flex-direction:column;
+  gap:var(--space-2);
+  padding:var(--space-4);
+  border:1px solid var(--border);
+  border-radius:var(--radius-md);
+  background:var(--bg);
+  min-width:0;
+}
+.webrtc-p2p-form .field { margin-bottom:0; min-width:0; }
+.webrtc-p2p-form .field-hint:empty { display:none; }
+.webrtc-p2p-form .field-label { font-size:var(--text-body); color:var(--text-primary); }
+.webrtc-p2p-secret-actions { display:flex; align-items:center; gap:var(--space-2); flex-shrink:0; }
+.webrtc-p2p-secret-actions > .btn { height:32px; min-height:32px; }
+
+.webrtc-p2p-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body);
+  cursor: pointer;
+}
+
+.webrtc-p2p-mode-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: 1.6;
+}
+
+.webrtc-p2p-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.webrtc-p2p-secret-row {
+  display: flex;
+  flex-wrap:wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.webrtc-p2p-secret-row .ws-input {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+
+.webrtc-p2p-icon-btn.btn {
+  flex: 0 0 auto;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  width:32px;
+}
+
+.webrtc-p2p-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+}
+
+.webrtc-p2p-link-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.webrtc-p2p-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.webrtc-p2p-feedback {
+  font-size: var(--text-caption);
+  color: var(--danger);
+  margin: 0;
+}
+
+.webrtc-p2p-check {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.webrtc-p2p-check-hint {
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+}
+
+.webrtc-p2p-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.webrtc-p2p-qr-code {
+  padding: var(--space-3);
+  background: #fff;
+  width:min(248px,100%);
+  max-width: 100%;
+}
+
+.webrtc-p2p-qr-code > .ant-qrcode {
+  max-width:100%;
+  flex-shrink:1;
+}
+
+.webrtc-p2p-qr-code svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.webrtc-p2p-readonly {
+  color: var(--text-muted);
+  font-size: var(--text-body);
+}
+
+@media (max-width: 1023px) {
+  .webrtc-p2p-secret-actions > .btn {
+    height:var(--mobile-control-regular);
+    min-height:var(--mobile-control-regular);
+  }
+  .webrtc-p2p-icon-btn.btn {
+    height:var(--mobile-control-regular);
+    min-width:var(--mobile-control-regular);
+    width:var(--mobile-control-regular);
+  }
+  .webrtc-p2p-actions {
+    flex-wrap:nowrap;
+  }
+}

@@ -1,0 +1,471 @@
+name: Desktop release
+
+concurrency:
+  group: desktop-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing v* tag to package, or source ref for image-only builds
+        required: true
+      image_only:
+        description: Build and publish only the sandbox image to latest
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox-image:
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { ref: "${{ inputs.tag || github.ref }}" }
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Load image acceptance from the immutable workflow revision
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          git fetch --no-tags origin "$WORKFLOW_SHA"
+          git show "$WORKFLOW_SHA:scripts/verify-shared-image.py" > "$RUNNER_TEMP/verify-shared-image.py"
+      - name: Publish immutable sandbox image
+        id: image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          IMAGE_ONLY: ${{ inputs.image_only || false }}
+        run: |
+          repository="${IMAGE_REPOSITORY,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if [ "$IMAGE_ONLY" = true ]; then
+            build_tag="build-${GITHUB_SHA}"
+            tags=(--tag "$repository:$build_tag")
+          else
+            tags=(--tag "$repository:$RELEASE_TAG" --tag "$repository:latest")
+          fi
+          # Persist browser and application build layers across fresh CI runners.
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --build-arg NPM_REGISTRY=https://registry.npmjs.org \
+            --cache-from "type=registry,ref=$repository:buildcache" \
+            --cache-to "type=registry,ref=$repository:buildcache,mode=max" \
+            "${tags[@]}" \
+            --metadata-file "$RUNNER_TEMP/image-metadata.json" .
+          digest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$RUNNER_TEMP/image-metadata.json")
+          docker logout ghcr.io
+          # Refuse to ship a desktop that cannot anonymously fetch its image.
+          docker buildx imagetools inspect "$repository@$digest" > /dev/null
+          # Verify daemon, Gateway and assets with an isolated empty HOME on every release.
+          sudo python3 "$RUNNER_TEMP/verify-shared-image.py" "$repository@$digest"
+          if [ "$IMAGE_ONLY" = true ]; then
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            docker buildx imagetools create --tag "$repository:latest" "$repository@$digest"
+            docker logout ghcr.io
+          fi
+          echo "image=$repository@$digest" >> "$GITHUB_OUTPUT"
+
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: "${{ inputs.tag || github.ref }}"
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: "24.18.0" }
+      - name: Validate release tag
+        if: ${{ !inputs.image_only }}
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          node scripts/extract-release-notes.cjs "$RELEASE_TAG" > /dev/null
+          python scripts/package_application_bundles.py --tag "$RELEASE_TAG" --check-version-only
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor HEAD FETCH_HEAD
+
+  macos:
+    if: ${{ !inputs.image_only }}
+    needs: [validate, sandbox-image]
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            machine: arm64
+          - runner: macos-15-intel
+            arch: x64
+            machine: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.tag || github.ref }}" }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.18.0"
+          cache: yarn
+          cache-dependency-path: |
+            apps/web/yarn.lock
+            apps/desktop/yarn.lock
+      - name: Pin sandbox image to this desktop release
+        working-directory: apps/desktop
+        env:
+          SANDBOX_IMAGE: ${{ needs.sandbox-image.outputs.image }}
+        run: node scripts/write-sandbox-release.cjs
+      - name: Build React application
+        working-directory: apps/web
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build website and user manual
+        working-directory: apps/landing
+        env:
+          LANDING_BASE: /landing/
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build bundled backend
+        env:
+          BUILD_PLATFORM: mac
+          WORKSTEP_MACOS_ARCH: ${{ matrix.machine }}
+          WORKSTEP_BUILD_VERSION: ${{ inputs.tag || github.ref_name }}
+        run: ./apps/desktop/build-backend.sh
+      - name: Build unsigned macOS package and update metadata
+        working-directory: apps/desktop
+        env:
+          BUILD_PLATFORM: mac
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          node -e 'require("node:fs").mkdirSync("../../tmp", { recursive: true })'
+          node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
+          version="${GITHUB_REF_NAME#v}"
+          if [ -n "${{ inputs.tag }}" ]; then version="${{ inputs.tag }}"; version="${version#v}"; fi
+          npm version "$version" --no-git-tag-version --allow-same-version
+          ./inject-backend.sh
+          # The bundled SDK tree can exceed macOS runner descriptor defaults.
+          WORKSTEP_NOFILE_LIMIT=65536 source ../../scripts/file-limits.sh
+          # Apply EMFILE backpressure before the signer loads its fs helpers.
+          # Ad-hoc signatures can cause macOS to request Keychain access again on upgrade.
+          node -e 'require("graceful-fs").gracefulify(require("fs")); process.argv.splice(1, 0, require.resolve("electron-builder/cli.js")); require("electron-builder/cli.js")' -- \
+            --mac dmg zip --${{ matrix.arch }} --publish never \
+            --config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false \
+            --config.electronFuses.enableCookieEncryption=false \
+            --config.publish.channel=latest-${{ matrix.arch }}
+          codesign --verify --deep --strict --verbose=2 "$(find dist -maxdepth 2 -type d -name WorkStep.app -print -quit)"
+          test -x resources-placeholder/backend/python/bin/python3
+          test -f resources-placeholder/backend/legal/LICENSE
+          test -f resources-placeholder/backend/legal/NOTICE
+          test -f resources-placeholder/backend/legal/THIRD_PARTY_NOTICES.md
+          test -f resources-placeholder/backend/legal/sbom.cdx.json
+          app_path="$(find dist -name 'WorkStep*.app' -type d -print -quit)"
+          test -n "$app_path"
+          test "$(lipo -archs "$app_path/Contents/MacOS/WorkStep")" = "${{ matrix.machine }}"
+          test "$(resources-placeholder/backend/python/bin/python3 -c 'import platform; print(platform.machine())')" = "${{ matrix.machine }}"
+      - name: Verify installed macOS DMG before publishing
+        run: node scripts/macos-desktop-acceptance.cjs --installer apps/desktop/dist/WorkStep-macos-${{ matrix.arch }}.dmg --version "${{ inputs.tag || github.ref_name }}" --arch ${{ matrix.arch }}
+      - name: Upload macOS acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: macos-acceptance-${{ matrix.arch }}
+          path: ${{ runner.temp }}/macos-acceptance-${{ matrix.arch }}
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-macos-${{ matrix.arch }}
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.zip
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest-*-mac.yml
+          if-no-files-found: error
+
+  windows:
+    if: ${{ !inputs.image_only }}
+    needs: [validate, sandbox-image]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Preserve canonical source bytes on Windows
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.tag || github.ref }}" }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.18.0"
+      - name: Verify canonical icon bytes before building Windows
+        run: node apps/desktop/scripts/check-icons.cjs
+      - name: Pin sandbox image to this desktop release
+        working-directory: apps/desktop
+        env:
+          SANDBOX_IMAGE: ${{ needs.sandbox-image.outputs.image }}
+        run: node scripts/write-sandbox-release.cjs
+      - name: Build React application
+        working-directory: apps/web
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build website and user manual
+        working-directory: apps/landing
+        env:
+          LANDING_BASE: /landing/
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build bundled backend
+        shell: pwsh
+        env:
+          WORKSTEP_BUILD_VERSION: ${{ inputs.tag || github.ref_name }}
+          WORKSTEP_WINDOWS_PYTHON_ARCH: x86_64
+        run: ./apps/desktop/build-backend.ps1
+      - name: Verify native Windows CLI credential isolation
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}/apps/daemon
+        run: |
+          uv run --no-project --python 3.12 --with pytest==9.1.1 python -m pytest apps/desktop/tests/test_local_cli_windows.py -q
+          if ($LASTEXITCODE -ne 0) { throw "Windows CLI credential isolation failed" }
+      - name: Build unsigned Windows installer and update metadata
+        shell: pwsh
+        working-directory: apps/desktop
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw "Desktop dependencies failed to install" }
+          node -e 'require("node:fs").mkdirSync("../../tmp", { recursive: true })'
+          node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Desktop dependency security regression failed" }
+          $version = "${{ inputs.tag || github.ref_name }}".TrimStart("v")
+          npm version $version --no-git-tag-version --allow-same-version
+          ./inject-backend.ps1
+          yarn electron-builder --win nsis --x64 --publish never --config.win.forceCodeSigning=false --config.publish.channel=latest-x64
+          if (-not (Test-Path "resources-placeholder/backend/python/python.exe")) { throw "Bundled Python missing" }
+          if (-not (Test-Path "resources-placeholder/backend/legal/sbom.cdx.json")) { throw "SBOM missing" }
+          $installer = Get-Item "dist/WorkStep-windows-x64.exe"
+          if (-not $installer) { throw "Windows installer missing" }
+      - name: Download published Windows upgrade baseline
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+          if ($LASTEXITCODE -ne 0 -or $tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw "Published upgrade baseline missing" }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/previous" | Out-Null
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --dir "$env:RUNNER_TEMP/previous" --pattern WorkStep-windows-x64.exe --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { throw "Baseline download failed" }
+          "WORKSTEP_PREVIOUS_RELEASE=$tag" >> $env:GITHUB_ENV
+      - name: Verify installed Windows desktop before publishing
+        shell: pwsh
+        run: |
+          # Keep isolated fixtures inside the default user-directory boundary.
+          # Preserve artifact/download paths when changing the harness temp root.
+          $runnerTemp = $env:RUNNER_TEMP
+          $env:WORKSTEP_ACCEPTANCE_REPORT_DIR = "$runnerTemp/windows-acceptance-report"
+          $env:RUNNER_TEMP = Join-Path $env:USERPROFILE 'workstep-acceptance-temp'
+          New-Item -ItemType Directory -Force $env:RUNNER_TEMP | Out-Null
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          node scripts/windows-desktop-acceptance.cjs --installer apps/desktop/dist/WorkStep-windows-x64.exe --version $version --previous-installer "$runnerTemp/previous/WorkStep-windows-x64.exe" --previous-version $env:WORKSTEP_PREVIOUS_RELEASE --previous-checksums "$runnerTemp/previous/SHA256SUMS.txt"
+          if ($LASTEXITCODE -ne 0) { throw "Windows acceptance failed; release is blocked" }
+          $report = Get-Content "$env:WORKSTEP_ACCEPTANCE_REPORT_DIR/report.json" -Raw | ConvertFrom-Json
+          if ($report.success -ne $true) { throw "Windows acceptance did not complete; release is blocked" }
+      - name: Upload Windows acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-acceptance-evidence
+          path: ${{ runner.temp }}/windows-acceptance-report
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows-x64
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest-x64.yml
+          if-no-files-found: error
+
+  linux:
+    if: ${{ !inputs.image_only }}
+    needs: [validate, sandbox-image]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.tag || github.ref }}" }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.18.0"
+          cache: yarn
+          cache-dependency-path: |
+            apps/web/yarn.lock
+            apps/desktop/yarn.lock
+      - name: Pin sandbox image to this desktop release
+        working-directory: apps/desktop
+        env:
+          SANDBOX_IMAGE: ${{ needs.sandbox-image.outputs.image }}
+        run: node scripts/write-sandbox-release.cjs
+      - name: Build React application
+        working-directory: apps/web
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build website and user manual
+        working-directory: apps/landing
+        env:
+          LANDING_BASE: /landing/
+        run: corepack enable && yarn install --frozen-lockfile && yarn build
+      - name: Build bundled backend
+        env:
+          BUILD_PLATFORM: linux
+          WORKSTEP_BUILD_VERSION: ${{ inputs.tag || github.ref_name }}
+        run: ./apps/desktop/build-backend.sh
+      - name: Build AppImage and update metadata
+        working-directory: apps/desktop
+        env:
+          BUILD_PLATFORM: linux
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile
+          node -e 'require("node:fs").mkdirSync("../../tmp", { recursive: true })'
+          node --test --test-concurrency=2 tests/dependency-compat.test.cjs tests/dependency-security.test.cjs
+          version="${GITHUB_REF_NAME#v}"
+          if [ -n "${{ inputs.tag }}" ]; then version="${{ inputs.tag }}"; version="${version#v}"; fi
+          npm version "$version" --no-git-tag-version --allow-same-version
+          ./inject-backend.sh
+          yarn electron-builder --linux AppImage --x64 --publish never
+          test -x resources-placeholder/backend/python/bin/python3
+          test -f resources-placeholder/backend/legal/LICENSE
+          test -f resources-placeholder/backend/legal/NOTICE
+          test -f resources-placeholder/backend/legal/THIRD_PARTY_NOTICES.md
+          test -f resources-placeholder/backend/legal/sbom.cdx.json
+          cp resources-placeholder/backend/legal/sbom.cdx.json "dist/WorkStep-${version}-sbom.cdx.json"
+          test -f dist/WorkStep-linux-x64.AppImage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux-x64
+          path: |
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest-linux.yml
+            apps/desktop/dist/*-sbom.cdx.json
+          if-no-files-found: error
+
+  android:
+    if: ${{ !inputs.image_only }}
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { ref: "${{ inputs.tag || github.ref }}" }
+      - name: Test and build unsigned Android release APK
+        working-directory: apps/android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          ./gradlew --no-daemon --max-workers=2 testReleaseUnitTest lintRelease assembleRelease
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/android-package.txt"
+          grep -q "package: name='com.workstep.android'" "$RUNNER_TEMP/android-package.txt"
+          if "$tools/apksigner" verify "$apk" > "$RUNNER_TEMP/android-signature.txt" 2>&1; then
+            echo "Expected an unsigned APK; refusing to publish a signed substitute." >&2
+            exit 1
+          fi
+          mkdir -p release
+          cp "$apk" release/WorkStep-android-unsigned.apk
+      - name: Upload unsigned Android APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-android
+          path: apps/android/release/WorkStep-android-unsigned.apk
+          if-no-files-found: error
+
+  application-bundles:
+    if: ${{ !inputs.image_only }}
+    needs: validate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { ref: "${{ inputs.tag || github.ref }}" }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with: { node-version: "24.18.0" }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: { python-version: "3.12" }
+      - name: Build all Web application bundles
+        run: |
+          corepack enable
+          for app in web gateway-web landing; do
+            yarn --cwd "apps/$app" install --frozen-lockfile
+          done
+          yarn --cwd apps/web build
+          yarn --cwd apps/web build:gateway-share
+          yarn --cwd apps/gateway-web build
+          LANDING_BASE=/ LANDING_WEB_BUILD=1 yarn --cwd apps/landing build
+      - name: Package filtered applications and release manifest
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: python scripts/package_application_bundles.py --tag "$RELEASE_TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-application-bundles
+          path: tmp/application-bundles/WorkStep-*
+          if-no-files-found: error
+
+  publish-draft:
+    if: ${{ !inputs.image_only }}
+    needs: [macos, windows, linux, android, application-bundles]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ inputs.tag || github.ref }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: desktop-*, merge-multiple: true, path: release }
+      - name: Create checksums
+        working-directory: release
+        run: |
+          sha256sum WorkStep-* > SHA256SUMS.txt
+          test -s SHA256SUMS.txt
+      - name: Create or refresh draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          node scripts/extract-release-notes.cjs "$RELEASE_TAG" > "$RUNNER_TEMP/release-notes.md"
+          existing_release="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null || printf missing)"
+          if [ "$existing_release" = "true" ]; then
+            gh release delete-asset "$RELEASE_TAG" builder-debug.yml --yes 2>/dev/null || true
+            gh release upload "$RELEASE_TAG" release/* --clobber
+            gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          elif [ "$existing_release" = "false" ]; then
+            echo "Release $RELEASE_TAG is already published; refusing to replace its assets." >&2
+            exit 1
+          else
+            gh release create "$RELEASE_TAG" release/* --draft --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md" --title "$RELEASE_TAG"
+          fi

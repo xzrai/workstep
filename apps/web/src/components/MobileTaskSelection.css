@@ -1,0 +1,87 @@
+/* The footer occupies its own flex row, so the last task never sits under it. */
+.mobile-task-selection {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.mobile-task-selection-header,
+.mobile-task-bulk-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg);
+}
+.mobile-task-selection-header {
+  justify-content: flex-end;
+  border-bottom: 1px solid var(--border-soft);
+}
+.mobile-task-selection-header > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: var(--text-body);
+}
+.mobile-task-bulk-actions {
+  flex-wrap: wrap;
+  row-gap: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+  padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+}
+.mobile-task-selection-header > button,
+.mobile-task-bulk-actions > button {
+  flex-shrink: 0;
+  position: relative;
+  height: var(--mobile-control-regular);
+  min-height: var(--mobile-control-regular);
+  min-width: var(--mobile-control-touch);
+  padding-block: 0;
+  line-height: normal;
+  justify-content: center;
+  white-space: nowrap;
+  gap: var(--space-2);
+}
+.mobile-task-selection-header > button::before,
+.mobile-task-bulk-actions > button::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--mobile-control-touch));
+  height: var(--mobile-control-touch);
+  transform: translate(-50%, -50%);
+}
+.mobile-task-bulk-actions > button { flex: 1 1 auto; min-width: max-content; }
+.mobile-task-row[data-selecting] {
+  position: relative;
+  padding-left: 0;
+  padding-right: calc(var(--space-5) + var(--space-2));
+}
+.mobile-task-row[data-selected] { background: var(--accent-light); }
+.mobile-task-selection-mark {
+  position: absolute;
+  right: var(--space-1);
+  top: var(--space-5);
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-task-row[data-selected] .mobile-task-selection-mark {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-color: var(--accent);
+}
+.mobile-task-row[aria-disabled="true"] { opacity: 0.5; }
+
+.mobile-task-bulk-actions > .task-copy-error { order: 1; flex-basis: 100%; max-width: none; }
+/* The loading indicator takes the action icon's place without widening the row. */
+.mobile-task-bulk-actions > .btn-loading > svg { display: none; }

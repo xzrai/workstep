@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+apps/web/dist/
+apps/web/dist-gateway-share/
+build-artifacts/
+apps/desktop/.nuitka-venv/
+
+# OS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.claude/*.local.json
+.agents/
+# Open Design
+.od/
+.od-skills/
+.impeccable/
+
+# WorkStep runtime
+.workstep/
+.agents/skills/workstep-cli/
+.agents/skills/workstep-managed-*/
+*.db
+.pids/
+logs/
+.gstack/
+.bitfun/
+.playwright-cli/
+.pids/
+/data/
+
+# Local security audit evidence and generated test credentials
+/audit-context/
+
+# Temporary test and debugging artifacts
+/tmp/
+/apps/desktop/build/calendar-helper
+
+# Local examples
+/examples/
+
+# Mobile client is temporarily maintained outside Git.
+/apps/mobile/

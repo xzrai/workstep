@@ -1,0 +1,55 @@
+.mobile-navigation-float {
+  position: fixed;
+  z-index: 1250;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(var(--app-viewport-height, 100dvh) * 0.25 + env(safe-area-inset-bottom));
+  width: var(--mobile-control-touch);
+  height: var(--mobile-control-touch);
+  min-height: var(--mobile-control-touch);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  transition: background var(--motion-fast) var(--ease);
+  will-change: transform;
+  touch-action: none;
+  user-select: none;
+}
+.mobile-navigation-float-icon { transform: rotate(90deg); pointer-events: none; }
+.mobile-navigation-float:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.mobile-navigation-float[data-positioned="true"] {
+  left: 0;
+  top: 0;
+  right: auto;
+  bottom: auto;
+  transform: translate3d(var(--float-x), var(--float-y), 0);
+}
+
+/* The insert panel grows with its entries and editor. Keep the floating
+   navigation above it and restore the preferred position when it closes. */
+.pending-insert-panel { anchor-name: --pending-inserts; }
+.assistant-chat-error { anchor-name: --composer-error; }
+@supports (bottom: anchor(--pending-inserts top)) {
+  .mobile-navigation-float:not([data-positioned="true"]) {
+    bottom: max(calc(var(--app-viewport-height, 100dvh) * 0.25 + env(safe-area-inset-bottom)),
+      calc(max(anchor(--pending-inserts top, 0px), anchor(--composer-error top, 0px)) + var(--space-2)));
+  }
+  body:has(.pending-insert-panel, .assistant-chat-error) .mobile-navigation-float[data-positioned="true"] {
+    top: max(var(--space-2), min(var(--float-y),
+      calc(min(anchor(--pending-inserts top, 100%), anchor(--composer-error top, 100%)) - var(--mobile-control-touch) - var(--space-2))));
+    transform: translateX(var(--float-x));
+  }
+}
+@supports not (bottom: anchor(--pending-inserts top)) {
+  body:has(.mobile-navigation-float) .assistant-chat-error { padding-inline-end: calc(var(--mobile-control-touch) + var(--space-4)); }
+  body:has(.mobile-navigation-float) .pending-insert-panel {
+    left: var(--space-2);
+    width: calc(100% - var(--mobile-control-touch) - 2 * var(--space-4));
+    transform: none;
+  }
+}

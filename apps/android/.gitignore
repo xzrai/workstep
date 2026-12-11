@@ -1,0 +1,6 @@
+.gradle/
+.cxx/
+local.properties
+**/build/
+/release/
+*.iml

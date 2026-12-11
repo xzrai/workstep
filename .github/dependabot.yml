@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /apps/daemon
+    schedule: { interval: monthly }
+    groups:
+      python-runtime: { patterns: ["*"] }
+    open-pull-requests-limit: 1
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule: { interval: monthly }
+    groups:
+      web-runtime: { patterns: ["*"] }
+    open-pull-requests-limit: 1
+  - package-ecosystem: npm
+    directory: /apps/landing
+    schedule: { interval: monthly }
+    groups:
+      landing-runtime: { patterns: ["*"] }
+    open-pull-requests-limit: 1
+  - package-ecosystem: npm
+    directory: /apps/desktop
+    schedule: { interval: monthly }
+    groups:
+      desktop-runtime: { patterns: ["*"] }
+    open-pull-requests-limit: 1
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
+    open-pull-requests-limit: 1

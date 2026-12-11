@@ -1,0 +1,1289 @@
+{
+  "version": 1,
+  "status": "能力盘点与模型评估，尚未接入生产命令注册/执行队列",
+  "count": 88,
+  "first_layer": [
+    "ui_command",
+    "chat",
+    "mixed",
+    "other_command"
+  ],
+  "policy": "先判断是否明确要求执行UI操作；子选项不明确时打开选择界面；全程只输出已注册候选ID。",
+  "exclusions": [
+    "自由填写正文/任意路径/任意命令",
+    "删除、发布、安装、发送消息等泛化动作",
+    "更改权限或绕过确认",
+    "缺少真实上下文时猜测目标",
+    "有条件/否定/引用/讨论不作为立即执行"
+  ],
+  "commands": [
+    {
+      "id": "page.hub.open",
+      "category": "navigation",
+      "subcategory": "主要页面",
+      "name": "打开数字中枢",
+      "options": null,
+      "source": "apps/web/src/App.tsx",
+      "context": "有效当前项目；画布还需已选流程",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "page.chat.open",
+      "category": "navigation",
+      "subcategory": "主要页面",
+      "name": "打开聊天工作台",
+      "options": null,
+      "source": "apps/web/src/App.tsx",
+      "context": "有效当前项目；画布还需已选流程",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "page.tasks.open",
+      "category": "navigation",
+      "subcategory": "主要页面",
+      "name": "打开任务列表",
+      "options": null,
+      "source": "apps/web/src/App.tsx",
+      "context": "有效当前项目；画布还需已选流程",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "page.canvas.open",
+      "category": "navigation",
+      "subcategory": "主要页面",
+      "name": "打开当前流程画布",
+      "options": null,
+      "source": "apps/web/src/App.tsx",
+      "context": "有效当前项目；画布还需已选流程",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "page.statistics.open",
+      "category": "navigation",
+      "subcategory": "主要页面",
+      "name": "打开统计页面",
+      "options": null,
+      "source": "apps/web/src/App.tsx",
+      "context": "有效当前项目；画布还需已选流程",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "page.git.open",
+      "category": "navigation",
+      "subcategory": "主要页面",
+      "name": "打开Git工作区",
+      "options": null,
+      "source": "apps/web/src/App.tsx",
+      "context": "有效当前项目；画布还需已选流程",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "page.schedules.open",
+      "category": "navigation",
+      "subcategory": "主要页面",
+      "name": "打开定时任务中心",
+      "options": null,
+      "source": "apps/web/src/components/ScheduleCenter.tsx",
+      "context": "可访问的项目",
+      "on_unmatched": "无当前项目时显示已有项目选择界面",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.open",
+      "category": "navigation",
+      "subcategory": "主要页面",
+      "name": "打开设置",
+      "options": null,
+      "source": "apps/web/src/components/Layout.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.digital-person.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开数字中枢名片设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.providers.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开供应商设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.engines.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开执行引擎设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.decision.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开决策模型设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.assistants.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开Agent助手设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.speech.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开语音设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.pricing.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开模型设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.templates.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开流程模板设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.connectors.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开连接器设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.roles.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开角色中心设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.channels.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开渠道机器人设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.remote.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开远程访问设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.concurrency.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开并发限制设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.git.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开Git设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.appearance.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开外观设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.system.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开系统设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.feedback.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开问题反馈设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.sandbox.open",
+      "category": "settings",
+      "subcategory": "全局设置",
+      "name": "打开沙箱设置",
+      "options": null,
+      "source": "apps/web/src/components/SettingsNavigation.tsx",
+      "context": "宿主设置可见；沙箱仅支持的桌面端",
+      "on_unmatched": "分区不明确时打开设置导航；不可用则显示原有状态",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.identity.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的人设与职责",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.assistant.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的引擎配置",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.memory.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的记忆",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.input.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的听觉",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.vision.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的视觉",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.appearance.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的声音",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.proactive.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的主动思考",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.tools.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的操作",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.activity.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的运行记录",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.channels.open",
+      "category": "hub_settings",
+      "subcategory": "数字中枢设置",
+      "name": "打开数字中枢的渠道机器人绑定",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.wake.open",
+      "category": "hub_settings",
+      "subcategory": "内部页签",
+      "name": "打开数字中枢的语音唤醒设置",
+      "options": null,
+      "source": "apps/web/src/pages/VoiceInputSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.face.open",
+      "category": "hub_settings",
+      "subcategory": "内部页签",
+      "name": "打开人脸识别设置",
+      "options": null,
+      "source": "apps/web/src/components/face-recognition/DigitalPersonVisionSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.welcome.open",
+      "category": "hub_settings",
+      "subcategory": "内部页签",
+      "name": "打开人脸欢迎设置",
+      "options": null,
+      "source": "apps/web/src/components/face-recognition/DigitalPersonVisionSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "hub.settings.reflection_model.open",
+      "category": "hub_settings",
+      "subcategory": "内部页签",
+      "name": "打开主动思考的模型设置",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonProactiveSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "project.settings.general.open",
+      "category": "project_settings",
+      "subcategory": "当前项目设置",
+      "name": "打开当前项目的常规设置",
+      "options": null,
+      "source": "apps/web/src/components/ProjectSettingsPanel.tsx",
+      "context": "当前项目及相应权限；分享和审计按现有条件开放",
+      "on_unmatched": "无项目时选择项目；未知分区时打开项目设置导航",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "project.settings.assistant.open",
+      "category": "project_settings",
+      "subcategory": "当前项目设置",
+      "name": "打开当前项目的对话助手设置",
+      "options": null,
+      "source": "apps/web/src/components/ProjectSettingsPanel.tsx",
+      "context": "当前项目及相应权限；分享和审计按现有条件开放",
+      "on_unmatched": "无项目时选择项目；未知分区时打开项目设置导航",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "project.settings.quickButtons.open",
+      "category": "project_settings",
+      "subcategory": "当前项目设置",
+      "name": "打开当前项目的快捷按钮设置",
+      "options": null,
+      "source": "apps/web/src/components/ProjectSettingsPanel.tsx",
+      "context": "当前项目及相应权限；分享和审计按现有条件开放",
+      "on_unmatched": "无项目时选择项目；未知分区时打开项目设置导航",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "project.settings.skills.open",
+      "category": "project_settings",
+      "subcategory": "当前项目设置",
+      "name": "打开当前项目的技能中心设置",
+      "options": null,
+      "source": "apps/web/src/components/ProjectSettingsPanel.tsx",
+      "context": "当前项目及相应权限；分享和审计按现有条件开放",
+      "on_unmatched": "无项目时选择项目；未知分区时打开项目设置导航",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "project.settings.concurrency.open",
+      "category": "project_settings",
+      "subcategory": "当前项目设置",
+      "name": "打开当前项目的并发限制设置",
+      "options": null,
+      "source": "apps/web/src/components/ProjectSettingsPanel.tsx",
+      "context": "当前项目及相应权限；分享和审计按现有条件开放",
+      "on_unmatched": "无项目时选择项目；未知分区时打开项目设置导航",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "project.settings.share.open",
+      "category": "project_settings",
+      "subcategory": "当前项目设置",
+      "name": "打开当前项目的分享设置",
+      "options": null,
+      "source": "apps/web/src/components/ProjectSettingsPanel.tsx",
+      "context": "当前项目及相应权限；分享和审计按现有条件开放",
+      "on_unmatched": "无项目时选择项目；未知分区时打开项目设置导航",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "project.settings.audit.open",
+      "category": "project_settings",
+      "subcategory": "当前项目设置",
+      "name": "打开当前项目的访问审计设置",
+      "options": null,
+      "source": "apps/web/src/components/ProjectSettingsPanel.tsx",
+      "context": "当前项目及相应权限；分享和审计按现有条件开放",
+      "on_unmatched": "无项目时选择项目；未知分区时打开项目设置导航",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.speech_output.open",
+      "category": "settings",
+      "subcategory": "内部页签",
+      "name": "打开语音输出设置",
+      "options": null,
+      "source": "apps/web/src/pages/VoiceInputSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.connectors_browse.open",
+      "category": "settings",
+      "subcategory": "内部页签",
+      "name": "浏览连接器",
+      "options": null,
+      "source": "apps/web/src/components/connectors/ConnectorSettingsPanel.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "settings.connectors_local.open",
+      "category": "settings",
+      "subcategory": "内部页签",
+      "name": "打开本机连接器发现",
+      "options": null,
+      "source": "apps/web/src/components/connectors/ConnectorSettingsPanel.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "create.session",
+      "category": "creation",
+      "subcategory": "创建入口",
+      "name": "新建会话",
+      "options": null,
+      "source": "apps/web/src/hooks/useSidebarSessionActions.ts",
+      "context": "当前项目及session.create权限；成功产出新sessionId",
+      "on_unmatched": "缺少项目先选项目；表单打开后等待填写、保存或取消",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "create.project_form",
+      "category": "creation",
+      "subcategory": "创建入口",
+      "name": "打开新建项目窗口",
+      "options": null,
+      "source": "apps/web/src/components/Layout.tsx",
+      "context": "仅打开表单，不自动填写或提交",
+      "on_unmatched": "缺少项目先选项目；表单打开后等待填写、保存或取消",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "create.workflow_form",
+      "category": "creation",
+      "subcategory": "创建入口",
+      "name": "打开新建流程窗口",
+      "options": null,
+      "source": "apps/web/src/components/Layout.tsx",
+      "context": "当前项目及workflow.create权限；仅打开表单",
+      "on_unmatched": "缺少项目先选项目；表单打开后等待填写、保存或取消",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.model.select",
+      "category": "configuration",
+      "subcategory": "当前对话配置",
+      "name": "切换当前对话模型",
+      "options": "当前引擎和供应商下的可用模型；含跟随默认",
+      "source": "apps/web/src/components/CoordinatorConfigBar.tsx",
+      "context": "绑定队列当前sessionId；切换引擎/供应商后刷新候选",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.fast_model.select",
+      "category": "configuration",
+      "subcategory": "当前对话配置",
+      "name": "切换快速模型",
+      "options": "当前对话支持的快速模型候选",
+      "source": "apps/web/src/components/CoordinatorConfigBar.tsx",
+      "context": "绑定队列当前sessionId；切换引擎/供应商后刷新候选",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.vision_model.select",
+      "category": "configuration",
+      "subcategory": "当前对话配置",
+      "name": "切换视觉模型",
+      "options": "当前对话支持的视觉模型候选",
+      "source": "apps/web/src/components/CoordinatorConfigBar.tsx",
+      "context": "绑定队列当前sessionId；切换引擎/供应商后刷新候选",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.provider.select",
+      "category": "configuration",
+      "subcategory": "当前对话配置",
+      "name": "切换当前供应商",
+      "options": "当前引擎兼容且已启用的供应商",
+      "source": "apps/web/src/components/CoordinatorConfigBar.tsx",
+      "context": "绑定队列当前sessionId；切换引擎/供应商后刷新候选",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.engine.select",
+      "category": "configuration",
+      "subcategory": "当前对话配置",
+      "name": "切换当前执行引擎",
+      "options": "当前可用引擎；沿用现有交接确认",
+      "source": "apps/web/src/components/CoordinatorConfigBar.tsx",
+      "context": "绑定队列当前sessionId；切换引擎/供应商后刷新候选",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.thinking.select",
+      "category": "configuration",
+      "subcategory": "当前对话配置",
+      "name": "调整思考强度",
+      "options": "当前引擎实际支持的档位",
+      "source": "apps/web/src/components/CoordinatorConfigBar.tsx",
+      "context": "绑定队列当前sessionId；切换引擎/供应商后刷新候选",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.speed.select",
+      "category": "configuration",
+      "subcategory": "当前对话配置",
+      "name": "调整服务速度",
+      "options": "当前引擎支持的服务档位",
+      "source": "apps/web/src/components/CoordinatorConfigBar.tsx",
+      "context": "绑定队列当前sessionId；切换引擎/供应商后刷新候选",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.role.select",
+      "category": "configuration",
+      "subcategory": "当前对话配置",
+      "name": "切换角色或专家团",
+      "options": "当前可用角色和专家团",
+      "source": "apps/web/src/components/role-center/ChatRoleBinding.tsx",
+      "context": "对话存在且未运行；沿用绑定接口和限制",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "appearance.language.select",
+      "category": "appearance",
+      "subcategory": "个人外观",
+      "name": "切换界面语言",
+      "options": "7种内置语言及已安装语言包",
+      "source": "apps/web/src/pages/AppearanceSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "appearance.font.select",
+      "category": "appearance",
+      "subcategory": "个人外观",
+      "name": "切换界面字体",
+      "options": "系统字体、苹方、衬线字体",
+      "source": "apps/web/src/pages/AppearanceSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "appearance.font_size.select",
+      "category": "appearance",
+      "subcategory": "个人外观",
+      "name": "调整界面字号",
+      "options": "小、标准、大、特大",
+      "source": "apps/web/src/pages/AppearanceSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "appearance.skin.select",
+      "category": "appearance",
+      "subcategory": "个人外观",
+      "name": "切换界面皮肤",
+      "options": "已安装且可用的皮肤；沿用预览/应用机制",
+      "source": "apps/web/src/components/SkinSettings.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.speaker.enable",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "开启数字中枢声音",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonHome.tsx",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.speaker.disable",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "关闭数字中枢声音",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonHome.tsx",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.camera.enable",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "开启摄像头",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonCamera.tsx",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.camera.disable",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "关闭摄像头",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonCamera.tsx",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.camera.switch",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "切换前后摄像头",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonCamera.tsx",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.microphone.enable",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "开启数字中枢麦克风",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/useDigitalPersonDialogue.ts",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.microphone.disable",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "关闭数字中枢麦克风",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/useDigitalPersonDialogue.ts",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.call.start",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "开始数字中枢通话",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/useDigitalPersonDialogue.ts",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "media.call.end",
+      "category": "media",
+      "subcategory": "设备与通话",
+      "name": "结束数字中枢通话",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/useDigitalPersonDialogue.ts",
+      "context": "相应页面和媒体控件已挂载；权限/设备条件沿用原行为",
+      "on_unmatched": "缺少设备或权限走现有提示；不绕过权限，也不开始后台采集",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.sidebar.expand",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "展开侧栏",
+      "options": null,
+      "source": "apps/web/src/components/Layout.tsx",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.sidebar.collapse",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "收起侧栏",
+      "options": null,
+      "source": "apps/web/src/components/Layout.tsx",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.settings.close",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "关闭设置窗口",
+      "options": null,
+      "source": "apps/web/src/pages/SettingsPage.tsx",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.conversation.close",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "关闭当前对话弹窗",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/useDigitalPersonUiActions.ts",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.keyboard.open",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "打开数字中枢文字输入框",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonHome.tsx",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.keyboard.close",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "关闭数字中枢文字输入框",
+      "options": null,
+      "source": "apps/web/src/components/digital-person/DigitalPersonHomeComposer.tsx",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.chat_config.open",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "打开当前对话模型配置框",
+      "options": null,
+      "source": "apps/web/src/components/ChatInput.tsx",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.chat_config.close",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "关闭当前对话模型配置框",
+      "options": null,
+      "source": "apps/web/src/components/ChatInput.tsx",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "ui.stop_reply",
+      "category": "window",
+      "subcategory": "当前窗口与控件",
+      "name": "停止当前回复",
+      "options": null,
+      "source": "apps/web/src/hooks/useChatSessionActions.ts",
+      "context": "对应窗口存在；停止回复锁定当前执行消息；关闭沿用未保存保护",
+      "on_unmatched": "无目标则保持原状；待确认时暂停队列",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.layout.select",
+      "category": "window",
+      "subcategory": "聊天窗口布局",
+      "name": "切换聊天窗口布局",
+      "options": "当前窗口菜单实际提供的布局",
+      "source": "apps/web/src/components/ChatWindowMenu.tsx",
+      "context": "桌面聊天工作台；不自动创建额外对话",
+      "on_unmatched": "打开对应选择界面，暂停队列等待用户选择",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "chat.pane.close",
+      "category": "window",
+      "subcategory": "聊天窗口布局",
+      "name": "关闭当前聊天分栏",
+      "options": null,
+      "source": "apps/web/src/pages/ChatWorkspace.tsx",
+      "context": "至少两个分栏；仅关闭分栏，不删除会话",
+      "on_unmatched": "未匹配此命令则不执行",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "project.select",
+      "category": "selection",
+      "subcategory": "已有对象选择",
+      "name": "切换当前项目",
+      "options": "当前用户可访问的项目列表",
+      "source": "apps/web/src/components/Layout.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "已命中主命令但名称缺失/重名/未匹配：显示对应列表等待选择；不推测“上次”对应ID",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "workflow.select",
+      "category": "selection",
+      "subcategory": "已有对象选择",
+      "name": "打开已有流程",
+      "options": "当前用户可访问的流程列表",
+      "source": "apps/web/src/components/Layout.tsx",
+      "context": "当前前端窗口",
+      "on_unmatched": "已命中主命令但名称缺失/重名/未匹配：显示对应列表等待选择；不推测“上次”对应ID",
+      "integration_status": "待注册；UI已有对应能力"
+    },
+    {
+      "id": "session.select",
+      "category": "selection",
+      "subcategory": "已有对象选择",
+      "name": "打开已有对话",
+      "options": "当前用户可访问的对话列表",
+      "source": "apps/web/src/components/digital-person/useDigitalPersonUiActions.ts",
+      "context": "当前前端窗口",
+      "on_unmatched": "已命中主命令但名称缺失/重名/未匹配：显示对应列表等待选择；不推测“上次”对应ID",
+      "integration_status": "待注册；UI已有对应能力"
+    }
+  ],
+  "option_sets": {
+    "appearance.language.select": {
+      "kind": "builtin_plus_installed",
+      "values": [
+        {
+          "id": "zh-CN",
+          "name": "简体中文"
+        },
+        {
+          "id": "zh-TW",
+          "name": "繁體中文"
+        },
+        {
+          "id": "en-US",
+          "name": "English"
+        },
+        {
+          "id": "ja-JP",
+          "name": "日本語"
+        },
+        {
+          "id": "fr-FR",
+          "name": "Français"
+        },
+        {
+          "id": "de-DE",
+          "name": "Deutsch"
+        },
+        {
+          "id": "ar",
+          "name": "العربية"
+        }
+      ],
+      "additional_source": "useLocaleStore.installed"
+    },
+    "appearance.font.select": {
+      "kind": "fixed",
+      "values": [
+        {
+          "id": "system",
+          "name": "系统字体"
+        },
+        {
+          "id": "pingfang",
+          "name": "苹方"
+        },
+        {
+          "id": "serif",
+          "name": "衬线字体"
+        }
+      ]
+    },
+    "appearance.font_size.select": {
+      "kind": "fixed",
+      "values": [
+        {
+          "id": "small",
+          "name": "小"
+        },
+        {
+          "id": "standard",
+          "name": "标准"
+        },
+        {
+          "id": "large",
+          "name": "大"
+        },
+        {
+          "id": "extraLarge",
+          "name": "特大"
+        }
+      ]
+    },
+    "chat.model.select": {
+      "kind": "dynamic",
+      "source": "getCachedEngineModels/fetchEngineModels；限定项目、引擎、供应商",
+      "fallback": "模型选择框"
+    },
+    "chat.fast_model.select": {
+      "kind": "dynamic",
+      "source": "当前对话快速模型列表",
+      "fallback": "快速模型选择框"
+    },
+    "chat.vision_model.select": {
+      "kind": "dynamic",
+      "source": "当前对话支持的视觉模型列表",
+      "fallback": "视觉模型选择框"
+    },
+    "chat.provider.select": {
+      "kind": "dynamic",
+      "source": "useProjectProviders；compatibleProviders过滤",
+      "fallback": "供应商选择框"
+    },
+    "chat.engine.select": {
+      "kind": "dynamic",
+      "source": "当前可用引擎列表；实际兼容和交接状态",
+      "fallback": "引擎选择框及既有交接确认"
+    },
+    "chat.thinking.select": {
+      "kind": "dynamic",
+      "source": "engineEffortOptions(selectedEngine)",
+      "fallback": "思考强度选择框"
+    },
+    "chat.speed.select": {
+      "kind": "dynamic",
+      "source": "当前引擎支持的服务档位",
+      "fallback": "服务速度选择框"
+    },
+    "chat.role.select": {
+      "kind": "dynamic_tree",
+      "levels": [
+        "角色或专家团",
+        "角色分类（需要时）",
+        "当前可选角色/专家团"
+      ],
+      "source": "RoleAssetPicker/角色中心目录",
+      "fallback": "角色选择框"
+    },
+    "appearance.skin.select": {
+      "kind": "dynamic",
+      "source": "SkinSettings中的已安装可用皮肤",
+      "fallback": "外观设置中的皮肤选择"
+    },
+    "chat.layout.select": {
+      "kind": "dynamic",
+      "source": "ChatWindowMenu实际提供的布局",
+      "fallback": "聊天窗口布局菜单"
+    },
+    "project.select": {
+      "kind": "dynamic",
+      "source": "useProjectStore.projects；按授权过滤",
+      "fallback": "项目列表"
+    },
+    "workflow.select": {
+      "kind": "dynamic",
+      "source": "选定项目的已有流程列表",
+      "fallback": "流程列表"
+    },
+    "session.select": {
+      "kind": "dynamic",
+      "source": "已授权项目的会话列表；不得猜测相对目标",
+      "fallback": "对话列表"
+    }
+  },
+  "tree": {
+    "navigation": {
+      "subcategories": {
+        "主要页面": [
+          "page.hub.open",
+          "page.chat.open",
+          "page.tasks.open",
+          "page.canvas.open",
+          "page.statistics.open",
+          "page.git.open",
+          "page.schedules.open",
+          "settings.open"
+        ]
+      }
+    },
+    "settings": {
+      "subcategories": {
+        "全局设置": [
+          "settings.digital-person.open",
+          "settings.providers.open",
+          "settings.engines.open",
+          "settings.decision.open",
+          "settings.assistants.open",
+          "settings.speech.open",
+          "settings.pricing.open",
+          "settings.templates.open",
+          "settings.connectors.open",
+          "settings.roles.open",
+          "settings.channels.open",
+          "settings.remote.open",
+          "settings.concurrency.open",
+          "settings.git.open",
+          "settings.appearance.open",
+          "settings.system.open",
+          "settings.feedback.open",
+          "settings.sandbox.open"
+        ],
+        "内部页签": [
+          "settings.speech_output.open",
+          "settings.connectors_browse.open",
+          "settings.connectors_local.open"
+        ]
+      }
+    },
+    "hub_settings": {
+      "subcategories": {
+        "数字中枢设置": [
+          "hub.settings.identity.open",
+          "hub.settings.assistant.open",
+          "hub.settings.memory.open",
+          "hub.settings.input.open",
+          "hub.settings.vision.open",
+          "hub.settings.appearance.open",
+          "hub.settings.proactive.open",
+          "hub.settings.tools.open",
+          "hub.settings.activity.open",
+          "hub.settings.channels.open"
+        ],
+        "内部页签": [
+          "hub.settings.wake.open",
+          "hub.settings.face.open",
+          "hub.settings.welcome.open",
+          "hub.settings.reflection_model.open"
+        ]
+      }
+    },
+    "project_settings": {
+      "subcategories": {
+        "当前项目设置": [
+          "project.settings.general.open",
+          "project.settings.assistant.open",
+          "project.settings.quickButtons.open",
+          "project.settings.skills.open",
+          "project.settings.concurrency.open",
+          "project.settings.share.open",
+          "project.settings.audit.open"
+        ]
+      }
+    },
+    "creation": {
+      "subcategories": {
+        "创建入口": [
+          "create.session",
+          "create.project_form",
+          "create.workflow_form"
+        ]
+      }
+    },
+    "configuration": {
+      "subcategories": {
+        "当前对话配置": [
+          "chat.model.select",
+          "chat.fast_model.select",
+          "chat.vision_model.select",
+          "chat.provider.select",
+          "chat.engine.select",
+          "chat.thinking.select",
+          "chat.speed.select",
+          "chat.role.select"
+        ]
+      }
+    },
+    "appearance": {
+      "subcategories": {
+        "个人外观": [
+          "appearance.language.select",
+          "appearance.font.select",
+          "appearance.font_size.select",
+          "appearance.skin.select"
+        ]
+      }
+    },
+    "media": {
+      "subcategories": {
+        "设备与通话": [
+          "media.speaker.enable",
+          "media.speaker.disable",
+          "media.camera.enable",
+          "media.camera.disable",
+          "media.camera.switch",
+          "media.microphone.enable",
+          "media.microphone.disable",
+          "media.call.start",
+          "media.call.end"
+        ]
+      }
+    },
+    "window": {
+      "subcategories": {
+        "当前窗口与控件": [
+          "ui.sidebar.expand",
+          "ui.sidebar.collapse",
+          "ui.settings.close",
+          "ui.conversation.close",
+          "ui.keyboard.open",
+          "ui.keyboard.close",
+          "ui.chat_config.open",
+          "ui.chat_config.close",
+          "ui.stop_reply"
+        ],
+        "聊天窗口布局": [
+          "chat.layout.select",
+          "chat.pane.close"
+        ]
+      }
+    },
+    "selection": {
+      "subcategories": {
+        "已有对象选择": [
+          "project.select",
+          "workflow.select",
+          "session.select"
+        ]
+      }
+    }
+  }
+}

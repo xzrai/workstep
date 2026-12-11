@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WorkStep · 应用工作台原型</title><link rel="stylesheet" href="styles.css"><script src="template-bundle.js" defer></script><script src="app.js" defer></script></head>
+<body>
+<div class="app-shell">
+ <aside class="sidebar">
+  <a class="brand" href="index.html"><span class="brand-mark">W</span>WorkStep<span class="prototype-tag">原型</span></a>
+  <div class="sidebar-caption">工作空间</div><div class="workspace-name">产品研发 <span>⌄</span></div>
+  <div class="sidebar-caption">当前项目</div><div class="project-name"><span class="project-symbol">客</span><span id="project-name">客户管理</span><span class="dot"></span></div>
+  <nav id="nav" aria-label="应用导航"></nav>
+  <div class="sidebar-bottom"><a href="onboarding.html">⊞ 智能接入原型 <span>↗</span></a><a href="architecture.html">◇ 架构图 <span>↗</span></a><a href="flows.html">⇢ 流程图 <span>↗</span></a><a href="prd.md">▤ 产品需求 <span>↗</span></a><div class="avatar-row"><span class="avatar">林</span><div>项目创建者<small>网关身份 · 应用管理权限</small></div></div></div>
+ </aside>
+ <div class="main-shell">
+  <header class="topbar"><div class="breadcrumb">项目 <span>/</span> <span id="breadcrumb-project">客户管理</span> <span>/</span> <strong id="page-label">开发与预览</strong></div><div class="top-links"><span class="simulation-label">● 全流程模拟 · 无真实操作</span><button data-action="reset" class="quiet">重置演示</button></div></header>
+  <section class="scenario-bar"><label for="scenario">体验场景</label><select id="scenario"><option value="empty">空项目 · 应用完整工作台模板</option><option value="normal">常规功能更新 · 复用数据库</option><option value="schema">大表结构变更 · 风险评估</option><option value="large">数据量过大 · 选择测试数据</option><option value="failure">发布失败 · 保留原版本</option><option value="incompatible">回退不兼容 · 独立数据恢复</option></select><span id="scenario-note">从一次聊天修改开始，走通创建版本到上线。</span></section>
+  <main id="content"></main>
+ </div>
+</div>
+<dialog id="modal"><div id="modal-content"></div></dialog><div id="toast" role="status" aria-live="polite"></div>
+</body></html>

@@ -1,0 +1,223 @@
+.modal-overlay.settings-dialog-overlay {
+  padding: 24px;
+}
+
+.modal.settings-dialog-panel {
+  width: min(1440px, calc(100vw - 48px));
+  height: calc(100dvh - 48px);
+  max-height: calc(100vh - 48px);
+}
+
+.settings-dialog-header {
+  padding: 16px 20px;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.settings-dialog-header > .btn:last-child { margin-left:auto; }
+
+.settings-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.settings-dialog-panel .settings-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.settings-dialog-panel .settings-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-6) var(--space-7);
+  background: var(--surface);
+  container-type: inline-size;
+}
+
+.settings-dialog-panel .settings-content--aligned > * {
+  inline-size: 100%;
+  max-inline-size: none;
+  margin-inline: 0;
+}
+
+.settings-system-page {
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.settings-system-title {
+  font-size: calc(20px * var(--font-scale));
+  font-weight: 650;
+  margin: 0 0 var(--space-2);
+}
+
+.settings-system-intro {
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+  margin: 0 0 var(--space-5);
+  line-height: 1.6;
+}
+
+.settings-system-group {
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.settings-system-heading {
+  font-size: calc(14px * var(--font-scale));
+  font-weight: 650;
+  margin: 0 0 var(--space-2);
+}
+
+.settings-system-description {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  margin: 0 0 var(--space-2);
+  line-height: 1.6;
+}
+
+.settings-system-description--name {
+  margin-bottom: var(--space-2);
+}
+
+.settings-system-name-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 320px;
+  margin-left: auto;
+  justify-content: flex-start;
+}
+
+.settings-system-name-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-system-feedback {
+  margin-top: var(--space-2);
+  font-size: calc(11px * var(--font-scale));
+}
+
+.settings-system-feedback--success {
+  color: var(--success);
+}
+
+.settings-system-feedback--error {
+  color: var(--danger);
+}
+
+.desktop-update-version {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 10px;
+  font-size: calc(12px * var(--font-scale));
+}
+
+.desktop-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.settings-system-page .settings-switch {
+  background: var(--border);
+}
+
+.settings-system-page .settings-switch[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.desktop-update-check-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.desktop-update-check-setting .settings-switch {
+  flex-shrink: 0;
+  background: var(--border);
+}
+.desktop-update-check-setting .settings-switch[aria-checked="true"] { background: var(--accent); }
+
+.desktop-update-check-control { display: flex; align-items: center; gap: 8px; }
+
+.settings-system-page .settings-system-history-input { width: 100px; min-width: 0; flex: 0 1 100px; }
+
+.settings-system-group > .settings-switch,
+.settings-system-group > .btn { display: flex; margin-left: auto; }
+
+.settings-system-group:has(> .settings-switch) > .settings-system-heading {
+  margin-bottom: 0;
+}
+
+.settings-message-delivery > .segmented-control { width: fit-content; max-width: 100%; }
+.settings-message-delivery > .segmented-control > button { flex: 1 0 auto; }
+
+@container (width < 680px) {
+  .settings-message-delivery {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .settings-message-delivery > .settings-system-heading { margin: 0; }
+  .settings-system-group:has(> .settings-switch) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+  }
+}
+
+@container (min-width: 680px) {
+  .settings-system-group:not(.desktop-update-settings) {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 320px);
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+  }
+  .settings-system-group:not(.desktop-update-settings) > .settings-system-heading,
+  .settings-system-group:not(.desktop-update-settings) > .settings-system-description { grid-column: 1; }
+  .settings-system-group:not(.desktop-update-settings) > .settings-system-description { grid-column: 1 / -1; grid-row: 2; }
+  .settings-system-group:not(.desktop-update-settings) > .settings-system-description { margin-bottom: 0; }
+  .settings-system-group:not(.desktop-update-settings) > .settings-system-name-form,
+  .settings-system-group:not(.desktop-update-settings) > .btn,
+  .settings-system-group:not(.desktop-update-settings) > .settings-switch {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start; margin-left: 0;
+  }
+  .settings-system-feedback { grid-column: 1 / -1; }
+}
+
+
+/* All settings share a large dialog; digital-person sections share one body navigation. */
+.settings-navigation-toggle { white-space:nowrap; }
+.settings-layout--digital-person > .settings-nav { display:none; }
+.settings-dialog-panel--digital-person .settings-content { padding:16px 24px 24px; background:var(--bg); }
+@media(min-width:1024px) {
+ .settings-dialog-panel--digital-person .settings-content { display:flex; flex-direction:column; overflow:hidden; }
+}
+.modal-overlay.settings-dialog-overlay { z-index:1300; }
+@media(max-width:1023px) {
+ .settings-dialog-panel .settings-content { padding:var(--space-4); }
+ .settings-system-group { padding:var(--space-4); }
+ .settings-dialog-panel--digital-person .settings-content { padding:12px 16px 24px; }
+ .settings-dialog-header { padding-top:max(12px,env(safe-area-inset-top)); }
+}
+
+.settings-guide-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.settings-prompt-actions { display: flex; align-items: center; gap: var(--space-2); }
+.settings-prompt-saved { color: var(--success); font-size: var(--text-caption); }

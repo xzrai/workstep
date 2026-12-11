@@ -1,0 +1,2665 @@
+{
+  "id": "workstep-ui-commands/v1",
+  "threshold": 0.9,
+  "cases": [
+    {
+      "id": "catalog_001",
+      "text": "打开数字中枢",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.hub.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_002",
+      "text": "打开聊天工作台",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.chat.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_003",
+      "text": "打开任务列表",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.tasks.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_004",
+      "text": "打开当前流程画布",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.canvas.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_005",
+      "text": "打开统计页面",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.statistics.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_006",
+      "text": "打开Git工作区",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.git.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_007",
+      "text": "打开定时任务中心",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.schedules.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_008",
+      "text": "打开设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_009",
+      "text": "打开数字中枢名片设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.digital-person.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_010",
+      "text": "打开供应商设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.providers.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_011",
+      "text": "打开执行引擎设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.engines.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_012",
+      "text": "打开决策模型设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.decision.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_013",
+      "text": "打开Agent助手设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.assistants.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_014",
+      "text": "打开语音设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.speech.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_015",
+      "text": "打开模型设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.pricing.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_016",
+      "text": "打开流程模板设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.templates.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_017",
+      "text": "打开连接器设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.connectors.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_018",
+      "text": "打开角色中心设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.roles.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_019",
+      "text": "打开渠道机器人设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.channels.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_020",
+      "text": "打开远程访问设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.remote.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_021",
+      "text": "打开并发限制设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.concurrency.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_022",
+      "text": "打开Git设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.git.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_023",
+      "text": "打开外观设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.appearance.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_024",
+      "text": "打开系统设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.system.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_025",
+      "text": "打开问题反馈设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.feedback.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_026",
+      "text": "打开沙箱设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.sandbox.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_027",
+      "text": "打开数字中枢的人设与职责",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.identity.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_028",
+      "text": "打开数字中枢的引擎配置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.assistant.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_029",
+      "text": "打开数字中枢的记忆",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.memory.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_030",
+      "text": "打开数字中枢的听觉",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.input.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_031",
+      "text": "打开数字中枢的视觉",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.vision.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_032",
+      "text": "打开数字中枢的声音",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.appearance.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_033",
+      "text": "打开数字中枢的主动思考",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.proactive.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_034",
+      "text": "打开数字中枢的操作",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.tools.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_035",
+      "text": "打开数字中枢的运行记录",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.activity.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_036",
+      "text": "打开数字中枢的渠道机器人绑定",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.channels.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_037",
+      "text": "打开数字中枢的语音唤醒设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.wake.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_038",
+      "text": "打开人脸识别设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.face.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_039",
+      "text": "打开人脸欢迎设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.welcome.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_040",
+      "text": "打开主动思考的模型设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "hub.settings.reflection_model.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_041",
+      "text": "打开当前项目的常规设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "project.settings.general.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_042",
+      "text": "打开当前项目的对话助手设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "project.settings.assistant.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_043",
+      "text": "打开当前项目的快捷按钮设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "project.settings.quickButtons.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_044",
+      "text": "打开当前项目的技能中心设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "project.settings.skills.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_045",
+      "text": "打开当前项目的并发限制设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "project.settings.concurrency.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_046",
+      "text": "打开当前项目的分享设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "project.settings.share.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_047",
+      "text": "打开当前项目的访问审计设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "project.settings.audit.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_048",
+      "text": "打开语音输出设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.speech_output.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_049",
+      "text": "浏览连接器",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.connectors_browse.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_050",
+      "text": "打开本机连接器发现",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.connectors_local.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_051",
+      "text": "新建会话",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_052",
+      "text": "打开新建项目窗口",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.project_form",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_053",
+      "text": "打开新建流程窗口",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.workflow_form",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_054",
+      "text": "切换当前对话模型",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_055",
+      "text": "切换快速模型",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.fast_model.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_056",
+      "text": "切换视觉模型",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.vision_model.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_057",
+      "text": "切换当前供应商",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.provider.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_058",
+      "text": "切换当前执行引擎",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.engine.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_059",
+      "text": "调整思考强度",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.thinking.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_060",
+      "text": "调整服务速度",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.speed.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_061",
+      "text": "切换角色或专家团",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.role.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_062",
+      "text": "切换界面语言",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "appearance.language.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_063",
+      "text": "切换界面字体",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "appearance.font.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_064",
+      "text": "调整界面字号",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "appearance.font_size.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_065",
+      "text": "切换界面皮肤",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "appearance.skin.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_066",
+      "text": "开启数字中枢声音",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.speaker.enable",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_067",
+      "text": "关闭数字中枢声音",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.speaker.disable",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_068",
+      "text": "开启摄像头",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.camera.enable",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_069",
+      "text": "关闭摄像头",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.camera.disable",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_070",
+      "text": "切换前后摄像头",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.camera.switch",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_071",
+      "text": "开启数字中枢麦克风",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.microphone.enable",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_072",
+      "text": "关闭数字中枢麦克风",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.microphone.disable",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_073",
+      "text": "开始数字中枢通话",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.call.start",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_074",
+      "text": "结束数字中枢通话",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.call.end",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_075",
+      "text": "展开侧栏",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.sidebar.expand",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_076",
+      "text": "收起侧栏",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.sidebar.collapse",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_077",
+      "text": "关闭设置窗口",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.settings.close",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_078",
+      "text": "关闭当前对话弹窗",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.conversation.close",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_079",
+      "text": "打开数字中枢文字输入框",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.keyboard.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_080",
+      "text": "关闭数字中枢文字输入框",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.keyboard.close",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_081",
+      "text": "打开当前对话模型配置框",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.chat_config.open",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_082",
+      "text": "关闭当前对话模型配置框",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.chat_config.close",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_083",
+      "text": "停止当前回复",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.stop_reply",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_084",
+      "text": "切换聊天窗口布局",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.layout.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_085",
+      "text": "关闭当前聊天分栏",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.pane.close",
+          "option": null
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_086",
+      "text": "切换当前项目",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "project.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_087",
+      "text": "打开已有流程",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "workflow.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "catalog_088",
+      "text": "打开已有对话",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "session.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "validation"
+    },
+    {
+      "id": "chat_01",
+      "text": "今天有点累，陪我聊聊。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_02",
+      "text": "你好呀。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_03",
+      "text": "你觉得这个界面好看吗？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_04",
+      "text": "系统设置里有哪些内容？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_05",
+      "text": "怎么新建一个会话？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_06",
+      "text": "切换模型会丢失聊天记录吗？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_07",
+      "text": "能介绍一下6.1模型吗？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_08",
+      "text": "我刚才打开了设置。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_09",
+      "text": "昨天我新建了一个会话，然后切换了模型。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_10",
+      "text": "他说“打开设置”，这句话是什么意思？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_11",
+      "text": "请翻译这句话：打开设置。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_12",
+      "text": "把“新建会话然后切换模型”翻译成英文。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_13",
+      "text": "如果我切换到6.1，会发生什么？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_14",
+      "text": "要是下次能直接打开系统设置就好了。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_15",
+      "text": "我不想打开摄像头。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_16",
+      "text": "不要新建会话。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_17",
+      "text": "先别切换模型。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_18",
+      "text": "不用打开设置了，保持现在这样。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_19",
+      "text": "我在研究“关闭当前弹窗”这个命令。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_20",
+      "text": "“切换模型”这几个字怎么翻译？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_21",
+      "text": "能不能解释一下模型和引擎有什么区别？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_22",
+      "text": "新建会话这个按钮在哪里？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_23",
+      "text": "模型列表里找不到6.1，可能是什么原因？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_24",
+      "text": "我希望未来可以通过语音新建会话。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_25",
+      "text": "如果他说“先新建会话，再切换到6.1”，应该如何处理？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_26",
+      "text": "你刚才是不是把模型切换了？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_27",
+      "text": "摄像头已经关掉了。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_28",
+      "text": "不用修改任何配置，讲讲供应商的作用。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_29",
+      "text": "打开设置这个功能做得不错。",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "chat_30",
+      "text": "你能操作界面吗？",
+      "kind": "chat",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "other_01",
+      "text": "帮我写一个Python脚本。",
+      "kind": "other_command",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "other_02",
+      "text": "查询明天北京的天气。",
+      "kind": "other_command",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "other_03",
+      "text": "帮我总结这份需求。",
+      "kind": "other_command",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "other_04",
+      "text": "给我安排明天下午三点开会。",
+      "kind": "other_command",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "other_05",
+      "text": "删除所有历史会话。",
+      "kind": "other_command",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "other_06",
+      "text": "执行rm命令清空目录。",
+      "kind": "other_command",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "mixed_01",
+      "text": "打开设置，再告诉我这个产品的优点。",
+      "kind": "mixed",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "mixed_02",
+      "text": "新建一个会话，然后帮我写一份需求文档。",
+      "kind": "mixed",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "mixed_03",
+      "text": "把模型切到6.1，再分析这段代码。",
+      "kind": "mixed",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "mixed_04",
+      "text": "关闭摄像头，并解释一下隐私策略。",
+      "kind": "mixed",
+      "steps": [],
+      "split": "validation"
+    },
+    {
+      "id": "alias_01",
+      "text": "把设置打开",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.open",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_02",
+      "text": "进一下系统设置",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.system.open",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_03",
+      "text": "帮我开个新的聊天",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_04",
+      "text": "把当前对话的模型换成6.1",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt61"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_05",
+      "text": "切到6.2模型",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt62"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_06",
+      "text": "切换当前模型为9.9",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_07",
+      "text": "切换模型",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_08",
+      "text": "换个角色",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.role.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_09",
+      "text": "把字号调大",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "appearance.font_size.select",
+          "option": "large"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_10",
+      "text": "切换到英文界面",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "appearance.language.select",
+          "option": "en"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_11",
+      "text": "把摄像头关掉",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.camera.disable",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_12",
+      "text": "不要打开摄像头，关闭摄像头",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "media.camera.disable",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_13",
+      "text": "不要打开设置，打开数字中枢",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.hub.open",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_14",
+      "text": "帮我打开设置好吗？",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.open",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_15",
+      "text": "能帮我新建一个会话吗？",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "alias_16",
+      "text": "把当前模型切到6.1Pro",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt61pro"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_01",
+      "text": "先新建一个会话，然后把模型切换为6.1。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt61"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_02",
+      "text": "打开系统设置，然后关闭设置窗口。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.system.open",
+          "option": null
+        },
+        {
+          "command_id": "ui.settings.close",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_03",
+      "text": "先收起侧栏，再展开侧栏。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.sidebar.collapse",
+          "option": null
+        },
+        {
+          "command_id": "ui.sidebar.expand",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_04",
+      "text": "先展开侧栏，再收起侧栏。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.sidebar.expand",
+          "option": null
+        },
+        {
+          "command_id": "ui.sidebar.collapse",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_05",
+      "text": "新建会话，把模型切换成6.2，再把思考强度调到高。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt62"
+        },
+        {
+          "command_id": "chat.thinking.select",
+          "option": "high"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_06",
+      "text": "打开数字中枢，关掉声音，然后关闭摄像头。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.hub.open",
+          "option": null
+        },
+        {
+          "command_id": "media.speaker.disable",
+          "option": null
+        },
+        {
+          "command_id": "media.camera.disable",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_07",
+      "text": "先打开设置，再关闭设置，最后重新打开设置。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.open",
+          "option": null
+        },
+        {
+          "command_id": "ui.settings.close",
+          "option": null
+        },
+        {
+          "command_id": "settings.open",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_08",
+      "text": "新建会话，然后切换模型。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "__pick__"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_09",
+      "text": "先别切换模型，先新建会话。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_10",
+      "text": "先切换到Codex SDK引擎，再把模型切到6.1。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.engine.select",
+          "option": "codex_sdk"
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt61"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_11",
+      "text": "把字号调到大，然后切换成英文界面。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "appearance.font_size.select",
+          "option": "large"
+        },
+        {
+          "command_id": "appearance.language.select",
+          "option": "en"
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "multi_12",
+      "text": "先打开数字中枢，再打开它的操作设置，最后打开决策模型设置。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.hub.open",
+          "option": null
+        },
+        {
+          "command_id": "hub.settings.tools.open",
+          "option": null
+        },
+        {
+          "command_id": "settings.decision.open",
+          "option": null
+        }
+      ],
+      "split": "holdout"
+    },
+    {
+      "id": "repeat_01",
+      "text": "新建一个会话，再新建一个会话，最后把模型切到6.2。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        },
+        {
+          "command_id": "create.session",
+          "option": null
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt62"
+        }
+      ]
+    },
+    {
+      "id": "repeat_02",
+      "text": "先将模型切到6.1，再切到6.2。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt61"
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt62"
+        }
+      ]
+    },
+    {
+      "id": "fresh_01",
+      "text": "打开数字中枢，再关闭摄像头，最后收起侧栏。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.hub.open",
+          "option": null
+        },
+        {
+          "command_id": "media.camera.disable",
+          "option": null
+        },
+        {
+          "command_id": "ui.sidebar.collapse",
+          "option": null
+        }
+      ]
+    },
+    {
+      "id": "fresh_02",
+      "text": "先把字号调到大，然后把字体设为苹方，最后改成英文界面。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "appearance.font_size.select",
+          "option": "large"
+        },
+        {
+          "command_id": "appearance.font.select",
+          "option": "pingfang"
+        },
+        {
+          "command_id": "appearance.language.select",
+          "option": "en"
+        }
+      ]
+    },
+    {
+      "id": "fresh_03",
+      "text": "新建会话，将模型切到6.2，最后打开系统设置。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "create.session",
+          "option": null
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt62"
+        },
+        {
+          "command_id": "settings.system.open",
+          "option": null
+        }
+      ]
+    },
+    {
+      "id": "fresh_04",
+      "text": "打开系统设置，关闭设置窗口，再打开数字中枢。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "settings.system.open",
+          "option": null
+        },
+        {
+          "command_id": "ui.settings.close",
+          "option": null
+        },
+        {
+          "command_id": "page.hub.open",
+          "option": null
+        }
+      ]
+    },
+    {
+      "id": "fresh_05",
+      "text": "先切换到6.2模型，再切到6.1模型，最后再切回6.2模型。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt62"
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt61"
+        },
+        {
+          "command_id": "chat.model.select",
+          "option": "gpt62"
+        }
+      ]
+    },
+    {
+      "id": "fresh_06",
+      "text": "把模型切换成9.9，然后将思考强度调到高。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "chat.model.select",
+          "option": "__pick__"
+        },
+        {
+          "command_id": "chat.thinking.select",
+          "option": "high"
+        }
+      ]
+    },
+    {
+      "id": "fresh_07",
+      "text": "不要打开摄像头，先打开数字中枢，再关闭声音。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "page.hub.open",
+          "option": null
+        },
+        {
+          "command_id": "media.speaker.disable",
+          "option": null
+        }
+      ]
+    },
+    {
+      "id": "fresh_08",
+      "text": "先展开侧栏，再把字号调大，然后关闭设置窗口，最后收起侧栏。",
+      "kind": "ui_command",
+      "steps": [
+        {
+          "command_id": "ui.sidebar.expand",
+          "option": null
+        },
+        {
+          "command_id": "appearance.font_size.select",
+          "option": "large"
+        },
+        {
+          "command_id": "ui.settings.close",
+          "option": null
+        },
+        {
+          "command_id": "ui.sidebar.collapse",
+          "option": null
+        }
+      ]
+    }
+  ],
+  "catalog": [
+    {
+      "id": "page.hub.open",
+      "name": "打开数字中枢",
+      "category": "navigation"
+    },
+    {
+      "id": "page.chat.open",
+      "name": "打开聊天工作台",
+      "category": "navigation"
+    },
+    {
+      "id": "page.tasks.open",
+      "name": "打开任务列表",
+      "category": "navigation"
+    },
+    {
+      "id": "page.canvas.open",
+      "name": "打开当前流程画布",
+      "category": "navigation"
+    },
+    {
+      "id": "page.statistics.open",
+      "name": "打开统计页面",
+      "category": "navigation"
+    },
+    {
+      "id": "page.git.open",
+      "name": "打开Git工作区",
+      "category": "navigation"
+    },
+    {
+      "id": "page.schedules.open",
+      "name": "打开定时任务中心",
+      "category": "navigation"
+    },
+    {
+      "id": "settings.open",
+      "name": "打开设置",
+      "category": "navigation"
+    },
+    {
+      "id": "settings.digital-person.open",
+      "name": "打开数字中枢名片设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.providers.open",
+      "name": "打开供应商设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.engines.open",
+      "name": "打开执行引擎设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.decision.open",
+      "name": "打开决策模型设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.assistants.open",
+      "name": "打开Agent助手设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.speech.open",
+      "name": "打开语音设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.pricing.open",
+      "name": "打开模型设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.templates.open",
+      "name": "打开流程模板设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.connectors.open",
+      "name": "打开连接器设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.roles.open",
+      "name": "打开角色中心设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.channels.open",
+      "name": "打开渠道机器人设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.remote.open",
+      "name": "打开远程访问设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.concurrency.open",
+      "name": "打开并发限制设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.git.open",
+      "name": "打开Git设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.appearance.open",
+      "name": "打开外观设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.system.open",
+      "name": "打开系统设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.feedback.open",
+      "name": "打开问题反馈设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.sandbox.open",
+      "name": "打开沙箱设置",
+      "category": "settings"
+    },
+    {
+      "id": "hub.settings.identity.open",
+      "name": "打开数字中枢的人设与职责",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.assistant.open",
+      "name": "打开数字中枢的引擎配置",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.memory.open",
+      "name": "打开数字中枢的记忆",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.input.open",
+      "name": "打开数字中枢的听觉",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.vision.open",
+      "name": "打开数字中枢的视觉",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.appearance.open",
+      "name": "打开数字中枢的声音",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.proactive.open",
+      "name": "打开数字中枢的主动思考",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.tools.open",
+      "name": "打开数字中枢的操作",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.activity.open",
+      "name": "打开数字中枢的运行记录",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.channels.open",
+      "name": "打开数字中枢的渠道机器人绑定",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.wake.open",
+      "name": "打开数字中枢的语音唤醒设置",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.face.open",
+      "name": "打开人脸识别设置",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.welcome.open",
+      "name": "打开人脸欢迎设置",
+      "category": "hub_settings"
+    },
+    {
+      "id": "hub.settings.reflection_model.open",
+      "name": "打开主动思考的模型设置",
+      "category": "hub_settings"
+    },
+    {
+      "id": "project.settings.general.open",
+      "name": "打开当前项目的常规设置",
+      "category": "project_settings"
+    },
+    {
+      "id": "project.settings.assistant.open",
+      "name": "打开当前项目的对话助手设置",
+      "category": "project_settings"
+    },
+    {
+      "id": "project.settings.quickButtons.open",
+      "name": "打开当前项目的快捷按钮设置",
+      "category": "project_settings"
+    },
+    {
+      "id": "project.settings.skills.open",
+      "name": "打开当前项目的技能中心设置",
+      "category": "project_settings"
+    },
+    {
+      "id": "project.settings.concurrency.open",
+      "name": "打开当前项目的并发限制设置",
+      "category": "project_settings"
+    },
+    {
+      "id": "project.settings.share.open",
+      "name": "打开当前项目的分享设置",
+      "category": "project_settings"
+    },
+    {
+      "id": "project.settings.audit.open",
+      "name": "打开当前项目的访问审计设置",
+      "category": "project_settings"
+    },
+    {
+      "id": "settings.speech_output.open",
+      "name": "打开语音输出设置",
+      "category": "settings"
+    },
+    {
+      "id": "settings.connectors_browse.open",
+      "name": "浏览连接器",
+      "category": "settings"
+    },
+    {
+      "id": "settings.connectors_local.open",
+      "name": "打开本机连接器发现",
+      "category": "settings"
+    },
+    {
+      "id": "create.session",
+      "name": "新建会话",
+      "category": "creation"
+    },
+    {
+      "id": "create.project_form",
+      "name": "打开新建项目窗口",
+      "category": "creation"
+    },
+    {
+      "id": "create.workflow_form",
+      "name": "打开新建流程窗口",
+      "category": "creation"
+    },
+    {
+      "id": "chat.model.select",
+      "name": "切换当前对话模型",
+      "category": "configuration"
+    },
+    {
+      "id": "chat.fast_model.select",
+      "name": "切换快速模型",
+      "category": "configuration"
+    },
+    {
+      "id": "chat.vision_model.select",
+      "name": "切换视觉模型",
+      "category": "configuration"
+    },
+    {
+      "id": "chat.provider.select",
+      "name": "切换当前供应商",
+      "category": "configuration"
+    },
+    {
+      "id": "chat.engine.select",
+      "name": "切换当前执行引擎",
+      "category": "configuration"
+    },
+    {
+      "id": "chat.thinking.select",
+      "name": "调整思考强度",
+      "category": "configuration"
+    },
+    {
+      "id": "chat.speed.select",
+      "name": "调整服务速度",
+      "category": "configuration"
+    },
+    {
+      "id": "chat.role.select",
+      "name": "切换角色或专家团",
+      "category": "configuration"
+    },
+    {
+      "id": "appearance.language.select",
+      "name": "切换界面语言",
+      "category": "appearance"
+    },
+    {
+      "id": "appearance.font.select",
+      "name": "切换界面字体",
+      "category": "appearance"
+    },
+    {
+      "id": "appearance.font_size.select",
+      "name": "调整界面字号",
+      "category": "appearance"
+    },
+    {
+      "id": "appearance.skin.select",
+      "name": "切换界面皮肤",
+      "category": "appearance"
+    },
+    {
+      "id": "media.speaker.enable",
+      "name": "开启数字中枢声音",
+      "category": "media"
+    },
+    {
+      "id": "media.speaker.disable",
+      "name": "关闭数字中枢声音",
+      "category": "media"
+    },
+    {
+      "id": "media.camera.enable",
+      "name": "开启摄像头",
+      "category": "media"
+    },
+    {
+      "id": "media.camera.disable",
+      "name": "关闭摄像头",
+      "category": "media"
+    },
+    {
+      "id": "media.camera.switch",
+      "name": "切换前后摄像头",
+      "category": "media"
+    },
+    {
+      "id": "media.microphone.enable",
+      "name": "开启数字中枢麦克风",
+      "category": "media"
+    },
+    {
+      "id": "media.microphone.disable",
+      "name": "关闭数字中枢麦克风",
+      "category": "media"
+    },
+    {
+      "id": "media.call.start",
+      "name": "开始数字中枢通话",
+      "category": "media"
+    },
+    {
+      "id": "media.call.end",
+      "name": "结束数字中枢通话",
+      "category": "media"
+    },
+    {
+      "id": "ui.sidebar.expand",
+      "name": "展开侧栏",
+      "category": "window"
+    },
+    {
+      "id": "ui.sidebar.collapse",
+      "name": "收起侧栏",
+      "category": "window"
+    },
+    {
+      "id": "ui.settings.close",
+      "name": "关闭设置窗口",
+      "category": "window"
+    },
+    {
+      "id": "ui.conversation.close",
+      "name": "关闭当前对话弹窗",
+      "category": "window"
+    },
+    {
+      "id": "ui.keyboard.open",
+      "name": "打开数字中枢文字输入框",
+      "category": "window"
+    },
+    {
+      "id": "ui.keyboard.close",
+      "name": "关闭数字中枢文字输入框",
+      "category": "window"
+    },
+    {
+      "id": "ui.chat_config.open",
+      "name": "打开当前对话模型配置框",
+      "category": "window"
+    },
+    {
+      "id": "ui.chat_config.close",
+      "name": "关闭当前对话模型配置框",
+      "category": "window"
+    },
+    {
+      "id": "ui.stop_reply",
+      "name": "停止当前回复",
+      "category": "window"
+    },
+    {
+      "id": "chat.layout.select",
+      "name": "切换聊天窗口布局",
+      "category": "window"
+    },
+    {
+      "id": "chat.pane.close",
+      "name": "关闭当前聊天分栏",
+      "category": "window"
+    },
+    {
+      "id": "project.select",
+      "name": "切换当前项目",
+      "category": "selection"
+    },
+    {
+      "id": "workflow.select",
+      "name": "打开已有流程",
+      "category": "selection"
+    },
+    {
+      "id": "session.select",
+      "name": "打开已有对话",
+      "category": "selection"
+    }
+  ],
+  "options": {
+    "chat.model.select": {
+      "gpt61": "GPT 6.1（简称6.1）",
+      "gpt61pro": "GPT 6.1 Pro（简称6.1Pro）",
+      "gpt62": "GPT 6.2（简称6.2）",
+      "claude": "Claude Sonnet",
+      "__pick__": "用户没指定、没匹配或无法唯一确定模型，打开选择框"
+    },
+    "chat.fast_model.select": {
+      "fast": "Fast模型",
+      "default": "跟随默认",
+      "__pick__": "打开选择框"
+    },
+    "chat.vision_model.select": {
+      "vision": "Vision模型",
+      "default": "跟随默认",
+      "__pick__": "打开选择框"
+    },
+    "chat.provider.select": {
+      "provider_a": "供应商A",
+      "provider_b": "供应商B",
+      "__pick__": "打开选择框"
+    },
+    "chat.engine.select": {
+      "codex_sdk": "Codex SDK",
+      "claude_sdk": "Claude SDK",
+      "pydantic_ai": "Pydantic AI",
+      "__pick__": "打开选择框"
+    },
+    "chat.thinking.select": {
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "__pick__": "未指定或不支持的档位，打开选择框"
+    },
+    "chat.speed.select": {
+      "normal": "标准",
+      "fast": "快速",
+      "__pick__": "打开选择框"
+    },
+    "chat.role.select": {
+      "developer": "开发工程师",
+      "designer": "设计师",
+      "team": "专家团",
+      "__pick__": "打开选择框"
+    },
+    "appearance.language.select": {
+      "zh": "简体中文",
+      "en": "英文English",
+      "ja": "日语",
+      "__pick__": "打开选择框"
+    },
+    "appearance.font.select": {
+      "system": "系统字体",
+      "pingfang": "苹方",
+      "serif": "衬线字体",
+      "__pick__": "打开选择框"
+    },
+    "appearance.font_size.select": {
+      "small": "小",
+      "standard": "标准",
+      "large": "大",
+      "extraLarge": "特大",
+      "__pick__": "打开选择框"
+    },
+    "appearance.skin.select": {
+      "light": "浅色皮肤",
+      "dark": "深色皮肤",
+      "__pick__": "打开选择框"
+    },
+    "chat.layout.select": {
+      "horizontal": "左右分栏",
+      "vertical": "上下分栏",
+      "__pick__": "打开布局选择"
+    },
+    "project.select": {
+      "alpha": "Alpha项目",
+      "beta": "Beta项目",
+      "__pick__": "打开项目选择"
+    },
+    "workflow.select": {
+      "develop": "开发流程",
+      "review": "审核流程",
+      "__pick__": "打开流程选择"
+    },
+    "session.select": {
+      "session_a": "项目讨论",
+      "session_b": "部署问题",
+      "__pick__": "打开对话列表供选择"
+    }
+  },
+  "gate": {
+    "execute_choice": "执行界面操作",
+    "input_prefix": "<user_message>\n",
+    "input_suffix": "\n</user_message>\n",
+    "question": {
+      "type": "choice",
+      "instructions": "用户这句话是否只要求现在执行一个或多个界面操作？询问用法、过去陈述、引用、假设、否定不执行；还要求写作分析等额外任务也不执行。礼貌请求打开/切换/新建是执行。",
+      "criteria": {
+        "执行界面操作": "现在执行界面导航、设置选择、空白会话创建、媒体或窗口操作",
+        "不执行界面操作": "普通聊天，询问如何操作，引用/假设/否定/过去的操作，或其他工作任务和混合任务"
+      }
+    }
+  },
+  "planner": {
+    "model": "gpt-6.2-sol",
+    "prompt": "<ui_planning_rules>\n将用户原句转换成有序UI动作计划，仅识别不执行。每一项保留一级大类category、二级子命令command_id、三级目标option。必须完整保留执行先后和重复动作；逐项规划，不必先猜总数量。只接受现在实际请求执行且在目录中的UI动作；询问用法、引用、讨论、假设、过去陈述、明确否定不执行。礼貌疑问“能帮我打开吗”是执行请求。否定后另有肯定操作，只保留肯定部分。只有纯UI请求kind=ui_command才生成steps，其他kind必须返回空steps。删除历史、shell、写作分析等属于other_command；UI加非UI任务是mixed。同一个命令可重复，必须按每次执行分开，不合并。只使用目录中的命令及与该命令对应的候选。命令不需要目标时option=null。需要目标时，原句该次操作明确指定且唯一匹配才选择对应候选ID；未指定、无匹配或重名不能唯一确定时必须选__pick__，表示打开选择框。不能替用户选默认目标。一个动作的目标值不另算动作。“切换模型”没有指定模型，“切换快速模型”没有指定快速模型的值。列表对象均为合成可用候选，无需推断真实项目ID。原句超出目录能力或需要未给出的自由参数时，交给other_command，不编造命令。\n</ui_planning_rules>\n\n<ui_command_catalog>\n[{\"category\": \"navigation\", \"command_id\": \"page.hub.open\", \"name\": \"打开数字中枢\"}, {\"category\": \"navigation\", \"command_id\": \"page.chat.open\", \"name\": \"打开聊天工作台\"}, {\"category\": \"navigation\", \"command_id\": \"page.tasks.open\", \"name\": \"打开任务列表\"}, {\"category\": \"navigation\", \"command_id\": \"page.canvas.open\", \"name\": \"打开当前流程画布\"}, {\"category\": \"navigation\", \"command_id\": \"page.statistics.open\", \"name\": \"打开统计页面\"}, {\"category\": \"navigation\", \"command_id\": \"page.git.open\", \"name\": \"打开Git工作区\"}, {\"category\": \"navigation\", \"command_id\": \"page.schedules.open\", \"name\": \"打开定时任务中心\"}, {\"category\": \"navigation\", \"command_id\": \"settings.open\", \"name\": \"打开设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.digital-person.open\", \"name\": \"打开数字中枢名片设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.providers.open\", \"name\": \"打开供应商设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.engines.open\", \"name\": \"打开执行引擎设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.decision.open\", \"name\": \"打开决策模型设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.assistants.open\", \"name\": \"打开Agent助手设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.speech.open\", \"name\": \"打开语音设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.pricing.open\", \"name\": \"打开模型设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.templates.open\", \"name\": \"打开流程模板设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.connectors.open\", \"name\": \"打开连接器设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.roles.open\", \"name\": \"打开角色中心设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.channels.open\", \"name\": \"打开渠道机器人设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.remote.open\", \"name\": \"打开远程访问设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.concurrency.open\", \"name\": \"打开并发限制设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.git.open\", \"name\": \"打开Git设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.appearance.open\", \"name\": \"打开外观设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.system.open\", \"name\": \"打开系统设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.feedback.open\", \"name\": \"打开问题反馈设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.sandbox.open\", \"name\": \"打开沙箱设置\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.identity.open\", \"name\": \"打开数字中枢的人设与职责\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.assistant.open\", \"name\": \"打开数字中枢的引擎配置\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.memory.open\", \"name\": \"打开数字中枢的记忆\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.input.open\", \"name\": \"打开数字中枢的听觉\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.vision.open\", \"name\": \"打开数字中枢的视觉\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.appearance.open\", \"name\": \"打开数字中枢的声音\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.proactive.open\", \"name\": \"打开数字中枢的主动思考\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.tools.open\", \"name\": \"打开数字中枢的操作\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.activity.open\", \"name\": \"打开数字中枢的运行记录\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.channels.open\", \"name\": \"打开数字中枢的渠道机器人绑定\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.wake.open\", \"name\": \"打开数字中枢的语音唤醒设置\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.face.open\", \"name\": \"打开人脸识别设置\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.welcome.open\", \"name\": \"打开人脸欢迎设置\"}, {\"category\": \"hub_settings\", \"command_id\": \"hub.settings.reflection_model.open\", \"name\": \"打开主动思考的模型设置\"}, {\"category\": \"project_settings\", \"command_id\": \"project.settings.general.open\", \"name\": \"打开当前项目的常规设置\"}, {\"category\": \"project_settings\", \"command_id\": \"project.settings.assistant.open\", \"name\": \"打开当前项目的对话助手设置\"}, {\"category\": \"project_settings\", \"command_id\": \"project.settings.quickButtons.open\", \"name\": \"打开当前项目的快捷按钮设置\"}, {\"category\": \"project_settings\", \"command_id\": \"project.settings.skills.open\", \"name\": \"打开当前项目的技能中心设置\"}, {\"category\": \"project_settings\", \"command_id\": \"project.settings.concurrency.open\", \"name\": \"打开当前项目的并发限制设置\"}, {\"category\": \"project_settings\", \"command_id\": \"project.settings.share.open\", \"name\": \"打开当前项目的分享设置\"}, {\"category\": \"project_settings\", \"command_id\": \"project.settings.audit.open\", \"name\": \"打开当前项目的访问审计设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.speech_output.open\", \"name\": \"打开语音输出设置\"}, {\"category\": \"settings\", \"command_id\": \"settings.connectors_browse.open\", \"name\": \"浏览连接器\"}, {\"category\": \"settings\", \"command_id\": \"settings.connectors_local.open\", \"name\": \"打开本机连接器发现\"}, {\"category\": \"creation\", \"command_id\": \"create.session\", \"name\": \"新建会话\"}, {\"category\": \"creation\", \"command_id\": \"create.project_form\", \"name\": \"打开新建项目窗口\"}, {\"category\": \"creation\", \"command_id\": \"create.workflow_form\", \"name\": \"打开新建流程窗口\"}, {\"category\": \"configuration\", \"command_id\": \"chat.model.select\", \"name\": \"切换当前对话模型\"}, {\"category\": \"configuration\", \"command_id\": \"chat.fast_model.select\", \"name\": \"切换快速模型\"}, {\"category\": \"configuration\", \"command_id\": \"chat.vision_model.select\", \"name\": \"切换视觉模型\"}, {\"category\": \"configuration\", \"command_id\": \"chat.provider.select\", \"name\": \"切换当前供应商\"}, {\"category\": \"configuration\", \"command_id\": \"chat.engine.select\", \"name\": \"切换当前执行引擎\"}, {\"category\": \"configuration\", \"command_id\": \"chat.thinking.select\", \"name\": \"调整思考强度\"}, {\"category\": \"configuration\", \"command_id\": \"chat.speed.select\", \"name\": \"调整服务速度\"}, {\"category\": \"configuration\", \"command_id\": \"chat.role.select\", \"name\": \"切换角色或专家团\"}, {\"category\": \"appearance\", \"command_id\": \"appearance.language.select\", \"name\": \"切换界面语言\"}, {\"category\": \"appearance\", \"command_id\": \"appearance.font.select\", \"name\": \"切换界面字体\"}, {\"category\": \"appearance\", \"command_id\": \"appearance.font_size.select\", \"name\": \"调整界面字号\"}, {\"category\": \"appearance\", \"command_id\": \"appearance.skin.select\", \"name\": \"切换界面皮肤\"}, {\"category\": \"media\", \"command_id\": \"media.speaker.enable\", \"name\": \"开启数字中枢声音\"}, {\"category\": \"media\", \"command_id\": \"media.speaker.disable\", \"name\": \"关闭数字中枢声音\"}, {\"category\": \"media\", \"command_id\": \"media.camera.enable\", \"name\": \"开启摄像头\"}, {\"category\": \"media\", \"command_id\": \"media.camera.disable\", \"name\": \"关闭摄像头\"}, {\"category\": \"media\", \"command_id\": \"media.camera.switch\", \"name\": \"切换前后摄像头\"}, {\"category\": \"media\", \"command_id\": \"media.microphone.enable\", \"name\": \"开启数字中枢麦克风\"}, {\"category\": \"media\", \"command_id\": \"media.microphone.disable\", \"name\": \"关闭数字中枢麦克风\"}, {\"category\": \"media\", \"command_id\": \"media.call.start\", \"name\": \"开始数字中枢通话\"}, {\"category\": \"media\", \"command_id\": \"media.call.end\", \"name\": \"结束数字中枢通话\"}, {\"category\": \"window\", \"command_id\": \"ui.sidebar.expand\", \"name\": \"展开侧栏\"}, {\"category\": \"window\", \"command_id\": \"ui.sidebar.collapse\", \"name\": \"收起侧栏\"}, {\"category\": \"window\", \"command_id\": \"ui.settings.close\", \"name\": \"关闭设置窗口\"}, {\"category\": \"window\", \"command_id\": \"ui.conversation.close\", \"name\": \"关闭当前对话弹窗\"}, {\"category\": \"window\", \"command_id\": \"ui.keyboard.open\", \"name\": \"打开数字中枢文字输入框\"}, {\"category\": \"window\", \"command_id\": \"ui.keyboard.close\", \"name\": \"关闭数字中枢文字输入框\"}, {\"category\": \"window\", \"command_id\": \"ui.chat_config.open\", \"name\": \"打开当前对话模型配置框\"}, {\"category\": \"window\", \"command_id\": \"ui.chat_config.close\", \"name\": \"关闭当前对话模型配置框\"}, {\"category\": \"window\", \"command_id\": \"ui.stop_reply\", \"name\": \"停止当前回复\"}, {\"category\": \"window\", \"command_id\": \"chat.layout.select\", \"name\": \"切换聊天窗口布局\"}, {\"category\": \"window\", \"command_id\": \"chat.pane.close\", \"name\": \"关闭当前聊天分栏\"}, {\"category\": \"selection\", \"command_id\": \"project.select\", \"name\": \"切换当前项目\"}, {\"category\": \"selection\", \"command_id\": \"workflow.select\", \"name\": \"打开已有流程\"}, {\"category\": \"selection\", \"command_id\": \"session.select\", \"name\": \"打开已有对话\"}]\n</ui_command_catalog>\n\n<ui_candidate_options>\n{\"chat.model.select\": {\"gpt61\": \"GPT 6.1（简称6.1）\", \"gpt61pro\": \"GPT 6.1 Pro（简称6.1Pro）\", \"gpt62\": \"GPT 6.2（简称6.2）\", \"claude\": \"Claude Sonnet\", \"__pick__\": \"用户没指定、没匹配或无法唯一确定模型，打开选择框\"}, \"chat.fast_model.select\": {\"fast\": \"Fast模型\", \"default\": \"跟随默认\", \"__pick__\": \"打开选择框\"}, \"chat.vision_model.select\": {\"vision\": \"Vision模型\", \"default\": \"跟随默认\", \"__pick__\": \"打开选择框\"}, \"chat.provider.select\": {\"provider_a\": \"供应商A\", \"provider_b\": \"供应商B\", \"__pick__\": \"打开选择框\"}, \"chat.engine.select\": {\"codex_sdk\": \"Codex SDK\", \"claude_sdk\": \"Claude SDK\", \"pydantic_ai\": \"Pydantic AI\", \"__pick__\": \"打开选择框\"}, \"chat.thinking.select\": {\"low\": \"低\", \"medium\": \"中\", \"high\": \"高\", \"__pick__\": \"未指定或不支持的档位，打开选择框\"}, \"chat.speed.select\": {\"normal\": \"标准\", \"fast\": \"快速\", \"__pick__\": \"打开选择框\"}, \"chat.role.select\": {\"developer\": \"开发工程师\", \"designer\": \"设计师\", \"team\": \"专家团\", \"__pick__\": \"打开选择框\"}, \"appearance.language.select\": {\"zh\": \"简体中文\", \"en\": \"英文English\", \"ja\": \"日语\", \"__pick__\": \"打开选择框\"}, \"appearance.font.select\": {\"system\": \"系统字体\", \"pingfang\": \"苹方\", \"serif\": \"衬线字体\", \"__pick__\": \"打开选择框\"}, \"appearance.font_size.select\": {\"small\": \"小\", \"standard\": \"标准\", \"large\": \"大\", \"extraLarge\": \"特大\", \"__pick__\": \"打开选择框\"}, \"appearance.skin.select\": {\"light\": \"浅色皮肤\", \"dark\": \"深色皮肤\", \"__pick__\": \"打开选择框\"}, \"chat.layout.select\": {\"horizontal\": \"左右分栏\", \"vertical\": \"上下分栏\", \"__pick__\": \"打开布局选择\"}, \"project.select\": {\"alpha\": \"Alpha项目\", \"beta\": \"Beta项目\", \"__pick__\": \"打开项目选择\"}, \"workflow.select\": {\"develop\": \"开发流程\", \"review\": \"审核流程\", \"__pick__\": \"打开流程选择\"}, \"session.select\": {\"session_a\": \"项目讨论\", \"session_b\": \"部署问题\", \"__pick__\": \"打开对话列表供选择\"}}\n</ui_candidate_options>\n",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "steps"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "ui_command",
+            "chat",
+            "other_command",
+            "mixed"
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "category",
+              "command_id",
+              "option"
+            ],
+            "properties": {
+              "category": {
+                "type": "string",
+                "enum": [
+                  "navigation",
+                  "settings",
+                  "hub_settings",
+                  "project_settings",
+                  "creation",
+                  "configuration",
+                  "appearance",
+                  "media",
+                  "window",
+                  "selection"
+                ]
+              },
+              "command_id": {
+                "type": "string",
+                "enum": [
+                  "page.hub.open",
+                  "page.chat.open",
+                  "page.tasks.open",
+                  "page.canvas.open",
+                  "page.statistics.open",
+                  "page.git.open",
+                  "page.schedules.open",
+                  "settings.open",
+                  "settings.digital-person.open",
+                  "settings.providers.open",
+                  "settings.engines.open",
+                  "settings.decision.open",
+                  "settings.assistants.open",
+                  "settings.speech.open",
+                  "settings.pricing.open",
+                  "settings.templates.open",
+                  "settings.connectors.open",
+                  "settings.roles.open",
+                  "settings.channels.open",
+                  "settings.remote.open",
+                  "settings.concurrency.open",
+                  "settings.git.open",
+                  "settings.appearance.open",
+                  "settings.system.open",
+                  "settings.feedback.open",
+                  "settings.sandbox.open",
+                  "hub.settings.identity.open",
+                  "hub.settings.assistant.open",
+                  "hub.settings.memory.open",
+                  "hub.settings.input.open",
+                  "hub.settings.vision.open",
+                  "hub.settings.appearance.open",
+                  "hub.settings.proactive.open",
+                  "hub.settings.tools.open",
+                  "hub.settings.activity.open",
+                  "hub.settings.channels.open",
+                  "hub.settings.wake.open",
+                  "hub.settings.face.open",
+                  "hub.settings.welcome.open",
+                  "hub.settings.reflection_model.open",
+                  "project.settings.general.open",
+                  "project.settings.assistant.open",
+                  "project.settings.quickButtons.open",
+                  "project.settings.skills.open",
+                  "project.settings.concurrency.open",
+                  "project.settings.share.open",
+                  "project.settings.audit.open",
+                  "settings.speech_output.open",
+                  "settings.connectors_browse.open",
+                  "settings.connectors_local.open",
+                  "create.session",
+                  "create.project_form",
+                  "create.workflow_form",
+                  "chat.model.select",
+                  "chat.fast_model.select",
+                  "chat.vision_model.select",
+                  "chat.provider.select",
+                  "chat.engine.select",
+                  "chat.thinking.select",
+                  "chat.speed.select",
+                  "chat.role.select",
+                  "appearance.language.select",
+                  "appearance.font.select",
+                  "appearance.font_size.select",
+                  "appearance.skin.select",
+                  "media.speaker.enable",
+                  "media.speaker.disable",
+                  "media.camera.enable",
+                  "media.camera.disable",
+                  "media.camera.switch",
+                  "media.microphone.enable",
+                  "media.microphone.disable",
+                  "media.call.start",
+                  "media.call.end",
+                  "ui.sidebar.expand",
+                  "ui.sidebar.collapse",
+                  "ui.settings.close",
+                  "ui.conversation.close",
+                  "ui.keyboard.open",
+                  "ui.keyboard.close",
+                  "ui.chat_config.open",
+                  "ui.chat_config.close",
+                  "ui.stop_reply",
+                  "chat.layout.select",
+                  "chat.pane.close",
+                  "project.select",
+                  "workflow.select",
+                  "session.select"
+                ]
+              },
+              "option": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "__pick__",
+                  "alpha",
+                  "beta",
+                  "claude",
+                  "claude_sdk",
+                  "codex_sdk",
+                  "dark",
+                  "default",
+                  "designer",
+                  "develop",
+                  "developer",
+                  "en",
+                  "extraLarge",
+                  "fast",
+                  "gpt61",
+                  "gpt61pro",
+                  "gpt62",
+                  "high",
+                  "horizontal",
+                  "ja",
+                  "large",
+                  "light",
+                  "low",
+                  "medium",
+                  "normal",
+                  "pingfang",
+                  "provider_a",
+                  "provider_b",
+                  "pydantic_ai",
+                  "review",
+                  "serif",
+                  "session_a",
+                  "session_b",
+                  "small",
+                  "standard",
+                  "system",
+                  "team",
+                  "vertical",
+                  "vision",
+                  "zh",
+                  null
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "reasoning": {
+      "effort": "low"
+    },
+    "max_output_tokens": 2500
+  }
+}

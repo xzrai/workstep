@@ -1,0 +1,375 @@
+{
+  "id": "marketing-campaign",
+  "default": true,
+  "name": "营销活动",
+  "description": "市场调研 → 策划 → 落地 → 复盘",
+  "steps": {
+    "nodes": [
+      {
+        "id": 1,
+        "type": "market_research",
+        "title": "市场调研",
+        "position": {
+          "x": 80,
+          "y": 200
+        },
+        "engine": "claude",
+        "model": "",
+        "prompt": "进行营销活动前市场调研：分析目标受众画像和行为特征、竞品近期营销动向和策略、市场趋势和季节性因素。产出市场调研报告和受众洞察（含触媒习惯、内容偏好、决策路径）。",
+        "review": {
+          "auto": false,
+          "maxRetries": 1,
+          "engine": "",
+          "model": "",
+          "prompt": ""
+        },
+        "inputs": [
+          {
+            "name": "营销目标",
+            "type": "文档",
+            "outputs": [
+              {
+                "name": "调研报告",
+                "type": "file"
+              },
+              {
+                "name": "受众洞察",
+                "type": "json"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "调研报告",
+            "type": "file"
+          },
+          {
+            "name": "受众洞察",
+            "type": "json"
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "type": "campaign_planning",
+        "title": "方案策划",
+        "position": {
+          "x": 380,
+          "y": 200
+        },
+        "engine": "claude",
+        "model": "",
+        "prompt": "制定营销活动整体方案：确定活动主题和核心创意、设计活动机制（满减/折扣/拼团/裂变/打卡等）、规划用户参与路径和转化漏斗、制定预算分配方案（渠道/内容/KOL/投放）。产出活动策划方案和甘特图时间表。",
+        "review": {
+          "auto": false,
+          "maxRetries": 2,
+          "engine": "",
+          "model": "",
+          "prompt": ""
+        },
+        "inputs": [
+          {
+            "name": "调研报告",
+            "type": "file",
+            "outputs": [
+              {
+                "name": "策划方案",
+                "type": "file"
+              },
+              {
+                "name": "项目甘特图",
+                "type": "json"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "策划方案",
+            "type": "file"
+          },
+          {
+            "name": "项目甘特图",
+            "type": "json"
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "type": "creative_production",
+        "title": "素材制作",
+        "position": {
+          "x": 680,
+          "y": 80
+        },
+        "engine": "claude",
+        "model": "",
+        "prompt": "制作营销活动所需全部创意素材：各渠道广告文案（信息流/搜索/SEM）、活动落地页设计和文案、社交媒体内容（图文/短视频脚本/直播脚本）、KOL 合作 brief、邮件/短信/推送文案。产出素材库和投放排期表。",
+        "review": {
+          "auto": false,
+          "maxRetries": 2,
+          "engine": "",
+          "model": "",
+          "prompt": ""
+        },
+        "inputs": [
+          {
+            "name": "策划方案",
+            "type": "file",
+            "outputs": [
+              {
+                "name": "素材库",
+                "type": "json"
+              },
+              {
+                "name": "投放排期",
+                "type": "file"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "素材库",
+            "type": "json"
+          },
+          {
+            "name": "投放排期",
+            "type": "file"
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "type": "landing_page",
+        "title": "落地页搭建",
+        "position": {
+          "x": 680,
+          "y": 280
+        },
+        "engine": "codex",
+        "model": "",
+        "prompt": "搭建活动落地页和转化路径：开发活动专题页（含响应式适配）、配置营销自动化流程（用户标签/触发规则/AB 测试分流）、设置转化追踪埋点和数据看板。产出落地页 URL 和技术配置文档。",
+        "review": {
+          "auto": false,
+          "maxRetries": 1,
+          "engine": "",
+          "model": "",
+          "prompt": ""
+        },
+        "inputs": [
+          {
+            "name": "策划方案",
+            "type": "file",
+            "outputs": [
+              {
+                "name": "落地页",
+                "type": "file"
+              },
+              {
+                "name": "技术文档",
+                "type": "file"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "落地页",
+            "type": "file"
+          },
+          {
+            "name": "技术文档",
+            "type": "file"
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "type": "channel_launch",
+        "title": "渠道投放",
+        "position": {
+          "x": 980,
+          "y": 200
+        },
+        "engine": "hermes",
+        "model": "",
+        "prompt": "按排期执行多渠道投放：启动信息流广告投放（抖音/小红书/微信）、搜索引擎 SEM 投放、KOL/KOC 内容发布、私域社群推送。实时监控投放数据和预算消耗，对表现不佳的渠道及时调整出价和定向策略。",
+        "review": {
+          "auto": false,
+          "maxRetries": 1,
+          "engine": "",
+          "model": "",
+          "prompt": ""
+        },
+        "inputs": [
+          {
+            "name": "素材库",
+            "type": "json",
+            "outputs": [
+              {
+                "name": "投放记录",
+                "type": "json"
+              },
+              {
+                "name": "实时数据",
+                "type": "file"
+              }
+            ]
+          },
+          {
+            "name": "落地页",
+            "type": "file",
+            "outputs": []
+          }
+        ],
+        "outputs": [
+          {
+            "name": "投放记录",
+            "type": "json"
+          },
+          {
+            "name": "实时数据",
+            "type": "file"
+          }
+        ]
+      },
+      {
+        "id": 6,
+        "type": "performance_monitor",
+        "title": "效果监测",
+        "position": {
+          "x": 1280,
+          "y": 200
+        },
+        "engine": "codex",
+        "model": "",
+        "prompt": "对活动效果进行全面监测和实时优化：追踪核心漏斗指标（曝光→点击→转化→付费）、分渠道 ROI 计算、用户留存和 LTV 预测、异常流量和薅羊毛行为检测。产出效果监测日报和优化建议。",
+        "review": {
+          "auto": false,
+          "maxRetries": 1,
+          "engine": "",
+          "model": "",
+          "prompt": ""
+        },
+        "inputs": [
+          {
+            "name": "投放记录",
+            "type": "json",
+            "outputs": [
+              {
+                "name": "监测报告",
+                "type": "file"
+              },
+              {
+                "name": "优化建议",
+                "type": "json"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "监测报告",
+            "type": "file"
+          },
+          {
+            "name": "优化建议",
+            "type": "json"
+          }
+        ]
+      },
+      {
+        "id": 7,
+        "type": "retrospective",
+        "title": "复盘优化",
+        "position": {
+          "x": 1580,
+          "y": 200
+        },
+        "engine": "claude",
+        "model": "",
+        "prompt": "活动结束后进行全面复盘：目标达成度分析（GMV/ROI/拉新成本/品牌声量）、成功要素和失败教训总结、渠道效率排名和预算优化建议、用户反馈和口碑分析。产出复盘报告和活动资产归档（素材/数据/方法论），沉淀为下次活动的最佳实践。",
+        "review": {
+          "auto": false,
+          "maxRetries": 1,
+          "engine": "",
+          "model": "",
+          "prompt": ""
+        },
+        "inputs": [
+          {
+            "name": "监测报告",
+            "type": "file",
+            "outputs": [
+              {
+                "name": "复盘报告",
+                "type": "file"
+              },
+              {
+                "name": "最佳实践",
+                "type": "file"
+              }
+            ]
+          }
+        ],
+        "outputs": [
+          {
+            "name": "复盘报告",
+            "type": "file"
+          },
+          {
+            "name": "最佳实践",
+            "type": "file"
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "from": 1,
+        "fromPort": 0,
+        "to": 2,
+        "toPort": 0
+      },
+      {
+        "from": 2,
+        "fromPort": 0,
+        "to": 3,
+        "toPort": 0
+      },
+      {
+        "from": 2,
+        "fromPort": 0,
+        "to": 4,
+        "toPort": 0
+      },
+      {
+        "from": 3,
+        "fromPort": 0,
+        "to": 5,
+        "toPort": 0
+      },
+      {
+        "from": 4,
+        "fromPort": 0,
+        "to": 5,
+        "toPort": 1
+      },
+      {
+        "from": 5,
+        "fromPort": 0,
+        "to": 6,
+        "toPort": 0
+      },
+      {
+        "from": 6,
+        "fromPort": 0,
+        "to": 7,
+        "toPort": 0
+      }
+    ]
+  },
+  "locale": "zh-CN"
+}

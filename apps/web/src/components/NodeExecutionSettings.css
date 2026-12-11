@@ -1,0 +1,64 @@
+.node-step-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.node-step-key-row > input {
+  flex: 1 1 80px;
+  min-width: 0;
+}
+
+.node-step-key-heading,
+.node-step-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.node-step-key-heading {
+  align-items: baseline;
+  margin-bottom: var(--space-1);
+}
+
+.flow-node-config-panel .node-step-key-heading label {
+  color: var(--text-secondary);
+  font-size: var(--text-body);
+  font-weight: 500;
+  margin: 0;
+}
+
+.node-step-key-heading label > span,
+.node-step-setting-help.node-step-key-error {
+  color: var(--danger);
+}
+
+.flow-node-config-panel label.node-execution-settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  color: var(--fg-2);
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 0;
+  white-space: nowrap;
+  min-height: var(--mobile-control-regular);
+}
+
+.node-step-toggles {
+  max-width: 100%;
+}
+
+.node-step-setting-help {
+  font-size: var(--text-caption);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.node-step-reuse-help,
+.node-step-key-error {
+  margin-top: var(--space-1);
+}

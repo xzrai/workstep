@@ -1,0 +1,49 @@
+.model-pricing-settings { max-width: 960px; margin: 0 auto; min-width: 0; }
+.model-pricing-header { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.model-pricing-heading { flex: 1 1 240px; min-width: 0; }
+.model-pricing-header > .btn { flex-shrink: 0; margin-left: auto; }
+.model-pricing-currency, .model-pricing-bulk { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; padding: 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+.model-pricing-currency-field, .model-pricing-bulk > label { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: calc(13px * var(--font-scale)); }
+.model-pricing-currency-field { width: 150px; max-width: 100%; }
+.model-pricing-unit { color: var(--meta); font-size: calc(11px * var(--font-scale)); padding-bottom: 8px; }
+.model-pricing-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.model-pricing-filter > input { width: min(360px, 100%); }
+.model-pricing-bulk > label { width: 120px; max-width: 100%; }
+.model-pricing-bulk input { text-align: right; }
+.model-pricing-table { max-width: 100%; max-height: min(960px, max(420px, 70dvh)); overflow: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--border) var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg); }
+.model-pricing-table table { white-space: nowrap; }
+.model-pricing-table .statistics-table th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.model-pricing-table :is(.model-pricing-source, .model-pricing-model) { text-align: start; }
+.model-pricing-source-label { display: inline-flex; align-items: center; gap: var(--space-2); }
+.model-pricing-model { --model-note-width: 13rem; }
+.model-pricing-model-id {
+  display: block;
+  max-width: var(--model-note-width);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+}
+.model-pricing-model .model-pricing-model-note {
+  display: block;
+  width: var(--model-note-width);
+  margin-block-start: var(--space-1);
+  field-sizing: content;
+  min-block-size: 3lh;
+  max-block-size: 8lh;
+}
+@media (max-width: 760px) {
+  .model-pricing-table .statistics-table :is(th, td):is(:first-child, :nth-child(2), :nth-child(3)) {
+    padding-inline: var(--space-2);
+  }
+  .model-pricing-source-label {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+    width: 5rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .model-pricing-source-label > :first-child { white-space: nowrap; }
+  .model-pricing-model { --model-note-width: clamp(8rem, 45vw, 12rem); }
+}

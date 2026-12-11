@@ -1,0 +1,53 @@
+/* Child names are indented; suffix and action columns stay aligned with the parent. */
+.artifact-input-row,
+.artifact-output-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px 80px 24px;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.artifact-input-row > .combobox { grid-column: 3; }
+.artifact-input-row > button { grid-column: 4; }
+.artifact-outputs-editor { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.artifact-outputs-editor--nested { margin-left: 14px; }
+.artifact-output-row { position: relative; grid-template-columns: auto minmax(0, 1fr) 42px 80px 24px; }
+.artifact-outputs-editor--nested .artifact-output-row::before,
+.artifact-outputs-editor--nested .artifact-output-row::after {
+  content: "";
+  position: absolute;
+  left: -11px;
+  pointer-events: none;
+}
+.artifact-outputs-editor--nested .artifact-output-row::before {
+  top: -4px;
+  bottom: 50%;
+  border-left: 1px solid var(--meta);
+}
+.artifact-outputs-editor--nested .artifact-output-row:has(+ .artifact-output-row)::before { bottom: 0; }
+.artifact-outputs-editor--nested .artifact-output-row::after {
+  top: 50%;
+  width: 7px;
+  border-top: 1px solid var(--meta);
+}
+.artifact-output-global {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 32px;
+  white-space: nowrap;
+  font-size: calc(12px * var(--font-scale));
+  cursor: pointer;
+}
+.artifact-output-global input[type="checkbox"] { flex: none; margin: 0; }
+@media (max-width: 1023px) {
+  .artifact-output-row .artifact-output-global { min-height: var(--mobile-control-touch, 44px); }
+}
+.artifact-input-row > input,
+.artifact-output-row > input { min-width: 0; width: 100%; height: 28px; font-size: var(--text-body); }
+.artifact-input-row > .combobox,
+.artifact-output-row > .combobox { width: 100%; height: 28px; border: 1px solid var(--border); border-radius: 4px; font-size: var(--text-body); }
+.artifact-input-row > button,
+.artifact-output-remove { padding: 0; width: 24px; height: 28px; min-width: 0; color: var(--danger); }
+.artifact-output-row > .artifact-template-button { padding: 0; min-width: 0; border: 0; background: transparent; }
