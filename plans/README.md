@@ -25,6 +25,14 @@
 - [会话分叉与跨引擎交接](session-forking.md) — 首版已实现，保留交接约束和任意历史消息分叉的后续范围。
 - [WebRTC P2P 远程操作协议适配](webrtc-p2p-remote.md) — 已实现；通用信令/STUN、纯直连强校验与 Daemon/Web DataChannel 协议桥接。
 
+## 待实施与评估方案
+
+- [渠道通讯录与按姓名通知](channel-directory-notifications.md) — 本地代码与模拟协议测试已完成，真实平台验收待完成。
+- [数字人本地语音唤醒](digital-person-voice-wake.md) — 待实施；已确定接入方向与验证要求。
+- [可视化连接器与多引擎适配评估](connector-visual-config-assessment.md) — 评估方案，未实现。
+- [UI 命令目录与连续指令评估](ui-command-catalog.md) — 能力盘点与模型评估，尚未接入生产命令注册器。
+- [Jev / Laya 快速决策增强场景规划](jev-workstep-scenarios.md) — 场景规划，尚未接入。
+
 ## 已实现功能的文档入口
 
 - [架构](../docs/architecture.md)：项目数据、并发、普通会话、定时助手与脚本 Action。

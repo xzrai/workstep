@@ -42,3 +42,7 @@ Repository-agent instructions start at the root [`AGENTS.md`](../AGENTS.md), whi
 - [通知钩子](notification-hooks.md)：流程事件、平台投递、预览与重试。
 
 - [自定义草稿共享工作区](customization-workspace.md)：技能、引擎、皮肤制作目录与普通会话复用。
+
+- [通话麦克风生命周期](call-microphone-lifecycle.md)：数字人通话的静默超时、收音开关与清理路径。
+
+- [移动客户端接口与断线联调](mobile-client-api.md)：会话建立、授权兑换与断线恢复的接口约定。
