@@ -667,6 +667,17 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
                     else:
                         content = _PERMISSION_REJECT_ONCE_CONTENT
                     await self._inject_permission(tool_use_id, content)
+                elif (
+                    event.type == "interaction_request"
+                    and event.data.get("method") == "elicitation/create"
+                ):
+                    # AskUserQuestion 等提问：先登记引擎响应槽再发布事件，
+                    # 停止/取消路径经原生 future 清理 broker 等待，非交互场景
+                    # 的即时应答也不会错过登记窗口；答复由本函数注入回 CLI。
+                    with self.pending_interaction(event) as future:
+                        yield event
+                        response = await future
+                    await self._inject_ask_user_answer(event.data, response)
                 else:
                     yield event
 
@@ -674,6 +685,11 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
 
     async def stop(self) -> None:
         """Terminate the subprocess."""
+        # 停止时取消挂起的提问/审批等待，与 Codex CLI stop 及 SDK abort 对齐，
+        # 避免引擎停止后等待用户答复的协程继续滞留。
+        for future in list(getattr(self, "_pending_interaction_responses", {}).values()):
+            if not future.done():
+                future.cancel()
         await super().stop()
 
     async def _inject_permission(self, tool_use_id: str, content: str) -> None:
@@ -684,6 +700,28 @@ class ClaudeCodeEngine(ClaudeCodeEventMapper, AcpEngineBase):
             await self.inject_response(tool_use_id, content)
         except Exception:
             logger.exception("注入权限决定失败：%s", tool_use_id)
+
+    async def _inject_ask_user_answer(
+        self, request: dict, response: dict
+    ) -> None:
+        """Return the AskUserQuestion answer to the waiting Claude tool call.
+
+        内容与 ``AcpEngineBase.respond_interaction`` 的注入格式一致：接受时
+        传字段答案 JSON，取消时传 ``{"action": "cancel"}``。非交互会话抛错时
+        向上传播，让回合明确失败而不是让 CLI 永久等待 tool_result。
+        """
+        tool_use_id = str(
+            request.get("tool_call_id") or request.get("interaction_id") or ""
+        )
+        if not tool_use_id:
+            return
+        if response.get("action") == "accept":
+            content = json.dumps(response.get("content") or {}, ensure_ascii=False)
+        else:
+            content = json.dumps(
+                {"action": response.get("action") or "cancel"}, ensure_ascii=False
+            )
+        await self.inject_response(tool_use_id, content)
 
     def _persist_always_allow(self, rule: str) -> None:
         """把「允许所有」规则写入项目 .claude/settings.local.json（Claude Code 原生机制）。"""

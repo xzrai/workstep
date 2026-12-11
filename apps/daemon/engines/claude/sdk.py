@@ -349,6 +349,32 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
 
     # --- Execution ---
 
+    @staticmethod
+    def _result_ends_turn(message: Any, state: dict[str, Any]) -> bool:
+        """Whether a ``result`` frame ends the current turn.
+
+        恢复会话时，CLI 会把已停止的后台任务等 ``<task-notification>``
+        作为独立消息处理，并为其立即发出一个没有任何助手内容的成功
+        ``result`` 帧；该帧不属于当前提示词的回合。若据此收流，真实回复
+        会被提前截断——用户看到空回复，而 CLI 实际仍在后台继续执行。
+        错误 result（``is_error`` 或非 success ``subtype``）始终视为回合
+        结束，保证失败能上抛；出现助手内容之后的 result 同样正常收流。
+        """
+        if state.get("assistant_seen"):
+            return True
+        for source in (message, getattr(message, "result", None)):
+            if source is None:
+                continue
+            if bool(getattr(source, "is_error", False)):
+                return True
+            subtype = str(getattr(source, "subtype", "") or "")
+            if subtype and subtype != "success":
+                return True
+        logger.info(
+            "忽略无助手内容的空 result 帧（resume 任务通知），保持回合适当打开"
+        )
+        return False
+
     @exclusive_engine_run
     async def spawn(
         self,
@@ -499,6 +525,7 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
             "streamed_text": False,
             "streamed_thinking": False,
             "session_started": False,
+            "assistant_seen": False,
         }
 
         from engines.core.sdk_reuse import PooledSDKClient
@@ -599,7 +626,10 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
         async def receive() -> None:
             try:
                 async for message in client.receive_messages():
-                    is_result = self._msg_type(message) == "result"
+                    msg_type = self._msg_type(message)
+                    if msg_type in ("assistant", "stream_event"):
+                        state["assistant_seen"] = True
+                    is_result = msg_type == "result"
                     if is_result:
                         get_context_usage = getattr(client, "get_context_usage", None)
                         if callable(get_context_usage):
@@ -621,7 +651,8 @@ class ClaudeAgentSDKEngine(ClaudeAgentSDKEventMapper, AcpEngineBase):
                                     "Claude Agent SDK context usage unavailable",
                                     exc_info=True,
                                 )
-                        turn_ended.set()
+                        if self._result_ends_turn(message, state):
+                            turn_ended.set()
                     for event in self._map_message(message, state):
                         await event_queue.put(event)
             except asyncio.CancelledError:

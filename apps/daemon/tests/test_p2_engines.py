@@ -1096,6 +1096,144 @@ async def test_claude_code_denial_round_trip(monkeypatch):
     assert "approved" in content["content"]
 
 
+def _claude_ask_user_engine(tool_use_id: str):
+    """构造一条 AskUserQuestion tool_use 的 stream-json 与假进程。"""
+    import json as _json
+
+    class _FakeStdin:
+        def __init__(self):
+            self.written = b""
+
+        def write(self, data):
+            self.written += data
+
+        async def drain(self):
+            return None
+
+        def is_closing(self):
+            return False
+
+    line = _json.dumps({
+        "type": "assistant",
+        "message": {"content": [{
+            "type": "tool_use", "id": tool_use_id, "name": "AskUserQuestion",
+            "input": {"questions": [{"question": "选哪个？", "options": [
+                {"label": "A"}, {"label": "B"}]}]},
+        }]},
+    })
+    stdout = asyncio.StreamReader()
+    stdout.feed_data((line + "\n").encode())
+    stdout.feed_eof()
+    engine = ClaudeCodeEngine()
+    engine._process = SimpleNamespace(stdin=_FakeStdin(), stdout=stdout)
+    engine._live_mode = True
+    engine._running = True
+    return engine, engine._process
+
+
+async def test_claude_ask_user_answer_injected_as_tool_result(tmp_path):
+    """AskUserQuestion 提问先登记引擎响应槽；答复后作为 tool_result 注回 CLI。"""
+    import json as _json
+
+    engine, process = _claude_ask_user_engine("ask-user-1")
+    events = engine._parse_stdout()
+    first = await asyncio.wait_for(events.__anext__(), 1)
+    assert first.type == "interaction_request"
+    assert first.data["method"] == "elicitation/create"
+    assert first.data["tool_call_id"] == "ask-user-1"
+    # 发布事件时响应槽已登记，停止/取消路径可观察到原生 future。
+    assert "ask-user-1" in engine._pending_interaction_responses
+
+    answer = {"questions": [{"answers": ["A"]}]}
+    delivered = await engine.respond_interaction(
+        first.data, {"action": "accept", "content": answer})
+    assert delivered is True
+    # 恢复解析：注入 tool_result 后流结束。
+    with pytest.raises(StopAsyncIteration):
+        await asyncio.wait_for(events.__anext__(), 1)
+
+    written = process.stdin.written.decode()
+    injected = _json.loads(written.splitlines()[-1])
+    content = injected["message"]["content"][0]
+    assert content["type"] == "tool_result"
+    assert content["tool_use_id"] == "ask-user-1"
+    assert _json.loads(content["content"]) == answer
+    assert "ask-user-1" not in engine._pending_interaction_responses
+
+
+async def test_claude_ask_user_cancel_before_generator_resumes(tmp_path):
+    """非交互路径在生成器恢复前直接应答，不得错过登记窗口而死等。"""
+    import json as _json
+
+    engine, process = _claude_ask_user_engine("ask-user-2")
+    events = engine._parse_stdout()
+    first = await asyncio.wait_for(events.__anext__(), 1)
+    assert first.type == "interaction_request"
+
+    delivered = await engine.respond_interaction(first.data, {"action": "cancel"})
+    assert delivered is True
+    with pytest.raises(StopAsyncIteration):
+        await asyncio.wait_for(events.__anext__(), 1)
+
+    injected = _json.loads(process.stdin.written.decode().splitlines()[-1])
+    content = injected["message"]["content"][0]
+    assert _json.loads(content["content"]) == {"action": "cancel"}
+    assert "ask-user-2" not in engine._pending_interaction_responses
+
+
+async def test_claude_ask_user_pending_cleaned_when_turn_cancelled(tmp_path):
+    """提问待答复时回合被取消，intervention broker 不得残留 pending 记录。"""
+    from services.intervention import intervention_manager, wait_for_interaction_response
+
+    engine, _ = _claude_ask_user_engine("ask-user-3")
+    events = engine._parse_stdout()
+    first = await asyncio.wait_for(events.__anext__(), 1)
+    request = first.data
+    interaction_id = request["interaction_id"]
+
+    waiter = asyncio.ensure_future(intervention_manager.request_response(
+        interaction_id, "turn-cancel", "assistant", request))
+    waiting = asyncio.ensure_future(
+        wait_for_interaction_response(waiter, engine, request))
+    try:
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert interaction_id in intervention_manager.list_pending()
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+        assert interaction_id not in intervention_manager.list_pending()
+    finally:
+        await events.aclose()
+    assert interaction_id not in engine._pending_interaction_responses
+
+
+async def test_claude_stop_cancels_pending_question(tmp_path):
+    """engine.stop() 取消挂起提问，等待答复的解析协程立即结束。"""
+    engine, process = _claude_ask_user_engine("ask-user-4")
+    # close_subprocess 需要的进程句柄形状。
+    process.returncode = None
+    process.terminate = lambda: None
+
+    async def _wait():
+        return 0
+
+    process.wait = _wait
+    events = engine._parse_stdout()
+    first = await asyncio.wait_for(events.__anext__(), 1)
+    assert first.type == "interaction_request"
+    # 恢复解析后生成器进入 await 答复；此时停止引擎。
+    resumed = asyncio.ensure_future(events.__anext__())
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert "ask-user-4" in engine._pending_interaction_responses
+
+    await engine.stop()
+    with pytest.raises(asyncio.CancelledError):
+        await resumed
+    assert "ask-user-4" not in engine._pending_interaction_responses
+
+
 @pytest.mark.anyio
 async def test_claude_code_allow_always_auto_approves_same_command(monkeypatch):
     """「允许所有」记住命令签名，后续相同命令不再弹窗、自动注入批准。"""
@@ -5877,6 +6015,116 @@ def _patch_claude_sdk(monkeypatch, client_class=_FakeSDKClient):
         "max_turns": "",
         "fallback_model": "",
     })
+
+
+@pytest.mark.anyio
+async def test_claude_agent_sdk_ignores_empty_resume_notification_result(monkeypatch):
+    """resume 时任务通知触发的空 result 帧不得提前结束回合。
+
+    恢复会话时 CLI 会把已停止的后台任务通知作为独立消息处理，并为其
+    立即发出无助手内容的成功 result 帧；引擎必须忽略它，继续等待真实
+    提示词回合的输出，否则用户看到空回复而 CLI 仍在后台执行。
+    """
+    import json
+
+    class NotificationResultClient(_FakeSDKClient):
+        async def receive_messages(self):
+            yield _SdkFake(
+                type="system",
+                subtype="init",
+                data={"session_id": "sdk-session-1"},
+            )
+            # 恢复通知：无任何助手内容的成功 result 帧。
+            yield _SdkFake(
+                type="result",
+                result=_SdkFake(
+                    is_error=False,
+                    output="",
+                    subtype="success",
+                    usage={"input_tokens": 1, "output_tokens": 1},
+                    total_cost_usd=0.0,
+                    session_id="sdk-session-1",
+                ),
+            )
+            # 真实提示词回合随后产生内容并正常结束。
+            yield _SdkFake(type="assistant", content=[
+                _SdkFake(type="text", text="真实回复"),
+            ])
+            yield _SdkFake(
+                type="result",
+                result=_SdkFake(
+                    is_error=False,
+                    output="真实回复",
+                    subtype="success",
+                    usage={"input_tokens": 2, "output_tokens": 2},
+                    total_cost_usd=0.0,
+                    session_id="sdk-session-1",
+                ),
+            )
+            while not self.disconnected:
+                await asyncio.sleep(0.01)
+
+    _patch_claude_sdk(monkeypatch, NotificationResultClient)
+    events: list[InternalEvent] = []
+
+    async def consume():
+        async for event in ClaudeAgentSDKEngine().spawn(
+            "开始任务",
+            cwd="/tmp",
+            live_message_queue=asyncio.Queue(),
+        ):
+            events.append(event)
+
+    await asyncio.wait_for(consume(), timeout=0.5)
+
+    assert any(
+        "真实回复" in json.dumps(event.data, ensure_ascii=False)
+        for event in events
+    ), "空 result 帧之后的真实回复被提前截断"
+    # 流必须正常收尾（consume 未超时即已退出），而不是被空 result 提前截断。
+
+
+@pytest.mark.anyio
+async def test_claude_agent_sdk_error_result_still_ends_turn(monkeypatch):
+    """无助手内容的错误 result 帧仍须结束回合并上抛错误。"""
+
+    class ErrorResultClient(_FakeSDKClient):
+        async def receive_messages(self):
+            yield _SdkFake(
+                type="system",
+                subtype="init",
+                data={"session_id": "sdk-session-1"},
+            )
+            yield _SdkFake(
+                type="result",
+                result=_SdkFake(
+                    is_error=True,
+                    output="",
+                    subtype="error_during_execution",
+                    usage={"input_tokens": 1, "output_tokens": 0},
+                    total_cost_usd=0.0,
+                    session_id="sdk-session-1",
+                ),
+            )
+            while not self.disconnected:
+                await asyncio.sleep(0.01)
+
+    _patch_claude_sdk(monkeypatch, ErrorResultClient)
+    events: list[InternalEvent] = []
+
+    async def consume():
+        async for event in ClaudeAgentSDKEngine().spawn(
+            "开始任务",
+            cwd="/tmp",
+            live_message_queue=asyncio.Queue(),
+        ):
+            events.append(event)
+
+    await asyncio.wait_for(consume(), timeout=0.5)
+
+    assert any(
+        event.type == "error" for event in events
+    ), "错误 result 帧未上抛"
 
 
 @pytest.mark.anyio
