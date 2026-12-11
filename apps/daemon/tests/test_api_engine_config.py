@@ -1298,10 +1298,15 @@ async def test_engine_refresh_preserves_provider_selection(
     get_models = store.get_provider_models
 
     def slow_get_models(*args):
-        time.sleep(0.25)
+        # Long enough that a blocked event loop cannot answer health in time,
+        # with margin for loaded CI runners to schedule the health request.
+        time.sleep(1.0)
         return get_models(*args)
 
     monkeypatch.setattr(store, "get_provider_models", slow_get_models)
+    # Warm up the health endpoint so first-request lazy initialization is not
+    # counted as event-loop blocking.
+    await client.get("/api/health")
     started = time.perf_counter()
     refresh = asyncio.create_task(client.get(
         f"/api/engine/{engine_id}/models?provider_id={provider['id']}&refresh=1"
@@ -1312,7 +1317,7 @@ async def test_engine_refresh_preserves_provider_selection(
     response = await refresh
     monkeypatch.setattr(store, "get_provider_models", get_models)
     assert health.status_code == 200
-    assert elapsed < 0.15
+    assert elapsed < 0.5
     assert response.json()["error"] is None
     assert response.json()["models"] == selected
     assert store.get_provider_models(provider["id"], "openai_responses") == before
