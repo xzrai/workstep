@@ -11,3 +11,6 @@
 .workspace-tour-progress i { width:14px; height:3px; border-radius:2px; background:var(--border); }
 .workspace-tour-progress i[data-filled="true"] { background:var(--accent); }
 .workspace-tour-card p { margin:0 0 12px; color:var(--muted); font-size:var(--text-caption); }
+/* 暂停时只留一个状态条，让被弹框遮住的导览仍可感知和退出 */
+.workspace-tour--paused { display:flex; justify-content:center; align-items:flex-start; padding-top:12px; }
+.workspace-tour-paused { display:flex; align-items:center; gap:8px; box-sizing:border-box; padding:4px 6px 4px 12px; color:var(--fg); background:var(--bg); border:1px solid var(--border); border-radius:999px; box-shadow:var(--elev-raised); pointer-events:auto; font-size:var(--text-caption); }

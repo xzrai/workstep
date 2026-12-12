@@ -19,6 +19,7 @@ export default function FirstUseDialog({ allowQuickStart = true }: { allowQuickS
   const load = useUserSettingsStore((state) => state.load)
   const saveUserName = useUserSettingsStore((state) => state.saveUserName)
   const [quickStart, setQuickStart] = useState<'initial' | 'open' | 'closed'>('initial')
+  // 'initial' 先收集使用者名称，'open' 才进入快速入门向导
   const dismissOnboarding = useOnboardingStore((state) => state.dismiss)
   const [draft, setDraft] = useState('')
 
@@ -40,16 +41,17 @@ export default function FirstUseDialog({ allowQuickStart = true }: { allowQuickS
 
   if (!loaded) return null
   if (identitySource === 'gateway') return <GatewayDesktopAuthentication />
-  if (allowQuickStart && (quickStart === 'open' || quickStart === 'initial' && !userName.trim() && !error)) {
-    return <Suspense><QuickStart onBegin={() => setQuickStart('open')} onClose={() => {
-      dismissOnboarding()
-      setQuickStart('closed')
-    }}/></Suspense>
+  if (allowQuickStart && quickStart === 'open') {
+    // 清单保持 active，关闭向导后剩下的步骤仍在侧栏可见
+    return <Suspense><QuickStart onClose={() => setQuickStart('closed')} /></Suspense>
   }
   if (userName.trim()) return null
 
   const startGuide = async () => {
-    if (await saveUserName(draft)) { dismissOnboarding(); setQuickStart('open') }
+    if (!await saveUserName(draft)) return
+    if (!allowQuickStart) { dismissOnboarding(); return }
+    useOnboardingStore.getState().start()
+    setQuickStart('open')
   }
 
   const skipGuide = async () => {

@@ -33,6 +33,13 @@ const persist = (state: OnboardingState) => {
 
 const stepOrder: OnboardingStep[] = ['provider', 'engine', 'project', 'workflow', 'task']
 
+// 真实配置一旦记录到某一步，它之前的步骤就算完成，否则清单进度会与实际情况相反
+const through = (existing: OnboardingStep[], step: OnboardingStep): OnboardingStep[] => {
+  const done = new Set(existing)
+  for (const item of stepOrder.slice(0, stepOrder.indexOf(step) + 1)) done.add(item)
+  return stepOrder.filter((item) => done.has(item))
+}
+
 const snapshot = (state: OnboardingStore): OnboardingState => ({
   status: state.status,
   currentStep: state.currentStep,
@@ -95,32 +102,37 @@ export const useOnboardingStore = create<OnboardingStore>((set) => ({
   recordProvider: (providerId) => set((current) => {
     if (current.status !== 'active') return current
     return persist({
-      ...snapshot(current), setupMode: 'provider', providerId, currentStep: 'engine', status: 'active',
+      ...snapshot(current), completedSteps: through(current.completedSteps, 'provider'),
+      setupMode: 'provider', providerId, currentStep: 'engine', status: 'active',
     })
   }),
   recordEngine: (engineId) => set((current) => {
     if (current.status !== 'active') return current
     return persist({
-      ...snapshot(current), engineId, currentStep: 'project', status: 'active',
+      ...snapshot(current), completedSteps: through(current.completedSteps, 'engine'),
+      engineId, currentStep: 'project', status: 'active',
     })
   }),
   recordProject: (projectId) => set((current) => {
     if (current.status !== 'active') return current
     return persist({
-      ...snapshot(current), projectId, workflowId: null, taskId: null,
+      ...snapshot(current), completedSteps: through(current.completedSteps, 'project'),
+      projectId, workflowId: null, taskId: null,
       currentStep: 'workflow', status: 'active',
     })
   }),
   recordWorkflow: (workflowId) => set((current) => {
     if (current.status !== 'active') return current
     return persist({
-      ...snapshot(current), workflowId, taskId: null, currentStep: 'task', status: 'active',
+      ...snapshot(current), completedSteps: through(current.completedSteps, 'workflow'),
+      workflowId, taskId: null, currentStep: 'task', status: 'active',
     })
   }),
   recordTask: (taskId) => set((current) => {
     if (current.status !== 'active') return current
     return persist({
-      ...snapshot(current), taskId, currentStep: 'task', status: 'completed', collapsed: false,
+      ...snapshot(current), completedSteps: through(current.completedSteps, 'task'),
+      taskId, currentStep: 'task', status: 'completed', collapsed: false,
     })
   }),
   setCurrentStep: (currentStep) => set((current) => {

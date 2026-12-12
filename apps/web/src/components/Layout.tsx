@@ -463,11 +463,8 @@ export default function Layout({ onSelectProject, children }: Props) {
   const handleProjectConnected = (project: Project) => {
     setActiveProject(project)
     const onboarding = useOnboardingStore.getState()
-    if (
-      project.type !== 'remote'
-      && onboarding.status === 'active'
-      && onboarding.completedSteps.includes('project')
-    ) {
+    // 清单激活且还没记录过项目时，接入的项目就是引导里的第一个项目
+    if (project.type !== 'remote' && onboarding.status === 'active' && !onboarding.projectId) {
       onboarding.recordProject(project.id)
     }
     onSelectProject(project)
@@ -1344,7 +1341,7 @@ export default function Layout({ onSelectProject, children }: Props) {
         <SettingsPage
           onStartTour={() => setTourOpen(true)}
           onStartQuickStart={() => {
-            setShowSettings(false)
+            // 设置保持打开，向导关闭后回到原处；只有走完向导跳转任务页才收起
             setSettingsFocus(undefined)
             setQuickStartOpen(true)
           }}
@@ -1363,7 +1360,10 @@ export default function Layout({ onSelectProject, children }: Props) {
         />
       )}
 
-      {!bound && quickStartOpen && <Suspense><QuickStart onClose={() => setQuickStartOpen(false)} /></Suspense>}
+      {!bound && quickStartOpen && <Suspense><QuickStart
+        onClose={() => setQuickStartOpen(false)}
+        onFinish={() => setShowSettings(false)}
+      /></Suspense>}
       {tourOpen && <WorkspaceSpotlight paused={showInitModal || !!addWfProjectId} onExit={() => setTourOpen(false)} />}
       <RuntimeDiagnosticsControl />
       <DigitalPersonDesktopBridge />

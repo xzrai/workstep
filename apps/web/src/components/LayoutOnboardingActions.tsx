@@ -56,9 +56,9 @@ export default function LayoutOnboardingActions({ onOpenSettings, onOpenProject 
       setActiveProject(project)
       const workflow = await createWorkflow(
         project.id,
-        '分析与执行',
+        t('quickStart.flowName'),
         undefined,
-        buildStarterWorkflow(engineId, model),
+        buildStarterWorkflow(engineId, model, t),
       )
       onboarding.recordWorkflow(workflow.id)
       await fetchProjects()

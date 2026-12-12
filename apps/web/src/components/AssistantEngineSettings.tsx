@@ -285,6 +285,7 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
             disabled={loading || saving}
             requireCoordinator
             allowUnconfiguredBuiltin
+            showAvatars
             defaultOption={{ value: '', label: section === 'vision' && resolvedDefaults?.engine ? `${t('settings.followDefaultEngine')}（${engineLabel(resolvedDefaults.engine, t)}）` : t('settings.followDefaultEngine') }}
             ariaLabel={t('settings.defaultAssistantAria')}
             className="assistant-engine-control"

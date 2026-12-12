@@ -35,7 +35,7 @@ test('onboarding actions reuse the real settings, project, workflow, and task pa
   assert.match(layoutSource, /<LayoutOnboardingActions/)
   assert.match(actionsSource, /openSettings\('providers', 'provider-create'\)/)
   assert.match(actionsSource, /chooseSetupMode\('local'\)/)
-  assert.match(actionsSource, /buildStarterWorkflow\(engineId, model\)/)
+  assert.match(actionsSource, /buildStarterWorkflow\(engineId, model, t\)/)
   assert.match(actionsSource, /onboarding=create-task/)
   assert.match(taskListSource, /<TaskCreatePanel/)
   assert.match(taskCreateSource, /onboarding\.recordTask\(task\.id\)/)

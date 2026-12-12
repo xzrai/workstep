@@ -176,6 +176,28 @@ test('starter workflow connects analysis output to execution input with one engi
   assert.equal(steps.nodes.some((node) => node.autoStart), false)
 })
 
+test('recording real resources advances the checklist progress', () => {
+  resetOnboardingStoreForTests()
+  const onboarding = useOnboardingStore.getState()
+  onboarding.start()
+  assert.deepEqual(useOnboardingStore.getState().completedSteps, [])
+
+  onboarding.recordProvider('provider-1')
+  assert.deepEqual(useOnboardingStore.getState().completedSteps, ['provider'])
+
+  onboarding.recordEngine('pydantic_ai')
+  assert.deepEqual(useOnboardingStore.getState().completedSteps, ['provider', 'engine'])
+
+  onboarding.recordProject('project-1')
+  onboarding.recordWorkflow('workflow-1')
+  assert.deepEqual(useOnboardingStore.getState().completedSteps, ['provider', 'engine', 'project', 'workflow'])
+
+  onboarding.recordTask('task-1')
+  const state = useOnboardingStore.getState()
+  assert.equal(state.completedSteps.length, 5)
+  assert.equal(state.status, 'completed')
+})
+
 test('resource deletion rolls an active checklist back to the affected step', () => {
   resetOnboardingStoreForTests()
   const onboarding = useOnboardingStore.getState()

@@ -1,5 +1,5 @@
 import { forwardRef, type SelectHTMLAttributes } from 'react'
-import { SearchableSelect } from '@workstep/gateway-ui/SearchableSelect'
+import { SearchableSelect, type SearchableSelectProps } from '@workstep/gateway-ui/SearchableSelect'
 import { useActiveSkin } from '../skins/runtime'
 import { resolvedSkinLayout } from '../skins/contract'
 import { useCompactLayout } from '../hooks/useCompactLayout'
@@ -7,7 +7,7 @@ import { useI18n } from '../i18n'
 import MobileSheet from './MobileSheet'
 import './Select.css'
 
-export type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & { skinRole?: 'engine' }
+export type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & Pick<SearchableSelectProps, 'renderOptionIcon'> & { skinRole?: 'engine' }
 
 export default forwardRef<HTMLSelectElement, SelectProps>(function Select({ skinRole, ...props }, ref) {
   const skin = useActiveSkin()

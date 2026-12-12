@@ -12,10 +12,10 @@ test('the app presents first-use user-name setup', () => {
   assert.match(appSource, /<FirstUseDialog \/>/)
 })
 
-test('first-use setup can start or skip the guided checklist after saving a name', () => {
-  assert.match(firstUseSource, /useOnboardingStore/)
-  assert.match(firstUseSource, /startGuide/)
-  assert.match(firstUseSource, /skipGuide/)
+// 组装检查：首次进入必须把引导清单接起来，行为由 firstUseDialog.test.tsx 覆盖
+test('first-use setup wires the guided checklist instead of only dismissing it', () => {
+  assert.match(firstUseSource, /useOnboardingStore\.getState\(\)\.start\(\)/)
+  assert.match(firstUseSource, /dismissOnboarding/)
   assert.match(firstUseSource, /onboarding\.quickStart/)
   assert.match(firstUseSource, /onboarding\.skipGuide/)
 })

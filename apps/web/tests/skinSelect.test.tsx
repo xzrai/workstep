@@ -67,18 +67,32 @@ test('skin select opens a themed list, respects disabled and forwards a real cha
   } finally { await act(async () => root.unmount()); restoreDefaultSkin(); await window.happyDOM.close() }
 })
 
-test('engine cards retain unavailable reasons and never select an unconfigured engine', async () => {
+test('engine cards show brand assets and fallback icons while retaining disabled reasons', async () => {
   const { window } = installDomEnvironment()
   useLocaleStore.getState().setLocale('zh-CN')
   saveSkin({ ...defaultSkin(), manifest: { ...defaultSkin().manifest, id: 'ocean' }, layout: { engineAppearance: 'cards' } })
   const changes: string[] = []
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   try {
-    await act(async () => root.render(<I18nProvider><EngineSelect engines={[{ id: 'codex', installed: true, configured: true, verified: true, built_in: false, mode: 'cli' }, { id: 'claude', installed: true, configured: false, verified: false, built_in: false, mode: 'cli' }]} value="codex" onChange={v => changes.push(v)} /></I18nProvider>))
-    await act(async () => (document.querySelector('[role=combobox]') as HTMLButtonElement).click())
+    await act(async () => root.render(<I18nProvider><EngineSelect
+      engines={[
+        { id: 'demo-builtin', icon: 'pydantic_ai', installed: true, configured: true, verified: true, built_in: true, mode: 'sdk' },
+        { id: 'codex', icon: 'codex', installed: true, configured: true, verified: true, built_in: false, mode: 'sdk' },
+        { id: 'demo-local', installed: true, configured: false, verified: false, built_in: false, mode: 'cli' },
+      ]}
+      value="codex"
+      showAvatars
+      defaultOption={{ value: '', label: '跟随默认引擎' }}
+      onChange={value => changes.push(value)}
+    /></I18nProvider>))
+    await act(async () => document.querySelector<HTMLButtonElement>('.skin-select-trigger')!.click())
     assert.ok(document.querySelector('.skin-select-options--cards'))
-    assert.match(document.querySelector('[data-value=claude]')!.textContent!, /配置/)
-    assert.equal((document.querySelector('[data-value=claude]') as HTMLButtonElement).disabled, true)
+    assert.match(document.querySelector<HTMLImageElement>('[data-value=demo-builtin] img')?.src ?? '', /pydantic-ai\.svg$/)
+    assert.match(document.querySelector<HTMLImageElement>('[data-value=codex] img')?.src ?? '', /codex\.png$/)
+    assert.equal(document.querySelectorAll('[data-value=demo-local] .engine-settings-icon svg').length, 1)
+    assert.equal(document.querySelectorAll('.skin-select-group .engine-settings-icon, [data-value=""] .engine-settings-icon').length, 0)
+    assert.match(document.querySelector('[data-value=demo-local]')!.textContent!, /配置/)
+    assert.equal((document.querySelector('[data-value=demo-local]') as HTMLButtonElement).disabled, true)
     assert.deepEqual(changes, [])
   } finally { await act(async () => root.unmount()); restoreDefaultSkin(); await window.happyDOM.close() }
 })
