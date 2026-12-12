@@ -1,0 +1,22 @@
+:is(.chat-input-menu-icon, .skin-select-option-icon) .engine-settings-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: var(--bg);
+  border: 1px solid var(--border-soft);
+}
+:is(.chat-input-menu-icon, .skin-select-option-icon) .engine-settings-icon img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  border-radius: 3px;
+}
+:is(.chat-input-menu-icon, .skin-select-option-icon) .engine-settings-icon svg {
+  width: 12px;
+  height: 12px;
+}

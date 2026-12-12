@@ -10,6 +10,7 @@ export type SearchableSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   emptyLabel?: string
   openLabel?: string
   onSearchChange?: (query: string) => void
+  renderOptionIcon?: (value: string) => ReactNode
   cards?: boolean
   skinRole?: string
   compact?: boolean
@@ -34,7 +35,7 @@ function optionsOf(children: ReactNode, group = '', disabled = false): Option[] 
 /** The native element is a hidden form adapter; only the application popup is interactive. */
 export const SearchableSelect = forwardRef<HTMLSelectElement, SearchableSelectProps>(function SearchableSelect({
   children, className, searchLabel = '搜索选项', emptyLabel = '没有匹配的选项', openLabel = '选择',
-  onSearchChange, cards, skinRole, compact = false, renderMobilePopup, loading, loadingLabel = '正在加载…', placeholder, ...rest
+  onSearchChange, renderOptionIcon, cards, skinRole, compact = false, renderMobilePopup, loading, loadingLabel = '正在加载…', placeholder, ...rest
 }, ref) {
   const native = useRef<HTMLSelectElement>(null), trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null)
@@ -138,14 +139,20 @@ export const SearchableSelect = forwardRef<HTMLSelectElement, SearchableSelectPr
       value={query} placeholder={searchLabel} onChange={event => { setQuery(event.target.value); setCursor(0); onSearchChange?.(event.target.value) }} />
     <div id={listId} role="listbox" aria-label={label} aria-multiselectable={rest.multiple || undefined}
       className={'skin-select-options' + (cards ? ' skin-select-options--cards' : '')}>
-      {visible.map((option, index) => <React.Fragment key={option.value + ':' + index}>
-        {option.group && (index === 0 || visible[index - 1].group !== option.group) && <div className="skin-select-group">{option.group}</div>}
-        <button type="button" id={listId + '-' + index} role="option" aria-selected={values.includes(option.value)} tabIndex={-1}
-          disabled={option.disabled} data-value={option.value} data-focused={index === cursor} className="skin-select-option"
-          onMouseEnter={() => setCursor(index)} onClick={() => choose(option)}>{option.description
-            ? <span className="skin-select-option-content"><span>{option.label}</span><span className="skin-select-option-description">{option.description}</span></span>
-            : option.label}</button>
-      </React.Fragment>)}
+      {visible.map((option, index) => {
+        const icon = renderOptionIcon?.(option.value)
+        return <React.Fragment key={option.value + ':' + index}>
+          {option.group && (index === 0 || visible[index - 1].group !== option.group) && <div className="skin-select-group">{option.group}</div>}
+          <button type="button" id={listId + '-' + index} role="option" aria-selected={values.includes(option.value)} tabIndex={-1}
+            disabled={option.disabled} data-value={option.value} data-focused={index === cursor} className="skin-select-option"
+            onMouseEnter={() => setCursor(index)} onClick={() => choose(option)}>
+            {icon && <span className="skin-select-option-icon" aria-hidden="true">{icon}</span>}
+            {option.description
+              ? <span className="skin-select-option-content"><span>{option.label}</span><span className="skin-select-option-description">{option.description}</span></span>
+              : option.label}
+          </button>
+        </React.Fragment>
+      })}
       {loading && <p role="status" className="skin-select-empty">{loadingLabel}</p>}
       {!loading && !visible.length && <p className="skin-select-empty">{emptyLabel}</p>}
     </div>
