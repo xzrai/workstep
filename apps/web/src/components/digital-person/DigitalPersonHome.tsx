@@ -10,6 +10,7 @@ import {VoiceprintNoticesContext} from '../../hooks/useVoiceInput'
 import {useGatewayProjectPermissions} from '../../hooks/useGatewayProjectPermissions'
 import {BrandIcon} from '../BrandIcon'
 import Button from '../Button'
+import type {ChatContextUsage} from '../ChatInput'
 import DigitalPersonHomeComposer from './DigitalPersonHomeComposer'
 import Icon from '../Icon'
 import {resolveRobotAvatarState} from '../../utils/robotAvatarState'
@@ -44,7 +45,7 @@ import './DigitalPersonHome.css'
 interface Props{
  profile:DigitalPersonProfile;activity:DigitalActivity|null;projectId:string;projectName:string;sessionId:string
  messages:AssistantChatMessage[];uiReply?:AssistantChatMessage;running:boolean;stopping?:boolean;active:boolean;error?:string;inputValue:string;children?:ReactNode
- composerDisabled?:boolean;onSendPending?:(text:string,ids:string[])=>Promise<boolean>;onSend:(text:string,prepared?:boolean,facePersonIds?:string[],recentFaces?:boolean)=>Promise<boolean>;onStop:()=>Promise<boolean>;onDraft:(text:string)=>void;onPrepareCamera?:(prepare:PrepareCameraMessage|null)=>void
+ context?:ChatContextUsage|null;composerDisabled?:boolean;onSendPending?:(text:string,ids:string[])=>Promise<boolean>;onSend:(text:string,prepared?:boolean,facePersonIds?:string[],recentFaces?:boolean)=>Promise<boolean>;onStop:()=>Promise<boolean>;onDraft:(text:string)=>void;onPrepareCamera?:(prepare:PrepareCameraMessage|null)=>void
 }
 
 function shouldSubmitPhoneTurn(content:string,reply?:AssistantChatMessage){
@@ -300,7 +301,7 @@ export default function DigitalPersonHome(props:Props){
   {dialogue.notice&&<p className="voice-input-notice" role="status">{t(dialogue.notice as never)}</p>}
   {ui.issue&&<p className="digital-home-error" role="status">{t(`digitalPersonUi.${ui.issue}`)}</p>}
   <footer className="digital-home-footer">
-   <DigitalPersonCamera key={`${projectId}/${sessionId}`} compact projectId={projectId} preferenceScope={preferenceScope} active={active&&!facesShown} onWelcomeFrame={welcome.observe} onOpen={primeSpeechOutput} onManualOpen={welcome.cameraOpened} onManualClose={welcome.cameraClosed} onPrepare={props.onPrepareCamera} presentation={compact?'window':'panel'}>{!transcriptVisible&&!delegationShown&&<DigitalPersonHomeComposer shown={canCompose&&keyboardShown} onClose={()=>setKeyboardShown(false)} anchorRef={textButton} inputRef={inputRef} value={props.inputValue} onChange={updateDraft} onSend={sendText} onSendPending={(content,ids)=>{primeSpeechOutput();return props.onSendPending?.(content,ids)??Promise.resolve(false)}} pendingPanel={pending.panel} pendingError={pending.error} queueEnabled={pending.queueEnabled} queueCurrentInput={pending.queueCurrentInput} projectId={projectId} sessionId={sessionId} messages={messages} running={running} voiceDisabled={dialogue.connected} active={canCompose} onStop={()=>{void props.onStop()}}/>}
+   <DigitalPersonCamera key={`${projectId}/${sessionId}`} compact projectId={projectId} preferenceScope={preferenceScope} active={active&&!facesShown} onWelcomeFrame={welcome.observe} onOpen={primeSpeechOutput} onManualOpen={welcome.cameraOpened} onManualClose={welcome.cameraClosed} onPrepare={props.onPrepareCamera} presentation={compact?'window':'panel'}>{!transcriptVisible&&!delegationShown&&<DigitalPersonHomeComposer shown={canCompose&&keyboardShown} onClose={()=>setKeyboardShown(false)} anchorRef={textButton} inputRef={inputRef} value={props.inputValue} onChange={updateDraft} onSend={sendText} onSendPending={(content,ids)=>{primeSpeechOutput();return props.onSendPending?.(content,ids)??Promise.resolve(false)}} pendingPanel={pending.panel} pendingError={pending.error} queueEnabled={pending.queueEnabled} queueCurrentInput={pending.queueCurrentInput} projectId={projectId} sessionId={sessionId} messages={messages} context={props.context} running={running} voiceDisabled={dialogue.connected} active={canCompose} onStop={()=>{void props.onStop()}}/>}
    {!transcriptVisible&&!delegationShown&&<DigitalPersonVoiceDock canCompose={canCompose} speakerMuted={speakerMuted} onToggleSound={()=>{if(speakerMuted)primeSpeechOutput();writeHomePreference(preferenceScope,'speakerMuted',!speakerMuted)}}
     microphoneOn={microphoneOn&&voicePhase!=='requesting'} microphoneAction={microphoneAction}
     readSpeechLevel={microphoneOn&&(dialogue.phase==='recording'||dialogue.phase==='preparing')?dialogue.readSpeechLevel:undefined}
