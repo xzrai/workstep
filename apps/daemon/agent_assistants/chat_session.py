@@ -474,7 +474,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 self._resolve_named_engine_models(name) if defaults_name
                 else self._resolve_project_engine_models(project_id)
             )
-            defaults = config_store.get_assistant_defaults(name)
+            defaults = self._assistant_execution_settings(name, store=config_store)
             default_vision_model = defaults.get("vision_model", "") or None
             if engine:
                 self._validate_engine(engine)
@@ -487,7 +487,9 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 engine_id = engine
             if provider_id is None:
                 if engine_id == (defaults.get("engine") or engine_id):
-                    provider_id = config_store.get_assistant_config(name).get("provider_id", "")
+                    provider_id = self._assistant_execution_settings(
+                        name, configured=True, store=config_store,
+                    ).get("provider_id", "")
             validate_permission_selection(engine_id, permission_mode)
             normalized_provider = validate_provider_override(provider_id, engine_id)
             model = model or default_model
@@ -2425,7 +2427,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
         return self._resolve_named_engine_models(self._config.name)
 
     def _resolve_named_engine_models(self, name: str) -> tuple[str, str | None, str | None]:
-        defaults = config_store.get_assistant_defaults(name)
+        defaults = self._assistant_execution_settings(name, store=config_store)
         configured_id = defaults["engine"] or resolve_execution_engine(None)
         if (
             configured_id == "pydantic_ai"

@@ -287,6 +287,12 @@ class AssistantConfig:
     validate_engine: Callable[[str], None] | None = None
 
 
+@dataclass(frozen=True)
+class AssistantExecutionSettings:
+    configured: dict[str, str]
+    defaults: dict[str, str]
+
+
 class AssistantRuntime:
     """Shared conversation engine for any registered assistant."""
 
@@ -297,6 +303,7 @@ class AssistantRuntime:
         project_manager,
     ):
         self._config = config
+        self._execution_settings_snapshot: AssistantExecutionSettings | None = None
         self._event_bus = event_bus
         self._project_manager = project_manager
         self._sessions: dict[tuple, AssistantSession] = {}
@@ -366,14 +373,10 @@ class AssistantRuntime:
         if not normalized_effort:
             # “默认”表示不覆盖，由引擎自己的配置决定；只有协调助手
             # 有全局协调默认这一层显式回退。
-            reader = (
-                config_store.get_assistant_defaults
-                if self._config.name == "task_coordinator"
-                else config_store.get_assistant_config
-            )
-            normalized_effort = reader(self._execution_settings_name(project_id)).get(
-                "thinking_effort", ""
-            ) or ""
+            normalized_effort = self._assistant_execution_settings(
+                self._execution_settings_name(project_id),
+                configured=self._config.name != "task_coordinator",
+            ).get("thinking_effort", "") or ""
         normalized_permission = (permission_mode or "").strip()
         if normalized_permission and not is_valid_permission_mode(normalized_permission):
             raise ValueError(f"Invalid permission mode: {normalized_permission}")
@@ -394,7 +397,7 @@ class AssistantRuntime:
             )
 
         engine_id, default_model, default_fast_model = self._resolve_project_engine_models(project_id)
-        default_vision_model = config_store.get_assistant_defaults(
+        default_vision_model = self._assistant_execution_settings(
             self._execution_settings_name(project_id)
         ).get("vision_model", "") or None
         if engine:
@@ -1234,6 +1237,30 @@ class AssistantRuntime:
     def _execution_settings_name(self, project_id: str) -> str:
         return self._config.name
 
+    def pin_execution_settings(
+        self, snapshot: AssistantExecutionSettings | None = None,
+    ) -> AssistantExecutionSettings:
+        """Keep one runtime's execution defaults stable across related turns."""
+        name = self._config.name
+        if snapshot is None:
+            snapshot = AssistantExecutionSettings(
+                configured=config_store.get_assistant_config(name),
+                defaults=config_store.get_assistant_defaults(name),
+            )
+        self._execution_settings_snapshot = snapshot
+        return snapshot
+
+    def _assistant_execution_settings(
+        self, name: str, *, configured: bool = False, store=None,
+    ) -> dict[str, str]:
+        snapshot = self._execution_settings_snapshot
+        if snapshot is not None and name == self._config.name:
+            return snapshot.configured if configured else snapshot.defaults
+        store = config_store if store is None else store
+        if configured:
+            return store.get_assistant_config(name)
+        return store.get_assistant_defaults(name)
+
     def _resolve_project_engine_models(self, project_id: str):
         return self._resolve_engine_models()
 
@@ -1241,7 +1268,7 @@ class AssistantRuntime:
         resolver = self._config.resolve_engine_models
         if resolver is not None:
             return resolver()
-        defaults = config_store.get_assistant_defaults(self._config.name)
+        defaults = self._assistant_execution_settings(self._config.name)
         engine_id = defaults["engine"] or resolve_execution_engine(None)
         engine = create_engine(engine_id)
         if engine is None:
@@ -2215,7 +2242,7 @@ class AssistantRuntime:
     async def _resolve_turn_provider(self, engine_id: str, turn_state: dict) -> tuple[str, dict | None]:
         provider_id = turn_state.get("provider_id") or ""
         if not provider_id and not turn_state.get("engine_overridden"):
-            defaults = await asyncio.to_thread(config_store.get_assistant_defaults, self._config.name)
+            defaults = await asyncio.to_thread(self._assistant_execution_settings, self._config.name)
             provider_id = defaults.get("provider_id", "")
         return await self._usage_provider_snapshot(engine_id, provider_id)
 

@@ -107,18 +107,32 @@ async def test_thinking_in_progress_saves_defaults_for_next_turn(brain_client, b
     assert await current.projects.run_db(project.id, lambda _: ChatSession.get_by_id(sid).model) == 'new'
 
 
-async def test_active_reflection_keeps_model_for_retry_and_syncs_latest_save(brain_client, monkeypatch):
+@pytest.mark.parametrize(('new_engine', 'retry_output', 'old_effort', 'old_vision'), [
+    ('claude', '', 'low', 'old-vision'),
+    ('claude', 'invalid output', '', ''),
+    ('codex_sdk', '', 'low', 'old-vision'),
+])
+async def test_active_reflection_keeps_config_for_retry_and_syncs_latest_save(
+    brain_client, monkeypatch, new_engine, retry_output, old_effort, old_vision,
+):
     client, current, project, store = brain_client
     sid = await register_check(current, project)
+    store.set_assistant_defaults(
+        'digital_person_reflection', engine='claude', fast_model='old-fast',
+        thinking_effort=old_effort, vision_model=old_vision,
+    )
     entered, release = asyncio.Event(), asyncio.Event()
     calls = []
 
     async def invoke(engine, model, *args, **kwargs):
-        calls.append((engine, model))
+        checker, project_id, session_id = current._active_check
+        memory_key, _ = checker._session_identity(project_id, session_id)
+        session = checker._sessions[memory_key]
+        calls.append((engine, model, session.fast_model, kwargs.get('thinking_effort'), session.vision_model))
         if len(calls) == 1:
             entered.set()
             await release.wait()
-            return '', [], 'old-thread'
+            return retry_output, [], 'old-thread'
         return '{"decision":"silent","summary":"done","source_ids":[]}', [], 'reflection-thread'
 
     monkeypatch.setattr('agent_assistants.base.invoke_engine', invoke)
@@ -127,15 +141,18 @@ async def test_active_reflection_keeps_model_for_retry_and_syncs_latest_save(bra
     try:
         await asyncio.wait_for(entered.wait(), 3)
         for model in ('superseded', 'latest'):
-            response = await client.put(ENDPOINT, json={'engine': 'codex_sdk', 'model': model})
+            response = await client.put(ENDPOINT, json={
+                'engine': new_engine, 'model': model, 'fast_model': f'{model}-fast',
+                'thinking_effort': 'high', 'vision_model': f'{model}-vision',
+            })
             assert response.status_code == 200, response.text
         assert store.get_assistant_config('digital_person_reflection')['model'] == 'latest'
     finally:
         release.set()
         await pending
-    assert calls == [('claude', 'old-reflection')] * 2
+    assert calls == [('claude', 'old-reflection', 'old-fast', old_effort or None, old_vision or None)] * 2
     snapshot = await current.projects.run_db(project.id, lambda _: current.chats.get_execution_config(project.id, sid))
-    assert (snapshot['engine'], snapshot['model']) == ('codex_sdk', 'latest')
+    assert (snapshot['engine'], snapshot['model']) == (new_engine, 'latest')
     published = []
     while not queue.empty():
         event = queue.get_nowait()
@@ -143,7 +160,7 @@ async def test_active_reflection_keeps_model_for_retry_and_syncs_latest_save(bra
             published.append(event)
     assert [event['value']['model'] for event in published] == ['latest']
     await current._decide({})
-    assert calls[-1] == ('codex_sdk', 'latest')
+    assert calls[-1] == (new_engine, 'latest', 'latest-fast', 'high', 'latest-vision')
 
 
 async def test_legacy_check_pointer_is_used_but_main_pointer_is_never_modified(brain_client):

@@ -878,7 +878,7 @@ class DigitalPersonRuntime:
             result['state'] = {'active':busy}
         return result
 
-    async def _decide(self, context):
+    async def _decide(self, context, *, execution_settings=None):
         from dataclasses import replace
         from agent_assistants.chat_session import ChatSessionModule
         profile = await asyncio.to_thread(digital_person.get_profile)
@@ -897,6 +897,7 @@ class DigitalPersonRuntime:
         from services.digital_person_reflection import model_context
         def start(_):
             synced = None if reviewing else sync_pending_reflection_config(self, home.id)
+            settings = checker.pin_execution_settings(execution_settings)
             state = read_state(home.id)
             legacy_scopes = state.pop('check_sessions_by_scope', {})
             known = list(dict.fromkeys(state.get('check_sessions', []) + list(legacy_scopes.values())))
@@ -945,8 +946,8 @@ class DigitalPersonRuntime:
                 prompt += '\n\n' + prompt_section('assessment_preferences', extra)
             accepted = checker.submit_internal_event(home.id, row['id'], 'digital_person.reflection', prompt, str(uuid.uuid4()),
                                               schedule=False, reset_context=reset_context)
-            return row, accepted, synced
-        row, accepted, synced = await self.projects.run_db(home.id, start)
+            return row, accepted, synced, settings
+        row, accepted, synced, settings = await self.projects.run_db(home.id, start)
         if synced is not None:
             await self.chats.publish_execution_config(synced)
         access=None
@@ -1026,7 +1027,8 @@ class DigitalPersonRuntime:
                         if not reviewing and context.get('_pending_delegations'):
                             # Run outside the pending HTTP loader: reading a batch
                             # must not wait for another model or outlive its caller.
-                            review = await self._decide(reflection.delegation_review_context(context))
+                            review = await self._decide(
+                                reflection.delegation_review_context(context), execution_settings=settings)
                             context['_delegation_review_result'] = {key:review.get(key, [])
                                 for key in ('delegation_actions','delegation_summaries')}
                         def confirmed(state):
