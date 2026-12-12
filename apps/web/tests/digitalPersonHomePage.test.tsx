@@ -1,6 +1,7 @@
 import {installDomEnvironment} from './helpers/domEnv'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {setTimeout as wait} from 'node:timers/promises'
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Link,MemoryRouter,useLocation} from 'react-router-dom'
@@ -74,7 +75,10 @@ test('home resolves and loads the persisted main chat once using the shared chat
  digitalPersonApi.mainSession=async()=>{mainCalls++;return {id:'main',project_id:'home'} as any}
  digitalRuntimeApi.activity=async()=>({delegations:[],answers:[],runs:[],suggestions:[{id:'frequent-0',label:'自动推荐不应显示',prompt:'今天几号?',count:3}],feedback:{}}) as any
  chatSessionApi.quickButtons=async()=>({buttons:[{id:'manual',label:'手动快捷按钮',prompt:'请检查项目',enabled:true}]})
- chatSessionApi.get=async()=>{historyCalls++;return {id:'main',project_id:'home',title:'小研',messages:[],engine:'codex_sdk',running:false} as any}
+ chatSessionApi.get=async()=>{historyCalls++;return {id:'main',project_id:'home',title:'小研',messages:[
+  {id:'historical-reply',role:'assistant',status:'succeeded',content:'已完成',
+   events:[{type:'CUSTOM',name:'workstep.usage',value:{used:250,size:1000}}]},
+ ],engine:'codex_sdk',running:false} as any}
  assistantApi.list=async()=>({assistants:[{name:'digital_person',configured:{engine:'codex_sdk'},resolved:{engine:'codex_sdk'},fields:[],available_engines:[]}]}) as any
  providerApi.list=async()=>({providers:[]})
  speechOutputApi.status=async()=>structuredClone(outputStatus)
@@ -84,7 +88,15 @@ test('home resolves and loads the persisted main chat once using the shared chat
   await act(async()=>root.render(<MemoryRouter initialEntries={['/companion']}><I18nProvider><DigitalPersonHomeRoute/><Link to="/tasks" id="tasks-link"/><Link to="/companion" id="home-link"/></I18nProvider></MemoryRouter>))
   assert.equal(mainCalls,1);assert.equal(historyCalls,1)
   assert.ok(host.querySelector('.digital-home'))
+  // History hydration queues the trailing context calculation.
+  await act(async()=>wait(500))
+  const contextRing = '.chat-input-context-ring-value'
+  await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-keyboard')!.click())
+  const keyboardUsage = document.querySelector('.digital-home-composer-dialog ' + contextRing)?.getAttribute('stroke-dasharray')
+  await act(async()=>document.querySelector<HTMLButtonElement>('.digital-home-composer-dialog header button')!.click())
   await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-dock-transcript')!.click())
+  assert.equal(host.querySelector(contextRing)?.getAttribute('stroke-dasharray'),'25 100','expanded conversation')
+  assert.equal(keyboardUsage,'25 100','keyboard dialog')
   assert.ok(!host.textContent!.includes('自动推荐不应显示'))
   const shortcut = [...host.querySelectorAll('button')].find(button=>button.textContent==='手动快捷按钮')
   assert.ok(shortcut)
