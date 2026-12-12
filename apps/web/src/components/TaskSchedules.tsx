@@ -12,6 +12,7 @@ import { useCompactLayout } from '../hooks/useCompactLayout'
 import Button from './Button'
 import Icon from './Icon'
 import ResizablePanel from './ResizablePanel'
+import TaskDetailAction from './TaskDetailAction'
 import './TaskSchedules.css'
 
 export type TaskSchedulesLoader = () => Promise<{ schedules: TaskScheduleSummary[] }>
@@ -72,12 +73,11 @@ export default function TaskSchedules({ taskId, load, project, task }: {
   }, [taskId, load])
 
   return <>
-    <button type="button" className="chat-input-attach task-schedules-trigger" aria-haspopup="dialog"
-      aria-expanded={open} aria-label={`${t('schedules.title')}（${items.length}）`} title={t('schedules.title')}
+    <TaskDetailAction className="task-schedules-trigger" icon="clock" open={open} busy={loading}
+      label={items.length ? `${t('schedules.title')}（${items.length}）` : t('schedules.title')}
       onClick={() => { setEditor({dirty:false,busy:false}); setOpen(true); if (!managed) refresh.current() }}>
-      {loading ? <span className="task-status-spinner" aria-hidden="true"/> : <Icon name="clock" size={15}/>}
-      {items.length > 0 && <span className="task-schedules-count">{items.length}</span>}
-    </button>
+      {items.length > 0 && <span className="task-schedules-count" aria-hidden="true">{items.length > 99 ? '99+' : items.length}</span>}
+    </TaskDetailAction>
     {open && createPortal(<div className="modal-overlay task-schedules-overlay" onClick={close}>
       <ResizablePanel ref={dialogRef} className={`modal task-schedules-dialog${managed ? ' task-schedules-dialog--manage' : ''}`} role="dialog" aria-modal="true"
         aria-label={t('schedules.title')} tabIndex={-1} minWidth={managed ? 720 : 360} minHeight={managed ? 420 : 300}

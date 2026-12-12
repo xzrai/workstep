@@ -127,7 +127,7 @@ def actor_origin_fields(actor: ActorSnapshot) -> dict[str, str]:
 
 @contextmanager
 def native_workspace_context(verified: bool):
-    """Set only by the HTTP boundary after verifying the native workspace cookie."""
+    """Set by the HTTP boundary from a verified native host workspace grant."""
     token = _native_workspace.set(verified)
     try:
         yield

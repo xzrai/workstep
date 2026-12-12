@@ -8,7 +8,6 @@ from engines.codex.events import codex_raw_event
 from engines.codex.visualize import CodexVisualizeStream
 from engines.core.events import (
     InternalEvent,
-    UnphasedMessageClassifier,
     agent_message_chunk,
     compacted_event,
     extract_reasoning_text,
@@ -20,13 +19,22 @@ from engines.core.plans import codex_subagent_events, plan_event, subagent_event
 from engines.core.tool_inputs import file_change_input
 
 
-def _is_codex_sdk_terminal_event(event: InternalEvent) -> bool:
-    if event.type in {"usage_update", "error"}:
+# Events that prove the turn continues, so a buffered unphased message was
+# progress narration rather than the answer.
+_SDK_NARRATION_BOUNDARY_EVENTS = frozenset({
+    "tool_call", "tool_call_update", "agent_thought_chunk",
+    "user_message_chunk", "subagent", "interaction_request",
+    "async_question", "plan", "plan_update",
+})
+
+
+def _is_codex_sdk_answer_boundary(event: InternalEvent) -> bool:
+    """True when a buffered unphased message must close as the answer."""
+    if event.type in {"live_message", "error", "usage_update"}:
         return True
-    return (
-        event.type == "status"
-        and event.data.get("status") in {"done", "cancelled", "failed"}
-    )
+    return event.type == "status" and event.data.get("status") in {
+        "done", "cancelled", "failed", "running",
+    }
 
 
 class CodexSDKNotificationMapper:
@@ -255,8 +263,44 @@ class CodexSDKNotificationMapper:
             raw_output=structured if contains_image(structured) else "\n".join(content_parts),
         )
 
+    def _flush_turn_buffer(self, state, phase: str) -> list[InternalEvent]:
+        buf = state.pop("turn_buffer", None)
+        if buf is None or not buf["text"]:
+            return []
+        return [agent_message_chunk(
+            buf["text"], phase=phase, source_item_id=buf["item_id"] or None,
+        )]
+
+    def _offer_unphased_text(self, state, item_id: str, event: InternalEvent) -> list[InternalEvent]:
+        """Buffer one unphased message chunk without emitting it.
+
+        Models without native ``phase`` markers (third-party providers) mix
+        progress narration into the answer when deltas pass through live.
+        Hold the text until the turn shape proves its role, like the CLI
+        path and the phase-less transports do.
+        """
+        text = str((event.data.get("content") or {}).get("text") or "")
+        emitted: list[InternalEvent] = []
+        buf = state.get("turn_buffer")
+        if buf is not None and buf["item_id"] != item_id:
+            # A newer message proves the buffered one was progress narration.
+            emitted.extend(self._flush_turn_buffer(state, "commentary"))
+            buf = None
+        if buf is None:
+            buf = state["turn_buffer"] = {"item_id": item_id, "text": ""}
+        buf["text"] += text
+        return emitted
+
+    def _close_turn_buffer(self, state, event: InternalEvent) -> list[InternalEvent]:
+        if not state.get("turn_buffer"):
+            return []
+        if _is_codex_sdk_answer_boundary(event):
+            return self._flush_turn_buffer(state, "final_answer")
+        if event.type in _SDK_NARRATION_BOUNDARY_EVENTS:
+            return self._flush_turn_buffer(state, "commentary")
+        return []
+
     def _map_notification(self, notification, state):
-        state.setdefault("unphased", UnphasedMessageClassifier())
         raw_events = self._map_notification_content(notification, state)
         payload = getattr(notification, "payload", None)
 
@@ -269,23 +313,20 @@ class CodexSDKNotificationMapper:
             }))
         events: list[InternalEvent] = []
         for event in raw_events:
-            item = state.get("message_items", {}).get(event.data.get("source_item_id"), {})
-            if event.type == "agent_message_chunk" and item.get("streaming") and not event.data.get("phase"):
-                # Live deltas cannot be classified using future items without
-                # delaying the whole reply. Preserve their unknown phase.
-                events.extend(state["unphased"].flush())
-                events.append(event)
-                continue
-            events.extend(state["unphased"].offer(
-                event,
-                terminal=_is_codex_sdk_terminal_event(event),
-                split=True,
-            ))
-            if (
-                event.type == "status"
-                and event.data.get("status") == "done"
-            ):
-                events.extend(state["unphased"].flush())
+            item_id = (
+                event.data.get("source_item_id")
+                if event.type == "agent_message_chunk" else None
+            )
+            if item_id and not event.data.get("phase"):
+                item = state.get("message_items", {}).get(item_id, {})
+                if not item.get("phase_seen"):
+                    # The model never reported a phase for this item: buffer it
+                    # and classify by turn shape instead of leaking narration
+                    # into the answer body.
+                    events.extend(self._offer_unphased_text(state, item_id, event))
+                    continue
+            events.extend(self._close_turn_buffer(state, event))
+            events.append(event)
         return events
 
     def _map_notification_content(
@@ -356,6 +397,8 @@ class CodexSDKNotificationMapper:
                 phase = getattr(root, "phase", None)
                 item["started"] = True
                 item["phase"] = getattr(phase, "value", phase)
+                if phase is not None:
+                    item["phase_seen"] = True
                 if item["pending"]:
                     item["streaming"] = True
                     rendered = self._visualize_stream(state, item_id).feed(item["pending"])
@@ -404,6 +447,8 @@ class CodexSDKNotificationMapper:
                     return events
                 phase = getattr(root, "phase", None)
                 item["phase"] = getattr(phase, "value", phase) or item.get("phase")
+                if phase is not None:
+                    item["phase_seen"] = True
                 # Old transports without item IDs retain their legacy deduplication.
                 emitted = item["text"]
                 remaining = str(text)[len(emitted):] if str(text).startswith(emitted) else ""

@@ -24,6 +24,7 @@ from services.artifact_rounds import (
     write_round_manifest,
 )
 from services.messages import StepEventProgress
+from services.quota_stamp import capture_snapshot, encode
 from services.pipeline import DAGScheduler, Step
 from services import model_orchestration as chain, step_chain
 from services.prompt import _active_output_ports, assemble_step_system_prompt
@@ -1005,12 +1006,16 @@ class TaskRunner:
             nonlocal execution_message_finalized
             if execution_message_finalized:
                 return
+            # In-memory peek only: a cold cache yields None and nothing is stamped.
+            quota_payload = encode(capture_snapshot(step.engine, effective_provider_id or ""))
             completion = await self._execution_messages.finish(
                 message_id=msg_id, journal_ref=journal_ref,
                 event_progress=event_progress,
                 succeeded=execution_succeeded,
                 cancelled=self._live.is_cancelled(run_key),
                 ended_at=execution_ended_at,
+                provider_id=effective_provider_id or None,
+                quota_json=quota_payload,
             )
             from main import gateway_client
             await gateway_client.record_message_usage(

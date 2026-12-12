@@ -46,6 +46,9 @@
 .composer-context-chip button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .composer-context-chip button:hover:not(:disabled) { background: color-mix(in srgb, var(--context-chip-color) 10%, transparent); }
 .composer-context-chip[data-unavailable] { color: var(--muted); }
+.chat-input-editor[data-all-selected="true"] .chat-input-pasted-text {
+  background: color-mix(in oklab, var(--accent), transparent 84%);
+}
 .chat-input-editor > .connector-tags { display: contents; }
 .chat-input-editor .connector-error { flex-basis: 100%; }
 .chat-input-editor[data-context-chips] { gap: 4px 6px; }

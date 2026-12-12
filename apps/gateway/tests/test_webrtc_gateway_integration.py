@@ -383,7 +383,7 @@ def test_gateway_starts_built_in_udp_stun_server(tmp_path):
         stun_port = app.state.stun_port
         assert stun_port > 0
         cfg = client.get("/api/webrtc/config").json()
-        assert cfg["stun_urls"] == [*DEFAULT_PUBLIC_STUN_URLS, f"stun:gateway.test:{stun_port}"]
+        assert cfg["stun_urls"] == list(DEFAULT_PUBLIC_STUN_URLS)
 
         tx_id = os.urandom(12)
         req_packet = struct.pack("!HHI", 0x0001, 0, 0x2112A442) + tx_id
@@ -411,9 +411,7 @@ def test_gateway_multi_stun_admin_config_propagates_to_pair_and_offer(tmp_path):
             json={"stun_urls": ["stun:stun.miwifi.com:3478", "stun:stun.cloudflare.com:3478"]},
         )
         assert updated.status_code == 200
-        expected_stun = ["stun:stun.miwifi.com:3478", "stun:stun.cloudflare.com:3478"] + (
-            [f"stun:gateway.test:{app.state.stun_port}"] if app.state.stun_port > 0 else []
-        )
+        expected_stun = ["stun:stun.miwifi.com:3478", "stun:stun.cloudflare.com:3478"]
 
         priv, pem, _ = _ed25519_pair()
         with client.websocket_connect("/ws/webrtc/device") as device_ws:

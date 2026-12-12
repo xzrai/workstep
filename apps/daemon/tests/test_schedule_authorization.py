@@ -115,7 +115,7 @@ async def test_schedule_creator_cannot_be_supplied_or_replaced(tmp_path):
 async def test_scheduled_creation_does_not_borrow_actor_or_confuse_authorities(monkeypatch, source, policy_state):
     import main
     from services.gateway_client.policy import ManagedPolicy, ManagedPolicyCache
-    from services.remote_access import ActorSnapshot, actor_context
+    from services.remote_access import ActorSnapshot, actor_context, native_workspace_context
     from services.task_creation import _require_scheduled_creation
 
     now = int(time.time())
@@ -132,7 +132,7 @@ async def test_scheduled_creation_does_not_borrow_actor_or_confuse_authorities(m
     ))
     fields = {"creator_id": "owner", "creator_device_id": "device"}
     # An unrelated privileged poller must never replace the saved creator.
-    with actor_context(ActorSnapshot("other", "Poller", "device", "PC", "managed")):
+    with actor_context(ActorSnapshot("other", "Poller", "device", "PC", "managed")), native_workspace_context(True):
         if source == "managed" and policy_state == "allowed":
             await _require_scheduled_creation("project", fields, source)
         else:

@@ -537,6 +537,7 @@ import {
   isTaskCompleted,
   isTaskNotStarted,
   isLostEngineSessionError,
+  isBudgetExhaustedError,
   isStepResumableWithMessage,
   isSelectedStepRunning,
   liveExecutionStatus,
@@ -838,6 +839,57 @@ test('detects a lost engine session so the step can be re-run with a fresh sessi
   assert.equal(isLostEngineSessionError('Process exited with code 1'), false)
   assert.equal(isLostEngineSessionError(''), false)
   assert.equal(isLostEngineSessionError(undefined), false)
+})
+
+test('detects an exhausted model request budget so the bubble can offer to continue', () => {
+  // pydantic_ai 会在每条 UsageLimitExceeded 后追加固定的文档提示。
+  assert.equal(
+    isBudgetExhaustedError(
+      'The next request would exceed the request_limit of 1000. Consider raising the limit, or see the docs on usage limits for budget-aware patterns: https://pydantic.dev/docs/ai/core-concepts/agent/#usage-limits',
+    ),
+    true,
+  )
+  // 其余 UsageLimitExceeded 变体（pydantic_ai 的 usage.py 逐条硬编码的原文）。
+  assert.equal(
+    isBudgetExhaustedError(
+      'The next request would exceed the input_tokens_limit of 200000 (input_tokens=200001)',
+    ),
+    true,
+  )
+  assert.equal(
+    isBudgetExhaustedError('Exceeded the output_tokens_limit of 64000 (output_tokens=64001)'),
+    true,
+  )
+  assert.equal(
+    isBudgetExhaustedError('Exceeded the total_tokens_limit of 1000000 (total_tokens=1000001)'),
+    true,
+  )
+  assert.equal(
+    isBudgetExhaustedError('Exceeded the per_request_input_tokens_limit of 32000 (request_input_tokens=32001)'),
+    true,
+  )
+  assert.equal(
+    isBudgetExhaustedError('The next request would exceed the `cost_limit` of 5 (cost=Decimal("5.1"))'),
+    true,
+  )
+  assert.equal(
+    isBudgetExhaustedError('Exceeded the `cost_limit` of 5 (`usage.cost`=Decimal("5.1"))'),
+    true,
+  )
+  assert.equal(
+    isBudgetExhaustedError('The next tool call(s) would exceed the tool_calls_limit of 50 (tool_calls=51).'),
+    true,
+  )
+
+  // 可重试的限流/容量/传输错误不是预算耗尽，必须继续显示为普通错误行。
+  assert.equal(isBudgetExhaustedError('429 rate limit reached'), false)
+  assert.equal(isBudgetExhaustedError('Selected model is at capacity'), false)
+  assert.equal(isBudgetExhaustedError('Connection reset by peer'), false)
+  assert.equal(isBudgetExhaustedError('transient transport failure'), false)
+  assert.equal(isBudgetExhaustedError('Process exited with code 1'), false)
+  assert.equal(isBudgetExhaustedError(''), false)
+  assert.equal(isBudgetExhaustedError(undefined), false)
+  assert.equal(isBudgetExhaustedError(null), false)
 })
 
 test('allows a message to rerun stopped, failed, review-waiting, or completed steps', () => {

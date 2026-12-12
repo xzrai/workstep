@@ -119,6 +119,9 @@ export default function BotSettingsEditor({ platform, bot, onSaved, onCancel, on
     <p className="bot-settings-hint">{localProjects.length ? t(platform === 'weixin' ? 'channelBot.weixinProjectHint' : 'channelBot.defaultProjectHint') : t('channelBot.noLocalProject')}</p>
     {platform !== 'weixin' && <p className="bot-settings-hint">{t('channelBot.taskBindingHint')}</p>}
     {error && <p className="bot-settings-error" role="alert">{localizeErrorDisplay(error)}</p>}
-    <div className="bot-settings-actions"><Button variant="primary" loading={busy} disabled={!valid || directoryDirty || directoryBusy} onClick={() => void save()}>{t('common.save')}</Button><Button disabled={busy || directoryBusy} onClick={onCancel}>{t('common.cancel')}</Button></div>
+    <div className="settings-action-group settings-save-actions">
+      <Button disabled={busy || directoryBusy} onClick={onCancel}>{t('common.cancel')}</Button>
+      <Button variant="primary" loading={busy} disabled={!valid || directoryDirty || directoryBusy} onClick={() => void save()}>{t('common.save')}</Button>
+    </div>
   </section>
 }

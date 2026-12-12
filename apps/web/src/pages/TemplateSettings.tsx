@@ -2,7 +2,7 @@ import { useFlowProposalConfirmation } from '../hooks/useFlowProposalConfirmatio
 import SettingsHelpButton from '../components/SettingsHelpButton'
 import { visibleTemplates } from '../utils/contentLocale'
 import ResizablePanel from '../components/ResizablePanel'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Button from '../components/Button'
 import FlowCanvas, { type FlowCanvasHandle } from '../components/FlowCanvas'
@@ -10,6 +10,8 @@ import AiFlowEditorPanel from '../components/AiFlowEditorPanel'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Field from '../components/Field'
 import Input from '../components/Input'
+import Icon from '../components/Icon'
+import Textarea from '../components/Textarea'
 import {
   fetchTemplates,
   invalidateTemplates,
@@ -39,6 +41,8 @@ export default function TemplateSettings() {
   const [editing, setEditing] = useState<TemplateInfo | null>(null)
   const [canvasDirty, setCanvasDirty] = useState(false)
   const [metaDirty, setMetaDirty] = useState(false)
+  const [descriptionOpen, setDescriptionOpen] = useState(false)
+  const descriptionId = useId()
   const [confirmClose, setConfirmClose] = useState(false)
   const [meta, setMeta] = useState({ id: '', name: '', description: '' })
   const [createOpen, setCreateOpen] = useState(false)
@@ -106,6 +110,7 @@ export default function TemplateSettings() {
 
   const closeEditor = () => {
     setEditing(null)
+    setDescriptionOpen(false)
     setCanvasDirty(false)
     setMetaDirty(false)
     setAiPanelOpen(false)
@@ -309,46 +314,59 @@ export default function TemplateSettings() {
           overflow/backdrop-filter cannot clip the fullscreen canvas */}
       {editing && createPortal(
         <div className="template-editor-overlay">
-          <div style={{
-            height: 48, background: 'var(--bg)', borderBottom: '1px solid var(--border-soft)',
-            display: 'flex', alignItems: 'center', gap: 12, padding: '0 14px', flexShrink: 0,
-          }}>
+          <div className="template-editor-meta">
             <Button
+              className="template-editor-meta-back"
               variant="ghost"
               aria-label={t('templateSettings.backAria')}
               title={t('templateSettings.backTitle')}
               onClick={() => { if (editorDirty) { setConfirmClose(true); return } closeEditor() }}
-              style={{ height: 30, padding: '0 9px' }}
             >
               {t('templateSettings.back')}
             </Button>
-            <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 'calc(13px * var(--font-scale))', whiteSpace: 'nowrap' }}>
+            <span className="template-editor-meta-title">
               {t('templateSettings.metaTitle')}
             </span>
-            <div style={{ flex: 1 }} />
-            <Input
-              value={meta.id}
-              onChange={(e) => { setMeta({ ...meta, id: e.target.value }); setMetaDirty(true) }}
-              placeholder={t('templateSettings.idPlaceholderShort')}
-              title={t('templateSettings.idTitle')}
-              spellCheck={false}
-              style={{ width: 150, height: 28 }}
-            />
-            <Input
-              value={meta.name}
-              onChange={(e) => { setMeta({ ...meta, name: e.target.value }); setMetaDirty(true) }}
-              placeholder={t('templateSettings.namePlaceholderShort')}
-              title={t('templateSettings.nameTitle')}
-              style={{ width: 170, height: 28 }}
-            />
-            <Input
+            <div className="template-editor-meta-spacer" />
+            <div className="template-editor-meta-fields">
+              <Input
+                className="template-editor-meta-id"
+                value={meta.id}
+                onChange={(e) => { setMeta({ ...meta, id: e.target.value }); setMetaDirty(true) }}
+                placeholder={t('templateSettings.idPlaceholderShort')}
+                title={t('templateSettings.idTitle')}
+                spellCheck={false}
+              />
+              <Input
+                className="template-editor-meta-name"
+                value={meta.name}
+                onChange={(e) => { setMeta({ ...meta, name: e.target.value }); setMetaDirty(true) }}
+                placeholder={t('templateSettings.namePlaceholderShort')}
+                title={t('templateSettings.nameTitle')}
+              />
+              <Button
+                className="template-editor-description-toggle"
+                size="sm"
+                type="button"
+                aria-label={t('templateSettings.descTitle')}
+                aria-expanded={descriptionOpen}
+                aria-controls={descriptionId}
+                onClick={() => setDescriptionOpen((open) => !open)}
+              >
+                {t('templateSettings.descField')}
+                <Icon name="chevron-down" size={14} />
+              </Button>
+            </div>
+            {metaDirty && <span className="template-editor-meta-unsaved">{t('templateSettings.metaUnsaved')}</span>}
+          </div>
+          <div id={descriptionId} className="template-editor-description" hidden={!descriptionOpen}>
+            <Textarea
+              aria-label={t('templateSettings.descTitle')}
+              rows={3}
               value={meta.description}
               onChange={(e) => { setMeta({ ...meta, description: e.target.value }); setMetaDirty(true) }}
               placeholder={t('templateSettings.descPlaceholderShort')}
-              title={t('templateSettings.descTitle')}
-              style={{ width: 220, height: 28 }}
             />
-            {metaDirty && <span style={{ color: 'var(--warn-text)', fontSize: 'calc(11px * var(--font-scale))', whiteSpace: 'nowrap' }}>{t('templateSettings.metaUnsaved')}</span>}
           </div>
           {metaError && (
             <div style={{

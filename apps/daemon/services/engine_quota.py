@@ -100,6 +100,20 @@ class _UnifiedCacheEntry:
     seq: int
 
 
+def account_cache_key(identity: tuple) -> tuple[str, ...]:
+    """Canonical host-scope cache key for one quota-bearing provider account.
+
+    Account quota does not depend on which project a request came from, so every
+    writer and reader must agree on this one key. ``identity`` is the target key
+    ``services.provider_quota._targets`` produces, e.g. ``('account', kind, id)``.
+
+    The three leading slots mirror ``quota_scope_key("")[:-1]`` — the project slot
+    is dropped exactly the way ``account_quota_view`` drops it — which also keeps
+    ``invalidate_account``'s ``key[-3:-2] == ('account',)`` probe working.
+    """
+    return ("host", "", "", *identity)
+
+
 class _UnifiedLoopState:
     def __init__(self):
         self.cache: dict[tuple[str, ...], _UnifiedCacheEntry] = {}
@@ -143,6 +157,21 @@ class UnifiedQuotaService:
 
     def collector_semaphore(self) -> asyncio.Semaphore:
         return self._state().collector_limit
+
+    def peek(self, scope_key: tuple[str, ...]) -> dict | None:
+        """Read a fresh cached snapshot. Never collects, never touches the database.
+
+        Returns None on a cold cache, an expired entry, or an entry belonging to a
+        generation dropped by ``invalidate()``/``invalidate_account()`` — a signed-out
+        account must never keep serving its old balance.
+        """
+        state = self._state()
+        entry = state.cache.get(scope_key)
+        if entry is None:
+            return None
+        if entry.seq < state.generation(scope_key) or self._clock() >= entry.expires_at_mono:
+            return None
+        return _snapshot(entry, cached=True)
 
     def invalidate(self, scope_key: tuple[str, ...] | None = None) -> None:
         """Drop cached quotas across active loops so engine/config changes take effect immediately."""

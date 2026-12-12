@@ -279,6 +279,11 @@ export interface ChatSessionDetail extends ChatSessionSummary {
   } | null
 }
 
+export type ArchivedChatSessionSummary = Pick<ChatSessionSummary,
+  'id' | 'kind' | 'title' | 'preview' | 'archived_at' | 'has_worktree' | 'worktree_path' |
+  'source' | 'channel_platform' | 'channel_name' | 'channel_conversation_type' | 'channel_peer_name'
+>
+
 export interface ChatResponseReviewConfig {
   enabled: boolean
   requirements: string
@@ -533,6 +538,10 @@ export const chatSessionApi = {
   list: (projectId: string, archived = false, includeRoundtable = false) =>
     request<{ sessions: ChatSessionSummary[] }>(
       `/chat-sessions?project_id=${encodeURIComponent(projectId)}&archived=${archived}${includeRoundtable ? '&include_roundtable=true' : ''}`,
+    ),
+  listArchived: (projectId: string, includeRoundtable = false) =>
+    request<{ sessions: ArchivedChatSessionSummary[] }>(
+      `/chat-sessions?project_id=${encodeURIComponent(projectId)}&archived=true&archive_list=true${includeRoundtable ? '&include_roundtable=true' : ''}`,
     ),
   setArchived: (sessionId: string, projectId: string, archived: boolean) =>
     request<ChatSessionSummary>(`/chat-sessions/${encodeURIComponent(sessionId)}/archive?project_id=${encodeURIComponent(projectId)}`, {

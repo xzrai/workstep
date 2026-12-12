@@ -247,22 +247,28 @@ export async function connectP2pDirect(options: ConnectP2pDirectOptions): Promis
       reject(err)
     }
 
-    // Fast-fail when the UDP media path is provably dead in both directions (e.g. a
-    // local proxy/VPN capturing UDP while TCP signaling still works). Waiting for the
-    // full ICE + UDP Multi-Port budgets (~39s) only to fail wastes the user's time, and
-    // retrying cannot fix bidirectional 100% packet loss. Two consecutive evidence
-    // frames avoid acting on a transient in-flight state (the peer's ice_diagnostics
+    // Fast-fail when the UDP media path is provably dead in both directions. The
+    // bidirectional-silence signature alone is not proof (it also appears when the
+    // desktop published no public candidate), and while the desktop's trickle answer
+    // may still deliver srflx candidates a path can still open. So fast-fail only
+    // once the candidate set is final: the desktop already has a public candidate
+    // (nothing left to wait for) or its candidate stream ended with no public
+    // candidate (no hole-punch target can arrive). Two consecutive evidence frames
+    // avoid acting on a transient in-flight state (the peer's ice_diagnostics
     // arrive ~1s apart, so a healthy path clears the signature well before this fires).
     let udpBlockedStreak = 0
     const DEAD_UDP_EVIDENCE_FRAMES = 2
     const watchDeadUdp = (snap: ConnectionSnapshot) => {
       if (settled) return
-      if (detectUdpBlocked(snap)) {
+      if (!detectUdpBlocked(snap)) {
+        udpBlockedStreak = 0
+        return
+      }
+      const candidateSetFinal = snap.remote.srflx + snap.remote.prflx > 0 || snap.remoteCandidatesDone === true
+      if (candidateSetFinal) {
         if (++udpBlockedStreak >= DEAD_UDP_EVIDENCE_FRAMES) {
           finishError(new WebRtcConnectionError('ICE direct hole-punching failed: no bidirectional UDP response', snap))
         }
-      } else {
-        udpBlockedStreak = 0
       }
     }
 

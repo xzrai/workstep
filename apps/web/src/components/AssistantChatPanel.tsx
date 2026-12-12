@@ -56,7 +56,7 @@ import { useUserSettingsStore } from '../stores/userSettingsStore'
 import { shouldShowAssistantThinking } from '../utils/assistantThinking'
 import { displayUserDetail, displayUserSender } from '../utils/actorDisplay'
 import { useI18n } from '../i18n'
-import { resolveMessageError } from '../pages/taskDetailChat'
+import { isBudgetExhaustedError, resolveMessageError } from '../pages/taskDetailChat'
 import QuickPromptButton from './QuickPromptButton'
 import QuickPromptOverflow from './QuickPromptOverflow'
 import ComposerQuickActionsButton from './ComposerQuickActionsButton'
@@ -239,6 +239,13 @@ const MessageItem = memo(function MessageItem({
       canRestart={canEdit && canRestartReview} onLoadMessageEvents={onLoadMessageEvents}/>
   }
   const revision = message.response_review?.kind === 'revision'
+  // 错误文案在气泡和恢复操作卡之间共用同一份解析结果，避免两处判定不一致。
+  const resolvedError = message.role === 'assistant'
+    ? (message.response_review?.error || message.error || resolveMessageError(message.events)
+      || (revision && message.status === 'error' ? t('chatResponseReview.revisionFailed') : undefined))
+    : undefined
+  // 只读/无权限时输入框根本不渲染，预填「继续」没有落点，这里一并隐藏。
+  const budgetExhausted = canEdit && isBudgetExhaustedError(resolvedError)
   return (
     <ChatMessageBubble
       rootProps={{'data-message-id':message.id,tabIndex:-1}}
@@ -266,12 +273,22 @@ const MessageItem = memo(function MessageItem({
       streaming={message.status === 'running'}
       status={message.status === 'stopped' ? 'stopped' : message.status === 'error' ? 'failed' : undefined}
       projectId={projectId}
-      error={
-        message.role === 'assistant'
-          ? (message.response_review?.error || message.error || resolveMessageError(message.events)
-            || (revision && message.status === 'error' ? t('chatResponseReview.revisionFailed') : undefined))
-          : undefined
-      }
+      error={resolvedError}
+      errorActions={budgetExhausted ? (
+        <div className="chat-message-budget-exhausted">
+          <span className="chat-message-budget-exhausted-hint">
+            {t('taskDetail.budgetExhaustedHint')}
+          </span>
+          <div>
+            <Button
+              size="sm"
+              onClick={() => onSendToInput(t('taskDetail.budgetExhaustedContinuePrompt'))}
+            >
+              {t('taskDetail.budgetExhaustedContinue')}
+            </Button>
+          </div>
+        </div>
+      ) : undefined}
       showLoading={message.role === 'assistant' && message.status === 'running'}
       header={message.role === 'user' ? (
         <>

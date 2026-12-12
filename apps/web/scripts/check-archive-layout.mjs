@@ -2,8 +2,8 @@
 import '../tests/helpers/domEnv.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { installDomEnvironment } from '../tests/helpers/domEnv.ts'
@@ -15,21 +15,25 @@ const { chromium } = await import('../../desktop/node_modules/playwright-core/in
 const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true })
 const { window } = installDomEnvironment()
 useLocaleStore.setState({ locale: 'zh-CN' })
-chatSessionApi.list = async () => ({ sessions: [false, true].map((channel, index) => ({
+chatSessionApi.listArchived = async () => ({ sessions: Array.from({ length: 65 }, (_, index) => ({
   id: String(index), title: '移动端归档列表长标题应当显示更多内容并保留完整的归档时间',
   archived_at: '2026-11-11T13:26:00Z', preview: '这是最后一条回复摘要，用于验证文字不会与时间重叠。',
-  source: channel ? 'channel' : 'chat', channel_platform: 'wecom',
+  source: index === 1 ? 'channel' : 'chat', channel_platform: 'wecom',
 })) })
 const root = createRoot(document.body.appendChild(document.createElement('div')))
-const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'workstep-archive-'))
+const output = fileURLToPath(new URL('../../../tmp/archive-layout/', import.meta.url))
+fs.mkdirSync(output, { recursive: true })
+const directory = fs.mkdtempSync(path.join(output, 'run-'))
 try {
   await act(async () => root.render(React.createElement(I18nProvider, null,
     React.createElement(ArchivedChatSessionsDialog, { projectId: 'demo', projectName: '操作手册演示', onClose() {} }))))
   const css = ['index.css', 'mobile.css', 'components/ArchivedChatSessions.css', 'components/ChatSessionSourceBadge.css']
     .map(file => fs.readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')).join('\n')
-  for (const width of [320, 390, 1023, 1280]) {
+  for (const width of [320, 390, 1023, 1024, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 844 } })
     await page.setContent('<style>' + css + '</style>' + document.body.innerHTML)
+    await page.screenshot({ path: path.join(directory, width + '.png') })
+    assert.equal(await page.locator('.archived-session-row').count(), 30, 'initial batch is limited to 30 rows')
     if (width <= 1023) {
       const toolbar = await page.locator('.archived-session-toolbar').evaluate(element => {
         const boxes = [...element.children].map(child => child.getBoundingClientRect())
@@ -59,7 +63,7 @@ try {
     }))
     for (const row of rows) {
       assert.equal(row.overflow, false, width + ': row must not overflow')
-      assert.equal(row.timeClipped, false, width + ': full time is visible')
+      assert.equal(row.timeClipped, false, width + ': full time is visible ' + JSON.stringify(row))
       assert.ok(row.timeRight <= row.right, width + ': time fits row')
       if (width <= 1023) {
         assert.ok(row.titleHeight <= row.titleLineHeight + 1, 'mobile title stays on one line')
@@ -69,7 +73,16 @@ try {
       }
     }
     if (width > 1023) assert.equal(rows[0].timeLeft, rows[1].timeLeft, 'desktop timestamps align across sources')
-    await page.screenshot({ path: path.join(directory, width + '.png') })
+    const more = page.getByRole('button', { name: '加载更多' })
+    await more.scrollIntoViewIfNeeded()
+    const moreFits = await more.evaluate(element => {
+      const button = element.getBoundingClientRect()
+      const panel = element.closest('.archived-session-dialog-body').getBoundingClientRect()
+      return panel.left <= button.left && button.right <= panel.right &&
+        panel.top <= button.top && button.bottom <= panel.bottom
+    })
+    assert.equal(moreFits, true, 'load more fits in the scrolling panel')
+    await page.screenshot({ path: path.join(directory, width + '-more.png') })
     await page.close()
     console.log(width + ': archive layout fits')
   }

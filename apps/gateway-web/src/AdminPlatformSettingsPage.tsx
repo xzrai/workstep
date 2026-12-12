@@ -65,7 +65,7 @@ export function AdminPlatformSettingsPage() {
           <div><dt>网关 ID</dt><dd>{settings.gateway_id}</dd></div>
           <div><dt>平台地址</dt><dd><PlatformAddress address={settings.public_origin}/></dd><dd className="gateway-field-action"><button type="button" aria-label="修改平台地址" onClick={() => setAddressEditing(true)}>修改</button></dd></div>
           {!!settings.allowed_origins?.length && <div><dt>其他入口地址</dt><dd>{settings.allowed_origins.map(origin => <div key={origin}>{origin}</div>)}</dd></div>}
-          <div><dt>STUN 服务器</dt><dd>{settings.stun_urls?.length ? settings.stun_urls.map(url => <div key={url}><code>{url}</code></div>) : '仅网关内置 STUN'}</dd><dd className="gateway-field-action"><button type="button" aria-label="修改 STUN 服务器" onClick={() => setStunEditing(true)}>修改</button></dd></div>
+          <div><dt>STUN 服务器</dt><dd>{settings.stun_urls?.length ? settings.stun_urls.map(url => <div key={url}><code>{url}</code></div>) : '未配置 STUN 地址'}</dd><dd className="gateway-field-action"><button type="button" aria-label="修改 STUN 服务器" onClick={() => setStunEditing(true)}>修改</button></dd></div>
           <div><dt>会话有效期</dt><dd>{settings.session_seconds == null ? '不过期（退出或撤销后失效）' : `${settings.session_seconds / 3600} 小时`}</dd></div>
         </dl>
 

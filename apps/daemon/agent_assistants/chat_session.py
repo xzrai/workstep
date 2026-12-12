@@ -67,7 +67,11 @@ from agent_assistants.chat_session_transitions import ChatSessionTransitions
 from agent_assistants.chat_roles import ChatRoleBindings
 from services.chat_permissions import is_valid_permission_mode, validate_permission_selection
 from services.chat_worktree import relative_path_for
-from services.channels.session_source import channel_session_source
+from services.channels.session_source import (
+    channel_session_source,
+    channel_source_messages,
+    describe_channel_session_source,
+)
 from services.config import config_store, resolve_execution_engine
 
 logger = logging.getLogger(__name__)
@@ -360,7 +364,10 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             ChatSession.update(updated_at=now).where(ChatSession.id == session_id).execute()
         return True, messages
 
-    def list_sessions(self, project_id: str, workflow_id: str | None = None, archived: bool = False, *, include_roundtable: bool = False) -> list[dict]:
+    def list_sessions(
+        self, project_id: str, workflow_id: str | None = None, archived: bool = False, *,
+        include_roundtable: bool = False, archive_list: bool = False,
+    ) -> list[dict]:
         """The active project database owns sessions, including historical registry IDs."""
         if not project_id:
             raise ValueError("project_id is required")
@@ -378,7 +385,41 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             )
             if not include_roundtable:
                 rows = rows.where(ChatSession.kind == "ordinary")
+            if archived and archive_list:
+                return self._archive_list(rows)
             return [self._session_summary(row, project_id) for row in rows]
+
+    @staticmethod
+    def _archive_list(rows) -> list[dict]:
+        from agent_assistants.roundtable_store import roundtable_title
+
+        latest = (ChatMessage.select(ChatMessage.content)
+                  .where(ChatMessage.session == ChatSession.id)
+                  .order_by(ChatMessage.created_at.desc())
+                  .limit(1))
+        first_channel = channel_source_messages(ChatSession.id).select(ChatMessage.id).limit(1)
+        source = ChatMessage.alias()
+        rows = rows.select(
+            ChatSession.id, ChatSession.kind, ChatSession.title, ChatSession.archived_at,
+            (pw.fn.COALESCE(ChatSession.worktree_json, "") != "").alias("has_worktree"),
+            latest.alias("latest_content"),
+            source.author_id, source.author_device_id, source.author_name, source.context_json,
+        ).join(source, pw.JOIN.LEFT_OUTER, on=(source.id == first_channel), attr="channel_message")
+
+        result = []
+        for row in rows:
+            title = roundtable_title(row) if row.kind == "roundtable" else row.title
+            result.append({
+                "id": row.id,
+                "kind": row.kind,
+                "title": title or DEFAULT_SESSION_TITLE,
+                "archived_at": _iso(row.archived_at),
+                "has_worktree": bool(row.has_worktree),
+                "worktree_path": relative_path_for(row.id).as_posix() if row.has_worktree else None,
+                "preview": _preview(row.latest_content or "", PREVIEW_LENGTH),
+                **describe_channel_session_source(row.id, row.title, getattr(row, "channel_message", None)),
+            })
+        return result
 
     def set_archived(
         self, project_id: str, session_id: str, archived: bool, *, ordinary_only: bool = False,

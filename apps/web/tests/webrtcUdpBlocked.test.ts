@@ -13,12 +13,16 @@ import { connectP2pDirect } from '../src/webrtc/directConnector'
 const { window } = installDomEnvironment()
 
 /**
- * Dead-UDP evidence from the 2026-12-11 incident: a phone proxy captured UDP, so
- * signaling over TCP/443 kept working and both ends exchanged candidates, yet neither
- * side received a single ICE probe from the other (phone: 45 sent / 0 received over 5
- * pairs; desktop: requests sent but requestsReceived 0). Retrying cannot fix this; the
- * flow must fail over to a TCP transport instead of burning the full ICE + Multi-Port
- * budgets (~39s).
+ * Dead-UDP evidence from the 2026-12-11 field report: signaling over TCP/443 kept
+ * working and both ends exchanged candidates, yet neither side received a single ICE
+ * probe from the other (phone: 45 sent / 0 received over 5 pairs; desktop: requests
+ * sent but requestsReceived 0). The signature alone cannot prove a local proxy/VPN:
+ * the 2026-12-12 report from a device without any proxy showed the same shape while
+ * the desktop side had published no public (srflx/prflx) candidate at all, leaving
+ * no hole-punch target. Attribution therefore needs the desktop's candidate
+ * composition, and fast-fail must not race the desktop's still-pending trickle
+ * answer. A confirmed dead path cannot be repaired by retrying, so callers can fail
+ * over to a TCP transport instead of burning the full ICE + Multi-Port budgets (~39s).
  */
 function deadUdpSnapshot(overrides: Partial<ConnectionSnapshot> = {}): ConnectionSnapshot {
   return {
@@ -35,6 +39,7 @@ function deadUdpSnapshot(overrides: Partial<ConnectionSnapshot> = {}): Connectio
     probes: { sent: 45, received: 0, pairs: 5 },
     remoteTraffic: { requestsSent: 2, requestsReceived: 0, responsesSent: 0, responsesReceived: 0 },
     stunErrors: [{ server: 'stun:gateway.example:3478', code: 701 }],
+    remoteCandidatesDone: true,
     ...overrides,
   }
 }
@@ -60,25 +65,51 @@ test('detectUdpBlocked stays quiet on healthy or inconclusive evidence', () => {
   assert.equal(detectUdpBlocked(deadUdpSnapshot({ probes: { sent: 8, received: 0, pairs: 5 } })), false)
 })
 
-test('classifyConnectionFailure reports udp_blocked only for the dead-UDP signature', () => {
-  assert.equal(classifyConnectionFailure(deadUdpSnapshot()), 'udp_blocked')
-  // Without the signature it stays the generic ice_path.
+test('classifyConnectionFailure reports udp_blocked only when the desktop had a public candidate', () => {
+  // A public desktop candidate existed, so the silent path is anomalous: this is the
+  // case where a local proxy/VPN intercepting UDP is the common cause.
+  assert.equal(classifyConnectionFailure(deadUdpSnapshot({ remote: { host: 5, srflx: 1, prflx: 0 } })), 'udp_blocked')
+})
+
+test('classifyConnectionFailure does not blame a proxy when the desktop published no public candidate', () => {
+  // Desktop candidate stream finished without any srflx/prflx: there was no
+  // hole-punch target, with or without a local proxy.
+  assert.equal(classifyConnectionFailure(deadUdpSnapshot()), 'no_public_candidate')
+  // While the desktop trickle answer may still deliver srflx, stay generic.
+  assert.equal(classifyConnectionFailure(deadUdpSnapshot({ remoteCandidatesDone: false })), 'ice_path')
+  // Without the dead-UDP signature the classification is unchanged.
   assert.equal(classifyConnectionFailure(deadUdpSnapshot({ probes: { sent: 45, received: 2, pairs: 5 } })), 'ice_path')
 })
 
-test('the udp_blocked failure reaches a localized message', () => {
-  const labels = translatedDiagnosticLabels(key =>
-    key === 'webrtcP2p.diagnostics.failures.udp_blocked' ? 'UDP is blocked by a proxy/VPN.' : `T:${key}`)
+test('the dead-UDP failures reach localized messages', () => {
+  const labels = translatedDiagnosticLabels(key => {
+    if (key === 'webrtcP2p.diagnostics.failures.udp_blocked') return 'UDP is blocked by a proxy/VPN.'
+    if (key === 'webrtcP2p.diagnostics.failures.no_public_candidate') return 'The desktop has no public address.'
+    return `T:${key}`
+  })
   assert.equal(labels.failures.udp_blocked, 'UDP is blocked by a proxy/VPN.')
-  const message = connectionFailureMessage(
-    deadUdpSnapshot(),
-    'ICE direct hole-punching failed: no bidirectional UDP response',
-    labels,
+  assert.equal(labels.failures.no_public_candidate, 'The desktop has no public address.')
+  assert.equal(
+    connectionFailureMessage(
+      deadUdpSnapshot({ remote: { host: 5, srflx: 1, prflx: 0 } }),
+      'ICE direct hole-punching failed: no bidirectional UDP response',
+      labels,
+    ),
+    'UDP is blocked by a proxy/VPN.',
   )
-  assert.equal(message, 'UDP is blocked by a proxy/VPN.')
+  assert.equal(
+    connectionFailureMessage(
+      deadUdpSnapshot(),
+      'ICE direct hole-punching failed: no bidirectional UDP response',
+      labels,
+    ),
+    'The desktop has no public address.',
+  )
 })
 
 test('connectP2pDirect fast-fails after two consecutive dead-UDP evidence frames', async () => {
+  // Base fixture: the desktop candidate stream ended without a public candidate,
+  // so no hole-punch target can arrive and the path is provably dead.
   window.WorkStepUdpDirect = { postMessage() {}, onmessage: null }
   let webRtcOpts: { onDiagnostics?: (snap: ConnectionSnapshot) => void } | undefined
   const rejection = assert.rejects(
@@ -136,6 +167,41 @@ test('connectP2pDirect debounces dead-UDP evidence before fast-failing', async (
   assert.equal(settled, false)
   // The second consecutive dead frame fast-fails.
   webRtcOpts!.onDiagnostics!(deadUdpSnapshot())
+  await done
+  assert.equal(settled, true)
+  delete window.WorkStepUdpDirect
+})
+
+test('connectP2pDirect does not fast-fail while the desktop trickle answer is still pending', async () => {
+  window.WorkStepUdpDirect = { postMessage() {}, onmessage: null }
+  let webRtcOpts: { onDiagnostics?: (snap: ConnectionSnapshot) => void } | undefined
+  let settled = false
+  const done = connectP2pDirect({
+    deviceId: 'dev-udp-pending',
+    pairKey: 'K'.repeat(32),
+    mode: 'auto',
+    cellularOverride: false,
+    staggerMs: 0,
+    connectWebRtc: ((opts: { onDiagnostics?: (snap: ConnectionSnapshot) => void }) => {
+      webRtcOpts = opts
+      return new Promise<never>(() => {})
+    }) as never,
+    connectUdpMulti: (async () => new Promise<never>(() => {})) as never,
+  }).then(() => { settled = true }, () => { settled = true })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  assert.ok(webRtcOpts?.onDiagnostics, 'WebRTC runner forwards diagnostics')
+  const pending = deadUdpSnapshot({ remoteCandidatesDone: false })
+  // Dead frames must not settle the race while srflx candidates could still arrive.
+  webRtcOpts.onDiagnostics!(pending)
+  webRtcOpts.onDiagnostics!(pending)
+  webRtcOpts.onDiagnostics!(pending)
+  await new Promise(resolve => setTimeout(resolve, 25))
+  assert.equal(settled, false)
+  // Once the desktop publishes a public candidate the silent path is provable even
+  // mid-trickle, and two consecutive frames fast-fail.
+  const publicCandidate = deadUdpSnapshot({ remote: { host: 5, srflx: 1, prflx: 0 }, remoteCandidatesDone: false })
+  webRtcOpts.onDiagnostics!(publicCandidate)
+  webRtcOpts.onDiagnostics!(publicCandidate)
   await done
   assert.equal(settled, true)
   delete window.WorkStepUdpDirect

@@ -7,14 +7,23 @@ from models.chat_session import ChatMessage
 from services.config import config_store
 
 
-def channel_session_source(session_id: str, title: str = "") -> dict:
-    message = ChatMessage.select(ChatMessage.author_id, ChatMessage.author_device_id, ChatMessage.author_name,
-                                 ChatMessage.context_json).where(
+def channel_source_messages(session_id):
+    return ChatMessage.select().where(
         (ChatMessage.session == session_id)
         & (ChatMessage.role == "user")
         & ChatMessage.author_id.startswith("channel:")
         & ChatMessage.author_device_id.startswith("channel:")
-    ).order_by(ChatMessage.created_at).first()
+    ).order_by(ChatMessage.created_at)
+
+
+def channel_session_source(session_id: str, title: str = "") -> dict:
+    message = channel_source_messages(session_id).select(
+        ChatMessage.author_id, ChatMessage.author_device_id, ChatMessage.author_name, ChatMessage.context_json,
+    ).first()
+    return describe_channel_session_source(session_id, title, message)
+
+
+def describe_channel_session_source(session_id: str, title: str, message: ChatMessage | None) -> dict:
     if message is None:
         return {"source": "chat"}
     import json

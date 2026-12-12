@@ -1,5 +1,5 @@
-import { ActivityHeatmap, activityDateRange } from '@workstep/gateway-ui/ActivityHeatmap'
 import '@workstep/gateway-ui/ActivityHeatmap.css'
+import StatisticsHeatmapPanel from '../components/StatisticsHeatmapPanel'
 import Select from '../components/Select'
 import SystemStatisticsPanel from '../components/SystemStatisticsPanel'
 import { isGatewayRemoteBrowser } from '../utils/gatewayRemote'
@@ -449,9 +449,10 @@ function BusinessStatistics() {
             <div className="statistics-empty-note">{t('statistics.noActivity')}</div>
           )}
 
-          <ActivityHeatmap rows={report.activity ?? []}
-            {...activityDateRange(report.period.start, report.period.end, report.period.timezone)}
-            locale={locale} labels={{ title: t('statistics.activityTitle'), previous: t('statistics.activityPrevious'), next: t('statistics.activityNext'), less: t('statistics.activityLess'), more: t('statistics.activityMore'), outside: t('statistics.activityOutside'), unknown: t('statistics.activityUnknown'), calls: t('statistics.activityCalls'), days: t('statistics.activityDays'), hint: t('statistics.activityHint') }} />
+          <StatisticsHeatmapPanel activity={report.activity ?? []} period={report.period}
+            range={range} start={range === 'custom' ? report.period.start : undefined}
+            end={range === 'custom' ? report.period.end : undefined}
+            quotaAvailable={report.scope.level === 'global'} />
 
           <div className="statistics-chart-grid-layout">
             <TrendChart

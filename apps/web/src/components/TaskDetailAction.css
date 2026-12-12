@@ -1,0 +1,26 @@
+.task-detail-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.btn.task-detail-action {
+  --task-detail-action-size: var(--mobile-control-regular, var(--space-6));
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: var(--task-detail-action-size);
+  height: var(--task-detail-action-size);
+  min-height: var(--task-detail-action-size);
+  padding: 0;
+  justify-content: center;
+}
+
+.task-detail-action[data-active] {
+  color: var(--text-accent);
+}
+
+.task-detail-action > svg {
+  flex-shrink: 0;
+}

@@ -22,6 +22,32 @@ async def system_report(request: Request):
     return system_statistics.snapshot()
 
 
+@router.get("/quota-usage")
+async def quota_usage(
+    request: Request,
+    range_key: str = Query("30d", alias="range"),
+    start: datetime | None = Query(None),
+    end: datetime | None = Query(None),
+    timezone: str = Query("UTC"),
+):
+    """Per-day, per-provider quota consumption.
+
+    Account quota belongs to the host, not to a project, so this reads every
+    project database rather than scoping to one.
+    """
+    from api.workspace_access import require_workspace_access
+    from services.quota_usage import QuotaUsageModule
+
+    await require_workspace_access(request, 'host', detail='Quota usage requires host workspace access')
+    try:
+        return await asyncio.to_thread(
+            QuotaUsageModule(project_manager).report,
+            range_key=range_key, timezone=timezone, start=start, end=end,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.get("/overview")
 async def overview(
     project_id: str | None = Query(None),

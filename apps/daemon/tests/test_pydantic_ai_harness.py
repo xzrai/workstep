@@ -239,6 +239,208 @@ async def test_harness_continue_history_skips_new_run_without_snapshot(tmp_path)
     assert history[0].parts[0].content == "previous work"
 
 
+def _prompt(text: str):
+    from pydantic_ai.messages import ModelRequest, UserPromptPart
+
+    return [ModelRequest(parts=[UserPromptPart(content=text)])]
+
+
+def _interrupted(prompt: str = "go"):
+    """A history whose last model response still carries an unanswered tool call."""
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+
+    return [*_prompt(prompt), ModelResponse(
+        parts=[ToolCallPart(tool_name="boom", args={}, tool_call_id="call-1")],
+    )]
+
+
+async def _register(store, run_id: str, started_at, messages, *, state="complete"):
+    from pydantic_ai_harness.step_persistence import RunRecord
+
+    await store.register_run(RunRecord(
+        run_id=run_id, conversation_id="sess-1", started_at=started_at,
+    ))
+    await _append_snapshot(store, run_id, 1, messages, state=state)
+
+
+async def _append_snapshot(store, run_id: str, step_index: int, messages, *, state):
+    from pydantic_ai_harness.step_persistence import ContinuableSnapshot
+
+    await store.save_snapshot(ContinuableSnapshot(
+        run_id=run_id, step_index=step_index, conversation_id="sess-1",
+        messages=messages, state=state,
+    ))
+
+
+@pytest.mark.anyio
+async def test_harness_continue_history_resumes_from_interrupted_snapshot(tmp_path):
+    """A tool that died mid-flight must not cost the next turn its context.
+
+    Before the interrupted read path this returned the *older* run's history,
+    silently discarding the failed turn — including its user prompt.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from pydantic_ai_harness.step_persistence import RunRecord
+    from pydantic_ai_harness.step_persistence import is_provider_valid
+
+    engine = PydanticAIEngine()
+    store = engine._harness_store(tmp_path)
+    started_at = datetime.now(UTC)
+    await _register(store, "older", started_at, _prompt("earlier work"))
+    await _register(
+        store, "newest", started_at + timedelta(seconds=1),
+        _interrupted("go"), state="interrupted",
+    )
+    # The retry run StepPersistence registers has no snapshot yet.
+    await store.register_run(RunRecord(
+        run_id="newer-empty-retry", conversation_id="sess-1",
+        started_at=started_at + timedelta(seconds=2),
+    ))
+
+    history = await engine._harness_continue_history(tmp_path, "sess-1")
+
+    assert history is not None
+    assert history[0].parts[0].content == "go"
+    assert is_provider_valid(history)
+
+
+@pytest.mark.anyio
+async def test_harness_continue_history_prefers_same_run_settled_snapshot_when_repair_is_unusable(
+    tmp_path, monkeypatch,
+):
+    """Never worse than the old read: fall back within the run, not to an older one."""
+    from datetime import UTC, datetime
+
+    import pydantic_ai.messages as messages_module
+
+    monkeypatch.setattr(
+        messages_module, "repair_messages", lambda history: history, raising=False,
+    )
+    engine = PydanticAIEngine()
+    store = engine._harness_store(tmp_path)
+    await _register(store, "only-run", datetime.now(UTC), _prompt("settled"))
+    # Same run, later step: the prune keeps the newest overall *and* the newest
+    # complete snapshot, so both reads below are answerable.
+    await _append_snapshot(
+        store, "only-run", 2, _interrupted("go"), state="interrupted",
+    )
+
+    history = await engine._harness_continue_history(tmp_path, "sess-1")
+
+    assert history is not None
+    assert history[0].parts[0].content == "settled"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("has_settled", [True, False])
+async def test_harness_continue_history_falls_back_when_repair_raises(
+    tmp_path, monkeypatch, has_settled,
+):
+    """``repair_messages`` raises on malformed histories; that must not kill the turn."""
+    from datetime import UTC, datetime, timedelta
+
+    import pydantic_ai.messages as messages_module
+
+    def unrepairable(history):
+        raise TypeError("unhashable type: 'dict'")
+
+    monkeypatch.setattr(messages_module, "repair_messages", unrepairable, raising=False)
+    engine = PydanticAIEngine()
+    store = engine._harness_store(tmp_path)
+    started_at = datetime.now(UTC)
+    if has_settled:
+        await _register(store, "only-run", started_at, _prompt("settled"))
+        await _append_snapshot(
+            store, "only-run", 2, _interrupted("go"), state="interrupted",
+        )
+    else:
+        await _register(store, "older", started_at, _prompt("earlier work"))
+        await _register(
+            store, "newest", started_at + timedelta(seconds=1),
+            _interrupted("go"), state="interrupted",
+        )
+
+    history = await engine._harness_continue_history(tmp_path, "sess-1")
+
+    assert history is not None
+    assert history[0].parts[0].content == ("settled" if has_settled else "earlier work")
+
+
+@pytest.mark.anyio
+async def test_harness_continue_history_leaves_complete_snapshot_untouched(
+    tmp_path, monkeypatch,
+):
+    """Repair also merges adjacent messages; healthy history must not be churned."""
+    from datetime import UTC, datetime
+
+    import pydantic_ai.messages as messages_module
+
+    repaired: list = []
+    monkeypatch.setattr(
+        messages_module, "repair_messages",
+        lambda history: repaired.append(history) or history, raising=False,
+    )
+    engine = PydanticAIEngine()
+    await _register(
+        engine._harness_store(tmp_path), "only-run", datetime.now(UTC), _prompt("settled"),
+    )
+
+    history = await engine._harness_continue_history(tmp_path, "sess-1")
+
+    assert history is not None
+    assert history[0].parts[0].content == "settled"
+    assert repaired == []
+
+
+@pytest.mark.anyio
+async def test_interrupted_resume_does_not_gate_on_unresolved_tool_effects(
+    tmp_path, caplog,
+):
+    """Unresolved effects are diagnostic only — gating on them would never fire.
+
+    A tool that raises records a terminal effect, so the ledger is normally
+    empty exactly when the resume is needed.
+    """
+    from datetime import UTC, datetime
+
+    from pydantic_ai_harness.step_persistence import ToolEffectRecord
+
+    engine = PydanticAIEngine()
+    store = engine._harness_store(tmp_path)
+    await _register(
+        store, "only-run", datetime.now(UTC), _interrupted("go"), state="interrupted",
+    )
+    await store.record_tool_effect(ToolEffectRecord(
+        tool_call_id="call-1", tool_name="boom", run_id="only-run", status="started",
+    ))
+
+    with caplog.at_level("INFO", logger="engines.pydantic_ai.harness_runtime"):
+        history = await engine._harness_continue_history(tmp_path, "sess-1")
+
+    assert history is not None
+    assert "boom(call-1)" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_harness_continue_history_returns_none_on_store_failure(tmp_path, monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    from engines.pydantic_ai.harness_runtime import PydanticAIHarnessRuntime
+
+    async def offline(**kwargs):
+        raise RuntimeError("store offline")
+
+    monkeypatch.setattr(
+        PydanticAIHarnessRuntime, "_harness_store",
+        staticmethod(lambda root: SimpleNamespace(list_runs=offline)),
+    )
+
+    with caplog.at_level("ERROR", logger="engines.pydantic_ai.harness_runtime"):
+        assert await PydanticAIEngine()._harness_continue_history(tmp_path, "sess-1") is None
+    assert "continuation history failed" in caplog.text
+
+
 @pytest.mark.anyio
 async def test_compaction_receipt_emits_compacted_event():
     from pydantic_ai_harness.compaction._receipts import (

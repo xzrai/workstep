@@ -13,7 +13,7 @@ test('detail header explains review waits instead of showing the pipeline pause'
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const cases = [
-    { steps: [{ status: 'awaiting_review' }], completed: false, expected: '等待审核' },
+    { steps: [{ status: 'awaiting_review' }], completed: false, expected: '等待审核', creatorName: '演示用户', creatorDevice: '演示设备' },
     { steps: [{ status: 'reviewing' }], completed: false, expected: '审核中' },
     { steps: [], completed: false, expected: '失败' },
     { steps: [{ status: 'passed' }], completed: true, expected: '已完成' },
@@ -21,11 +21,20 @@ test('detail header explains review waits instead of showing the pipeline pause'
   try {
     for (const item of cases) {
       await act(async () => root.render(<I18nProvider><TaskDetailHeader
-        task={{ id: 'remote-task', title: '审核状态', status: 'paused', steps: item.steps as any, created_at: '2026-01-01T00:00:00Z' }}
+        task={{ id: 'remote-task', title: '审核状态', status: 'paused', steps: item.steps as any,
+          created_at: '2026-01-01T00:00:00Z', creator_name: item.creatorName, creator_device_name: item.creatorDevice }}
         locale="zh-CN" activeStep={{ key: 'review', label: '验收', color: 'blue', prompt: '', inputs: [], outputs: [] }}
         activeStepColor="blue" taskCompleted={item.completed} />
       </I18nProvider>))
       assert.equal(container.querySelector('[data-status]')?.textContent, item.expected)
+      const stepBadge = container.querySelector('.task-detail-header-badge:not([data-status])')
+      assert.equal(stepBadge?.textContent, '验收')
+      assert.equal(stepBadge?.getAttribute('title'), '验收')
+      const metadata = container.querySelector('.task-detail-header-meta')
+      const createdAt = new Date('2026-01-01T00:00:00Z').toLocaleString('zh-CN')
+      const expectedMetadata = item.creatorName ? `演示用户 · ${createdAt}` : createdAt
+      assert.equal(metadata?.textContent, expectedMetadata)
+      assert.equal(metadata?.getAttribute('title'), item.creatorDevice ? `${expectedMetadata} · 演示设备` : expectedMetadata)
     }
   } finally {
     await act(async () => root.unmount())

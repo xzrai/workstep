@@ -44,6 +44,8 @@ class Message(BaseModel):
     orchestration_json = pw.TextField(null=True)
     prompt_json = pw.TextField(null=True)
     usage_json = pw.TextField(null=True)
+    provider_id = pw.TextField(null=True)  # 收尾时解析出的供应商账号
+    quota_json = pw.TextField(null=True)  # 消息结束时的额度标量快照，缓存未命中时为 NULL
     position = pw.IntegerField()
     started_at = UTCDateTimeField(null=True)
     ended_at = UTCDateTimeField(null=True)

@@ -158,6 +158,34 @@ export interface StatisticsReport {
   }
 }
 
+export interface QuotaUsageProviderRow {
+  provider_id: string
+  engine: string
+  name: string
+  sample_count: number
+  // Percent points, credits and absolute limits are three units and are never summed.
+  percent_points_used: number | null
+  credits_used: number | null
+  credit_unit: string | null
+  amount_used: number | null
+  amount_unit: string | null
+}
+
+export interface QuotaUsageDay {
+  day: string
+  providers: QuotaUsageProviderRow[]
+}
+
+export interface QuotaUsageReport {
+  range: string
+  timezone: string
+  granularity: 'day' | 'week' | 'month'
+  start: string
+  end: string
+  sample_count: number
+  days: QuotaUsageDay[]
+}
+
 export interface StatisticsParams {
   projectId?: string
   workflowId?: string
@@ -169,6 +197,15 @@ export interface StatisticsParams {
 
 export const statisticsApi = {
   system: () => request<SystemStatisticsReport>('/statistics/system'),
+  quotaUsage: async (params: { range?: string; start?: string; end?: string; timezone?: string } = {}) => {
+    const query = new URLSearchParams()
+    if (params.range) query.set('range', params.range)
+    if (params.start) query.set('start', params.start)
+    if (params.end) query.set('end', params.end)
+    if (params.timezone) query.set('timezone', params.timezone)
+    const suffix = query.size ? `?${query.toString()}` : ''
+    return request<QuotaUsageReport>(await workspaceCatalogPath(`/statistics/quota-usage${suffix}`))
+  },
   overview: async (params: StatisticsParams = {}) => {
     const query = new URLSearchParams()
     if (params.projectId) query.set('project_id', params.projectId)

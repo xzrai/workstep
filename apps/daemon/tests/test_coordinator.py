@@ -2770,7 +2770,9 @@ async def test_wecom_group_coordinator_streams_sdk_text_before_turn_finishes(api
             parts = ['{"version":1,"reply":"实时',
                      '回复","intent":"answer","target_step_key":null,"artifact_requests":[],"proposal":null}']
             notifications = [SimpleNamespace(method='item/started', payload=SimpleNamespace(
-                item=SimpleNamespace(root=SimpleNamespace(type='agentMessage', id='sdk-answer')),
+                item=SimpleNamespace(root=SimpleNamespace(
+                    type='agentMessage', id='sdk-answer', phase='final_answer',
+                )),
             ))]
             for index, part in enumerate(parts):
                 if index:

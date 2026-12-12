@@ -535,19 +535,27 @@ class WebRtcPeerSession:
                 timeout=3.0,
                 interface_index=self._physical_ipv4_ifindex,
             )
-            if server is not None:
+            if server is None:
+                logger.warning(
+                    "No reachable STUN server; publishing no srflx candidates, "
+                    "direct connection across networks may fail"
+                )
+            else:
                 # Query STUN on the same sockets that are already handling ICE checks.
                 tasks = [
                     asyncio.create_task(server_reflexive_candidate(protocol, server))
                     for protocol in ipv4_protocols
                 ]
+                published = 0
                 try:
                     async with asyncio.timeout(5.0):
                         for result in asyncio.as_completed(tasks):
                             try:
                                 candidate, _ = await result
-                            except (OSError, ValueError, KeyError, aioice.stun.TransactionError):
+                            except (OSError, ValueError, KeyError, aioice.stun.TransactionError) as exc:
+                                logger.debug("STUN srflx query failed: %s", type(exc).__name__)
                                 continue
+                            published += 1
                             await self._send_local_candidate(f"candidate:{candidate.to_sdp()}")
                             if not self.multi_port_probe and self._port_map_lease is None and getattr(candidate, "related_port", None):
                                 lease = await try_map_udp_port(
@@ -579,9 +587,16 @@ class WebRtcPeerSession:
                                         await self._send_local_candidate(f"candidate:{mapped.to_sdp()}")
                 except asyncio.TimeoutError:
                     pass
+                if published == 0:
+                    logger.warning(
+                        "All STUN srflx queries to %s failed; publishing no srflx candidates",
+                        server[0],
+                    )
+                else:
+                    logger.info("Published %d srflx candidate(s) via %s", published, server[0])
             await self._send_local_candidate(None)
         except Exception as exc:
-            logger.debug("Could not complete WebRTC candidate signaling: %s", type(exc).__name__)
+            logger.warning("Could not complete WebRTC candidate signaling: %s", type(exc).__name__)
         finally:
             for task in tasks:
                 task.cancel()

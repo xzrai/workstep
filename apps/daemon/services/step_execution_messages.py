@@ -270,6 +270,7 @@ class StepExecutionMessages:
         self, *, message_id: str,
         journal_ref: JournalRef, event_progress: StepEventProgress,
         succeeded: bool, cancelled: bool, ended_at,
+        provider_id: str | None = None, quota_json: str | None = None,
     ) -> CompletedExecution:
         """Seal the execution trace in the project database worker."""
         def finalize_message():
@@ -283,6 +284,10 @@ class StepExecutionMessages:
             message.event_count = projection["event_count"]
             message.last_event_seq = projection["last_event_seq"]
             message.usage_json = event_progress.usage_json()
+            # Quota rides the same save: a cold cache leaves both NULL rather than
+            # costing an extra round trip or an upstream query.
+            message.provider_id = provider_id
+            message.quota_json = quota_json
             message.content = projection["content"]
             message.run_status = (
                 "cancelled" if cancelled else "succeeded" if succeeded else "failed"

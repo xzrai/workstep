@@ -1,5 +1,15 @@
-.chat-input-attach.task-schedules-trigger { width: auto; min-width: 26px; padding: 0; gap: 3px; flex-shrink: 0; }
-.task-schedules-count { color: var(--accent); font-size: calc(10px * var(--font-scale)); font-weight: 600; }
+.task-schedules-count {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  padding-inline: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text-accent);
+  font-size: calc(10px * var(--font-scale));
+  font-weight: 600;
+  line-height: 1;
+}
 .task-schedules-overlay { z-index: 1400; padding: 16px; }
 .modal.task-schedules-dialog { width: 560px; height: min(600px, calc(100dvh - 32px)); max-width: calc(100vw - 32px); display: flex; flex-direction: column; }
 .modal.task-schedules-dialog--manage { width: min(1500px, 96vw); height: min(1080px, calc(100dvh - 32px)); }
@@ -14,5 +24,4 @@
 @media (max-width: 1023px) {
   .task-schedules-overlay { padding: 0; }
   .modal.task-schedules-dialog { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
-  .chat-input-attach.task-schedules-trigger { min-height: var(--mobile-control-regular); min-width: var(--mobile-control-regular); }
 }

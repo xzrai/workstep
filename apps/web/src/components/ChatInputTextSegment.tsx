@@ -18,7 +18,7 @@ import { resizeComposerTextarea } from '../utils/composerResize'
    ChatInputTextSegment — one auto-growing
    <textarea> inside the shared composer.
 
-   The composer is split into text/image
+   The composer is split into text/attachment
    segments, so each text run owns its own
    textarea. Three things must hold here:
 
@@ -50,8 +50,8 @@ export interface ChatInputTextSegmentProps {
   disabled?: boolean
   readOnly?: boolean
   rows?: number
-  /** Keep short text beside an adjacent image instead of forcing a full row. */
-  inlineWithImage?: boolean
+  /** Keep short text beside an adjacent attachment instead of forcing a full row. */
+  inlineWithAttachment?: boolean
   /** Share the first line with presentation-only role/connector chips. */
   inlineWithContext?: boolean
   /** Forwarded to the textarea (the last text run exposes it to focus flows). */
@@ -75,7 +75,7 @@ function ChatInputTextSegment({
   disabled = false,
   readOnly = false,
   rows = 1,
-  inlineWithImage = false,
+  inlineWithAttachment = false,
   inlineWithContext = false,
   externalRef,
   onElement,
@@ -92,6 +92,7 @@ function ChatInputTextSegment({
   const composingRef = useRef(false)
   /** Last content the height was measured for, so we never measure twice. */
   const sizedValueRef = useRef<string | null>(null)
+  const sizedInlineRef = useRef(inlineWithAttachment)
   // Mirrors the live DOM value while composing so React's controlled-input
   // restore finds props.value === node.value and leaves the pre-edit text alone.
   const [draft, setDraft] = useState<string | null>(null)
@@ -109,13 +110,14 @@ function ChatInputTextSegment({
     resizeComposerTextarea(element)
   }, [])
 
-  // One measurement per content change: mount, external value updates and
-  // committed/composed typing. Handler-driven resizes mark `sizedValueRef`.
+  // The surrounding layout changes when an attachment appears or disappears,
+  // even when the textarea keeps the same value.
   useLayoutEffect(() => {
     const element = elementRef.current
-    if (!element || sizedValueRef.current === element.value) return
+    if (!element || (sizedValueRef.current === element.value && sizedInlineRef.current === inlineWithAttachment)) return
+    sizedInlineRef.current = inlineWithAttachment
     syncHeight(element)
-  }, [markdown, draft, syncHeight])
+  }, [markdown, draft, inlineWithAttachment, syncHeight])
 
   // Keep the external focus ref pointed at this textarea while it is the run the
   // parent asked to expose, without redoing it on every parent render.
@@ -196,7 +198,7 @@ function ChatInputTextSegment({
   return (
     <textarea
       ref={attachRef}
-      className={`chat-input-text-segment${inlineWithImage ? ' chat-input-text-segment--inline' : ''}${inlineWithImage && (draft ?? markdown) === '' ? ' chat-input-text-segment--empty' : ''}${inlineWithContext ? ' chat-input-text-segment--context' : ''}`}
+      className={`chat-input-text-segment${inlineWithAttachment ? ' chat-input-text-segment--inline' : ''}${inlineWithAttachment && (draft ?? markdown) === '' ? ' chat-input-text-segment--empty' : ''}${inlineWithContext ? ' chat-input-text-segment--context' : ''}`}
       value={draft ?? markdown}
       onChange={handleChange}
       onCompositionStart={handleCompositionStart}

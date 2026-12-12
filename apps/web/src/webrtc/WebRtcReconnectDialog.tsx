@@ -55,7 +55,7 @@ export function WebRtcReconnectDialog({ stage, stageStartedAt, timing, failure, 
           )}
         </div>
       )}
-      {failed && <Button className="webrtc-reconnect-retry" variant="primary" onClick={onRetry}>{t('webrtcP2p.retry')}</Button>}
+      <Button className="webrtc-reconnect-retry" variant="primary" onClick={onRetry}>{t('webrtcP2p.retry')}</Button>
     </dialog>
   )
 }

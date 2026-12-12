@@ -680,6 +680,40 @@ async def test_provider_list_embeds_type_presets(engine_client):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(("type_id", "base_url"), [
+    ("dashscope", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+    ("volcengine", "https://ark.cn-beijing.volces.com/api/v3"),
+    ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
+    ("bedrock", "https://bedrock-mantle.us-east-1.api.aws/v1"),
+])
+async def test_new_provider_preset_can_be_saved(engine_client, type_id, base_url):
+    client, store = engine_client
+    catalog = (await client.get("/api/provider/list")).json()["types"]
+    preset = {item["id"]: item for item in catalog}[type_id]
+    protocol = "openai_chat_completions"
+    assert preset["default_base_url"] == base_url
+    assert preset["default_protocols"] == [protocol]
+    assert preset["auth"] == "bearer"
+
+    response = await client.post("/api/provider", json={
+        "name": preset["label"],
+        "type": type_id,
+        "protocols": preset["default_protocols"],
+        "protocol_base_urls": {protocol: base_url},
+        "api_key": "example-api-key",
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert result["saved"] is True
+    provider = result["provider"]
+    assert provider["type"] == type_id
+    assert provider["protocol_base_urls"] == {protocol: base_url}
+    assert provider["has_key"] is True
+    assert "example-api-key" not in response.text
+    assert store.get_provider(provider["id"])["api_key"] == "example-api-key"
+
+
+@pytest.mark.anyio
 async def test_provider_save_validates_input(engine_client):
     client, _ = engine_client
 

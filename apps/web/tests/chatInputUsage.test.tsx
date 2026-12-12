@@ -219,7 +219,7 @@ test('Antigravity quota shows each model group and native time window', async ()
           {kind:'five-hour',used_percent:13.333940506,remaining_percent:86.666059494}]}],
     }} /></I18nProvider>))
     assert.deepEqual([...container.querySelectorAll('.chat-input-quota-group > strong')].map(e=>e.textContent), ['Gemini Models','Claude and GPT models'])
-    assert.deepEqual([...container.querySelectorAll('.engine-quota-window-value > strong')].map(e => e.textContent), ['27%', '73%', '87%'])
+    assert.deepEqual([...container.querySelectorAll('.engine-quota-meter-row > strong')].map(e => e.textContent), ['27%', '73%', '87%'])
     assert.match(container.querySelector('.chat-input-quota')?.getAttribute('aria-label') || '', /27%/)
     assert.equal(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'), String(weekly.remaining_percent))
   } finally {
@@ -459,7 +459,7 @@ test('quota engine filter is an accessible tablist with roving focus, arrow keys
 })
 
 
-test('account quota follows provider ID even when the engine is unchanged', async () => {
+test('account quota follows the selected provider without re-querying per provider', async () => {
   const {window} = installDomEnvironment()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
@@ -486,7 +486,9 @@ test('account quota follows provider ID even when the engine is unchanged', asyn
     assert.match(container.querySelector('.engine-quota-trigger')?.textContent || '', /35%/)
     await act(async () => container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!.click())
     await act(async () => container.querySelector<HTMLButtonElement>('[data-quota-all]')!.click())
-    assert.deepEqual(requests, ['prov_work', 'prov_personal', 'all'])
+    // A single full-set request serves every provider switch and the 全部 tab.
+    // Narrowing per provider used to cost one upstream round trip each time.
+    assert.deepEqual(requests, ['all'])
     assert.deepEqual(Array.from(container.querySelectorAll('[role="progressbar"]'))
       .map(item => item.getAttribute('aria-valuenow')), ['75', '35'])
   } finally {
@@ -520,7 +522,11 @@ test('inline and chat quota show only remaining reset units before the percentag
       if (!inline) await act(async () => container.querySelector<HTMLButtonElement>('.engine-quota-trigger')!.click())
       const resets = [...container.querySelectorAll('.engine-quota-window-info')].map(row => {
         const reset = row.querySelector('.engine-quota-reset')
-        if (reset) assert.equal(reset.nextElementSibling?.textContent, '75%')
+        // The percentage sits on the bar's own row; the info row keeps only the
+        // window name and its compact countdown.
+        if (reset) {
+          assert.equal(row.parentElement?.querySelector('.engine-quota-meter-row > strong')?.textContent, '75%')
+        }
         return reset?.textContent || ''
       })
       assert.deepEqual(resets, ['1天 2小时 3分后重置', '4小时 7分后重置', '17分后重置', '不到 1 分钟后重置', '', ''])

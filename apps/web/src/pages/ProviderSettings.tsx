@@ -360,7 +360,7 @@ export default function ProviderSettings({ onChanged: onCatalogChanged, autoCrea
             const quotaEngine = accountType?.quota_engine_id
             const quota = accountQuotas.entries.find(entry => entry.provider_id === provider.id)
             const loginAccount = (accountType?.auth_credential ?? provider.auth_credential) === 'login'
-            const quotaPanel = quotaEngine && <EngineQuotaPopover alwaysVisible inline hidePlan
+            const quotaPanel = quotaEngine && <EngineQuotaPopover alwaysVisible inline
               entries={quota ? [quota] : []} selectedEngine={quota?.engine_id}
               selectedProvider={provider.id} collectedAt={quota?.collected_at}
               refreshing={accountQuotas.refreshing} error={accountQuotas.error}

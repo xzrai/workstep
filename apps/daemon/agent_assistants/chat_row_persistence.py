@@ -295,6 +295,10 @@ class ChatRowPersistence(PersistenceAdapter):
                 "event_count": int((item.get("event_summary") or {}).get("event_count") or 0),
                 "last_event_seq": int((item.get("event_summary") or {}).get("last_event_seq") or 0),
                 "usage_json": extract_usage_json(events),
+                # Stamped by the turn runner before the final persist; absent when
+                # the quota cache was cold, in which case both stay NULL.
+                "provider_id": item.get("provider_id"),
+                "quota_json": item.get("quota_json"),
                 "orchestration_json": (
                     json.dumps(item.get("orchestration"), ensure_ascii=False)
                     if item.get("orchestration") else None

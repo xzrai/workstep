@@ -44,7 +44,7 @@ export function translatedDiagnosticLabels(translate: (key: string) => string): 
   const prefix = 'webrtcP2p.diagnostics.'
   const keys = ['title', 'signal', 'local', 'remote', 'probes', 'ice', 'dtls', 'channel', 'stunErrors', 'candidateCount', 'probeCount', 'unavailable', 'localTraffic', 'remoteTraffic', 'trafficCount', 'notReported']
   const states = ['new', 'connecting', 'checking', 'connected', 'completed', 'failed', 'closed', 'disconnected', 'open', 'closing']
-  const failures: ConnectionFailure[] = ['configuration', 'pairing', 'signal_connect', 'signal_ready', 'signal_lost', 'answer', 'local_candidates', 'remote_candidates', 'ice_path', 'udp_blocked', 'dtls', 'datachannel', 'authentication']
+  const failures: ConnectionFailure[] = ['configuration', 'pairing', 'signal_connect', 'signal_ready', 'signal_lost', 'answer', 'local_candidates', 'remote_candidates', 'ice_path', 'udp_blocked', 'no_public_candidate', 'dtls', 'datachannel', 'authentication']
   return {
     ...Object.fromEntries(keys.map(key => [key, translate(prefix + key)])),
     states: Object.fromEntries(states.map(key => [key, translate(prefix + 'states.' + key)])),

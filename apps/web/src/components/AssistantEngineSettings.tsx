@@ -470,9 +470,11 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
           <div className="assistant-engine-notice" data-status={error ? "error" : notice ? "success" : undefined}>
             {error || notice || t('settings.inProgressHint')}
           </div>
-          <Button variant="primary" disabled={loading || saving || !selectedName || (section === 'vision' && (!effectiveEngine || (!!visionModel && !visionSupportsImages) || modelsLoading))} loading={saving} onClick={() => void save()}>
-            {t('settings.saveAssistant')}
-          </Button>
+          <div className="settings-action-group settings-save-actions">
+            <Button variant="primary" disabled={loading || saving || !selectedName || (section === 'vision' && (!effectiveEngine || (!!visionModel && !visionSupportsImages) || modelsLoading))} loading={saving} onClick={() => void save()}>
+              {t('settings.saveAssistant')}
+            </Button>
+          </div>
         </div>
       </div>
       {!assistantName && <PromptEnhanceSettings />}

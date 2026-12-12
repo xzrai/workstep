@@ -6,7 +6,9 @@ import { useState } from 'react'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import ChatInput from '../src/components/ChatInput'
+import { LARGE_PASTE_TEXT_LIMIT } from '../src/hooks/useChatInputAttachments'
 import { I18nProvider } from '../src/i18n'
+import { resizeComposerTextarea } from '../src/utils/composerResize'
 
 const firstImage = '![one](.workstep/uploads/one.png)'
 const secondImage = '![two](.workstep/uploads/two.png)'
@@ -298,7 +300,7 @@ test('pasting a large diagnostics report attaches all of it without expanding th
     logs: Array.from({ length: 500 }, () => ({ summary: 'recorded diagnostic event '.repeat(8) })),
     truncated: false,
   })
-  const ordinaryText = JSON.stringify({ schemaVersion: 1, body: 'x'.repeat(payload.length) })
+  const ordinaryText = JSON.stringify({ schemaVersion: 1, body: 'x'.repeat(64) })
   const files: File[] = []
   const changes: string[] = []
   let root!: Root
@@ -328,6 +330,185 @@ test('pasting a large diagnostics report attaches all of it without expanding th
     assert.match(changes.at(-1) ?? '', /\[WorkStep-runtime-diagnostics\.json\]\(\.workstep\/uploads\/WorkStep-runtime-diagnostics\.json\)/)
     assert.match(changes.at(-1) ?? '', /请检查/)
     assert.ok((changes.at(-1)?.length ?? 0) < 160)
+  } finally {
+    if (root) await act(async () => { root.unmount() })
+    await window.happyDOM.close()
+  }
+})
+
+test('pasting text beyond the composer limit attaches it as a labeled text file', async () => {
+  const { window } = installDomEnvironment()
+  const payload = `粘贴的大段内容。\n${'正文片段 '.repeat(2000)}`
+  const files: File[] = []
+  const changes: string[] = []
+  let root!: Root
+  try {
+    const container = window.document.body.appendChild(window.document.createElement('div'))
+    await act(async () => {
+      root = createRoot(container as never)
+      root.render(<Harness initial="请检查" onChange={(value) => changes.push(value)} imageAttach={{
+        upload: async (file) => {
+          files.push(file)
+          return { url: `.workstep/uploads/${file.name}`, filename: file.name, size: file.size }
+        },
+      }} />)
+    })
+    const textarea = container.querySelector('textarea')!
+    Object.defineProperty(textarea, 'scrollHeight', {
+      get: () => textarea.classList.contains('chat-input-text-segment--inline') ? 24 : 72,
+    })
+    resizeComposerTextarea(textarea)
+    assert.equal(textarea.style.height, '72px')
+    const event = new window.Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { items: [], getData: () => payload } })
+    await act(async () => {
+      textarea.dispatchEvent(event)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    assert.equal(event.defaultPrevented, true)
+    assert.equal(files.length, 1)
+    assert.equal(files[0].type, 'text/plain')
+    assert.match(files[0].name, /^pasted-text-\d{8}-\d{6}\.txt$/)
+    assert.equal(await files[0].text(), payload)
+    const inserted = changes.at(-1) ?? ''
+    assert.match(inserted, /\[pasted-text-\d{8}-\d{6}\.txt\]\(\.workstep\/uploads\/pasted-text-\d{8}-\d{6}\.txt\)/)
+    assert.ok(inserted.includes('请检查'))
+    assert.ok(inserted.length < 300, 'the composer value must stay small instead of carrying the pasted text')
+    const removeButton = container.querySelector<HTMLButtonElement>('.chat-input-pasted-text .composer-context-chip-remove')
+    assert.ok(removeButton)
+    const visibleFields = Array.from(container.querySelectorAll('textarea'))
+    assert.deepEqual(visibleFields.map((field) => field.value), ['请检查', ''])
+    assert.ok(visibleFields.every((field) => field.classList.contains('chat-input-text-segment--inline')))
+    assert.equal(visibleFields[0].style.height, '24px')
+    await act(async () => { removeButton.click() })
+    assert.equal(changes.at(-1), '请检查')
+    assert.equal(container.querySelectorAll('.chat-input-pasted-text').length, 0)
+    assert.equal(container.querySelector('textarea')?.value, '请检查')
+    assert.equal(container.querySelector('textarea')?.style.height, '72px')
+  } finally {
+    if (root) await act(async () => { root.unmount() })
+    await window.happyDOM.close()
+  }
+})
+
+test('removing one restored pasted-text chip preserves the rest of the draft', async () => {
+  const { window } = installDomEnvironment()
+  const firstPaste = '[pasted-text-20261212-120000.txt](.workstep/uploads/first.txt)'
+  const secondPaste = '[pasted-text-20261212-120000.txt](.workstep/uploads/second.txt)'
+  const otherLink = '[notes.txt](.workstep/uploads/notes.txt)'
+  const remaining = `开头\n\n${secondPaste}\n\n${firstImage}\n\n${otherLink}\n\n结尾`
+  const changes: string[] = []
+  let root!: Root
+  try {
+    const container = window.document.body.appendChild(window.document.createElement('div'))
+    await act(async () => {
+      root = createRoot(container as never)
+      root.render(<Harness initial={`开头\n\n${firstPaste}${remaining.slice('开头'.length)}`} onChange={(value) => changes.push(value)} />)
+    })
+    const buttons = container.querySelectorAll<HTMLButtonElement>('.chat-input-pasted-text .composer-context-chip-remove')
+    assert.equal(buttons.length, 2)
+    assert.equal(container.querySelector('textarea')?.value, '开头')
+    await act(async () => { buttons[0].click() })
+    assert.equal(changes.at(-1), remaining)
+    assert.equal(container.querySelectorAll('.chat-input-pasted-text').length, 1)
+    assert.equal(container.querySelectorAll('.chat-input-image-block').length, 1)
+  } finally {
+    if (root) await act(async () => { root.unmount() })
+    await window.happyDOM.close()
+  }
+})
+
+test('finishing another upload does not restore a pasted-text chip removed while it was pending', async () => {
+  const { window } = installDomEnvironment()
+  const firstPaste = '[pasted-text-20261212-120000.txt](.workstep/uploads/first.txt)'
+  const uploaded = Promise.withResolvers<{ url: string; filename: string; size: number }>()
+  const changes: string[] = []
+  let root!: Root
+  try {
+    const container = window.document.body.appendChild(window.document.createElement('div'))
+    await act(async () => {
+      root = createRoot(container as never)
+      root.render(<Harness initial={firstPaste} onChange={(value) => changes.push(value)} imageAttach={{ upload: () => uploaded.promise }} />)
+    })
+    const paste = new window.Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { items: [], getData: () => 'x'.repeat(LARGE_PASTE_TEXT_LIMIT + 1) },
+    })
+    await act(async () => { container.querySelector('textarea')!.dispatchEvent(paste) })
+    assert.equal(paste.defaultPrevented, true)
+    await act(async () => { container.querySelector<HTMLButtonElement>('.chat-input-pasted-text button')!.click() })
+    assert.equal(changes.at(-1), '')
+    await act(async () => {
+      uploaded.resolve({ url: '.workstep/uploads/second.txt', filename: 'second.txt', size: LARGE_PASTE_TEXT_LIMIT + 1 })
+    })
+    assert.equal(container.querySelectorAll('.chat-input-pasted-text').length, 1)
+    assert.equal(changes.at(-1)?.includes(firstPaste), false)
+  } finally {
+    if (root) await act(async () => { root.unmount() })
+    await window.happyDOM.close()
+  }
+})
+
+test('pasting text within the composer limit keeps the default inline insertion', async () => {
+  const { window } = installDomEnvironment()
+  const uploads: File[] = []
+  let root!: Root
+  try {
+    const container = window.document.body.appendChild(window.document.createElement('div'))
+    await act(async () => {
+      root = createRoot(container as never)
+      root.render(<Harness initial="" onChange={() => {}} imageAttach={{
+        upload: async (file) => {
+          uploads.push(file)
+          return { url: `.workstep/uploads/${file.name}`, filename: file.name, size: file.size }
+        },
+      }} />)
+    })
+    const textarea = container.querySelector('textarea')!
+    const event = new window.Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { items: [], getData: () => 'x'.repeat(LARGE_PASTE_TEXT_LIMIT) } })
+    await act(async () => {
+      textarea.dispatchEvent(event)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    assert.equal(event.defaultPrevented, false)
+    assert.equal(uploads.length, 0)
+  } finally {
+    if (root) await act(async () => { root.unmount() })
+    await window.happyDOM.close()
+  }
+})
+
+test('clipboard files take precedence over large pasted text', async () => {
+  const { window } = installDomEnvironment()
+  const changes: string[] = []
+  let root!: Root
+  try {
+    const container = window.document.body.appendChild(window.document.createElement('div'))
+    await act(async () => {
+      root = createRoot(container as never)
+      root.render(<Harness initial="" onChange={(value) => changes.push(value)} imageAttach={{
+        upload: async () => ({ url: '.workstep/uploads/shot.png', filename: 'shot.png', size: 3 }),
+      }} />)
+    })
+    const textarea = container.querySelector('textarea')!
+    const file = new window.File(['png'], 'shot.png', { type: 'image/png' })
+    const event = new window.Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        items: [{ kind: 'file', getAsFile: () => file }],
+        getData: () => 'x'.repeat(LARGE_PASTE_TEXT_LIMIT + 1),
+      },
+    })
+    await act(async () => {
+      textarea.dispatchEvent(event)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    assert.equal(event.defaultPrevented, true)
+    assert.equal(changes.at(-1), '![shot.png](.workstep/uploads/shot.png)')
   } finally {
     if (root) await act(async () => { root.unmount() })
     await window.happyDOM.close()

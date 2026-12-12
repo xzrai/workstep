@@ -286,10 +286,10 @@ test('administrator configures multiple public STUN servers, retries failure, an
   const dialogTextarea = screen.getByLabelText('STUN 服务器') as HTMLTextAreaElement
   fireEvent.click(screen.getByRole('button', { name: '恢复默认推荐' }))
   assert.equal(dialogTextarea.value, DEFAULT_PUBLIC_STUN_URLS.join('\n'))
-  fireEvent.click(screen.getByRole('button', { name: '清空（仅内置）' }))
+  fireEvent.click(screen.getByRole('button', { name: '清空' }))
   assert.equal(dialogTextarea.value, '')
   fireEvent.change(screen.getByLabelText('管理员密码'), { target: { value: 'password' } })
   fireEvent.click(screen.getByRole('button', { name: '保存 STUN 服务器' }))
-  await screen.findByText('仅网关内置 STUN')
+  await screen.findByText('未配置 STUN 地址')
   assert.deepEqual(configuredStun, [])
 })

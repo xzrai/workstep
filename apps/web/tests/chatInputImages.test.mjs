@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { removeMarkdownImage, resolveMarkdownImageSrc, splitMarkdownImages } from '../src/utils/markdownImages.ts'
+import { resolveMarkdownImageSrc, splitMarkdownImages } from '../src/utils/markdownImages.ts'
+import { removeMarkdownAttachment } from '../src/utils/markdownAttachment.ts'
 const chatInputSource = await readFile(new URL('../src/components/ChatInput.tsx', import.meta.url), 'utf8')
 const mobileCss = await readFile(new URL('../src/mobile.css', import.meta.url), 'utf8')
 
@@ -28,7 +29,7 @@ test('removing an image deletes its Markdown token and only the adjacent separat
   const image = splitMarkdownImages(value).find((segment) => segment.type === 'image')
 
   assert.ok(image)
-  assert.equal(removeMarkdownImage(value, image), '上面的文字\n\n下面的文字')
+  assert.equal(removeMarkdownAttachment(value, image), '上面的文字\n\n下面的文字')
 })
 
 test('resolves project and global upload paths through the upload serving endpoint', () => {
@@ -50,7 +51,7 @@ test('chat input renders image blocks in source order and exposes preview and re
   assert.match(chatInputSource, /splitComposerSegments\(value\)/)
   assert.match(chatInputSource, /className="chat-input-image"/)
   assert.match(chatInputSource, /className="chat-input-image-remove"/)
-  assert.match(chatInputSource, /removeMarkdownImage\(value, segment\)/)
+  assert.match(chatInputSource, /removeMarkdownAttachment\(value, segment\)/)
 })
 
 test('attachment pickers upload every selected file and keep the add button available', () => {

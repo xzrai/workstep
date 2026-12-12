@@ -68,3 +68,15 @@ async def test_project_scoped_notification_identity_cannot_subscribe_other_proje
         assert response.status_code == 403
         assert response.json()['detail'] == 'Cannot subscribe to other projects'
         app.state.completion_push.register.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_recent_filters_watched_sessions_or_tasks_and_preserves_unfiltered_clients():
+    app = app_with_push()
+    events = [{'session_id': 's'}, {'task_id': 't'}, {'task_id': 'other'}]
+    app.state.completion_push.recent_for_project = lambda project, since: events
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://localhost') as client:
+        url = '/api/completion-notifications/recent?project_id=p'
+        assert (await client.get(url)).json()['events'] == events
+        assert (await client.get(url + '&session_ids=s&task_ids=x&task_ids=t')).json()['events'] == events[:2]
+        assert (await client.get(url + '&session_ids=x')).json()['events'] == []

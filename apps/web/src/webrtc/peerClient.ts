@@ -470,6 +470,7 @@ export async function connectWebRtcDirect(options: {
         } else if (msg.type === 'ice_candidate') {
           const cand = typeof msg.candidate === 'string' ? msg.candidate : ''
           diagnostics.candidate('remote', cand)
+          if (msg.candidate === null) diagnostics.remoteCandidatesEnded()
           if (/\btyp\s+relay\b/i.test(cand)) {
             reject(new Error('Relay candidate rejected in direct-only mode'))
             return

@@ -273,6 +273,11 @@ class QoderSDKEventMapper:
                         status="failed" if bool(getattr(block, "is_error", False)) else "completed",
                         raw_output=content,
                     ))
+            if len(events) == 1 and events[0].data["status"] == "completed":
+                result = getattr(msg, "tool_use_result", None)
+                task = result.get("task") if isinstance(result, Mapping) else None
+                if isinstance(task, Mapping) and task.get("id"):
+                    events[0].data["_meta"] = {"provider_result": {"task": dict(task)}}
             return events
 
         if mtype == "result":

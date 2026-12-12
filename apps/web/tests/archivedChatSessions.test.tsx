@@ -14,11 +14,55 @@ const row = (id: string, title: string): ChatSessionSummary => ({
   archived: true,
 })
 
+test('archive renders in batches while search and selection include older results', async () => {
+  const { window } = installDomEnvironment()
+  useLocaleStore.setState({ locale: 'zh-CN' })
+  const originalList = chatSessionApi.listArchived
+  chatSessionApi.listArchived = async () => ({
+    sessions: Array.from({ length: 65 }, (_, index) => ({
+      ...row(String(index), `归档 ${index}`),
+      preview: index === 64 ? '唯一摘要' : undefined,
+    })),
+  })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><ArchivedChatSessions projectId="p1" /></I18nProvider>))
+    const rendered = () => container.querySelectorAll('.archived-session-item')
+    assert.equal(rendered().length, 30)
+    const more = [...container.querySelectorAll('button')].find(button => button.textContent === '加载更多')!
+    await act(async () => more.click())
+    assert.equal(rendered().length, 60)
+    assert.equal(document.activeElement === rendered()[30].querySelector('.archived-session-open'), true)
+
+    const search = container.querySelector<HTMLInputElement>('input[placeholder="搜索已归档对话"]')!
+    const searchFor = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(search, value)
+        search.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+    }
+    const selectAll = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    await act(async () => selectAll.click())
+    await searchFor('唯一摘要')
+    assert.equal(rendered().length, 1)
+    assert.equal(rendered()[0].querySelector('.archived-session-title')?.textContent, '归档 64')
+    assert.equal(rendered()[0].querySelector<HTMLInputElement>('input')?.checked, true)
+    await searchFor('')
+    assert.equal(rendered().length, 30)
+  } finally {
+    chatSessionApi.listArchived = originalList
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})
+
 test('archived conversations can be searched, selected and restored', async () => {
   const { window } = installDomEnvironment()
   useLocaleStore.setState({ locale: 'zh-CN' })
   useChatListStore.setState({ sessionsByProject: {} })
-  const originalList = chatSessionApi.list
+  const originalList = chatSessionApi.listArchived
   const originalGet = chatSessionApi.get
   const previewCalls: string[] = []
   chatSessionApi.get = async (id) => {
@@ -33,8 +77,8 @@ test('archived conversations can be searched, selected and restored', async () =
   const originalBulkDelete = chatSessionApi.bulkDelete
   const calls: string[] = []
   const deleted: string[] = []
-  chatSessionApi.list = async (_projectId, archived) => {
-    assert.equal(archived, true)
+  chatSessionApi.listArchived = async (projectId) => {
+    assert.equal(projectId, 'p1')
     return { sessions: [{ ...row('one', '设计讨论'), archived_at: '2026-01-02T03:04:05Z', source: 'channel' }, row('two', '接口讨论')] }
   }
   chatSessionApi.setArchived = async (id, _projectId, archived) => {
@@ -94,7 +138,7 @@ test('archived conversations can be searched, selected and restored', async () =
     assert.doesNotMatch(container.textContent || '', /接口讨论/)
   } finally {
     chatSessionApi.get = originalGet
-    chatSessionApi.list = originalList
+    chatSessionApi.listArchived = originalList
     chatSessionApi.setArchived = originalArchive
     chatSessionApi.bulkDelete = originalBulkDelete
     await act(async () => root.unmount())
@@ -106,9 +150,9 @@ test('archived conversations can be searched, selected and restored', async () =
 test('dirty archived Worktree can be permanently deleted after explicit force confirmation', async () => {
   const { window } = installDomEnvironment()
   useLocaleStore.setState({ locale: 'zh-CN' })
-  const originalApi = { list: chatSessionApi.list, worktree: chatSessionApi.worktree, remove: chatSessionApi.remove }
+  const originalApi = { listArchived: chatSessionApi.listArchived, worktree: chatSessionApi.worktree, remove: chatSessionApi.remove }
   const requests: unknown[] = []
-  chatSessionApi.list = async () => ({ sessions: [{ ...row('dirty', '已有改动'), has_worktree: true }] })
+  chatSessionApi.listArchived = async () => ({ sessions: [{ ...row('dirty', '已有改动'), has_worktree: true }] })
   chatSessionApi.worktree = async () => ({ branches: ['main', 'feature'], base_branch: 'main', worktree: {
     id: 'tree', branch: 'feature', base_branch: 'main', relative_path: 'tree', dirty: true, snapshot: 'reviewed',
   } })

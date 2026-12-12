@@ -23,7 +23,7 @@ test('task header shows the bound BOT label for an existing group', async () => 
   const root = createRoot(container)
   try {
     await act(async () => root.render(<I18nProvider><TaskDiscussionGroups projectId="project-1" taskId="task-1" /></I18nProvider>))
-    assert.equal(container.querySelector('.task-detail-discussion-button')?.textContent, '已绑定 BOT')
+    assert.equal(container.querySelector('.task-detail-discussion-button')?.getAttribute('aria-label'), '已绑定 BOT')
     assert.equal(intervals, 0, 'BOT bindings must refresh on interaction, not poll in the background')
   } finally {
     await act(async () => root.unmount())
@@ -58,7 +58,7 @@ test('task discussion panel binds a received group ID to the current task', asyn
   try {
     await act(async () => root.render(<I18nProvider><TaskDiscussionGroups projectId="project-1" taskId="task-1" /></I18nProvider>))
     const trigger = container.querySelector<HTMLButtonElement>('.task-detail-discussion-button')!
-    assert.equal(trigger.textContent, '绑定BOT')
+    assert.equal(trigger.getAttribute('aria-label'), '绑定BOT')
     await act(async () => trigger.click())
     assert.ok(document.querySelector('option[value="clawbot"]') === null, 'ClawBot cannot bind groups')
     const input = document.querySelector<HTMLInputElement>('[role="dialog"] .task-discussion-groups input')!
@@ -90,12 +90,12 @@ test('task discussion panel binds a received group ID to the current task', asyn
     assert.equal(input.value, '')
     assert.equal(select.value, '')
     assert.equal(bind.disabled, true)
-    assert.equal(trigger.textContent, '已绑定 BOT')
+    assert.equal(trigger.getAttribute('aria-label'), '已绑定 BOT')
     const unbind = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === '解绑')!
     await act(async () => unbind.click())
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === '确认')!
     await act(async () => confirm.click())
-    assert.equal(trigger.textContent, '绑定BOT')
+    assert.equal(trigger.getAttribute('aria-label'), '绑定BOT')
   } finally {
     await act(async () => root.unmount())
     container.remove()

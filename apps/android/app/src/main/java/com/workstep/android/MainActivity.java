@@ -89,6 +89,7 @@ public final class MainActivity extends Activity {
     }
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private long backgroundStartedAt;
     private final ForegroundRefresh foregroundRefresh = new ForegroundRefresh();
     private P2pDownload p2pDownload;
     private TcpProbeBridge tcpProbe;
@@ -294,29 +295,52 @@ public final class MainActivity extends Activity {
         parent.addView(new View(this), new LinearLayout.LayoutParams(1, dp(height)));
     }
 
+    private static final int ACCENT = 0xFF0071E3;
+    private static final int INK = 0xFF1D1D1F;
+    private static final int MUTED = 0xFF6E6E73;
+    private static final int BORDER = 0xFFD2D2D7;
+    private static final int SURFACE = 0xFFF5F5F7;
+    private static final int WHITE = 0xFFFFFFFF;
+    private static final int TOUCH = 44;
+
     private Button setupButton(String title, boolean primary) {
         Button button = new Button(this);
-        button.setText(title);
+        button.setStateListAnimator(null);
+        button.setElevation(0);
         button.setAllCaps(false);
+        button.setText(title);
         button.setTextSize(13);
-        button.setTypeface(null, android.graphics.Typeface.BOLD);
-        button.setTextColor(primary ? 0xFFFFFFFF : 0xFF1265C4);
-        button.setBackground(rounded(primary ? 0xFF0B68D0 : 0xFFFFFFFF,
-                primary ? 0 : 0xFFCAD5E1, 9));
-        button.setMinHeight(dp(48));
-        button.setMinimumHeight(dp(48));
+        button.setLetterSpacing(0);
+        button.setTextColor(primary ? WHITE : ACCENT);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
+        button.setPadding(dp(12), 0, dp(12), 0);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x220071E3),
+                rounded(primary ? ACCENT : WHITE, primary ? 0 : BORDER, 10), null));
+        return button;
+    }
+
+    private android.widget.ImageButton iconAction(int icon, String description) {
+        android.widget.ImageButton button = new android.widget.ImageButton(this);
+        button.setImageResource(icon);
+        button.setContentDescription(description);
+        button.setBackgroundResource(android.R.drawable.list_selector_background);
+        button.setPadding(0, 0, 0, 0);
         return button;
     }
 
     private EditText setupInput(String hint) {
         EditText input = new EditText(this);
         input.setSingleLine(true);
-        input.setTextSize(12);
-        input.setTextColor(0xFF20242B);
-        input.setHintTextColor(0xFF8794A4);
+        input.setTextSize(13);
+        input.setTextColor(INK);
+        input.setHintTextColor(MUTED);
         input.setHint(hint);
         input.setPadding(dp(11), 0, dp(11), 0);
-        input.setBackground(rounded(0xFFFFFFFF, 0xFFD4DCE7, 9));
+        input.setBackground(rounded(WHITE, BORDER, 8));
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         return input;
@@ -325,81 +349,65 @@ public final class MainActivity extends Activity {
     private void sectionTitle(LinearLayout panel, String title, String count) {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.addView(label(title, 14, 0xFF20242B, true), new LinearLayout.LayoutParams(0, -2, 1));
-        if (count != null) line.addView(label(count, 11, 0xFF8290A0, false));
+        line.addView(label(title, 14, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        if (count != null) line.addView(label(count, 11, MUTED, false));
         panel.addView(line);
-        addGap(panel, 9);
+        addGap(panel, 8);
     }
 
     private LinearLayout card(LinearLayout parent, int padding) {
         LinearLayout card = vertical();
         card.setPadding(dp(padding), dp(padding), dp(padding), dp(padding));
-        card.setBackground(rounded(0xFFFFFFFF, 0xFFE2E8F0, 14));
+        card.setBackground(rounded(WHITE, BORDER, 12));
         parent.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
 
     private void showAddressScreen(String current) {
+        if (webView != null) setupP2pTab = activeP2p != null;
         clearPage();
+        getWindow().setStatusBarColor(WHITE);
+        androidx.core.view.WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(true);
         LinearLayout screen = vertical();
-        screen.setBackgroundColor(0xFFF8FAFC);
+        screen.setFitsSystemWindows(true);
+        screen.setBackgroundColor(SURFACE);
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
+        screen.requestApplyInsets();
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(8), 0, dp(8), 0);
-        bar.setBackgroundColor(0xFFFFFFFF);
-        Button back = new Button(this);
-        back.setText("‹");
-        back.setTextSize(30);
-        back.setTextColor(0xFF1671D6);
-        back.setBackgroundColor(0xFFFFFFFF);
+        bar.setPadding(dp(4), 0, dp(8), 0);
+        bar.setBackgroundColor(WHITE);
+        View back = iconAction(R.drawable.connection_back, "返回");
         back.setOnClickListener(v -> { if (server != null) showWebView(); else finish(); });
-        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(56)));
-        TextView title = label("连接 WorkStep", 17, 0xFF20242B, true);
-        title.setGravity(Gravity.CENTER);
-        bar.addView(title, new LinearLayout.LayoutParams(0, dp(56), 1));
-        bar.addView(new View(this), new LinearLayout.LayoutParams(dp(48), dp(56)));
+        bar.addView(back, new LinearLayout.LayoutParams(dp(TOUCH), dp(TOUCH)));
+        bar.addView(label("连接 WorkStep", 16, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Button diagnostics = setupButton(getString(R.string.runtime_diagnostics), false);
+        diagnostics.setBackgroundResource(android.R.drawable.list_selector_background);
+        diagnostics.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.connection_diagnose, 0, 0, 0);
+        diagnostics.setCompoundDrawablePadding(dp(4));
+        diagnostics.setOnClickListener(v -> runtimeDiagnostics.open());
+        bar.addView(diagnostics, new LinearLayout.LayoutParams(-2, dp(TOUCH)));
         screen.addView(bar);
-        View divider = new View(this); divider.setBackgroundColor(0xFFE9EDF2);
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFFEEEEF0);
         screen.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout page = vertical();
-        page.setPadding(dp(18), dp(20), dp(18), dp(40));
+        int inset = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 560) / 2));
+        page.setPadding(inset, dp(16), inset, dp(32));
         scroll.addView(page);
-
-        LinearLayout activeCard = vertical();
-        activeCard.setPadding(dp(16), dp(15), dp(16), dp(16));
-        activeCard.setBackground(rounded(0xFF0D61BB, 0, 15));
-        String activeType = activeP2p != null ? "P2P 设备" : "网关地址";
-        String activeName = activeP2p != null ? activeP2p.name()
-                : server == null ? "尚未连接" : server.origin();
-        String activeUrl = activeP2p != null ? activeP2p.entryUrl()
-                : server == null ? "请选择一个连接" : server.origin();
-        activeCard.addView(label("当前连接 · " + activeType, 11, 0xFFD3E7FF, false));
-        addGap(activeCard, 6);
-        TextView name = label(activeName, 16, 0xFFFFFFFF, true);
-        name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        activeCard.addView(name);
-        addGap(activeCard, 5);
-        TextView url = label(activeUrl, 11, 0xFFD3E7FF, false);
-        url.setSingleLine(true); url.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        activeCard.addView(url);
-        page.addView(activeCard);
-        addGap(page, 18);
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setPadding(dp(4), dp(4), dp(4), dp(4));
-        tabs.setBackground(rounded(0xFFE7EDF5, 0, 12));
+        tabs.setBackground(rounded(0xFFE8E8ED, 0, 12));
         Button gatewayTab = setupButton("网关地址", false);
         Button p2pTab = setupButton("P2P 设备", false);
-        tabs.addView(gatewayTab, new LinearLayout.LayoutParams(0, dp(40), 1));
-        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(0, dp(40), 1);
-        tabParams.leftMargin = dp(4);
-        tabs.addView(p2pTab, tabParams);
+        tabs.addView(gatewayTab, new LinearLayout.LayoutParams(0, dp(32), 1));
+        tabs.addView(p2pTab, new LinearLayout.LayoutParams(0, dp(32), 1));
         page.addView(tabs);
-        addGap(page, 18);
+        addGap(page, 24);
         LinearLayout gatewayPanel = vertical();
         LinearLayout p2pPanel = vertical();
         page.addView(gatewayPanel);
@@ -407,70 +415,34 @@ public final class MainActivity extends Activity {
         Runnable updateTabs = () -> {
             gatewayPanel.setVisibility(setupP2pTab ? View.GONE : View.VISIBLE);
             p2pPanel.setVisibility(setupP2pTab ? View.VISIBLE : View.GONE);
-            gatewayTab.setBackground(rounded(setupP2pTab ? 0xFFE7EDF5 : 0xFFFFFFFF, 0, 9));
-            p2pTab.setBackground(rounded(setupP2pTab ? 0xFFFFFFFF : 0xFFE7EDF5, 0, 9));
-            gatewayTab.setTextColor(setupP2pTab ? 0xFF506279 : 0xFF0759B9);
-            p2pTab.setTextColor(setupP2pTab ? 0xFF0759B9 : 0xFF506279);
+            for (Button tab : new Button[]{gatewayTab, p2pTab}) {
+                boolean selected = (tab == p2pTab) == setupP2pTab;
+                tab.setSelected(selected);
+                tab.setBackground(rounded(selected ? WHITE : 0, 0, 8));
+                tab.setTextColor(selected ? INK : MUTED);
+                tab.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            }
         };
         gatewayTab.setOnClickListener(v -> { setupP2pTab = false; updateTabs.run(); });
         p2pTab.setOnClickListener(v -> { setupP2pTab = true; updateTabs.run(); });
         updateTabs.run();
         buildP2pPanel(p2pPanel);
         buildGatewayPanel(gatewayPanel, current, screen);
-        addGap(page, 8);
-        Button diagnostics = setupButton(getString(R.string.runtime_diagnostics), false);
-        diagnostics.setOnClickListener(v -> runtimeDiagnostics.open());
-        page.addView(diagnostics, new LinearLayout.LayoutParams(-1, dp(48)));
     }
 
     private void buildP2pPanel(LinearLayout panel) {
-        sectionTitle(panel, "添加 P2P 设备", null);
-        LinearLayout inputCard = card(panel, 13);
-        LinearLayout scan = new LinearLayout(this);
-        scan.setGravity(Gravity.CENTER_VERTICAL);
-        scan.setPadding(dp(12), dp(8), dp(12), dp(8));
-        scan.setBackground(rounded(0xFFEEF6FF, 0xFFC9DEF8, 12));
-        TextView icon = label("⌗", 19, 0xFF0858AD, true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(rounded(0xFFEEF6FF, 0xFF0858AD, 8));
-        scan.addView(icon, new LinearLayout.LayoutParams(dp(32), dp(32)));
-        LinearLayout scanText = vertical(); scanText.setPadding(dp(10), 0, 0, 0);
-        scanText.addView(label("扫码添加设备", 13, 0xFF0858AD, true));
-        scanText.addView(label("扫描电脑上的 WorkStep 配对码", 11, 0xFF527BA5, false));
-        scan.addView(scanText);
-        scan.setOnClickListener(v -> startActivityForResult(new Intent(this, P2pScanActivity.class), P2pScanActivity.REQUEST));
-        inputCard.addView(scan, new LinearLayout.LayoutParams(-1, dp(56)));
-        addGap(inputCard, 10);
-        LinearLayout field = new LinearLayout(this);
-        EditText link = setupInput("或粘贴 P2P 配对链接");
-        field.addView(link, new LinearLayout.LayoutParams(0, dp(48), 1));
-        Button save = setupButton("保存", false);
-        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(dp(64), dp(48));
-        saveParams.leftMargin = dp(8);
-        field.addView(save, saveParams);
-        inputCard.addView(field);
-        save.setOnClickListener(v -> saveP2p(link.getText().toString(), false));
-        addGap(panel, 17);
         java.util.List<P2pConnection> saved = p2pStore.load();
-        sectionTitle(panel, "已保存的设备", saved.size() + " 条");
-        LinearLayout list = card(panel, 0);
-        final P2pConnection[] selected = {null};
+        sectionTitle(panel, "已保存的设备", saved.size() + " 台");
+        LinearLayout list = card(panel, 1);
+        final P2pConnection[] selected = {activeP2p != null ? activeP2p : saved.isEmpty() ? null : saved.get(0)};
+        Button switchP2p = setupButton(activeP2p == null ? "连接设备" : "返回工作台", true);
         for (P2pConnection item : saved) {
-            LinearLayout row = connectionRow(item.name(), item.entryUrl(),
-                    activeP2p != null && activeP2p.entryUrl().equals(item.entryUrl()),
-                    selected[0] == null, list);
-            if (selected[0] == null) selected[0] = item;
-            TextView dot = (TextView) row.getChildAt(0);
-            row.setOnClickListener(v -> {
+            boolean active = activeP2p != null && activeP2p.entryUrl().equals(item.entryUrl());
+            connectionRow(item.displayName(), item.server().origin(), active,
+                    item.entryUrl().equals(selected[0].entryUrl()), list, () -> {
                 selected[0] = item;
-                selectRows(list, row);
-            });
-            dot.setOnClickListener(v -> { selected[0] = item; selectRows(list, row); });
-            TextView remove = label("×", 18, 0xFF8D98A7, false);
-            remove.setGravity(Gravity.CENTER);
-            remove.setContentDescription("删除 " + item.name());
-            row.addView(remove, new LinearLayout.LayoutParams(dp(44), dp(48)));
-            remove.setOnClickListener(v -> {
+                switchP2p.setText(active ? "返回工作台" : activeP2p == null ? "连接设备" : "切换设备");
+            }, () -> {
                 java.util.List<P2pConnection> remaining = p2pStore.load();
                 remaining.removeIf(entry -> entry.entryUrl().equals(item.entryUrl()));
                 try { p2pStore.save(remaining); }
@@ -483,100 +455,170 @@ public final class MainActivity extends Activity {
                 showAddressScreen("");
             });
         }
-        if (saved.isEmpty()) {
-            TextView empty = label("还没有保存的设备", 12, 0xFF8794A4, false);
-            empty.setGravity(Gravity.CENTER);
-            list.addView(empty, new LinearLayout.LayoutParams(-1, dp(58)));
-        }
-        Button switchP2p = setupButton("切换到所选连接", true);
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(48));
-        actionParams.setMargins(dp(12), dp(8), dp(12), dp(12));
-        list.addView(switchP2p, actionParams);
-        switchP2p.setEnabled(!saved.isEmpty());
-        switchP2p.setOnClickListener(v -> { if (selected[0] != null) connectP2p(selected[0]); });
+        switchP2p.setOnClickListener(v -> {
+            if (activeP2p != null && activeP2p.entryUrl().equals(selected[0].entryUrl())) showWebView();
+            else connectP2p(selected[0]);
+        });
+        finishList(list, switchP2p, saved.isEmpty(), "暂无设备");
+
+        addGap(panel, 24);
+        sectionTitle(panel, "添加设备", null);
+        LinearLayout inputCard = card(panel, 16);
+        LinearLayout scan = new LinearLayout(this);
+        scan.setGravity(Gravity.CENTER_VERTICAL);
+        scan.setMinimumHeight(dp(TOUCH));
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        icon.setImageResource(R.drawable.connection_scan);
+        icon.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        icon.setBackground(rounded(0xFFEDF5FF, 0, 8));
+        scan.addView(icon, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        LinearLayout scanText = vertical();
+        scanText.setPadding(dp(12), 0, dp(8), 0);
+        scanText.addView(label("扫码添加", 13, INK, true));
+        addGap(scanText, 4);
+        scanText.addView(label("扫描电脑上的配对码", 11, MUTED, false));
+        scan.addView(scanText, new LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.ImageView next = new android.widget.ImageView(this);
+        next.setImageResource(R.drawable.connection_next);
+        scan.addView(next);
+        scan.setBackgroundResource(android.R.drawable.list_selector_background);
+        scan.setOnClickListener(v -> startActivityForResult(new Intent(this, P2pScanActivity.class), P2pScanActivity.REQUEST));
+        inputCard.addView(scan);
+        addGap(inputCard, 12);
+        EditText link = setupInput("粘贴 P2P 配对链接");
+        Button save = addField(inputCard, link, "保存");
+        save.setOnClickListener(v -> saveP2p(link.getText().toString(), false));
     }
 
-    private LinearLayout connectionRow(String name, String url, boolean active,
-                                       boolean selected, LinearLayout list) {
+    private Button addField(LinearLayout card, EditText input, String action) {
+        LinearLayout field = new LinearLayout(this);
+        field.setBaselineAligned(false);
+        field.addView(input, new LinearLayout.LayoutParams(0, dp(TOUCH), 1));
+        Button button = setupButton(action, false);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(TOUCH));
+        params.setMarginStart(dp(8));
+        field.addView(button, params);
+        card.addView(field);
+        return button;
+    }
+
+    private void finishList(LinearLayout list, Button action, boolean empty, String message) {
+        if (empty) {
+            TextView hint = label(message, 13, MUTED, false);
+            hint.setGravity(Gravity.CENTER);
+            list.addView(hint, new LinearLayout.LayoutParams(-1, dp(64)));
+            return;
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(TOUCH));
+        params.setMargins(dp(12), dp(12), dp(12), dp(12));
+        list.addView(action, params);
+    }
+
+    private void connectionRow(String name, String url, boolean active, boolean selected,
+                               LinearLayout list, Runnable choose, Runnable delete) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(6), dp(6), dp(6));
-        row.setBackgroundColor(selected ? 0xFFF4F9FF : 0xFFFFFFFF);
-        TextView dot = label(selected ? "◉" : "○", 20,
-                selected ? 0xFF0B6BD2 : 0xFF98A5B4, false);
-        dot.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(dot, new LinearLayout.LayoutParams(dp(27), dp(48)));
+        row.setPadding(dp(4), dp(12), dp(4), dp(12));
+        android.widget.RadioButton radio = new android.widget.RadioButton(this);
+        radio.setButtonTintList(new android.content.res.ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, 0xFFADADB3}));
+        radio.setChecked(selected);
+        radio.setContentDescription(name + "，" + url + (active ? "，使用中" : ""));
+        radio.setOnClickListener(v -> row.performClick());
+        row.addView(radio, new LinearLayout.LayoutParams(dp(TOUCH), dp(TOUCH)));
         LinearLayout copy = vertical();
-        TextView line1 = label(name, 12, 0xFF20242B, true);
-        line1.setSingleLine(true); line1.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        TextView line2 = label(url, 10, 0xFF7C8998, false);
-        line2.setSingleLine(true); line2.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        copy.addView(line1); copy.addView(line2);
+        copy.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        TextView title = label(name, 13, INK, true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        copy.addView(title);
+        addGap(copy, 4);
+        TextView address = label(url, 11, MUTED, false);
+        address.setSingleLine(true);
+        address.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        copy.addView(address);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         if (active) {
-            TextView status = label("使用中", 10, 0xFF1469C7, true);
-            status.setSingleLine(true);
-            status.setPadding(dp(6), 0, 0, 0);
-            row.addView(status);
+            TextView status = label("使用中", 11, 0xFF237847, false);
+            status.setBackground(rounded(0xFFEAF6EE, 0, 12));
+            status.setPadding(dp(8), dp(3), dp(8), dp(3));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            android.content.res.Configuration config = getResources().getConfiguration();
+            if (config.screenWidthDp < 160 + 184 * config.fontScale) {
+                params.topMargin = dp(4);
+                copy.addView(status, params);
+            } else {
+                params.setMarginStart(dp(4));
+                row.addView(status, params);
+            }
         }
-        list.addView(row, new LinearLayout.LayoutParams(-1, dp(60)));
-        View divider = new View(this); divider.setBackgroundColor(0xFFEEF1F5);
-        list.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
-        return row;
+        row.setSelected(selected);
+        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.setOnClickListener(v -> {
+            for (int i = 0; i < list.getChildCount(); i++) {
+                if (!(list.getChildAt(i) instanceof LinearLayout entry)) continue;
+                entry.setSelected(entry == row);
+                ((android.widget.RadioButton) entry.getChildAt(0)).setChecked(entry == row);
+            }
+            choose.run();
+        });
+        View remove = iconAction(R.drawable.connection_trash, "移除 " + name);
+        remove.setOnClickListener(v -> confirmRemoval(name, url, delete));
+        row.addView(remove, new LinearLayout.LayoutParams(dp(TOUCH), dp(TOUCH)));
+        list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFFEEEEF0);
+        LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(-1, dp(1));
+        rule.setMargins(dp(12), 0, dp(12), 0);
+        list.addView(divider, rule);
     }
 
-    private void selectRows(LinearLayout list, LinearLayout selected) {
-        for (int i = 0; i < list.getChildCount(); i++) {
-            View child = list.getChildAt(i);
-            if (!(child instanceof LinearLayout row) || row.getChildCount() == 0
-                    || !(row.getChildAt(0) instanceof TextView dot)) continue;
-            boolean on = row == selected;
-            row.setBackgroundColor(on ? 0xFFF4F9FF : 0xFFFFFFFF);
-            dot.setText(on ? "◉" : "○");
-            dot.setTextColor(on ? 0xFF0B6BD2 : 0xFF98A5B4);
-        }
+    private void confirmRemoval(String name, String url, Runnable delete) {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout content = vertical();
+        content.setPadding(dp(20), dp(20), dp(20), dp(16));
+        content.addView(label("移除连接？", 16, INK, true));
+        addGap(content, 12);
+        content.addView(label(name, 13, INK, false));
+        addGap(content, 4);
+        content.addView(label(url, 11, MUTED, false));
+        addGap(content, 20);
+        LinearLayout actions = new LinearLayout(this);
+        Button cancel = setupButton("取消", false);
+        cancel.setTextColor(INK);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        actions.addView(cancel, new LinearLayout.LayoutParams(0, dp(TOUCH), 1));
+        Button confirm = setupButton("移除", false);
+        confirm.setTextColor(0xFFB93838);
+        confirm.setBackground(rounded(0xFFFFF0F0, 0, 10));
+        confirm.setOnClickListener(v -> { dialog.dismiss(); delete.run(); });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(TOUCH), 1);
+        params.setMarginStart(dp(12));
+        actions.addView(confirm, params);
+        content.addView(actions);
+        dialog.setContentView(content);
+        dialog.getWindow().setBackgroundDrawable(rounded(WHITE, 0, 18));
+        dialog.show();
+        dialog.getWindow().setLayout(Math.min(dp(360), root.getWidth() - dp(32)), -2);
     }
 
     private void buildGatewayPanel(LinearLayout panel, String current, View screen) {
-        sectionTitle(panel, "添加网关地址", null);
-        LinearLayout inputCard = card(panel, 13);
-        LinearLayout field = new LinearLayout(this);
-        EditText address = setupInput("https://gateway.example.com");
-        address.setText(activeP2p == null ? current : "");
-        address.setContentDescription(getString(R.string.server_url));
-        field.addView(address, new LinearLayout.LayoutParams(0, dp(48), 1));
-        Button add = setupButton("新增", false);
-        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(64), dp(48));
-        addParams.leftMargin = dp(8); field.addView(add, addParams);
-        inputCard.addView(field);
-        Button connect = setupButton("连接", true);
-        inputCard.addView(connect, new LinearLayout.LayoutParams(-1, dp(48)));
-        connect.setVisibility(address.length() == 0 ? View.GONE : View.VISIBLE);
-        address.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                connect.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
-            }
-            public void afterTextChanged(android.text.Editable s) { }
-        });
-        addGap(panel, 17);
         String active = activeP2p != null || server == null ? "" : server.origin();
         java.util.List<String> saved = SavedServerAddresses.load(
                 getPreferences(MODE_PRIVATE).getString(SERVER_LIST_KEY, ""), active);
         sectionTitle(panel, "已保存的地址", saved.size() + " 条");
-        LinearLayout list = card(panel, 0);
-        final String[] selected = {saved.isEmpty() ? null : saved.get(0)};
+        LinearLayout list = card(panel, 1);
+        final String[] selected = {saved.contains(current) ? current : saved.isEmpty() ? null : saved.get(0)};
+        Button switchAddress = setupButton(active.isEmpty() ? "连接网关"
+                : active.equals(selected[0]) ? "返回工作台" : "切换网关", true);
         for (String origin : saved) {
             Uri uri = Uri.parse(origin);
-            LinearLayout row = connectionRow(uri.getHost() == null ? origin : uri.getHost(),
-                    origin, origin.equals(active), origin.equals(selected[0]), list);
-            row.setOnClickListener(v -> { selected[0] = origin; selectRows(list, row); });
-            row.getChildAt(0).setOnClickListener(v -> { selected[0] = origin; selectRows(list, row); });
-            TextView remove = label("×", 18, 0xFF8D98A7, false);
-            remove.setGravity(Gravity.CENTER);
-            remove.setContentDescription("删除 " + origin);
-            row.addView(remove, new LinearLayout.LayoutParams(dp(44), dp(48)));
-            remove.setOnClickListener(v -> {
+            connectionRow(uri.getAuthority(), uri.getScheme().toUpperCase(java.util.Locale.ROOT),
+                    origin.equals(active), origin.equals(selected[0]), list, () -> {
+                selected[0] = origin;
+                switchAddress.setText(origin.equals(active) ? "返回工作台" : active.isEmpty() ? "连接网关" : "切换网关");
+            }, () -> {
                 if (checking) return;
                 boolean deletingActive = origin.equals(active);
                 if (deletingActive) { completionWatches.clear(); stopCompletionWatchService(); server = null; }
@@ -586,16 +628,26 @@ public final class MainActivity extends Activity {
                 showAddressScreen(deletingActive ? "" : active);
             });
         }
-        if (saved.isEmpty()) {
-            TextView empty = label("还没有保存的地址", 12, 0xFF8794A4, false);
-            empty.setGravity(Gravity.CENTER);
-            list.addView(empty, new LinearLayout.LayoutParams(-1, dp(58)));
-        }
-        Button switchAddress = setupButton("切换到所选连接", true);
-        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(48));
-        actionParams.setMargins(dp(12), dp(8), dp(12), dp(12));
-        list.addView(switchAddress, actionParams);
-        switchAddress.setEnabled(!saved.isEmpty());
+        finishList(list, switchAddress, saved.isEmpty(), "暂无地址");
+        addGap(panel, 24);
+        sectionTitle(panel, "添加网关", null);
+        LinearLayout inputCard = card(panel, 16);
+        EditText address = setupInput("https://gateway.example.com");
+        if (server == null && !current.isEmpty() && !saved.contains(current)) address.setText(current);
+        address.setContentDescription(getString(R.string.server_url));
+        Button add = addField(inputCard, address, "保存");
+        Button connect = setupButton("连接", true);
+        LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(-1, dp(TOUCH));
+        connectParams.topMargin = dp(12);
+        inputCard.addView(connect, connectParams);
+        connect.setVisibility(address.length() == 0 ? View.GONE : View.VISIBLE);
+        address.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                connect.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+            }
+            public void afterTextChanged(android.text.Editable s) { }
+        });
         ProgressBar progress = new ProgressBar(this);
         progress.setVisibility(View.GONE);
         LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(36), dp(36));
@@ -620,7 +672,8 @@ public final class MainActivity extends Activity {
         });
         switchAddress.setOnClickListener(v -> {
             if (selected[0] == null) { error.setText(R.string.select_address); return; }
-            connectToServer(ServerAddress.parse(selected[0]), screen, connect, switchAddress, progress, error);
+            if (selected[0].equals(active)) showWebView();
+            else connectToServer(ServerAddress.parse(selected[0]), screen, connect, switchAddress, progress, error);
         });
     }
 
@@ -721,6 +774,8 @@ public final class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled") // The existing React application requires JavaScript.
     private void showWebView() {
         clearPage();
+        getWindow().setStatusBarColor(0xFF0056B8);
+        androidx.core.view.WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(false);
         gatewayLoginNavigation.reset();
         WebView view = new WebView(this);
         view.setBackgroundColor(0xFFF5F5F7);
@@ -1095,6 +1150,15 @@ public final class MainActivity extends Activity {
                     && server.contains(server.origin() + workspaceUrl))
                 message.put("url", workspaceUrl);
             String type = message.optString("type");
+            if ("p2p-state".equals(type)) {
+                String mode = "udp-multi".equals(message.optString("mode")) ? "UDP 多端口" : "WebRTC";
+                String reason = message.optString("reason");
+                if (!reason.matches("[a-z_]{1,48}")) reason = "unknown";
+                CrashReports.log(this, "网页主进程", mode + (message.optBoolean("connected")
+                        ? " 已连接；恢复毫秒=" + message.optLong("elapsedMs", 0)
+                        : " 断开；原因=" + reason), null);
+                return;
+            }
             if ("thought-history".equals(type)) {
                 showConnectionMenuOnTop();
                 return;
@@ -1636,6 +1700,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        backgroundStartedAt = SystemClock.elapsedRealtime();
         runtimeDiagnostics.stop("hidden", null);
         CrashReports.log(this, "网页主进程", "进入后台；监听数量=" + completionWatches.size(), null);
         startCompletionWatchService();
@@ -1659,7 +1724,10 @@ public final class MainActivity extends Activity {
         super.onResume();
         activityVisible = true;
         updateKeepScreenOn();
-        CrashReports.log(this, "网页主进程", "返回前台；监听数量=" + completionWatches.size(), null);
+        long backgroundMs = backgroundStartedAt == 0 ? 0 : SystemClock.elapsedRealtime() - backgroundStartedAt;
+        backgroundStartedAt = 0;
+        CrashReports.log(this, "网页主进程", "返回前台；监听数量=" + completionWatches.size()
+                + "；后台毫秒=" + backgroundMs, null);
         stopCompletionWatchService();
         stopP2pKeepAliveService();
         CrashReports.showIfPresent(this);

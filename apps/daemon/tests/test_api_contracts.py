@@ -1437,6 +1437,144 @@ async def test_native_browser_task_creation_without_gateway_session(api_context,
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("copy", [False, True])
+async def test_webrtc_host_task_creation_on_managed_host(api_context, monkeypatch, copy):
+    import main
+    from services import remote_access
+    from services.webrtc_p2p.bridge import WebRtcRemoteActor
+
+    client, tmp_path = api_context
+    directory = tmp_path / "webrtc-host-task"
+    directory.mkdir()
+    pid = (await client.post("/api/project/init", json={"path": str(directory)})).json()["id"]
+    workflow_id = (await _create_test_workflow(client, pid))["id"]
+    path = "/api/task/create"
+    body = {"title": "Direct task", "workflow_id": workflow_id, "auto_start": False}
+    if copy:
+        original = await client.post(path, params={"project_id": pid}, json=body)
+        assert original.status_code == 200, original.text
+        path = "/api/task/copy"
+        body = {"task_id": original.json()["id"], "newTitle": "Direct copy"}
+
+    gateway = main.gateway_client
+    monkeypatch.setattr(gateway, "managed_config", object())
+    monkeypatch.setattr(gateway.policy_cache, "current", None)
+    host = remote_access.ActorSnapshot("owner", "Owner", "host", "Host", "local",
+                                       identity_source="gateway")
+    monkeypatch.setattr(remote_access, "get_host_actor", lambda: host)
+    scope_token = object()
+    monkeypatch.setattr(main.app.state, "webrtc_scope_token", scope_token, raising=False)
+    bridge_actor = WebRtcRemoteActor("webrtc-p2p", "webrtc-p2p", "paired-device")
+
+    async def request(*, token, owner):
+        async def bridge(scope, receive, send):
+            scope.update(webrtc_remote_actor=bridge_actor, webrtc_bridge_token=token,
+                         webrtc_device_owner=owner)
+            await main.app(scope, receive, send)
+
+        async with AsyncClient(transport=ASGITransport(app=bridge, client=("192.0.2.1", 0)),
+                               base_url="http://test") as remote:
+            return await remote.post(path, params={"project_id": pid}, json=body)
+
+    assert (await request(token=object(), owner=True)).status_code in (401, 403)
+    assert (await request(token=scope_token, owner=False)).status_code == 403
+    monkeypatch.setattr(gateway, "current_user_id", "different-owner")
+    assert (await request(token=scope_token, owner=True)).status_code == 401
+    monkeypatch.setattr(gateway, "current_user_id", "owner")
+    response = await request(token=scope_token, owner=True)
+    assert response.status_code == 200, response.text
+    task = response.json()
+    assert task["creator_id"] == "owner"
+    assert task["workflow_id"] == workflow_id
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("operation", ["publish", "unpublish", "schedule", "schedule-owner-changed"])
+async def test_webrtc_host_publication_and_scheduled_creation(api_context, monkeypatch, operation):
+    from datetime import timezone
+    from types import SimpleNamespace
+    import main
+    from services import remote_access
+    import services.gateway_client.service as gateway_service
+    from services.webrtc_p2p.bridge import WebRtcRemoteActor
+
+    client, tmp_path = api_context
+    directory = tmp_path / "direct-host"
+    directory.mkdir()
+    pid = (await client.post("/api/project/init", json={"path": str(directory)})).json()["id"]
+    workflow_id = (await _create_test_workflow(client, pid))["id"]
+    gateway = main.gateway_client
+    monkeypatch.setattr(gateway, "managed_config", object())
+    monkeypatch.setattr(gateway, "current_user_id", "owner")
+    monkeypatch.setattr(gateway, "device_id", "gateway-device")
+    monkeypatch.setattr(gateway.policy_cache, "current", None)
+    monkeypatch.setattr(gateway_service, "project_manager", main.project_manager)
+    publish = AsyncMock(return_value={"status": "published"})
+    monkeypatch.setattr(gateway, "control_client", SimpleNamespace(publish_project=publish))
+    host = remote_access.ActorSnapshot("owner", "Owner", "host", "Host", "local",
+                                       identity_source="gateway")
+    monkeypatch.setattr(remote_access, "get_host_actor", lambda: host)
+    monkeypatch.setattr(main.remote_access_service, "list_devices", lambda _pid: [])
+    scope_token = object()
+    monkeypatch.setattr(main.app.state, "webrtc_scope_token", scope_token, raising=False)
+    bridge_actor = WebRtcRemoteActor("webrtc-p2p", "webrtc-p2p", "host")
+    owner = True
+
+    async def bridge(scope, receive, send):
+        scope.update(webrtc_remote_actor=bridge_actor, webrtc_bridge_token=scope_token,
+                     webrtc_device_owner=owner)
+        await main.app(scope, receive, send)
+
+    async with AsyncClient(transport=ASGITransport(app=bridge, client=("192.0.2.1", 0)),
+                           base_url="http://test") as remote:
+        if operation in {"publish", "unpublish"}:
+            path = f"/api/project/{pid}/publication"
+            body = {"published": operation == "publish"}
+            owner = False
+            assert (await remote.post(path, json=body)).status_code == 403
+            publish.assert_not_awaited()
+            owner = True
+            response = await remote.post(path, json=body)
+            assert response.status_code == 200, response.text
+            publish.assert_awaited_once_with("gateway-device", pid, directory.name, operation)
+            return
+
+        response = await remote.post("/api/schedule/create", params={"project_id": pid}, json={
+            "name": "Direct schedule", "workflow_id": workflow_id,
+            "task_template": {"title": "Background task"}, "execution_mode": "manual",
+            "rule": {"kind": "once", "run_at": "2099-01-02T03:04:00", "timezone": "UTC"},
+        })
+        assert response.status_code == 200, response.text
+
+    if operation == "schedule-owner-changed":
+        monkeypatch.setattr(gateway, "current_user_id", "different-owner")
+    schedule_id = response.json()["id"]
+    entered, release = threading.Event(), threading.Event()
+
+    def slow_host_identity():
+        entered.set()
+        assert release.wait(3)
+        return host
+
+    monkeypatch.setattr(remote_access, "get_host_actor", slow_host_identity)
+    try:
+        await main.schedule_module.tick(datetime(2099, 1, 2, 3, 4, 1, tzinfo=timezone.utc))
+        assert await asyncio.to_thread(entered.wait, 2)
+        assert (await asyncio.wait_for(client.get("/api/health"), 0.15)).status_code == 200
+    finally:
+        release.set()
+        await main.schedule_module.wait_idle()
+    runs = await main.project_manager.run_db(pid, lambda _: main.schedule_module.list_runs(pid, schedule_id))
+    if operation == "schedule-owner-changed":
+        assert runs[0]["status"] == "failed", runs
+        assert runs[0]["task_id"] is None
+    else:
+        assert runs[0]["status"] == "created", runs
+        task = await main.project_manager.run_db(pid, lambda _: main.task_service.get_task(runs[0]["task_id"]))
+        assert task["creator_id"] == "owner"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("copy", [False, True])
 async def test_native_remote_task_creation_on_managed_host(api_context, monkeypatch, copy):
     import main
     from services.remote_access import ActorSnapshot, RemotePrincipal

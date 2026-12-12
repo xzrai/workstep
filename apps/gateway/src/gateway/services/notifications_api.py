@@ -155,9 +155,9 @@ def legacy_event(row,project_id):
     return dict(json.loads(row.payload_json),project_id=project_id,device_id=row.device_id,recorded_at=row.occurred_at)
 
 
-async def legacy_recent(call,project_id,since=0):
+async def legacy_recent(call,project_id,since=0,session_ids=None,task_ids=None):
     user=await actor(call)
-    rows=await legacy_rows(call,user.id,project_id,since=since,recent=True)
+    rows=await legacy_rows(call,user.id,project_id,since=since,recent=True,session_ids=session_ids,task_ids=task_ids)
     return {'events':[legacy_event(row,project_id) for row in rows]}
 
 

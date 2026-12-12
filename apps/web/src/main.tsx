@@ -9,6 +9,7 @@ import { restoreLocalGatewayMode } from './utils/gatewayLocalFallback'
 import { browserDiagnostics, installBrowserDiagnostics } from './utils/browserDiagnostics'
 import { useUserSettingsStore } from './stores/userSettingsStore'
 import { useProjectStore } from './stores/projectStore'
+import { finishChatStartup, holdChatStartup } from './webrtc/chatStartup'
 import { consumeWebRtcPairingLink } from './webrtc/pairingLink'
 
 consumeWebRtcPairingLink()
@@ -22,7 +23,9 @@ installBrowserDiagnostics(window)
 async function startApp() {
   await restoreLocalGatewayMode()
   await initializeAppearancePreferences()
-  createRoot(document.getElementById('root')!).render(
+  const root = document.getElementById('root')!
+  holdChatStartup(root)
+  createRoot(root).render(
     <StrictMode>
       <I18nProvider>
         <App />
@@ -32,6 +35,7 @@ async function startApp() {
 }
 
 void startApp().catch(() => {
+  finishChatStartup()
   const root = document.getElementById('root')!
   root.textContent = zhCN.gatewayLocalFallbackError
   root.setAttribute('role', 'alert')

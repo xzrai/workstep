@@ -163,6 +163,64 @@ async function renderChat(container: HTMLElement): Promise<Root> {
   return root
 }
 
+for (const scenario of ['empty composer', 'existing draft', 'one-message page']) {
+  test(`provider recovery restores a retry draft after confirmation (${scenario})`, async () => {
+    const { window, document } = installDomEnvironment()
+    window.happyDOM.setWindowSize({ width: 390, height: 844 })
+    Object.assign(globalThis, { history: window.history })
+    useLocaleStore.setState({ locale: 'zh-CN' })
+    const restoreApis = installApiStubs()
+    const { get, handoff, markRead } = chatSessionApi
+    chatSessionApi.markRead = async () => ({ read: true })
+    const content = '原消息\n请查看项目文件'
+    const messages = [
+      { id: 'previous', role: 'user', status: 'succeeded', content: '更早的消息' },
+      { id: 'request', role: 'user', status: 'succeeded', content },
+      { id: 'failed', role: 'assistant', status: 'error', content: '', error: '供应商已变更。请确认智能交接后继续，或开启新会话。' },
+    ] as const
+    chatSessionApi.get = async (...args) => ({
+      ...await get(...args), message_count: messages.length,
+      messages: messages.slice(scenario === 'one-message page' ? -1 : 0),
+    })
+    let attempts = 0
+    let sends = 0
+    chatSessionApi.handoff = async (id, input) => {
+      if (++attempts === 1) throw new Error('交接失败')
+      return { ...await get(id, input.project_id), message_count: messages.length, messages: [...messages] }
+    }
+    chatSessionApi.chat = async () => { sends++; throw new Error('Unexpected send') }
+    useProjectStore.setState({ projects: [project] as never, activeProject: project as never, loading: false })
+    useChatListStore.setState({ sessionsByProject: {}, quickButtons: [], listLoadingByProject: {} })
+    useChatSessionStore.setState({ sessions: {} })
+    const draft = scenario === 'existing draft' ? '另一条未发送的消息' : ''
+    if (draft) localStorage.setItem('workstep-chat-draft:session-1', draft)
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = await renderChat(container)
+    const composer = () => container.querySelector('textarea')!
+    const confirm = () => document.querySelector<HTMLButtonElement>('.confirm-dialog-confirm')!
+    try {
+      await act(async () => container.querySelector<HTMLButtonElement>('.chat-message-action--recovery')!.click())
+      await act(async () => confirm().click())
+      assert.match(document.body.textContent || '', /交接失败/)
+      assert.equal(composer().value, draft)
+      await act(async () => confirm().click())
+      assert.equal(attempts, 2)
+      assert.equal(composer().value, draft || content)
+      assert.equal(Boolean(document.querySelector('.confirm-dialog-panel')), false,
+        document.querySelector('.confirm-dialog-panel')?.textContent ?? undefined)
+      assert.equal(localStorage.getItem('workstep-chat-draft:session-1'), draft || content)
+      assert.equal(composer().disabled, false)
+      assert.equal(sends, 0)
+    } finally {
+      await act(async () => root.unmount())
+      chatSessionApi.handoff = handoff
+      chatSessionApi.markRead = markRead
+      restoreApis()
+      await window.happyDOM.close()
+    }
+  })
+}
+
 test('mobile chat renders history before fetching quota and action runs', async () => {
   const { window, document } = installDomEnvironment()
   window.happyDOM.setWindowSize({ width: 388, height: 797 })

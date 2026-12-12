@@ -672,14 +672,10 @@ async def test_assistant_runtime_injects_assistant_provider(monkeypatch):
         "get_assistant_defaults",
         lambda name: {"provider_id": "p-b"} if name == "task_create" else {},
     )
-    runtime = base.AssistantRuntime.__new__(base.AssistantRuntime)
-    runtime._config = SimpleNamespace(
+    config = SimpleNamespace(
         name="task_create", engine_label="Test", workstep_tools=False, system_prompt_transport=False
     )
-    runtime._turn_states = {}
-    runtime._turn_tasks = {}
-    runtime._running_engines = {}
-    runtime._prompt_input_callbacks = {}
+    runtime = base.AssistantRuntime(config, base.EventBus(), None)
     await runtime._invoke("pydantic_ai", None, "/tmp", "hi", None)
     assert captured["config_overrides"] == {"provider_id": "p-b"}
     # 兼容性已在保存/排队 seam 校验；运行时对所有引擎统一注入覆盖。
@@ -739,10 +735,10 @@ async def test_assistant_runtime_resolves_builtin_engine_when_provider_set(monke
         lambda engine_id: SimpleNamespace() if engine_id in ("pydantic_ai", "codex_sdk") else None,
     )
     monkeypatch.setattr(base, "resolve_execution_engine", lambda engine_id: "codex_sdk")
-    runtime = base.AssistantRuntime.__new__(base.AssistantRuntime)
-    runtime._config = SimpleNamespace(
+    config = SimpleNamespace(
         name="chat_session", resolve_engine_models=None, engine_label="Chat engine"
     )
+    runtime = base.AssistantRuntime(config, base.EventBus(), None)
     engine_id, model, _ = runtime._resolve_engine_models()
     assert engine_id == "pydantic_ai"
     assert model is None

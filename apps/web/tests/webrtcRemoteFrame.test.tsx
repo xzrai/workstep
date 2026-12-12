@@ -287,13 +287,30 @@ test('WebRtcRemoteFrame preserves the workbench and restarts total timing for ea
     assert.equal(pairCount, 1)
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
 
+    const deadlines = new Map<number, () => void>()
+    const schedule = window.setTimeout.bind(window)
+    context.mock.method(window, 'setTimeout', (callback: () => void, delay: number, ...args: unknown[]) => {
+      if (delay === 3000 || delay === 10000) {
+        deadlines.set(delay, callback)
+        return delay
+      }
+      return schedule(callback, delay, ...args)
+    })
     // Unexpected DataChannel close triggers automatic reconnect while keeping workbench child mounted.
     await act(async () => {
       activePeers[0].channel.close()
     })
     assert.equal(document.querySelector('[data-testid="workbench-child"]') === childEl, true)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-status')), false)
+    await act(async () => { deadlines.get(3000)!() })
+    assert.match(document.querySelector('.webrtc-reconnect-status')?.textContent ?? '', /重连/)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
+    await act(async () => { deadlines.get(10000)!() })
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-status')), false)
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog[open]')), true)
     assert.match(document.querySelector('.webrtc-reconnect-dialog')?.textContent ?? '', /等待重试/)
+    assert.equal(Boolean(document.querySelector('.webrtc-reconnect-retry')), true)
     assert.equal(elapsed(), '0毫秒')
     assert.equal(stageElapsed(), undefined)
     const cancel = new Event('cancel', { cancelable: true, bubbles: true })
@@ -971,6 +988,16 @@ test('WebRtcRemoteFrame retries the resume probe before reconnecting and shields
     assert.equal(pairCount, 1, 'the second reply keeps the original connection')
     assert.equal(channel.readyState, 'open')
 
+    channel.dropNextPing = true
+    const beforeOnline = channel.pingCount
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+      window.dispatchEvent(new Event('workstep:resume'))
+      const response = await globalThis.fetch('/api/sessions')
+      assert.equal(response.status, 200)
+      assert.equal(channel.pingCount - beforeOnline, 2, 'chat refresh waits for the shared network and resume probe')
+    })
+
     const healthyPingCount = channel.pingCount
     channel.dropAll = true
 
@@ -1543,6 +1570,8 @@ test('WebRtcRemoteFrame defers hidden disconnects until foreground return and re
     assert.equal(pairCount, 1, 'hidden disconnect must not burn reconnect attempts in background')
     assert.equal(Boolean(document.querySelector('.webrtc-reconnect-dialog')), false)
 
+    const reports: Record<string, unknown>[] = []
+    window.WorkStepAndroid = { postMessage: raw => reports.push(JSON.parse(raw)) }
     // Return to foreground: reconnect starts immediately (0ms backoff) and stays silent when fast.
     visState = 'visible'
     let sawModalDuringFastResume = false
@@ -1553,12 +1582,16 @@ test('WebRtcRemoteFrame defers hidden disconnects until foreground return and re
     const resumedAt = Date.now()
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('workstep:resume'))
+      window.dispatchEvent(new Event('online'))
       for (let i = 0; i < 20 && pairCount < 2; i++) {
         await new Promise(r => setTimeout(r, 15))
       }
       await new Promise(r => setTimeout(r, 30))
     })
     observer.disconnect()
+    delete window.WorkStepAndroid
+    assert.equal(reports.filter(r => r.type === 'p2p-state' && r.connected && r.mode === 'webrtc').length, 1)
     assert.equal(pairCount, 2, 'returning to foreground must reconnect immediately')
     assert.ok(Date.now() - resumedAt < 500, 'foreground resume must skip 1s backoff delay')
     assert.equal(Boolean(document.querySelector('[data-webrtc-connected="true"]')), true)

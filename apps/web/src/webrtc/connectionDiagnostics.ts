@@ -21,9 +21,11 @@ export interface ConnectionSnapshot {
   remoteTraffic?: IceTraffic
   attempts?: Record<'webrtc' | 'udp-multi', { error: string; stage?: WebRtcConnectionStage }>
   stunErrors: { server: string; code: number }[]
+  /** True once the desktop's trickle stream ended (candidate:null marker): no further srflx can arrive. */
+  remoteCandidatesDone?: boolean
   families?: { local: { ipv4: number; ipv6: number; mdns: number }; remote: { ipv4: number; ipv6: number; mdns: number } }
 }
-export type ConnectionFailure = 'configuration' | 'pairing' | 'signal_connect' | 'signal_ready' | 'signal_lost' | 'answer' | 'local_candidates' | 'remote_candidates' | 'ice_path' | 'udp_blocked' | 'dtls' | 'datachannel' | 'authentication'
+export type ConnectionFailure = 'configuration' | 'pairing' | 'signal_connect' | 'signal_ready' | 'signal_lost' | 'answer' | 'local_candidates' | 'remote_candidates' | 'ice_path' | 'udp_blocked' | 'no_public_candidate' | 'dtls' | 'datachannel' | 'authentication'
 
 export function classifyConnectionFailure(snapshot: ConnectionSnapshot): ConnectionFailure {
   const { stage } = snapshot
@@ -32,7 +34,14 @@ export function classifyConnectionFailure(snapshot: ConnectionSnapshot): Connect
   if (stage === 'exchange') return snapshot.socketState === 'closed' ? 'signal_lost' : 'answer'
   if (!Object.values(snapshot.local).some(Boolean)) return 'local_candidates'
   if (!Object.values(snapshot.remote).some(Boolean)) return 'remote_candidates'
-  if (detectUdpBlocked(snapshot)) return 'udp_blocked'
+  if (detectUdpBlocked(snapshot)) {
+    // Bidirectional silence alone cannot prove a local UDP block: when the desktop
+    // published no public (srflx/prflx) candidate there was no hole-punch target at
+    // all, and the same signature appears without any proxy on this device. Only
+    // attribute to this device when a public candidate existed to punch through to.
+    if (snapshot.remote.srflx + snapshot.remote.prflx > 0) return 'udp_blocked'
+    return snapshot.remoteCandidatesDone ? 'no_public_candidate' : 'ice_path'
+  }
   if (snapshot.iceState === 'failed') return 'ice_path'
   if (stage === 'dtls') return 'dtls'
   if (stage === 'channel') return 'datachannel'
@@ -50,6 +59,12 @@ export function classifyConnectionFailure(snapshot: ConnectionSnapshot): Connect
  *
  * `remoteTraffic.requestsSent > 0` requires the peer to have actually started checking,
  * so a merely lagging peer is not mistaken for a dead path.
+ *
+ * The signature is cause-agnostic: it also appears when the desktop published no
+ * public (srflx/prflx) candidate and no pair can possibly work, with no proxy
+ * involved. Attribute causes through `classifyConnectionFailure`, which combines
+ * this predicate with the remote candidate composition; never treat this predicate
+ * alone as evidence of a proxy/VPN.
  */
 export function detectUdpBlocked(snapshot: ConnectionSnapshot): boolean {
   const { probes, remoteTraffic } = snapshot
@@ -118,6 +133,11 @@ export class ConnectionDiagnostics {
     const traffic = value as Record<string, unknown>
     if (!keys.every(key => Number.isInteger(traffic[key]) && Number(traffic[key]) >= 0 && Number(traffic[key]) <= 1e9)) return
     this.value.remoteTraffic = Object.fromEntries(keys.map(key => [key, traffic[key]])) as IceTraffic
+    this.publish()
+  }
+  remoteCandidatesEnded() {
+    if (this.value.remoteCandidatesDone) return
+    this.value.remoteCandidatesDone = true
     this.publish()
   }
   observe() {

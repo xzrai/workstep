@@ -35,7 +35,11 @@ import { engineApi, type CoordinatorEngineSummary, type EngineConfigField, type 
 import { engineLabel } from '../engineMeta'
 import { useI18n } from '../i18n'
 import {
-  removeMarkdownImage,
+  removeMarkdownAttachment,
+  splitPastedTextLinks,
+  type MarkdownPastedTextSegment,
+} from '../utils/markdownAttachment'
+import {
   resolveMarkdownImageSrc,
   splitMarkdownImages,
   type MarkdownInputSegment,
@@ -57,11 +61,14 @@ const inputItemIcon = (item: EngineInputItem) => {
   return 'terminal' as const
 }
 
-function splitComposerSegments(markdown: string): MarkdownInputSegment[] {
-  const parsed = splitMarkdownImages(markdown)
-  const segments: MarkdownInputSegment[] = []
+type ComposerSegment = MarkdownInputSegment | MarkdownPastedTextSegment
+
+function splitComposerSegments(markdown: string): ComposerSegment[] {
+  const parsed = splitMarkdownImages(markdown).flatMap<ComposerSegment>((segment) =>
+    segment.type === 'text' ? splitPastedTextLinks(segment) : [segment])
+  const segments: ComposerSegment[] = []
   for (const segment of parsed) {
-    if (segment.type === 'image' && (segments.length === 0 || segments.at(-1)?.type === 'image')) {
+    if (segment.type !== 'text' && segments.at(-1)?.type !== 'text') {
       segments.push({
         type: 'text',
         markdown: '',
@@ -72,6 +79,13 @@ function splitComposerSegments(markdown: string): MarkdownInputSegment[] {
     segments.push(segment)
   }
   return segments
+}
+
+function isInterAttachmentWhitespace(segments: ComposerSegment[], index: number): boolean {
+  const segment = segments[index]
+  return segment?.type === 'text' && segment.markdown.trim() === '' && segment.end > segment.start
+    && (segments[index - 1]?.type ?? 'text') !== 'text'
+    && (segments[index + 1]?.type ?? 'text') !== 'text'
 }
 
 /* ══════════════════════════════════════════
@@ -445,21 +459,19 @@ function ChatInput({
     running && onStop && (compactVoice || !(allowSendWhileRunning && value.trim().length > 0)),
   )
   const imageAlt = t('md.image')
+  const pastedTextLabel = t('chatInput.pastedText')
   const inputSegments = splitComposerSegments(value)
   const hasImage = inputSegments.some((segment) => segment.type === 'image')
+  const hasPastedText = inputSegments.some((segment) => segment.type === 'pasted-text')
   const draftPreview = compactVoice ? inputSegments
-    .map(segment => segment.type === 'image' ? segment.alt || imageAlt : segment.markdown.trim())
+    .map(segment => {
+      if (segment.type === 'image') return segment.alt || imageAlt
+      if (segment.type === 'pasted-text') return pastedTextLabel
+      return segment.markdown.trim()
+    })
     .filter(Boolean).join(' ') : ''
-  const isInterImageWhitespace = (segmentIndex: number) => {
-    const segment = inputSegments[segmentIndex]
-    return segment?.type === 'text'
-      && segment.markdown.trim() === ''
-      && segment.end > segment.start
-      && inputSegments[segmentIndex - 1]?.type === 'image'
-      && inputSegments[segmentIndex + 1]?.type === 'image'
-  }
   const textSegmentCount = inputSegments.filter((segment, index) => (
-    segment.type === 'text' && !isInterImageWhitespace(index)
+    segment.type === 'text' && !isInterAttachmentWhitespace(inputSegments, index)
   )).length
   const thinkingEffortLabel: Record<string, string> = {
     auto: t('coord.thinkingLevels.auto'),
@@ -582,12 +594,7 @@ function ChatInput({
     const segments = splitComposerSegments(markdown)
     let textIndex = -1
     const target = segments.find((segment, segmentIndex) => {
-      if (segment.type !== 'text') return false
-      const hiddenSeparator = segment.markdown.trim() === ''
-        && segment.end > segment.start
-        && segments[segmentIndex - 1]?.type === 'image'
-        && segments[segmentIndex + 1]?.type === 'image'
-      if (hiddenSeparator) return false
+      if (segment.type !== 'text' || isInterAttachmentWhitespace(segments, segmentIndex)) return false
       textIndex += 1
       return cursor >= segment.start && cursor <= segment.end
     }) as MarkdownTextSegment | undefined
@@ -605,6 +612,7 @@ function ChatInput({
     imageAttach,
     valueRef,
     cursor: slashCursor,
+    draftOwner: taskId ? `task:${taskId}` : sessionId,
     onChange,
     onCursorChange: setSlashCursor,
     undoSnapshotRef,
@@ -626,7 +634,7 @@ function ChatInput({
       requestAnimationFrame(() => focusMarkdownCursor(restored, restored.length))
       return
     }
-    if (hasImage && modifier && key === 'a') {
+    if ((hasImage || hasPastedText) && modifier && key === 'a') {
       event.preventDefault()
       allSelectedRef.current = true
       setAllSelected(true)
@@ -812,10 +820,11 @@ function ChatInput({
     setStatusOpen(false)
   }
 
-  const removeImageSegment = (segment: MarkdownImageSegment) => {
+  const removeAttachmentSegment = (segment: MarkdownImageSegment | MarkdownPastedTextSegment) => {
     undoSnapshotRef.current = null
-    const nextValue = removeMarkdownImage(value, segment)
+    const nextValue = removeMarkdownAttachment(value, segment)
     const nextCursor = Math.min(segment.start, nextValue.length)
+    valueRef.current = nextValue
     onChange(nextValue)
     setSlashCursor(nextCursor)
     requestAnimationFrame(() => focusMarkdownCursor(nextValue, nextCursor))
@@ -843,9 +852,9 @@ function ChatInput({
         : event.key === 'Delete' && element.selectionStart === segment.markdown.length
           ? inputSegments[segmentIndex + 1]
           : undefined
-      if (adjacent?.type === 'image') {
+      if (adjacent && adjacent.type !== 'text') {
         event.preventDefault()
-        removeImageSegment(adjacent)
+        removeAttachmentSegment(adjacent)
         return
       }
     }
@@ -855,7 +864,7 @@ function ChatInput({
   const textIndexBySegment = new Map<number, number>()
   let mappedTextIndex = -1
   inputSegments.forEach((segment, index) => {
-    if (segment.type === 'text' && !isInterImageWhitespace(index)) {
+    if (segment.type === 'text' && !isInterAttachmentWhitespace(inputSegments, index)) {
       mappedTextIndex += 1
       textIndexBySegment.set(index, mappedTextIndex)
     }
@@ -1135,7 +1144,7 @@ function ChatInput({
         <div
           className="chat-input-editor"
           onBlurCapture={() => { composingFieldRef.current = null }}
-          data-context-chips={Boolean(roleBinding?.name || connectors.hasSelection) || undefined}
+          data-context-chips={Boolean(roleBinding?.name || connectors.hasSelection || hasPastedText) || undefined}
           data-voice-mode={voice.mode || undefined}
           data-all-selected={allSelected || undefined}
           style={{ minHeight, maxHeight }}
@@ -1217,7 +1226,7 @@ function ChatInput({
                         }
                         if (event.key !== 'Backspace' && event.key !== 'Delete') return
                         event.preventDefault()
-                        removeImageSegment(segment)
+                        removeAttachmentSegment(segment)
                       }}
                     >
                       <DirectImage
@@ -1232,7 +1241,7 @@ function ChatInput({
                       aria-label={`${t('common.delete')}：${segment.alt || imageAlt}`}
                       title={t('common.delete')}
                       disabled={disabled}
-                      onClick={() => removeImageSegment(segment)}
+                      onClick={() => removeAttachmentSegment(segment)}
                     >
                       <Icon name="x" size={10} strokeWidth={2.4} />
                     </button>
@@ -1240,13 +1249,27 @@ function ChatInput({
                 )
               }
 
-              if (isInterImageWhitespace(segmentIndex)) return null
+              if (segment.type === 'pasted-text') {
+                return (
+                  <ComposerContextChip
+                    key={`pasted-text:${segment.start}`}
+                    className="chat-input-pasted-text"
+                    name={pastedTextLabel}
+                    icon={<Icon name="file" size={14} />}
+                    disabled={disabled}
+                    onRemove={() => removeAttachmentSegment(segment)}
+                    removeLabel={`${t('common.delete')}：${pastedTextLabel}`}
+                  />
+                )
+              }
+
+              if (isInterAttachmentWhitespace(inputSegments, segmentIndex)) return null
               textIndex += 1
               const currentTextIndex = textIndex
               const isLastText = currentTextIndex === textSegmentCount - 1
-              const inlineWithImage = !segment.markdown.includes('\n') && (
-                inputSegments[segmentIndex - 1]?.type === 'image'
-                || inputSegments[segmentIndex + 1]?.type === 'image'
+              const inlineWithAttachment = !segment.markdown.includes('\n') && (
+                (inputSegments[segmentIndex - 1]?.type ?? 'text') !== 'text'
+                || (inputSegments[segmentIndex + 1]?.type ?? 'text') !== 'text'
               )
               const segmentCallbacks = getSegmentCallbacks(segmentIndex)
               return (
@@ -1257,7 +1280,7 @@ function ChatInput({
                   disabled={disabled}
                   readOnly={voice.active}
                   rows={rows}
-                  inlineWithImage={inlineWithImage}
+                  inlineWithAttachment={inlineWithAttachment}
                   inlineWithContext={segmentIndex === 0 && !segment.markdown.includes('\n') && Boolean(roleBinding?.name || connectors.hasSelection)}
                   externalRef={isLastText ? inputRef : undefined}
                   onElement={segmentCallbacks.onElement}

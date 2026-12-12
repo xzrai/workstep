@@ -178,11 +178,14 @@ def require_managed_capability(action: str, *, creator_fields: dict | None = Non
             and action in ("task.create", "task.share", "project.publish",
                            "provider.local", "engine.install")):
         return
-    # User-configured Gateway connections retain an explicitly authenticated
-    # native workspace. Browser identity headers alone never establish this.
-    if (native_workspace_active() and principal is None
-            and (actor is None or (actor.source in ("local", "browser") and actor.project_id is None))):
-        return
+    # The HTTP boundary verifies native host grants. Paired hosts can create
+    # tasks and send publication requests to the Gateway for its own review.
+    if native_workspace_active() and principal is None:
+        if actor is None or (actor.project_id is None and (
+            actor.source in ("local", "browser")
+            or (actor.source == "remote" and action in ("task.create", "project.publish"))
+        )):
+            return
     # Native project connections authenticate their device/project separately
     # from Gateway users, just as native task-share management does.
     if (action == "task.create" and principal is not None

@@ -184,8 +184,7 @@ def test_webrtc_stun_settings_saved_live_validated_and_restored_on_restart(tmp_p
     with TestClient(app, base_url="https://gateway.test") as client:
         csrf = _setup(client)
         assert client.get("/api/admin/platform-settings").json()["stun_urls"] == list(DEFAULT_PUBLIC_STUN_URLS)
-        builtin_1 = [f"stun:gateway.test:{app.state.stun_port}"] if app.state.stun_port > 0 else []
-        assert client.get("/api/webrtc/config").json()["stun_urls"] == [*DEFAULT_PUBLIC_STUN_URLS, *builtin_1]
+        assert client.get("/api/webrtc/config").json()["stun_urls"] == list(DEFAULT_PUBLIC_STUN_URLS)
         assert client.put(
             "/api/admin/webrtc-stun",
             headers={"X-CSRF-Token": csrf},
@@ -222,7 +221,7 @@ def test_webrtc_stun_settings_saved_live_validated_and_restored_on_restart(tmp_p
         assert res.json() == {"stun_urls": expected}
         assert settings.stun_urls == expected
         assert client.get("/api/admin/platform-settings").json()["stun_urls"] == expected
-        assert client.get("/api/webrtc/config").json()["stun_urls"] == [*expected, *builtin_1]
+        assert client.get("/api/webrtc/config").json()["stun_urls"] == expected
 
         for bad in (
             ["turn:turn.example.com:3478"],
@@ -240,9 +239,7 @@ def test_webrtc_stun_settings_saved_live_validated_and_restored_on_restart(tmp_p
     restored = create_app(GatewaySettings(data_dir=tmp_path, public_origin="https://gateway.test", stun_port=0))
     with TestClient(restored, base_url="https://gateway.test") as client:
         assert restored.state.settings.stun_urls == expected
-        bound_port = restored.state.stun_port
-        expected_builtin = [f"stun:gateway.test:{bound_port}"] if bound_port > 0 else []
-        assert client.get("/api/webrtc/config").json()["stun_urls"] == [*expected, *expected_builtin]
+        assert client.get("/api/webrtc/config").json()["stun_urls"] == expected
 
         client.post("/api/auth/login", json={"username": "owner", "password": "OwnerPassphrase-2026!"})
         csrf2 = client.get("/api/auth/session").json()["csrf_token"]
@@ -254,11 +251,9 @@ def test_webrtc_stun_settings_saved_live_validated_and_restored_on_restart(tmp_p
         )
         assert cleared.status_code == 200, cleared.text
         assert cleared.json() == {"stun_urls": []}
-        assert client.get("/api/webrtc/config").json()["stun_urls"] == expected_builtin
+        assert client.get("/api/webrtc/config").json()["stun_urls"] == []
 
     restored_cleared = create_app(GatewaySettings(data_dir=tmp_path, public_origin="https://gateway.test", stun_port=0))
     with TestClient(restored_cleared, base_url="https://gateway.test") as client:
         assert restored_cleared.state.settings.stun_urls == []
-        bound_3 = restored_cleared.state.stun_port
-        expected_builtin_3 = [f"stun:gateway.test:{bound_3}"] if bound_3 > 0 else []
-        assert client.get("/api/webrtc/config").json()["stun_urls"] == expected_builtin_3
+        assert client.get("/api/webrtc/config").json()["stun_urls"] == []

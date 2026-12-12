@@ -1,3 +1,4 @@
+import { finishChatStartup } from '../webrtc/chatStartup'
 import { useProjectProviders } from '../hooks/useProjectProviders'
 import { runtimeStamp, timeRuntimeMark } from '../utils/runtimeDiagnostics'
 import { supportsRoundtable } from '../api/roundtable'
@@ -156,9 +157,6 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
 
   // Engine/model picker (session-scoped, mirrors the flow assistant wiring).
   const isDigitalPersonWorkspace = Boolean(activeProject?.is_default_workspace && activeProject.type !== 'remote' && !projectScopedAccess && !isEmbedded)
-  const loadedDigitalPerson = useDigitalPerson(!companionProfile && isDigitalPersonWorkspace)
-  const digitalPerson = companionProfile || loadedDigitalPerson
-  const digitalActivity = useDigitalActivity(Boolean(digitalPerson))
   const [assistantConfig, setAssistantConfig] = useState<AssistantConfigInfo | null>(null)
   // 引擎可用性（选项是否禁用）跟随共享状态，设置页改动即时生效。
   const sharedEngines = useCoordinatorEngines()
@@ -193,6 +191,9 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
 
   const session = useChatSessionStore((s) => (sessionId ? s.sessions[sessionId] : undefined))
   const messages = session?.messages ?? EMPTY_MESSAGES
+  const loadedDigitalPerson = useDigitalPerson(!companionProfile && isDigitalPersonWorkspace && messages.length > 0)
+  const digitalPerson = companionProfile || loadedDigitalPerson
+  const digitalActivity = useDigitalActivity(Boolean(digitalPerson))
   const filterUiReplies = Boolean(companionProfile || activeProject?.is_default_workspace)
   const displayMessages = useMemo(() => filterUiReplies ? visibleDigitalPersonMessages(messages) : messages, [filterUiReplies, messages])
   const actionSourceEnabled = Boolean(companionProfile || isDigitalPersonWorkspace) && !isEmbedded && pane?.active !== false && can('session.read')
@@ -271,6 +272,9 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
     providers,
     permissionMode,
     onHandoffApplied: applyHandoff,
+    onHandoffRecovered: (content) => {
+      if (composerOwnerRef.current === `${routeProjectId}:${sessionParam}`) setInput(draft => draft || content)
+    },
     navigate,
     onHandoffSettled: () => { setConfigReopenSignal((n) => n + 1) },
   })
@@ -282,7 +286,7 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
   // 否则流式期间每个 token 都会击穿 memo，历史气泡全量重渲染。
   const hasEmbeddedIntro = Boolean(embedded?.emptyContent)
   const panelCopy = useMemo(() => ({
-    emptyIntro: hasEmbeddedIntro ? '' : isEmbedded ? t('chatSession.emptyIntro') : digitalPerson ? `${digitalPerson.name}，${digitalPerson.greeting}` : t('chatSession.welcome', { project: activeProject?.name || '' }),
+    emptyIntro: hasEmbeddedIntro ? '' : isEmbedded ? t('chatSession.emptyIntro') : t('chatSession.welcome', { project: activeProject?.name || '' }),
     thinking: t('chatSession.thinking'),
     me: t('chatSession.me'),
     meInitials: t('chatSession.meInitials'),
@@ -387,6 +391,12 @@ export default function ChatPage({ embedded, pane, companionProfile }: { compani
     },
   })
   const auxiliaryReady = !deferAuxiliaryReads || (sessionId === sessionParam && historyPainted)
+  useLayoutEffect(() => {
+    if (isEmbedded || pane?.active === false || !sessionParam) return
+    if (historyError || (historyReady && auxiliaryReady && sessionId === sessionParam)) {
+      finishChatStartup(sessionParam)
+    }
+  }, [isEmbedded, pane?.active, sessionParam, sessionId, historyError, historyReady, auxiliaryReady])
   const projectActions = useProjectActions(activeProject?.id, auxiliaryReady ? sessionId : null)
 
   useChatSessionRead(routeProjectId, sessionId===sessionParam?sessionId:null, messages, pane?.active!==false, historyReady, controlled?.readTarget)

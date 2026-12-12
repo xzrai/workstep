@@ -9,6 +9,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import uuid
 from typing import Any, AsyncIterator, Awaitable, Callable
 
@@ -38,7 +39,7 @@ from services.tool_registry import WorkstepClient, workstep_tools_instruction
 
 logger = logging.getLogger(__name__)
 
-PYDANTIC_AI_REQUEST_LIMIT = 100
+PYDANTIC_AI_REQUEST_LIMIT = 1000
 PYDANTIC_AI_TOOL_RETRIES = 3
 PYDANTIC_AI_CODER_COMMANDS = (
     "date",
@@ -60,6 +61,15 @@ PYDANTIC_AI_CODER_COMMANDS = (
     "npm",
     "npx",
     "node",
+)
+
+#: Every ``UsageLimitExceeded`` message the SDK raises shares the stem
+#: "…exceed the <something>_limit"; ``UsageLimitExceeded.__init__`` appends one
+#: fixed hint to all of them. Match the stem rather than any single limit name
+#: so the request, token, cost and tool-call limits are all covered.
+PYDANTIC_AI_BUDGET_EXHAUSTED_RE = re.compile(
+    r"(?:would exceed|exceeded)\s+the\s+`?[a-z_]*limit`?|\bUsageLimitExceeded\b",
+    re.IGNORECASE,
 )
 
 #: pydantic-ai-harness `Planning` toolset tools that mutate the plan store.
@@ -509,6 +519,7 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
     ):
         """Run one agent round and forward mapped internal events."""
         from pydantic_ai import UsageLimits
+        from pydantic_ai.exceptions import UsageLimitExceeded
 
         kwargs = {
             "usage_limits": UsageLimits(
@@ -524,11 +535,13 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
         tool_names: dict[str, str] = {}
         text_parts: dict[int, dict[str, Any]] = {}
         pending: list[InternalEvent] = []
+        last_narration: list[str] = []
         round_id = 0
         run_id = uuid.uuid4().hex
 
         async def flush(phase):
-            nonlocal round_id
+            nonlocal round_id, last_narration
+            demoted: list[str] = []
             for item in pending:
                 if (
                     item.type == "agent_message_chunk"
@@ -538,6 +551,7 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
                     # 中间引导文本归入思考通道（对齐 Codex reasoning 行为）
                     text = item.data.get("content", {}).get("text", "")
                     if text:
+                        demoted.append(text)
                         await on_event(InternalEvent(
                             type="agent_thought_chunk",
                             data={"content": {"text": text}},
@@ -549,6 +563,11 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
                 await on_event(item)
             pending.clear()
             round_id += 1
+            if demoted:
+                # A tool call ended this narration, so it is intermediate. Keep
+                # the text anyway: if the budget runs out before any final
+                # answer arrives, this is the only prose the turn produced.
+                last_narration = demoted
 
         try:
             async with agent.run_stream_events(prompt, **kwargs) as stream:
@@ -582,6 +601,20 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
                 if result is None:
                     raise RuntimeError("Pydantic AI did not return execution results")
                 return result
+        except UsageLimitExceeded:
+            # No final answer is coming, so this turn's last narration is the
+            # best body available. Flushing the buffer cannot recover it: a
+            # tool call already demoted that text to the thought channel, and
+            # the budget is checked before the next request, so `pending` is
+            # empty by now. Without this the saved message body is the
+            # "（生成失败：…）" placeholder and the whole run reads as thinking.
+            if last_narration:
+                await on_event(agent_message_chunk(
+                    "".join(last_narration),
+                    phase="final_answer",
+                    source_item_id=f"{run_id}:budget",
+                ))
+            raise
         finally:
             # An interrupted run has no accepted final result. Keep its partial
             # output in the process log instead of inventing a final answer.
@@ -1476,6 +1509,15 @@ class PydanticAIEngine(PydanticAIHarnessRuntime, AcpEngineBase):
 
     async def inject_response(self, tool_use_id: str, content: str) -> None:
         logger.warning("inject_response is not supported by PydanticAIEngine")
+
+    def _execution_retry_delays(self, message: str) -> tuple[float, ...]:
+        # A spent budget is not a transient failure: the retry restarts the run
+        # with a fresh ``UsageLimits``, so it silently doubles the ceiling (and
+        # the token bill) before failing the same way. Surface the failure at
+        # once instead; the session stays resumable, so the user can continue it.
+        if PYDANTIC_AI_BUDGET_EXHAUSTED_RE.search(message or ""):
+            return ()
+        return super()._execution_retry_delays(message)
 
     @property
     def supports_live_step_message(self) -> bool:

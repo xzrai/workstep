@@ -11,7 +11,7 @@ from schemas.base import BaseSchema
 from api.hook_errors import invoke_hook
 from services.config import config_store, DEFAULT_EXECUTION_ENGINE
 from services.project import project_manager
-from services.remote_access import replayed_actor_context, get_current_actor
+from services.remote_access import get_current_actor, get_effective_actor, native_workspace_active, replayed_actor_context
 from services.task_creation import create_project_task
 from services.workflow_definition import WorkflowDefinition, WorkflowValidationError
 from services.workflow_hooks import WorkflowHookService
@@ -86,8 +86,15 @@ async def save_hooks(workflow_id: str, body: SaveHooks, project_id: str = Query(
     if len(ids) != len(set(ids)):
         raise HTTPException(422, 'Duplicate hook ID')
     actor = get_current_actor()
-    await invoke_hook(hook_service.save(project_id, workflow_id, body.hooks,
-                            actor.actor_id if actor and actor.source == 'managed' else None))
+    owner_id = None
+    if actor is not None:
+        if actor.source == 'managed':
+            owner_id = actor.actor_id
+        elif native_workspace_active():
+            attributed = get_effective_actor()
+            if attributed is not None and attributed.identity_source == 'gateway':
+                owner_id = attributed.actor_id
+    await invoke_hook(hook_service.save(project_id, workflow_id, body.hooks, owner_id))
     return await configuration(project_id, workflow_id)
 
 

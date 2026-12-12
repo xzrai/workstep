@@ -40,7 +40,7 @@ export default function TaskDetailHeader({ task, locale, activeStep, activeStepC
   const draggable = Boolean(onHeaderPointerDown)
   const { displayStatus: status } = taskDisplayStatus(task.status, task.steps || [], taskCompleted, task.status_reason)
   const createdAt = new Date(task.created_at).toLocaleString(locale)
-  const meta = task.creator_name ? `${t('taskDetail.creator')}：${task.creator_name} · ${createdAt}` : createdAt
+  const meta = task.creator_name ? `${task.creator_name} · ${createdAt}` : createdAt
   return (
     <div className={`task-detail-header${draggable ? ' task-detail-header--draggable' : ''}`}
       role={draggable ? 'group' : undefined}
@@ -56,8 +56,9 @@ export default function TaskDetailHeader({ task, locale, activeStep, activeStepC
             {task.is_debug && <span className="task-detail-header-badge task-detail-debug-badge">{t('canvas.debug')}</span>}
             <span className="task-detail-title"><TaskDetailTitle key={task.id} task={task}
               projectId={projectId} editable={titleEditable} /></span>
-            <span className="task-detail-header-badge" style={{ '--badge-color': activeStepColor } as CSSProperties}>
-              {t('taskDetail.currentStep', { step: activeStep.label })}
+            <span className="task-detail-header-badge" title={activeStep.label}
+              style={{ '--badge-color': activeStepColor } as CSSProperties}>
+              {activeStep.label}
             </span>
             <TaskRecoveredBadge status={task.status} recoveredCount={task.recovered_count}
               className="task-detail-recovered-badge" />

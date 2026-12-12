@@ -2819,6 +2819,46 @@ def test_claude_agent_sdk_maps_generic_system_task_frames():
     assert events[0].data["status"] == "killed"
 
 
+@pytest.mark.parametrize("result_field", ["tool_use_result", "toolUseResult"])
+def test_claude_agent_sdk_keeps_task_updates_on_original_plan_rows(result_field):
+    from claude_agent_sdk._internal.message_parser import parse_message
+    from claude_agent_sdk.types import AssistantMessage, ToolUseBlock
+
+    engine = ClaudeAgentSDKEngine()
+
+    def push(message):
+        event, = engine._map_message(message)
+        plan = engine.normalize_event(event)
+        assert plan.type == "plan"
+        return [(entry["content"], entry["status"]) for entry in plan.data["entries"]]
+
+    subjects = ["Extract shared service", "Warm collector keys", "Filter tabs locally"]
+    for number, subject in enumerate(subjects, start=8):
+        call_id = f"create-{number}"
+        push(AssistantMessage(content=[
+            ToolUseBlock(id=call_id, name="TaskCreate", input={"subject": subject}),
+        ], model="sonnet"))
+        push(parse_message({
+            "type": "user",
+            "message": {"content": [{
+                "type": "tool_result",
+                "tool_use_id": call_id,
+                "content": (
+                    f"Task #{number} created successfully: {subject}"
+                    if result_field == "toolUseResult" else "Task created"
+                ),
+            }]},
+            result_field: {"task": {"id": str(number), "subject": subject}},
+        }))
+
+    for number, status in [(8, "in_progress"), (8, "completed"), (9, "in_progress")]:
+        entries = push(AssistantMessage(content=[
+            ToolUseBlock(id=f"update-{number}-{status}", name="TaskUpdate",
+                         input={"taskId": str(number), "status": status}),
+        ], model="sonnet"))
+    assert entries == list(zip(subjects, ["completed", "in_progress", "pending"]))
+
+
 def test_claude_agent_sdk_maps_modern_typed_messages():
     """Current SDK versions drop the ``type`` field; mapping falls back to class names."""
     from claude_agent_sdk.types import (
@@ -4118,7 +4158,8 @@ def test_codex_sdk_marks_intermediate_unphased_messages_as_commentary():
         "agent_message_chunk", "status",
     ]
     assert completed[0].data["content"]["text"] == "已完成。"
-    assert completed[0].data.get("phase") is None
+    # 无原生 phase 的模型：最后一条按回合形状显式收口为答案。
+    assert completed[0].data.get("phase") == "final_answer"
     assert completed[0].data["source_item_id"] == "answer"
 
 
@@ -5652,7 +5693,8 @@ def test_qoder_sdk_maps_real_sdk_blocks_without_type_field():
     }
 
 
-def test_qoder_sdk_real_task_tools_produce_plan_events():
+@pytest.mark.parametrize("structured", [False, True])
+def test_qoder_sdk_real_task_tools_produce_plan_events(structured):
     """Tool_use from real qoder blocks reaches the plan tracker."""
     from qoder_agent_sdk.types import (
         AssistantMessage,
@@ -5675,11 +5717,14 @@ def test_qoder_sdk_real_task_tools_produce_plan_events():
         ToolUseBlock(id="task-call-1", name="TaskCreate",
                      input={"description": "实现后端"}),
     ], model="auto"))
+    task_result = {"task": {"id": "task-7", "description": "实现后端"}}
     finished = push(UserMessage(content=[
         ToolResultBlock(tool_use_id="task-call-1",
-                        content='{"task":{"id":"task-7","description":"实现后端"}}',
+                        content="Task created" if structured else (
+                            '{"task":{"id":"task-7","description":"实现后端"}}'
+                        ),
                         is_error=False),
-    ], uuid="u"))
+    ], uuid="u", tool_use_result=task_result if structured else None))
 
     assert created[0].type == "plan"
     assert created[0].data["entries"] == [{

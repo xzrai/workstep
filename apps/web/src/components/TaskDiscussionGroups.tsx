@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { channelBotApi, type ChannelBot, type DiscussionGroup } from '../api/channelBots'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import Button from './Button'
+import TaskDetailAction from './TaskDetailAction'
 import ConfirmDialog from './ConfirmDialog'
 import Input from './Input'
 import './TaskDiscussionGroups.css'
@@ -32,11 +33,9 @@ export default function TaskDiscussionGroups({ projectId, taskId }: Props) {
   }, [refreshGroups])
 
   return <>
-    <Button className="task-detail-discussion-button" variant="ghost"
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => { event.stopPropagation(); setOpen(true); void refreshGroups().catch(() => undefined) }}>
-      {groups.length ? t('channelBot.boundButton') : t('channelBot.discussionGroups')}
-    </Button>
+    <TaskDetailAction className="task-detail-discussion-button" icon="bot" open={open} active={groups.length > 0}
+      label={t(groups.length ? 'channelBot.boundButton' : 'channelBot.discussionGroups')}
+      onClick={() => { setOpen(true); void refreshGroups().catch(() => undefined) }} />
     {createPortal(<TaskDiscussionGroupsDialog open={open} projectId={projectId} taskId={taskId}
       groups={groups} onChanged={refreshGroups} onClose={() => { setOpen(false); void refreshGroups().catch(() => undefined) }} />, document.body)}
   </>

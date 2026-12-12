@@ -7,6 +7,65 @@
   flex-direction: column;
 }
 
+.template-editor-meta {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 14px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.template-editor-meta .template-editor-meta-back { height: 30px; padding: 0 9px; white-space: nowrap; }
+.template-editor-meta-title { font-family: var(--font-display); font-weight: 600; font-size: var(--text-body); white-space: nowrap; }
+.template-editor-meta-spacer { flex: 1; }
+.template-editor-meta-fields { display: contents; }
+.template-editor-meta-fields > .ws-input { height: 28px; }
+.template-editor-meta-fields > .template-editor-meta-id { width: 150px; }
+.template-editor-meta-fields > .template-editor-meta-name { width: 170px; }
+.template-editor-meta-unsaved { color: var(--warn-text); font-size: var(--text-caption); white-space: nowrap; }
+.template-editor-description-toggle { gap: var(--space-1); white-space: nowrap; }
+.template-editor-description-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.template-editor-description {
+  flex-shrink: 0;
+  padding: var(--space-2) 14px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-soft);
+}
+.template-editor-description > .ws-textarea { display: block; width: 100%; max-height: 30vh; }
+
+@media (max-width: 1023px) {
+  .template-editor-meta {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content);
+    gap: var(--mobile-control-gap);
+    height: auto;
+    padding: var(--space-2) 14px;
+  }
+  .template-editor-meta .template-editor-meta-back { height: var(--mobile-control-regular); }
+  .template-editor-meta-spacer { display: none; }
+  .template-editor-meta-title,
+  .template-editor-meta-unsaved { white-space: normal; overflow-wrap: anywhere; }
+  .template-editor-meta-unsaved { grid-area: 1 / 3; }
+  .template-editor-meta-fields {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: var(--mobile-control-gap);
+  }
+  .template-editor-meta-fields > .ws-input {
+    width: 100%;
+    min-width: 0;
+    height: var(--mobile-control-regular);
+  }
+}
+
+@media (max-width: 767px) {
+  .template-editor-meta-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto; }
+}
+
 .template-settings { max-width: 960px; margin: 0 auto; }
 .template-settings-header { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .template-settings-heading { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }

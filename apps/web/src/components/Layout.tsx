@@ -1,3 +1,4 @@
+import { finishChatStartup } from '../webrtc/chatStartup'
 import WorkspaceSpotlight from './WorkspaceSpotlight'
 import RuntimeDiagnosticsControl from './RuntimeDiagnosticsControl'
 import { runtimeStamp, timeRuntimeMark } from '../utils/runtimeDiagnostics'
@@ -230,6 +231,9 @@ export default function Layout({ onSelectProject, children }: Props) {
   const reloadSelectedProject = useSidebarProjectLoading(activeProject?.id ?? '')
   const projectLoading = useProjectStore(s => s.loading)
   const projectLoadError = useProjectStore(s => s.loadError)
+  useEffect(() => {
+    if (projectLoadError || !activeSessionId) finishChatStartup()
+  }, [projectLoadError, activeSessionId])
   const remoteProjectErrors = useProjectStore(s => s.remoteLoadErrors)
   const sessionLoading = useChatListStore(s => s.listLoadingByProject)
   const sessionLoadErrors = useChatListStore(s => s.listErrorByProject)

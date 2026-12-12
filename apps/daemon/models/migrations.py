@@ -88,6 +88,8 @@ _ADDITIVE_COLUMNS = {
         "last_event_seq": "INTEGER DEFAULT 0",
         "step_run_id": "TEXT",
         "artifact_round": "INTEGER",
+        "provider_id": "TEXT",
+        "quota_json": "TEXT",
     },
     "chat_messages": {
         "response_review_json": "TEXT",
@@ -108,6 +110,8 @@ _ADDITIVE_COLUMNS = {
         "event_summary_json": "TEXT",
         "event_count": "INTEGER DEFAULT 0",
         "last_event_seq": "INTEGER DEFAULT 0",
+        "provider_id": "TEXT",
+        "quota_json": "TEXT",
         "orchestration_json": "TEXT",
     },
     "review_runs": {

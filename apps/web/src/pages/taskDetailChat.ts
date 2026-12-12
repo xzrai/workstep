@@ -166,6 +166,23 @@ export function isLostEngineSessionError(error?: string | null): boolean {
   return LOST_ENGINE_SESSION_PATTERNS.some((pattern) => pattern.test(error))
 }
 
+// pydantic_ai 的 UsageLimitExceeded 一律是「… would exceed the …_limit …」或
+// 「Exceeded the …_limit …」，中间的上限名可能带反引号（`cost_limit`）。
+// 429 限流、模型满载、连接中断这类可重试错误根本不含 exceed 句式，不会误判。
+const BUDGET_EXHAUSTED_PATTERNS = [
+  /(?:would exceed|exceeded) the `?(?:per_request_)?(?:input|output|total)_tokens_limit`?/i,
+  /(?:would exceed|exceeded) the `?(?:request|cost|tool_calls)_limit`?/i,
+]
+
+/**
+ * 模型请求预算耗尽（request/token/cost/tool_calls 上限）。
+ * 会话本身完好，只是这一轮把上限跑满了，可以在同一个会话里继续。
+ */
+export function isBudgetExhaustedError(error?: string | null): boolean {
+  if (!error) return false
+  return BUDGET_EXHAUSTED_PATTERNS.some((pattern) => pattern.test(error))
+}
+
 const TERMINAL_EXECUTION_STATUSES = ['cancelled', 'stopped', 'failed']
 // 步骤正在执行时只能实时注入，不能按「带消息重跑」处理。
 const ACTIVE_STAGE_STATUSES = [

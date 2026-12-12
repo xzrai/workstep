@@ -96,7 +96,7 @@ async def test_wecom_streams_before_turn_completion_without_blocking_health(bots
         state = {'emitted_text': False, 'tool_emitted': set()}
         for notification in (
             SimpleNamespace(method='item/started', payload=SimpleNamespace(item=SimpleNamespace(
-                root=SimpleNamespace(type='agentMessage', id='sdk-answer'),
+                root=SimpleNamespace(type='agentMessage', id='sdk-answer', phase='final_answer'),
             ))),
             SimpleNamespace(method='item/agentMessage/delta', payload=SimpleNamespace(
                 item_id='sdk-answer', delta=partial,

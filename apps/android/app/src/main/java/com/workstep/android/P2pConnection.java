@@ -39,6 +39,11 @@ final class P2pConnection {
 
     String entryUrl() { return entryUrl; }
     String name() { return name; }
+    String displayName() {
+        if (!name.matches("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")) return name;
+        return "设备 " + name.substring(0, 8) + "…" + name.substring(name.length() - 4);
+    }
+
     String key() { return key; }
     String pairingUrl() { return entryUrl + "#pair_key=" + key; }
     ServerAddress server() { return server; }

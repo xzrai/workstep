@@ -552,13 +552,23 @@ WorkStep 因此定义一个 SDK 可独立启动的 `standard` preset，基于官
   - `TieredCompaction(target_fraction=0.9, tiers=[ClearToolResults(max_messages=200, keep_pairs=10), SlidingWindowCompaction(max_messages=200, keep_messages=60), SummarizingCompaction(max_messages=120, keep_messages=30, receipts=True)])`：上下文超限时自动压缩；
   - `StepPersistence(store, agent_name="workstep")`：会话持久化，store 为
     `SqliteStepStore(database=<项目数据目录>/harness_runs.db, max_snapshots_per_run=1)`。该限制按 run 生效，不是整个会话只保留一份快照；必要时额外保留最近的 complete 快照。Harness 0.69 使用 `snapshot_messages` 按单条消息 JSON 的 SHA-256 共享正文，`snapshot_message_refs` 保存每份快照的消息顺序。跨轮快照仍保留供搜索使用，正文不再随每份累计历史重复保存；引用行、事件和每轮新增数据仍会增长。
-- 会话恢复：`spawn(..., session_id=...)` 开启时以 `conversation_id=session_id` 调用
-  `continue_run` 恢复最近一个有快照的 run（跳过重试时刚注册但尚无快照的新 run）；无可恢复
-  快照时从当前输入开始，不接受宿主传入的历史兜底。持久化后不再依赖
-  `engine_state` 往返携带消息历史（`engine_state` 事件仍保留用于协调只读 turn）。
+- 会话恢复：`spawn(..., session_id=...)` 开启时以 `conversation_id=session_id` 从最近一个有快照
+  的 run 恢复（跳过重试时刚注册但尚无快照的新 run）；无可恢复快照时从当前输入开始，不接受宿主
+  传入的历史兜底。持久化后不再依赖 `engine_state` 往返携带消息历史（`engine_state` 事件仍保留
+  用于协调只读 turn）。读取走 `latest_snapshot(include_interrupted=True)` 并按 `state` 分支：
+  `complete` 直接续接；`interrupted`（工具抛错或被取消，留下未结算的工具调用）必须先过
+  `pydantic_ai.messages.repair_messages` 合成中断返回，否则 `Agent.run` 会以
+  `Cannot provide a new user prompt when the message history contains unprocessed tool calls`
+  拒绝新提示词——**开启 interrupted 读取与调用 repair 必须同进同出，只上前者比修复前更糟**。
+  repair 不可用或结果仍未结算时回退到同一 run 的 complete 快照（依赖
+  `max_snapshots_per_run=1` 同时保留最新与最新 complete 两条，见
+  `tests/test_harness_snapshot_storage.py`），再不行才回退到更早的 run。
+  `list_unresolved_tool_effects` 只做日志诊断，不参与判定——抛错的工具会写入终态 effect，
+  拿它当门槛会让这条修复恰好在不该失效时失效。已知代价：合成的中断返回
+  `outcome='interrupted'` 不在 `ERROR_OUTCOMES` 内，模型可能重发那次调用。
 - 旧库兼容：0.27 的内联 JSON 快照可以继续读取；新写入使用去重格式，升级不会自动改写或缩小旧数据。新格式写入后不可降级到旧 SDK 读取；历史迁移、保留策略与 SQLite 空间回收须独立实施。删除会话时保留 SDK 的快照删除触发器，自动释放无引用消息，不能直接清空共享消息表。回归入口 `tests/test_harness_snapshot_storage.py` 覆盖 50 次真实引擎运行、旧新格式共存、共享消息删除隔离及慢写入健康检查；Windows 工作区选择有单元测试，Windows 原生运行仍需对应平台验收。
 - 请求次数保护：每次 `Agent.run_stream_events()` 显式传入
-  `UsageLimits(request_limit=100)`，避免长编码任务撞上 SDK 默认 50 次上限，同时保留循环失控保护。
+  `UsageLimits(request_limit=1000)`，避免长编码任务撞上 SDK 默认 50 次上限，同时保留循环失控保护。
 - 工具纠错：`Agent` 使用 `retries={"tools": 3, "output": 1}`，允许模型修正 Harness 工具的
   参数类型错误，同时保持最终输出校验的默认重试强度。
 - Coder shell：`danger-full-access` 向 SDK 传空命令白名单，允许任意命令；`workspace-write` 和
@@ -643,9 +653,9 @@ Pydantic 使用官方 Harness `Permissions` 与 deferred handler：full 直接�
 
 分级的判定与实时发射：
 
-- 一轮里**除最后一条外的助手消息**是过程叙述，最后一条是答案。原生协议自带 `phase` / `_meta` 时以原生标记为准（如 Codex SDK 的 `item.phase`）。
+- 一轮里**除最后一条外的助手消息**是过程叙述，最后一条是答案。原生协议自带 `phase` / `_meta` 时以原生标记为准（如 Codex SDK 的 `item.phase`）；协议从不报相位的新旧自定义模型（如 Codex 第三方 Provider 模型）按无相位传输兜底，见 `docs/code-map/engines.md` 的 Codex SDK 条目。
 - 传输不带 phase（如 CodeBuddy ACP、Qoder SDK）时，用 `UnphasedMessageClassifier` 或等价逻辑在消息边界收口：新 `messageId`、`tool_call` / `tool_call_update` 到达即把上一条标为 `commentary`；`status(done/stopped)`、`error`、`live_message(delivered)` 之前把最后一条标为 `final_answer`。
-- **实时优先**：完整句子一到达句读边界（`。！？!?；;` 与换行）就立即作为 `final_answer` 发出，让数字人 TTS 边生成边播，不等 `status(done)`；未收尾的尾巴保留到下一边界按已确定的 phase 收口。代价是已发射的句子无法事后改判为 `commentary`，保持与 Codex live-delta 路径一致。
+- **实时优先**：完整句子一到达句读边界（`。！？!?；;` 与换行）就立即作为 `final_answer` 发出，让数字人 TTS 边生成边播，不等 `status(done)`；未收尾的尾巴保留到下一边界按已确定的 phase 收口。代价是已发射的句子无法事后改判为 `commentary`。
 - **相位在发射前确定**：前端按 chunk 读 `phase`、不做回溯重分类，禁止先把整段正文发出去、事后再补发相位修正事件。
 - 音频播放侧：正文一开始出现即丢弃待播的 commentary 并取消尚未发声的合成（见 `apps/web/src/components/digital-person/DigitalPersonSpeech.tsx`），因此过程叙述必须出现在答案正文之前，不能交错。
 
@@ -771,10 +781,16 @@ Codex SDK 的 [`thread/inject_items` 协议](https://learn.chatgpt.com/docs/app-
 | `FunctionToolResultEvent` | `tool_call_update` |
 | `AgentRunResultEvent.result.usage()` | `usage_update` |
 
-启用 harness 时（见 4.7），`run_stream_events` 传 `conversation_id=session_id`，种子历史优先经
-`continue_run` 从 `.workstep/harness_runs.db` 最近一个有快照的 run 恢复（无快照回退
-`message_history`），并传 `UsageLimits(request_limit=100)`；
-压缩接收经 `drain_receipts` 排空后映射为 `compacted` 事件。
+启用 harness 时（见 4.7），`run_stream_events` 传 `conversation_id=session_id`，种子历史优先从
+`.workstep/harness_runs.db` 最近一个有快照的 run 恢复（无快照回退 `message_history`），并传
+`UsageLimits(request_limit=1000)`；压缩接收经 `drain_receipts` 排空后映射为 `compacted` 事件。
+
+预算耗尽（`UsageLimitExceeded`）不是瞬时故障：`_execution_retry_delays` 对它返回 `()`，因为重试会以
+全新的 `UsageLimits` 重开一轮，等于静默把上限和账单翻倍后再以同样方式失败。会话本身仍可恢复，
+用户再发一条消息即可继续。同时引擎会把本轮最后一段旁白补发为 `phase="final_answer"` 的
+`agent_message_chunk`——工具调用早已把缓冲文本降级进思考通道，且预算在下一请求前检查，异常发生时
+`pending` 已空，只刷缓冲区拿不回任何正文；不补发则落库消息体只剩「（生成失败：…）」占位，整轮工作
+在界面上只以"思考"形式存在。
 
 Claude Agent SDK 通过顶层 `query(prompt=..., options=ClaudeAgentOptions(...))` 驱动，`options.cli_path` 指定 `claude` 二进制，逐条产出消息，映射关系：
 
@@ -1342,7 +1358,7 @@ ACP 原生引擎（如 Hermes）声明 `COMMAND` 即可复用基类协议实现�
 `tests/test_stream_lines.py` 覆盖超长单行、超时保缓冲、真实子进程与 Claude/Codex 引擎级回归，
 并守护「不得再用原生 readline 读子进程 stdout」。
 
-Pydantic AI 的关键不变量：固定挂载 harness `Coder` 与项目 Skills 白名单镜像；项目记忆仅使用 `.workstep/MEMORY.md`；思考强度通过 `Thinking(effort=...)` 传递；上下文压缩、会话恢复与同会话检索统一使用 `TieredCompaction`、`StepPersistence`、`ConversationSearch`，持久化到 `.workstep/harness_runs.db`。单次 run 的 `request_limit` 固定为 100，工具参数重试为 3；Coder shell 只能从项目根执行白名单命令，不允许用 `cd/bash/sh` 绕过。Planning 工具写入固定 `InMemoryPlanStore`，引擎发布去重后的标准 ACP `plan` 快照，并通过 `engines/core/plans.py` 归一状态。更具体的 Harness 行为以 `engines/pydantic_ai/` 及 `tests/test_pydantic_ai_harness.py` 为准。
+Pydantic AI 的关键不变量：固定挂载 harness `Coder` 与项目 Skills 白名单镜像；项目记忆仅使用 `.workstep/MEMORY.md`；思考强度通过 `Thinking(effort=...)` 传递；上下文压缩、会话恢复与同会话检索统一使用 `TieredCompaction`、`StepPersistence`、`ConversationSearch`，持久化到 `.workstep/harness_runs.db`。单次 run 的 `request_limit` 固定为 1000，工具参数重试为 3；Coder shell 只能从项目根执行白名单命令，不允许用 `cd/bash/sh` 绕过。Planning 工具写入固定 `InMemoryPlanStore`，引擎发布去重后的标准 ACP `plan` 快照，并通过 `engines/core/plans.py` 归一状态。更具体的 Harness 行为以 `engines/pydantic_ai/` 及 `tests/test_pydantic_ai_harness.py` 为准。
 
 事件边界的权威来源为 `apps/daemon/engines/core/events.py`、`engines/core/agui.py` 和前端 `src/utils/agui.ts`：引擎内部使用 ACP 对齐内容事件并保留必要的编排事件；未知 ACP update 通过 `acp_raw` 透传，旧 `events_json` 经 `map_legacy_event` 兼容。WebSocket 实时推送与历史回放必须共用 AG-UI 翻译层；前端所有 store 只消费 AG-UI，A2UI 使用 `CUSTOM{name:"a2ui.surface"}`，Markdown fence 仅作为旧消息回退。
 

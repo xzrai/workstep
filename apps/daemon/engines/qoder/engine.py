@@ -9,6 +9,7 @@ import importlib.metadata
 import logging
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
@@ -750,6 +751,17 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             )
             return await self.request_interaction(event, event_queue.put)
 
+        stderr_lines: list[str] = []
+
+        def on_stderr(line: str) -> None:
+            """Keep the CLI's stderr so spawn failures can surface the real cause."""
+            text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', str(line)).rstrip()
+            if not text:
+                return
+            stderr_lines.append(text)
+            del stderr_lines[:-20]
+            logger.warning("qoder-agent-sdk stderr: %s", text)
+
         config = self.merge_config_overrides(
             await asyncio.to_thread(config_store.get_qoder_sdk_config),
             config_overrides,
@@ -786,6 +798,7 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             include_partial_messages=bool(config["include_partial_messages"]),
             can_use_tool=can_use_tool,
             on_elicitation=on_elicitation,
+            stderr=on_stderr,
             plugins=[{"type": "local", "path": str(plugin_dir)}],
             skills=skill_names,
             setting_sources=[],
@@ -843,7 +856,11 @@ class QoderSDKEngine(QoderSDKEventMapper, AcpEngineBase):
             await client.abort()
             if not isinstance(exc, Exception):
                 raise
-            yield InternalEvent(type="error", data={"message": str(exc)})
+            detail = "\n".join(stderr_lines[-5:]).strip()
+            message = str(exc)
+            if detail and detail not in message:
+                message = f"{message}\n{detail}"
+            yield InternalEvent(type="error", data={"message": message})
             return
 
         warm_session = client.lease.key[1] if client.lease.thread is not None else None

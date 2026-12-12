@@ -54,6 +54,10 @@ def test_provider_type_presets():
         "moonshot",
         "openai",
         "anthropic",
+        "dashscope",
+        "volcengine",
+        "gemini",
+        "bedrock",
         "ollama",
         "custom",
     }

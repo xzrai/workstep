@@ -136,6 +136,12 @@ def test_init_db_creates_latest_schema_for_fresh_projects(tmp_path):
         assert "archived" in tasks
         assert "next_message_sequence" in tasks
         assert "queued_run_json" in tasks
+
+        # Quota attribution rides the message rows that already exist.
+        for table in ("message", "chat_messages"):
+            columns = {column.name for column in db.get_columns(table)}
+            assert {"provider_id", "quota_json"}.issubset(columns), table
+
         assert {
             "creator_id",
             "creator_username",

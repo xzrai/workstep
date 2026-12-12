@@ -2172,6 +2172,7 @@ class AssistantRuntime:
                     {"type": "status", "data": {"status": "succeeded"}},
                 )
                 self._record_successful_turn_context(session, active_message[0], events=_events or journaled_events)
+                self._stamp_quota(session, active_message[0], turn_id)
                 # 终态对外可见之前先落库最终快照：否则客户端可能在
                 # message_completed / status=completed 之后、最终 save 之前
                 # 读历史，拿到缺 engine_session_id 或旧消息的快照。
@@ -2316,6 +2317,22 @@ class AssistantRuntime:
                 "Failed to persist assistant session %s", session.session_id
             )
             return False
+
+    def _stamp_quota(self, session: "AssistantSession", message: dict, turn_id: str) -> None:
+        """Attach the cached account quota to the message before it is persisted.
+
+        Synchronous and side-effect free beyond two dictionary lookups: it peeks
+        the warm cache and returns when cold. Riding the turn's existing
+        ``_persist_session`` means no extra database round trip.
+        """
+        from services.quota_stamp import capture_snapshot, encode
+
+        selected, _ = self._turn_states[turn_id]["provider_snapshot"]
+        payload = encode(capture_snapshot(session.engine, selected or ""))
+        if payload is None:
+            return
+        message["quota_json"] = payload
+        message["provider_id"] = selected
 
     async def _record_message_usage(self, session: "AssistantSession", turn_id: str,
                                     message: dict, model: str | None) -> None:
@@ -2546,6 +2563,9 @@ class AssistantRuntime:
         看门狗只计量“引擎流事件间隔”（每次 on_event 到达即重置），
         超时后 stop 引擎并取消回合任务，由回合异常处理统一落为
         error 终态；引擎会话 id 保持不变，下次发送可原生 resume。
+        存在未应答的提问／授权请求（interaction_request 已发出、
+        interaction_response 未到）期间引擎本就静默等待用户，不计入
+        空闲；应答事件到达后恢复计时。
         """
         from services.engine_project_context import engine_project_context
 
@@ -2563,9 +2583,16 @@ class AssistantRuntime:
         if not timeout or timeout <= 0:
             return await call_engine(live_callback)
         last_activity = time.monotonic()
+        pending_interactions: set[str] = set()
 
         async def watched_event(event: InternalEvent) -> None:
             nonlocal last_activity
+            data = event.data if isinstance(event.data, dict) else {}
+            interaction_id = str(data.get("interaction_id") or "")
+            if event.type == "interaction_request" and interaction_id:
+                pending_interactions.add(interaction_id)
+            elif event.type == "interaction_response" and interaction_id:
+                pending_interactions.discard(interaction_id)
             last_activity = time.monotonic()
             await live_callback(event)
 
@@ -2578,6 +2605,8 @@ class AssistantRuntime:
             poll = min(IDLE_WATCHDOG_POLL_SECONDS, max(0.05, timeout / 4))
             while True:
                 await asyncio.sleep(poll)
+                if pending_interactions:
+                    continue
                 if time.monotonic() - last_activity >= timeout:
                     self._turn_states.get(turn_id, {})[
                         "idle_timeout_message"

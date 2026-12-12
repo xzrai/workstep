@@ -2,7 +2,6 @@ package com.workstep.android;
 
 import android.app.Service;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -14,6 +13,7 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -32,6 +32,7 @@ public final class CompletionWatchService extends Service {
     private WebSocket socket;
     private ServerAddress server;
     private String cookie;
+    private double lastBatchSeconds;
     private boolean stopped;
     private boolean foregroundReady;
 
@@ -92,6 +93,7 @@ public final class CompletionWatchService extends Service {
         try {
             JSONArray items = new JSONArray(json);
             watches.clear();
+            lastBatchSeconds = 0;
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.getJSONObject(i);
                 String id = item.optString("id");
@@ -101,7 +103,6 @@ public final class CompletionWatchService extends Service {
                 stopped = true;
                 stopSelf();
             }
-            else if (socket != null) subscribe(socket);
         } catch (Exception ignored) { }
     }
 
@@ -168,7 +169,9 @@ public final class CompletionWatchService extends Service {
             LinkedHashSet<String> sessions = new LinkedHashSet<>();
             LinkedHashSet<String> tasks = new LinkedHashSet<>();
             String projectId = "";
+            long earliest = Long.MAX_VALUE;
             for (JSONObject watch : watches.values()) {
+                earliest = Math.min(earliest, watch.optLong("startedAt", 0));
                 if (projectId.isEmpty()) projectId = watch.optString("projectId");
                 String sessionId = NotificationIds.value(watch.optString("sessionId"));
                 String taskId = NotificationIds.value(watch.optString("taskId"));
@@ -180,15 +183,24 @@ public final class CompletionWatchService extends Service {
                     .put("session_ids", new JSONArray(sessions))
                     .put("task_ids", new JSONArray(tasks)).toString());
             CrashReports.log(this, "后台通知进程", "已订阅；会话=" + sessions.size() + "，任务=" + tasks.size(), null);
-            fetchRecent(target, projectId);
+            if (!watches.isEmpty()) fetchRecent(target, projectId, sessions, tasks,
+                    CompletionWatchMatch.since(earliest, lastBatchSeconds));
         } catch (Exception | LinkageError error) {
             CrashReports.log(this, "后台通知进程", "订阅失败", error);
         }
     }
 
-    private void fetchRecent(WebSocket target, String projectId) {
-        String url = server.origin() + "/api/completion-notifications/recent?project_id="
-                + Uri.encode(projectId);
+    private void fetchRecent(WebSocket target, String projectId, LinkedHashSet<String> sessions,
+                             LinkedHashSet<String> tasks, double since) {
+        HttpUrl.Builder query = HttpUrl.get(server.origin() + "/api/completion-notifications/recent")
+                .newBuilder().addQueryParameter("project_id", projectId)
+                .addQueryParameter("since", Double.toString(since));
+        // Fall back to the time window alone if the scope exceeds the server limit.
+        if (sessions.size() <= 100 && tasks.size() <= 100) {
+            for (String session : sessions) query.addQueryParameter("session_ids", session);
+            for (String task : tasks) query.addQueryParameter("task_ids", task);
+        }
+        HttpUrl url = query.build();
         Request.Builder request = new Request.Builder().url(url);
         if (cookie != null && !cookie.isEmpty()) request.header("Cookie", cookie);
         client.newCall(request.build()).enqueue(new Callback() {
@@ -210,9 +222,13 @@ public final class CompletionWatchService extends Service {
                     CrashReports.log(CompletionWatchService.this, "后台通知进程",
                             "补查近期结果；数量=" + events.length(), null);
                     for (int i = 0; i < events.length(); i++) {
-                        String event = events.getJSONObject(i).toString();
+                        JSONObject item = events.getJSONObject(i);
+                        String event = item.toString();
+                        double recordedAt = item.optDouble("recorded_at", 0);
                         handler.post(() -> {
-                            if (socket == target && !stopped) receive(event, true);
+                            if (socket != target || stopped) return;
+                            receive(event, true);
+                            if (Double.isFinite(recordedAt)) lastBatchSeconds = Math.max(lastBatchSeconds, recordedAt);
                         });
                     }
                 } catch (Exception error) {

@@ -310,13 +310,16 @@ async def list_sessions(
     workflow_id: str | None = Query(None, alias="workflow_id"),
     archived: bool = Query(False),
     include_roundtable: bool = Query(False),
+    archive_list: bool = Query(False),
 ):
     """List all chat sessions of a project (newest first)."""
     try:
         sessions = await _run_db(
             project_id,
             lambda: _module().list_sessions(
-                project_id, workflow_id, archived, **({"include_roundtable": True} if include_roundtable else {}),
+                project_id, workflow_id, archived,
+                **({"include_roundtable": True} if include_roundtable else {}),
+                **({"archive_list": True} if archive_list and archived else {}),
             ),
         )
     except ValueError as exc:

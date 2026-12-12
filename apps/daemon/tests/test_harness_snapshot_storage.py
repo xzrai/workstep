@@ -8,6 +8,50 @@ from engines.pydantic_ai import PydanticAIEngine
 
 
 @pytest.mark.anyio
+async def test_bounded_run_keeps_newest_and_newest_settled_snapshot(tmp_path):
+    """`max_snapshots_per_run=1` still retains both states for one run.
+
+    The engine's continuation path reads `latest_snapshot(include_interrupted=True)`
+    first and falls back to the settled read when an interrupted frontier cannot
+    be repaired. Both reads are answerable only because the prune keeps the
+    newest snapshot overall *and* the newest `complete` one — raise the bound or
+    change the prune and that fallback silently degrades to an older run.
+    """
+    from datetime import UTC, datetime
+
+    from pydantic_ai.messages import (
+        ModelRequest, ModelResponse, ToolCallPart, UserPromptPart,
+    )
+    from pydantic_ai_harness.step_persistence import (
+        ContinuableSnapshot, RunRecord, is_provider_valid,
+    )
+
+    store = PydanticAIEngine()._harness_store(tmp_path)
+    await store.register_run(RunRecord(
+        run_id="run-1", conversation_id="sess-1", started_at=datetime.now(UTC),
+    ))
+    settled = [ModelRequest(parts=[UserPromptPart(content="settled")])]
+    interrupted = [
+        *settled,
+        ModelResponse(parts=[ToolCallPart(tool_name="boom", args={}, tool_call_id="call-1")]),
+    ]
+    await store.save_snapshot(ContinuableSnapshot(
+        run_id="run-1", step_index=1, messages=settled, state="complete",
+    ))
+    await store.save_snapshot(ContinuableSnapshot(
+        run_id="run-1", step_index=2, messages=interrupted, state="interrupted",
+    ))
+
+    newest = await store.latest_snapshot(run_id="run-1", include_interrupted=True)
+    checkpoint = await store.latest_snapshot(run_id="run-1")
+
+    assert newest is not None and newest.state == "interrupted"
+    assert not is_provider_valid(newest.messages)
+    assert checkpoint is not None and checkpoint.state == "complete"
+    assert is_provider_valid(checkpoint.messages)
+
+
+@pytest.mark.anyio
 async def test_fifty_turn_snapshots_store_each_message_once(tmp_path):
     from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
     from pydantic_ai_harness.step_persistence import ContinuableSnapshot

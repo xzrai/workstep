@@ -556,13 +556,6 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
 .task-step-prompt-empty { font-size: calc(13px * var(--font-scale)); color: var(--meta); }
 .task-detail-not-found { padding: 40px; text-align: center; color: var(--meta); }
 .task-detail-back { margin-top: 12px; }
-.task-detail-discussion-button,
-.task-detail-share-button {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 22px;
-  padding: 0 7px; font-size: calc(11px * var(--font-scale)); color: var(--meta);
-}
-.task-detail-discussion-button { order: 97; }
-.task-detail-share-button { margin-left: auto; order: 98; }
 .task-detail-id-button {
   font-family: var(--font-mono); font-size: calc(11px * var(--font-scale));
   color: var(--meta); min-height: 22px; padding: 0 5px; order: 99;
@@ -776,6 +769,9 @@ a.btn { box-sizing: border-box; text-decoration: none; vertical-align: middle; }
 .task-dispatch-header-time { flex-shrink: 0; margin-left: auto; white-space: nowrap; }
 .task-message-lost-session { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .task-message-lost-session-hint { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+/* 预算耗尽的提示卡沿用「会话丢失」卡的排版：一句话说明 + 一个操作按钮。 */
+.chat-message-budget-exhausted { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.chat-message-budget-exhausted-hint { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .task-message-target-tag {
   padding: 1px 6px; border-radius: 999px; font-size: calc(11px * var(--font-scale));
   border: 1px solid var(--border-soft); background: rgba(0,113,227,0.08); color: var(--accent);
@@ -5023,9 +5019,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .engine-quota-cards { display: flex; flex-direction: column; gap: var(--space-2); overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .engine-quota-card { display: flex; flex-direction: column; flex-shrink: 0; gap: var(--space-2); padding: var(--space-3); border: 0.5px solid var(--border-soft); border-radius: var(--radius-xs); background: var(--bg); overflow-wrap: anywhere; }
 .engine-quota-card-heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+/* The refresh time trails the engine name on the same row instead of forming
+   its own block above the quota bars. */
+.engine-quota-card-heading .engine-quota-updated { margin-left: auto; }
 .engine-quota-card-heading .engine-settings-icon { width: 24px; height: 24px; border-radius: 6px; }
 .engine-quota-card-heading .engine-settings-icon img { width: 20px; height: 20px; border-radius: 4px; }
-.engine-quota-plan { color: var(--text-secondary); font-size: var(--text-caption); padding: 0 var(--space-1); background: var(--surface); border-radius: var(--radius-pill); }
 .engine-quota-limit-name, .engine-quota-status, .engine-quota-reset { color: var(--text-muted); }
 .engine-quota-status { display: flex; align-items: center; gap: var(--space-2); }
 .chat-input-quota-group { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -5033,10 +5031,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .chat-input-quota-group > strong { color: var(--text-secondary); font-weight: 500; }
 .engine-quota-window { display: flex; flex-direction: column; gap: var(--space-1); }
 .engine-quota-window-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-2); }
-.engine-quota-window-value { display: flex; align-items: baseline; gap: var(--space-2); }
-.engine-quota-window-value > strong { font-variant-numeric: tabular-nums; }
 .engine-quota-reset { font-size: var(--text-caption); font-weight: 400; }
-.engine-quota-meter { width: 100%; height: 6px; background: var(--border-soft); border-radius: var(--radius-pill); overflow: hidden; }
+/* The bar and the percentage it measures share one row. */
+.engine-quota-meter-row { display: flex; align-items: center; gap: var(--space-2); }
+.engine-quota-meter-row > strong { font-variant-numeric: tabular-nums; }
+.engine-quota-meter { flex: 1; min-width: 0; height: 6px; background: var(--border-soft); border-radius: var(--radius-pill); overflow: hidden; }
 .engine-quota-meter > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .engine-quota-balance { display: flex; flex-direction: column; gap: var(--space-1); }
 @media (max-width: 1023px) {

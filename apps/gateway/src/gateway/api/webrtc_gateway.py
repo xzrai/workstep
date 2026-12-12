@@ -24,18 +24,9 @@ def _builtin_stun_host(request: Request, settings: GatewaySettings) -> str:
     return origin_host or req_host or "127.0.0.1"
 
 
-def stun_urls_for_gateway(request: Request, settings: GatewaySettings, bound_port: int) -> list[str]:
-    """Return configured public STUN URLs plus Gateway's built-in STUN when bound."""
-    urls = list(settings.stun_urls)
-    if bound_port <= 0:
-        return urls
-    host = _builtin_stun_host(request, settings)
-    if ":" in host and not host.startswith("["):
-        host = f"[{host}]"
-    builtin = f"stun:{host}:{bound_port}"
-    if builtin not in urls:
-        urls.append(builtin)
-    return urls
+def stun_urls_for_gateway(settings: GatewaySettings) -> list[str]:
+    """Return the configured public STUN URLs exactly as delivered to peers."""
+    return list(settings.stun_urls)
 
 
 def install_webrtc_gateway(app: FastAPI, settings: GatewaySettings, hub: SignalingHub) -> None:
@@ -44,11 +35,7 @@ def install_webrtc_gateway(app: FastAPI, settings: GatewaySettings, hub: Signali
     app.include_router(
         create_webrtc_router(
             hub,
-            stun_urls_provider=lambda req: stun_urls_for_gateway(
-                req,
-                settings,
-                getattr(req.app.state, "stun_port", 0),
-            ),
+            stun_urls_provider=lambda req: stun_urls_for_gateway(settings),
             tcp_stun_provider=lambda req: {"host": _builtin_stun_host(req, settings), "port": app.state.webrtc_stun.tcp_bound_port} if app.state.webrtc_stun.tcp_bound_port else None,
         )
     )

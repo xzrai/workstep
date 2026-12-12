@@ -14,7 +14,7 @@ def test_tcp_probe_uses_accessed_public_alias_instead_of_platform_canonical_host
     with TestClient(app, base_url="https://accessed.example") as client:
         config = client.get("/api/webrtc/config").json()
         assert config["tcp_stun"]["host"] == "accessed.example"
-        assert config["stun_urls"] == [f"stun:accessed.example:{config['tcp_stun']['port']}"]
+        assert config["stun_urls"] == []
 
 
 @pytest.mark.parametrize("occupied_transport", ["tcp", "udp"])
@@ -41,7 +41,7 @@ def test_occupied_diagnostic_port_keeps_gateway_healthy_after_restart(tmp_path, 
                 assert page.status_code == 200
                 assert "Startup check" in page.text
                 if occupied_transport == "tcp":
-                    assert config["stun_urls"] == [f"stun:127.0.0.1:{port}"]
+                    assert config["stun_urls"] == []
                     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
                         probe.settimeout(1)
                         nonce = b"startupcheck"

@@ -1,3 +1,4 @@
+import { finishChatStartup } from '../../webrtc/chatStartup'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { assistantApi } from '../../api/client'
 import { taskApi } from '../../api/task'
@@ -76,6 +77,9 @@ export default function RoundtableChat({ projectId, sessionId, title, projectNam
   const { snapshot, readError, refresh, loadOlderHistory, loadHistoryMessage } = useRoundtable(projectId, sessionId, () => {
     useChatListStore.getState().refreshSessions(projectId)
   })
+  useLayoutEffect(() => {
+    if (snapshot || readError) finishChatStartup(sessionId)
+  }, [sessionId, snapshot, readError])
   const messages = useRoundtableMessages(state => state.sessions[sessionId]?.messages) ?? NO_MESSAGES
   const rootRef = useRef<HTMLDivElement>(null)
   const composerInputRef = useRef<HTMLTextAreaElement>(null)

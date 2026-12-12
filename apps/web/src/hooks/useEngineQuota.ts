@@ -7,15 +7,19 @@ interface QuotaTarget {
   all?: boolean
 }
 
+/**
+ * `target` selects which account the caller considers current; it no longer
+ * narrows the request. Fetching the whole set once means switching the popover
+ * between the focused engine and 全部 is pure local state instead of another
+ * round trip — and both tabs read the same warm cache key.
+ */
 export function useEngineQuota(projectId: string | undefined, engine: string, conversationKey = '', enabled = true, target?: QuotaTarget) {
   const [snapshot, setSnapshot] = useState<{ projectId: string; result: UnifiedQuotaResult } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState(false)
   const requestId = useRef(0)
   const scope = projectId || ''
-  const targetEngine = target?.engineId
   const targetProvider = target?.providerId
-  const all = target?.all
   const current = Boolean(target)
   const refresh = useCallback(async (force = true, override?: QuotaTarget) => {
     if (!enabled) return
@@ -24,13 +28,14 @@ export function useEngineQuota(projectId: string | undefined, engine: string, co
     setError(false)
     try {
       const result = current
-        ? await engineApi.quotas(scope, force, override || { engineId: targetEngine, providerId: targetProvider, all })
+        ? await engineApi.quotas(scope, force, override || { all: true })
         : await engineApi.quotas(scope, force)
       if (!Array.isArray(result?.engines)) throw new Error('Invalid quota response')
       if (requestId.current === id) setSnapshot(previous => {
-        if (!override || !all || previous?.projectId !== scope) return {projectId: scope, result}
-        const engines = previous.result.engines.filter(entry => entry.provider_id !== override.providerId)
-        return {projectId: scope, result: {...result, engines: [...engines, ...result.engines]}}
+        // A single-account refresh returns one entry; keep the rest of the set.
+        if (!override || previous?.projectId !== scope) return {projectId: scope, result}
+        const others = previous.result.engines.filter(entry => entry.provider_id !== override.providerId)
+        return {projectId: scope, result: {...result, engines: [...others, ...result.engines]}}
       })
     } catch (failure) {
       if (requestId.current === id) {
@@ -40,7 +45,7 @@ export function useEngineQuota(projectId: string | undefined, engine: string, co
     } finally {
       if (requestId.current === id) setRefreshing(false)
     }
-  }, [scope, enabled, current, targetEngine, targetProvider, all])
+  }, [scope, enabled, current])
   useEffect(() => {
     void refresh(false)
     return () => { requestId.current += 1 }

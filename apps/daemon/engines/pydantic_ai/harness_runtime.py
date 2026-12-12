@@ -249,8 +249,6 @@ class PydanticAIHarnessRuntime:
         ):
             return None
         try:
-            from pydantic_ai_harness.step_persistence import continue_run
-
             store = await asyncio.to_thread(cls._harness_store, root)
             runs = await store.list_runs(conversation_id=session_id)
             # StepPersistence registers the new retry run before WorkStep asks
@@ -258,11 +256,79 @@ class PydanticAIHarnessRuntime:
             # walk backwards so a failed turn resumes from its last durable
             # step instead of falling back to the previous successful turn.
             for run in reversed(runs):
-                if await store.latest_snapshot(run_id=run.run_id) is not None:
-                    return list(await continue_run(store, run_id=run.run_id))
+                # include_interrupted: a tool that raised or was cancelled
+                # mid-flight leaves its at-failure history as an `interrupted`
+                # snapshot, and that frontier is newer than every earlier run's
+                # `complete` one. Skipping it is what made the next turn redo
+                # settled work — or start from nothing when no older run had a
+                # snapshot, discarding even the user's original prompt.
+                snapshot = await store.latest_snapshot(
+                    run_id=run.run_id, include_interrupted=True,
+                )
+                if snapshot is None:
+                    continue
+                if snapshot.state == "complete":
+                    return list(snapshot.messages)
+                repaired = await cls._repair_interrupted_snapshot(
+                    store, run.run_id, snapshot.messages,
+                )
+                if repaired is not None:
+                    return repaired
+                # Unrepairable. Fall back to this run's own settled checkpoint,
+                # which is exactly what the pre-repair read path loaded.
+                settled = await store.latest_snapshot(run_id=run.run_id)
+                if settled is not None:
+                    return list(settled.messages)
             return None
         except Exception:
+            logger.exception("Harness continuation history failed for session %s", session_id)
             return None
+
+    @staticmethod
+    async def _repair_interrupted_snapshot(store, run_id: str, messages: list) -> list | None:
+        """Close out an ``interrupted`` snapshot's pending tool calls, or ``None``.
+
+        ``Agent.run`` refuses a new user prompt on top of a history whose last
+        response still carries unprocessed tool calls, so an interrupted
+        frontier only resumes once ``repair_messages`` has synthesized returns
+        for them. Bounded to this branch on purpose: a ``complete`` snapshot is
+        provider-valid by construction, and repair also merges adjacent
+        messages, so running it on healthy history would only churn the stored
+        shape and the provider prompt-cache prefix.
+        """
+        try:
+            from pydantic_ai.messages import repair_messages
+            from pydantic_ai_harness.step_persistence import is_provider_valid
+
+            repaired = repair_messages(messages)
+        except Exception:
+            logger.exception("Could not repair interrupted snapshot for run %s", run_id)
+            return None
+        if not is_provider_valid(repaired):
+            logger.warning(
+                "Interrupted snapshot for run %s is still unsettled after repair; "
+                "continuing from an older checkpoint",
+                run_id,
+            )
+            return None
+        # Diagnostic only. WorkStep never calls `annotate_tool_effect`, and a
+        # tool that raises records a terminal effect, so this is usually empty;
+        # gating the resume on it would disable the fix for exactly the case it
+        # exists for.
+        try:
+            unresolved = await store.list_unresolved_tool_effects(run_id=run_id)
+        except Exception:
+            unresolved = []
+        if unresolved:
+            logger.warning(
+                "Resuming run %s from its interrupted frontier; unresolved tool "
+                "effects may replay: %s",
+                run_id,
+                ", ".join(f"{item.tool_name}({item.tool_call_id})" for item in unresolved),
+            )
+        else:
+            logger.info("Resuming run %s from its interrupted frontier", run_id)
+        return repaired
 
     @staticmethod
     def _open_receipt_scope(enabled: bool):

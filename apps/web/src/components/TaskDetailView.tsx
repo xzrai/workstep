@@ -1172,18 +1172,22 @@ export default function TaskDetailView({
     )
   }
 
+  const toolbarActions = (schedulesControl || navigationActions) && <div className="task-detail-toolbar-actions">
+    {schedulesControl}{navigationActions}
+  </div>
+
   return (
     <TaskManualStartProvider taskId={task.id} onStart={['waiting', 'running'].includes(task.status) ? onStartStep : undefined}>
       {/* Header */}
       {task && <TaskDetailHeader task={task} projectId={projectId} titleEditable={titleEditable} locale={locale} activeStep={activeStep}
         activeStepColor={activeStepColor} taskCompleted={taskCompleted}
-        headerActions={<>{!compact && <>{schedulesControl}{navigationActions}</>}{headerActions}</>} taskHeaderExtra={taskHeaderExtra} onClose={onClose}
+        headerActions={<>{!compact && toolbarActions}{headerActions}</>} taskHeaderExtra={taskHeaderExtra} onClose={onClose}
         onHeaderPointerDown={onHeaderPointerDown} onHeaderKeyDown={onHeaderKeyDown}
         onHeaderDoubleClick={onHeaderDoubleClick} />}
 
       {(!compact || canShowAnalysis || gitEnabled || navigationActions || schedulesControl || debugWorkflowTools) && <TaskDetailTabs
         className="task-detail-primary-tabs" ariaLabel={t('executionAnalysis.title')}
-        actions={compact ? <>{schedulesControl}{navigationActions}{debugWorkflowTools}</> : debugWorkflowTools}
+        actions={compact ? <>{toolbarActions}{debugWorkflowTools}</> : debugWorkflowTools}
         selected={detailMode} onSelect={setDetailMode}
         tabs={[
           { id: 'detail', label: t('taskDetail.detailTab') },

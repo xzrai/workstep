@@ -164,6 +164,30 @@ test('composer scroll offset survives auto-resize while typing', async () => {
   }
 })
 
+test('auto-resize caps the textarea at the composer editor area', async () => {
+  const { window } = installDomEnvironment()
+  try {
+    const { root } = await renderHarness(window)
+    const scroller = window.document.querySelector('.chat-input-editor') as HTMLElement
+    const textarea = window.document.querySelector('textarea') as HTMLTextAreaElement
+    assert.ok(scroller && textarea)
+
+    // happy-dom has no layout engine: fake a capped editor with a huge content height.
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 120 })
+    Object.defineProperty(textarea, 'scrollHeight', { configurable: true, value: 4000 })
+    resizeComposerTextarea(textarea)
+    assert.equal(textarea.style.height, '120px', 'a huge value must not grow the textarea past the editor area')
+
+    Object.defineProperty(textarea, 'scrollHeight', { configurable: true, value: 80 })
+    resizeComposerTextarea(textarea)
+    assert.equal(textarea.style.height, '80px', 'content shorter than the cap keeps its natural height')
+
+    await act(async () => { root.unmount() })
+  } finally {
+    await window.happyDOM.close()
+  }
+})
+
 /* Typing latency guards: the auto-resize forces a synchronous layout, so each
    content change must be measured exactly once, the ref must not be
    detached/reattached per keystroke, and composing must not re-render the

@@ -9,7 +9,7 @@ from datetime import datetime
 from services.config import DEFAULT_EXECUTION_ENGINE
 from services.workflow_definition import WorkflowDefinition, WorkflowValidationError
 from services.gateway_client.policy import is_managed_device_owner, require_managed_capability
-from services.remote_access import get_current_actor, replayed_actor_context
+from services.remote_access import get_current_actor, native_workspace_context, replayed_actor_context
 
 
 async def _require_scheduled_creation(
@@ -32,6 +32,15 @@ async def _require_scheduled_creation(
         creator_fields["creator_id"], creator_fields.get("creator_device_id"),
     ):
         return
+    if creator_source == "remote" and creator_fields.get("access_source") == "webrtc_p2p":
+        from services.remote_access import get_host_actor
+
+        host = await asyncio.to_thread(get_host_actor)
+        if (host is not None and host.identity_source == creator_fields.get("identity_source") == "gateway"
+                and host.actor_id == creator_fields["creator_id"] == gateway_client.current_user_id
+                and host.device_id == creator_fields.get("creator_device_id")):
+            return
+        raise denied("The saved direct connection schedule no longer matches the current host identity.")
     if creator_source in {None, "remote"}:
         device_id = creator_fields.get("creator_device_id")
 
@@ -56,7 +65,7 @@ async def _require_scheduled_creation(
                 "expired": "创建人设备的目标项目授权已过期",
             }.get(status, "找不到创建人设备的目标项目授权")
             raise denied(f"Scheduled rule authorization expired: {detail}")
-    with replayed_actor_context(None):
+    with replayed_actor_context(None), native_workspace_context(False):
         try:
             require_managed_capability("task.create", creator_fields=creator_fields,
                                        project_id=project_id)

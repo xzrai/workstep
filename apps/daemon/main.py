@@ -338,6 +338,9 @@ async def _application_lifespan(app: FastAPI):
     from services.task_auto_retry import TaskAutoRetry
     task_auto_retry = TaskAutoRetry(project_manager, workflow_runtime, config_store)
     task_auto_retry.start()
+    from services.quota_collector import QuotaCollector
+    quota_collector = QuotaCollector()
+    quota_collector.start()
     try:
         diagnostic_retention.start()
         yield
@@ -360,6 +363,7 @@ async def _application_lifespan(app: FastAPI):
         logger.info("WorkStep Daemon shutting down")
         steps = [
             ("task_auto_retry", task_auto_retry.close),
+            ("quota_collector", quota_collector.close),
             ("system_statistics", system_statistics.close),
             ("local_cli", lambda: asyncio.to_thread(local_cli_runtime.close)),
             ("browser_panel", browser_panel.close),

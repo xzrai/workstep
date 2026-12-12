@@ -35,11 +35,20 @@ async def public_key(request: Request):
 
 
 @router.get("/recent")
-async def recent(request: Request, project_id: str = Query(min_length=1), since: float = 0):
+async def recent(
+    request: Request, project_id: str = Query(min_length=1), since: float = 0,
+    session_ids: list[str] | None = Query(None, max_length=100),
+    task_ids: list[str] | None = Query(None, max_length=100),
+):
     actor = get_current_actor()
     if actor is not None and actor.project_id is not None and actor.project_id != project_id:
         raise HTTPException(status_code=403, detail="Cannot view other projects")
-    return {"events": request.app.state.completion_push.recent_for_project(project_id, since)}
+    events = request.app.state.completion_push.recent_for_project(project_id, since)
+    if session_ids or task_ids:
+        sessions, tasks = set(session_ids or []), set(task_ids or [])
+        events = [event for event in events
+                  if event.get("session_id") in sessions or event.get("task_id") in tasks]
+    return {"events": events}
 
 
 @router.post("/subscriptions")

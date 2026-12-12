@@ -31,7 +31,6 @@
 .bot-settings-form label { display: flex; flex-direction: column; gap: 6px; font-size: calc(13px * var(--font-scale)); }
 .bot-settings-form input, .bot-settings-form select { min-width: 0; }
 .bot-settings-checkbox { align-self: end; flex-direction: row !important; align-items: center; min-height: 32px; }
-.bot-settings-actions { display: flex; gap: 8px; }
 .bot-settings-error { color: var(--danger) !important; overflow-wrap: anywhere; }
 .bot-settings-guidance { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface); border-radius: var(--radius-md); font-size: calc(12px * var(--font-scale)); }
 .bot-settings-help-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }

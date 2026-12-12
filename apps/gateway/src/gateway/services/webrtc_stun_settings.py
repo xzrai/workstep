@@ -34,7 +34,7 @@ async def restore_webrtc_stun_settings(database, settings) -> None:
 
 
 async def set_webrtc_stun_settings(call: GatewayCall, body: WebRtcStunInput) -> dict[str, list[str]]:
-    """Save custom STUN server URLs (empty list reverts to Gateway built-in STUN)."""
+    """Save custom STUN server URLs (empty list delivers no STUN servers)."""
     from gateway.services.identity import COOKIE_NAME
     from gateway.services.identity_api import _super_admin_request
 

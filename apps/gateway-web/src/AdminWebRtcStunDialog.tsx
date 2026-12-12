@@ -114,7 +114,7 @@ export function AdminWebRtcStunDialog({ stunUrls = [], csrf, onClose, onSaved }:
     <GatewayConfirmDialog
       className="gateway-platform-address-dialog"
       title="修改 STUN 服务器"
-      message="可填多个国内外公共 STUN 地址（保存后与内置 STUN 一并下发）；清空则仅用网关内置 STUN。"
+      message="可填多个国内外公共 STUN 地址，保存后按此列表下发；清空则不下发 STUN 地址。"
       confirmLabel="保存 STUN 服务器"
       disabled={!valid || !changed || !passwordReady || !csrf}
       busy={busy}
@@ -141,7 +141,7 @@ export function AdminWebRtcStunDialog({ stunUrls = [], csrf, onClose, onSaved }:
                 disabled={busy || !value.trim()}
                 onClick={() => { setValue(''); setError('') }}
               >
-                清空（仅内置）
+                清空
               </button>
             </div>
           </div>

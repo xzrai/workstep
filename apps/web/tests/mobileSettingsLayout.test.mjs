@@ -43,3 +43,11 @@ test('engine settings keep descriptions readable and actions on a single footer 
   assert.match(mobileCss, /\.engine-settings-header\s*\{[^}]*flex-direction:\s*column/s)
   assert.match(mobileCss, /\.engine-settings-card-actions\s*\{[^}]*flex-wrap:\s*nowrap/s)
 })
+
+test('settings save actions stay at the end of their line when notices wrap', async () => {
+  for (const component of ['AssistantEngineSettings', 'BotSettingsEditor']) {
+    const source = await readFile(new URL(`../src/components/${component}.tsx`, import.meta.url), 'utf8')
+    assert.match(source, /className="settings-action-group settings-save-actions"/)
+  }
+  assert.match(mobileCss, /\.settings-save-actions\s*\{[^}]*margin-inline-start:\s*auto/)
+})

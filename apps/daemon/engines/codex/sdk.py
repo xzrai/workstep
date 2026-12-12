@@ -39,7 +39,6 @@ from engines.core.base import (
 
 from engines.core.events import (
     InternalEvent,
-    UnphasedMessageClassifier,
     agent_message_chunk,
     compacted_event,
 )
@@ -750,7 +749,6 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                 "emitted_text": False,
                 "emitted_thinking": False,
                 "tool_emitted": set(),
-                "unphased": UnphasedMessageClassifier(),
             }
             model_since = time.time()
             codex_home = (client_config.env if client_config.env is not None else os.environ).get("CODEX_HOME")
@@ -780,6 +778,10 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                             injected = "\n\n".join(
                                 content for _, content in live_items
                             )
+                            # Close a buffered unphased message before the
+                            # session layer switches to the new reply bubble.
+                            for event in self._flush_turn_buffer(state, "final_answer"):
+                                await event_queue.put(event)
                             try:
                                 await turn.steer(injected)
                             except Exception as exc:
@@ -847,14 +849,14 @@ class CodexSDKEngine(CodexSDKNotificationMapper, AcpEngineBase):
                             if item.get("phase"):
                                 await event_queue.put(flushed_event)
                             else:
-                                for event in state["unphased"].offer(
-                                    flushed_event, split=True,
+                                for event in self._offer_unphased_text(
+                                    state, item_id, flushed_event,
                                 ):
                                     await event_queue.put(event)
                         if item["pending"]:
                             item["text"] += item["pending"]
                             item["pending"] = ""
-                    for event in state["unphased"].flush():
+                    for event in self._flush_turn_buffer(state, "final_answer"):
                         await event_queue.put(event)
                     notification_task.cancel()
                     if live_task is not None:

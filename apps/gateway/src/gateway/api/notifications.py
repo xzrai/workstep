@@ -33,8 +33,10 @@ async def legacy_feed(ws:WebSocket):
     await invoke(service.legacy_feed,ws=ws)
 
 @compat_router.get('/api/completion-notifications/recent')
-async def legacy_recent(request:Request,project_id:str=Query(min_length=1,max_length=256),since:float=Query(0,ge=0)):
-    return await invoke(service.legacy_recent,request=request,project_id=project_id,since=since)
+async def legacy_recent(request:Request,project_id:str=Query(min_length=1,max_length=256),since:float=Query(0,ge=0),
+                        session_ids:list[str]|None=Query(None,max_length=100),
+                        task_ids:list[str]|None=Query(None,max_length=100)):
+    return await invoke(service.legacy_recent,request=request,project_id=project_id,since=since,session_ids=session_ids,task_ids=task_ids)
 
 @compat_router.get('/api/completion-notifications/access')
 async def legacy_access(request:Request,project_id:str=Query(min_length=1,max_length=256),task_id:str|None=None,session_id:str|None=None,

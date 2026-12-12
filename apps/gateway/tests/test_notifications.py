@@ -261,6 +261,11 @@ def test_old_android_root_websocket_and_recent_keep_terminal_event_protocol(tmp_
             assert event['device_id']=='one' and 'recorded_at' in event and 'events' not in event
         recent=client.get('/api/completion-notifications/recent',params={'project_id':'gateway/one/project'}).json()['events']
         assert {event['messageId'] for event in recent}=={'old','new'}
+        def scoped(**params):
+            return client.get('/api/completion-notifications/recent',params=dict(project_id='gateway/one/project',**params)).json()['events']
+        assert scoped(session_ids=['other'])==[]
+        assert scoped(task_ids=['other','task'],session_ids=['other'])==recent
+        assert scoped(task_ids=['task'],since=recent[-1]['recorded_at']+1)==[]
         assert client.get('/api/completion-notifications/recent',params={'project_id':'gateway/hidden/project'}).json()['events']==[]
         monkeypatch.setattr(client.app.state.control_connections,'is_online',lambda id:True)
         access=client.get('/api/completion-notifications/access',params={'project_id':'gateway/one/project','task_id':'task'}).json()

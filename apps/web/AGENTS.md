@@ -30,7 +30,7 @@
 - **移动端适配**（`apps/web/src/mobile.css`，断点 `≤1023px`）：
   - 交互控件须避免浏览器默认蓝色 tap highlight，复用 `index.css` 根元素继承的 `-webkit-tap-highlight-color: transparent`。新增或修改交互样式时，区分瞬态浏览器触摸反馈与产品定义的 `hover`／`active`／选中／禁用／`focus-visible` 状态；不得为消除触摸高亮改写控件原有视觉状态，须保留键盘焦点及无障碍提示，并在移动 Chromium 视口检查触摸后的状态。
   - 普通可见控件使用 `--mobile-control-regular` 的 32px 高度；菜单项和需要更大点击区域的控件使用 44px 变量。消息操作按钮（`.chat-message-action`）和浮层小按钮（如 `.conversation-new-messages-button`）保持紧凑。新增尺寸须复用 `mobile.css` 的共享变量，不写单独的像素高度。
-  - 修改任务详情头部的按钮或信息时，必须整体检查标题、状态、创建者、时间、绑定 BOT、分享、任务 ID 和关闭入口在 320px、390px 及 1023px 宽度下的排布；移动端头部信息优先在两行内显示，创建者和时间保持可见，长文本可限宽滚动，不能因新增按钮把任务 ID 挤到第三行。长 ID 须限制占用宽度并保持完整值可查看、可复制；使用跑马灯时兼容 `prefers-reduced-motion`。除行为测试外，还须在窄屏实际渲染中核对换行、按钮高度和点击区域。
+  - 修改任务详情头部的按钮或信息时，必须整体检查标题、状态、创建者姓名、创建时间、定时任务、绑定 BOT、分享、任务 ID 和关闭入口在 320px、390px 及 1023px 宽度下的排布；移动端头部信息优先在两行内显示，创建者姓名和创建时间保持可见，长文本可限宽滚动，不能因新增按钮把任务 ID 挤到第三行。长 ID 须限制占用宽度并保持完整值可查看、可复制；使用跑马灯时兼容 `prefers-reduced-motion`。除行为测试外，还须在窄屏实际渲染中核对换行、按钮高度和点击区域。
   - `.btn-ghost` 在消息区域（`.chat-message-row`、`.process-trace-thinking-copy`、`.llm-tool-call`）内必须去掉 border、强制 `min-height/min-width: 24px`，避免 ghost 边框在小按钮上显得过大。
   - 思考中 / 运行中的消息（`[data-thinking]`、`.message-footer--running`）隐藏复制正文／分叉等操作按钮，消息 ID 和已捕获的提示词入口保持可用；已完成消息的操作按钮始终可见（移动端无 hover，不依赖 `opacity: 0 → hover: opacity: 1`）。
   - 新增消息区域内的可交互按钮时，必须加 `chat-message-action` class 以复用移动端样式规则；新增类似的小尺寸图标按钮容器须在 `mobile.css` 的 ghost 按钮选择器中补充覆盖。

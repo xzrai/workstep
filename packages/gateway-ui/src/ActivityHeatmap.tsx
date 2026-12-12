@@ -28,8 +28,14 @@ function YearChevron({ next = false }: { next?: boolean }) {
  return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={next ? 'M6 4l4 4-4 4' : 'M10 4L6 8l4 4'}/></svg>
 }
 
-export function ActivityHeatmap({ rows, start, end, locale = 'zh-CN', labels }: {
+export function ActivityHeatmap({ rows, start, end, locale = 'zh-CN', labels, tokensLabel = 'tokens', showTokens = true }: {
  rows: ActivityDay[]; start: string; end: string; locale?: string; labels: ActivityLabels
+ /** Unit suffix for the token clause. Callers visualising a different metric pass
+  *  their own; the default keeps existing callers byte-identical. */
+ tokensLabel?: string
+ /** Set false when the visualised metric has no token dimension, so the tooltip
+  *  does not append a meaningless "未上报 tokens". */
+ showTokens?: boolean
 }) {
  const minYear = Number(start.slice(0, 4))
  const maxYear = new Date(Date.parse(end.slice(0, 10) + 'T00:00:00Z') - 1).getUTCFullYear()
@@ -42,7 +48,8 @@ export function ActivityHeatmap({ rows, start, end, locale = 'zh-CN', labels }: 
  const total = visible.reduce((sum, day) => sum + day.count, 0)
  const number = (value: number) => value.toLocaleString(locale)
  const describe = (day: typeof days[number]) => day.outside ? `${day.date} · ${labels.outside}`
-  : `${day.date} · ${number(day.count)} ${labels.calls} · ${day.tokens === null ? labels.unknown : number(day.tokens)} tokens`
+  : !showTokens ? `${day.date} · ${number(day.count)} ${labels.calls}`
+  : `${day.date} · ${number(day.count)} ${labels.calls} · ${day.tokens === null ? labels.unknown : number(day.tokens)} ${tokensLabel}`
  const detail = days.find(day => day.date === active)
  const columns = Math.ceil((days.at(-1)!.slot + 1) / 7)
  return <section className="activity-heatmap" aria-label={labels.title}>

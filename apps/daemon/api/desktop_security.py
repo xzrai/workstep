@@ -398,7 +398,10 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
                 and not native_dispatch and local_gateway_fallback_allowed(request)):
             actor = getattr(gateway_client, 'current_actor', None)
         pending_identity = False
-        identity_operation = any(request.url.path == prefix or request.url.path.startswith(prefix + '/')
+        saving_hooks = request.method == 'PUT' and bool(
+            re.fullmatch(r'/api/workflow/[^/]+/hooks', request.url.path)
+        )
+        identity_operation = saving_hooks or any(request.url.path == prefix or request.url.path.startswith(prefix + '/')
             for prefix in ('/api/task', '/api/tasks', '/api/task-draft', '/api/chat-sessions',
                            '/api/schedule', '/api/pending-message-inserts',
                            '/api/workflow/generate', '/api/prototype',
@@ -418,10 +421,20 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
         if not denied and webrtc_bridge:
             from services.remote_access import get_host_actor
             p2p_host_actor = await asyncio.to_thread(get_host_actor)
-            if (p2p_host_actor is None and identity_operation
-                    and request.method not in ('GET', 'HEAD', 'OPTIONS')):
-                from api.system_settings import _configured_gateway_mode
-                pending_identity = managed or await asyncio.to_thread(_configured_gateway_mode)
+            if identity_operation and request.method not in ('GET', 'HEAD', 'OPTIONS'):
+                if not webrtc_device_owner(request):
+                    return JSONResponse({'detail': 'Host workspace access required'}, status_code=403)
+                if p2p_host_actor is None:
+                    from api.system_settings import _configured_gateway_mode
+                    pending_identity = managed or await asyncio.to_thread(_configured_gateway_mode)
+                elif managed:
+                    # Account changes can reach the live connection and saved
+                    # host profile at different times. Never sign as the old user.
+                    bound_user = getattr(gateway_client, 'current_user_id', None)
+                    pending_identity = (
+                        (saving_hooks and p2p_host_actor.identity_source != 'gateway')
+                        or (bound_user is not None and p2p_host_actor.actor_id != bound_user)
+                    )
         if denied:
             response = JSONResponse(
                 {"detail": "desktop authentication required"}, status_code=401,
@@ -441,7 +454,8 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
             )
         elif webrtc_bridge and webrtc_actor is not None:
             from services.remote_access import host_attribution_context
-            host_actor = p2p_host_actor
+            host_owner = webrtc_device_owner(request)
+            host_actor = p2p_host_actor if host_owner else None
             context = actor_context(ActorSnapshot(
                 actor_id=webrtc_actor.user_id,
                 user_name=host_actor.user_name if host_actor else '',
@@ -451,7 +465,7 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
                 username=host_actor.username if host_actor else None,
                 access_source="webrtc_p2p",
             ))
-            with context, native_workspace_context(True), host_attribution_context(host_actor):
+            with context, native_workspace_context(host_owner), host_attribution_context(host_actor):
                 response = await call_next(request)
         else:
             from services.remote_access import get_host_actor, host_attribution_context, get_current_actor

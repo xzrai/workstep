@@ -4941,6 +4941,93 @@ async def test_chat_turn_idle_timeout_errors_and_preserves_session(
 
 
 @pytest.mark.anyio
+async def test_chat_idle_watchdog_keeps_running_while_question_unanswered(
+    chat_module, monkeypatch
+):
+    """等待用户回答提问期间引擎静默，空闲看门狗不得误杀回合。"""
+    import agent_assistants.base as base
+    from engines.core.events import InternalEvent
+
+    module, _bus, _manager, project, config_store = chat_module
+    config_store.values["engine_idle_timeout_seconds"] = 0.2
+    monkeypatch.setattr(base, "IDLE_WATCHDOG_POLL_SECONDS", 0.01)
+    session = module.create_session(project.id)
+    asked = asyncio.Event()
+    answered = asyncio.Event()
+
+    async def asking_invoke(
+        engine_id, model, cwd, prompt, session_id, on_event=None, **kwargs
+    ):
+        if on_event is not None:
+            await on_event(InternalEvent(type="interaction_request", data={
+                "interaction_id": "ask-1",
+                "method": "elicitation/create",
+                "message": "需要你确认以下信息",
+            }))
+        asked.set()
+        await answered.wait()
+        if on_event is not None:
+            await on_event(InternalEvent(type="interaction_response", data={
+                "interaction_id": "ask-1",
+                "method": "elicitation/create",
+                "response": {"action": "accept", "content": {"question_0": "选项 A"}},
+            }))
+        return "已根据回答继续", [], session_id or "ask-session"
+
+    monkeypatch.setattr(module, "_invoke", asking_invoke)
+    accepted = module.submit_message(project.id, session["id"], "hi", "ask-1")
+    await asyncio.wait_for(asked.wait(), timeout=5)
+    # 远超空闲超时；提问未应答前回合必须保持 running，不得落 error。
+    await asyncio.sleep(1.0)
+    state = module._turn_states.get(accepted.turn_id) or {}
+    assert state.get("status") == "running"
+    answered.set()
+    assert await _wait_turn(module, accepted.turn_id, timeout=10.0) == "completed"
+    detail = module.get_session(project.id, session["id"])
+    assert detail["messages"][-1]["content"] == "已根据回答继续"
+
+
+@pytest.mark.anyio
+async def test_chat_idle_watchdog_resumes_timeout_after_question_answered(
+    chat_module, monkeypatch
+):
+    """提问应答后恢复计时：其后真正静默的引擎仍按空闲超时终止。"""
+    import agent_assistants.base as base
+    from engines.core.events import InternalEvent
+
+    module, _bus, _manager, project, config_store = chat_module
+    config_store.values["engine_idle_timeout_seconds"] = 0.2
+    monkeypatch.setattr(base, "IDLE_WATCHDOG_POLL_SECONDS", 0.01)
+    session = module.create_session(project.id)
+
+    async def ask_then_stall_invoke(
+        engine_id, model, cwd, prompt, session_id, on_event=None, **kwargs
+    ):
+        if on_event is not None:
+            await on_event(InternalEvent(type="interaction_request", data={
+                "interaction_id": "ask-2",
+                "method": "elicitation/create",
+            }))
+        await asyncio.sleep(0.05)
+        if on_event is not None:
+            await on_event(InternalEvent(type="interaction_response", data={
+                "interaction_id": "ask-2",
+                "method": "elicitation/create",
+                "response": {"action": "cancel"},
+            }))
+        await asyncio.sleep(30)
+        return "", [], session_id or "never"
+
+    monkeypatch.setattr(module, "_invoke", ask_then_stall_invoke)
+    accepted = module.submit_message(project.id, session["id"], "hi", "ask-2")
+    assert await _wait_turn(module, accepted.turn_id, timeout=10.0) == "error"
+    detail = module.get_session(project.id, session["id"])
+    last = detail["messages"][-1]
+    assert last["status"] == "error"
+    assert "空闲超时" in (last.get("content") or "")
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("memory_running", [False, True])
 @pytest.mark.parametrize("prior_status", ["succeeded", "error"])
 async def test_running_chat_can_fork_prior_reply_via_api_with_slow_db_canary(
@@ -5286,7 +5373,9 @@ async def test_archive_list_orders_by_archive_time(chat_module, monkeypatch):
                 release.wait(2)
             return original(sql, *args, **kwargs)
         monkeypatch.setattr(project.db, "execute_sql", slow)
-        pending = asyncio.create_task(client.get("/api/chat-sessions", params={"project_id": project.id, "archived": True}))
+        pending = asyncio.create_task(client.get(
+            "/api/chat-sessions", params={"project_id": project.id, "archived": True, "archive_list": True},
+        ))
         try:
             assert await asyncio.to_thread(entered.wait, 1)
             assert (await asyncio.wait_for(client.get("/api/health"), .2)).status_code == 200
@@ -5300,6 +5389,79 @@ async def test_archive_list_orders_by_archive_time(chat_module, monkeypatch):
         await archive(first)
         response = await client.get("/api/chat-sessions", params={"project_id": project.id, "archived": True})
         assert [r["id"] for r in response.json()["sessions"]] == [first, second, legacy]
+
+
+@pytest.mark.anyio
+async def test_archive_list_projection_reads_only_list_fields_in_one_query(chat_module, monkeypatch):
+    import main
+
+    module, _, manager, project, _ = chat_module
+
+    def seed(_project):
+        archived = [module.create_session(project.id, title=f"Archive {index}")["id"] for index in range(6)]
+        module.create_session(project.id, title="Active")
+        for index, session_id in enumerate(archived):
+            ChatMessage.create(
+                id=f"archive-user-{index}", session=session_id, role="user", content="Question",
+                author_id="channel:wecom:user" if index else None,
+                author_device_id="channel:demo" if index else None, created_at=datetime(2020, 1, 1),
+            )
+            ChatMessage.create(
+                id=f"archive-reply-{index}", session=session_id, role="assistant",
+                content="  Latest\nreply " + "x" * 70, events_json="[]", created_at=datetime(2020, 1, 2),
+            )
+            ChatSession.update(
+                archived=True, archived_at=datetime(2020, 1, index + 1), worktree_json="{}" if index else "",
+            ).where(
+                ChatSession.id == session_id,
+            ).execute()
+        roundtable = module.create_session(project.id, title="Roundtable")["id"]
+        ChatMessage.create(
+            id="archive-roundtable", session=roundtable, role="user", content="Roundtable question",
+            created_at=datetime(2020, 1, 7),
+        )
+        ChatSession.update(kind="roundtable", title="", archived=True, archived_at=datetime(2020, 1, 7)).where(
+            ChatSession.id == roundtable,
+        ).execute()
+        return archived, roundtable
+
+    archived, roundtable = await manager.run_db(project.id, seed)
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    statements = []
+    original = project.db.execute_sql
+
+    def collect(sql, *args, **kwargs):
+        if sql.startswith("SELECT") and ('"chat_sessions"' in sql or '"chat_messages"' in sql):
+            statements.append(sql)
+        return original(sql, *args, **kwargs)
+
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+        params = {"project_id": project.id, "archived": True}
+        full = (await client.get("/api/chat-sessions", params=params)).json()["sessions"]
+        monkeypatch.setattr(project.db, "execute_sql", collect)
+        response = await client.get("/api/chat-sessions", params={**params, "archive_list": True})
+        monkeypatch.setattr(project.db, "execute_sql", original)
+        included = await client.get(
+            "/api/chat-sessions", params={**params, "archive_list": True, "include_roundtable": True},
+        )
+
+    assert response.status_code == 200
+    rows = response.json()["sessions"]
+    assert [row["id"] for row in rows] == archived[::-1]
+    for row, summary in zip(rows, full):
+        assert row == {key: summary[key] for key in row}
+        assert row["preview"] == "Latest reply " + "x" * 47 + "…"
+        assert "message_count" not in row
+    assert [row["source"] for row in rows] == ["channel"] * 5 + ["chat"]
+    assert len(statements) == 1
+    assert '"events_json"' not in statements[0]
+    assert included.status_code == 200
+    roundtable_row, *ordinary_rows = included.json()["sessions"]
+    assert ordinary_rows == rows
+    assert roundtable_row["id"] == roundtable
+    assert roundtable_row["kind"] == "roundtable"
+    assert roundtable_row["title"] == "Roundtable question"
 
 
 @pytest.mark.anyio

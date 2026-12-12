@@ -88,6 +88,8 @@ class ChatMessage(BaseModel):
     event_count = pw.IntegerField(default=0)
     last_event_seq = pw.IntegerField(default=0)
     usage_json = pw.TextField(null=True)
+    provider_id = pw.TextField(null=True)  # 收尾时解析出的供应商账号
+    quota_json = pw.TextField(null=True)  # 消息结束时的额度标量快照，缓存未命中时为 NULL
     orchestration_json = pw.TextField(null=True)
     created_at = UTCDateTimeField()
     ended_at = UTCDateTimeField(null=True)

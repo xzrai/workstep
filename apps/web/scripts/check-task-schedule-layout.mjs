@@ -2,8 +2,8 @@
 import { installDomEnvironment } from '../tests/helpers/domEnv.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -16,9 +16,15 @@ import TaskScheduleEditor from '../src/components/TaskScheduleEditor.tsx'
 import TaskSchedules from '../src/components/TaskSchedules.tsx'
 import ChatInput from '../src/components/ChatInput.tsx'
 import TaskDetailTabs from '../src/components/TaskDetailTabs.tsx'
+import TaskDiscussionGroups from '../src/components/TaskDiscussionGroups.tsx'
+import TaskShareButton from '../src/components/TaskShareButton.tsx'
+import { channelBotApi } from '../src/api/channelBots.ts'
+import { useManagedModeStore } from '../src/stores/managedModeStore.ts'
 import { useLocaleStore, I18nProvider } from '../src/i18n/index.tsx'
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workstep-task-schedule-layout-'))
+const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+fs.mkdirSync(tmp, { recursive: true })
+const dir = fs.mkdtempSync(path.join(tmp, 'task-schedule-layout-'))
 const h = React.createElement
 useLocaleStore.setState({ locale: 'zh-CN' })
 const schedule = { id:'demo-rule', name:'每十分钟汇报', target_type:'task', target_task_id:'demo-task',
@@ -35,7 +41,7 @@ const markup = renderToStaticMarkup(h(I18nProvider, null,
     ),
   ),
 ))
-const css = ['index.css', 'mobile.css', 'pages/SchedulePage.css', 'components/TaskSchedules.css', 'components/TaskScheduleEditor.css', 'components/ScheduleRuleEditor.css', 'components/TaskPicker.css', 'components/ScheduleNotificationEditor.css'].map(file => fs.readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')).join('\n')
+const css = ['index.css', '../../../packages/gateway-ui/src/SearchableSelect.css', 'components/TaskExecutionAnalysis.css', 'mobile.css', 'pages/SchedulePage.css', 'components/TaskDetailAction.css', 'components/TaskSchedules.css', 'components/TaskScheduleEditor.css', 'components/ScheduleRuleEditor.css', 'components/TaskPicker.css', 'components/ScheduleNotificationEditor.css'].map(file => fs.readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')).join('\n')
 const { window } = installDomEnvironment()
 const project = { id:'demo-project',name:'演示项目',path:'/tmp/demo',steps:{},workflows:[{id:'flow',name:'演示流程',nodeCount:0}] }
 useProjectStore.setState({activeProject:project,projects:[project]})
@@ -74,6 +80,8 @@ const batchRunsMarkup=container.innerHTML
 assert.equal(container.querySelectorAll('.schedule-run-task-link').length,5)
 await act(async()=>listRoot.unmount())
 const entryRoot=createRoot(container)
+useManagedModeStore.setState({ managed: false })
+channelBotApi.taskGroups = async () => [{ bot_id:'demo-bot', group_id:'demo-group', project_id:project.id, task_id:'demo-task' }]
 const load=async()=>({schedules:[{
   id:'bound-rule',name:'每十分钟汇报当前任务进度',status:'active',rule:schedule.rule,
   summary:'每 10 分钟',instruction:schedule.instruction,
@@ -81,9 +89,9 @@ const load=async()=>({schedules:[{
 await act(async()=>entryRoot.render(h(I18nProvider,null,
   h(TaskDetailTabs, {className:'task-detail-primary-tabs',selected:'detail',onSelect:()=>{},
     tabs:[{id:'detail',label:'任务详情'},{id:'analysis',label:'执行分析'},{id:'git',label:'Git工作区'}],
-    actions:h(React.Fragment,null,h(TaskSchedules,{taskId:'demo-task',load}),
-      h('button',{className:'btn btn-ghost task-detail-discussion-button'},'绑定BOT'),
-      h('button',{className:'btn btn-ghost task-detail-share-button','aria-label':'分享'},'↗')),
+    actions:h('div',{className:'task-detail-toolbar-actions'},h(TaskSchedules,{taskId:'demo-task',load}),
+      h(TaskDiscussionGroups,{taskId:'demo-task',projectId:project.id}),
+      h(TaskShareButton,{taskId:'demo-task',projectId:project.id,projectType:'local'})),
   }),
   h(ChatInput,{value:'',onChange:()=>{},onSend:()=>{},resetStep:{active:false,onChange:()=>{}}}),
 )))
@@ -140,12 +148,12 @@ try {
     await call('Page.navigate', { url: `file://${file}` }, sessionId)
     await new Promise(resolve => setTimeout(resolve, 250))
     const { result } = await call('Runtime.evaluate', { returnByValue:true, expression:`(() => {
-      const fields = [...document.querySelectorAll('.schedule-editor input, .schedule-editor select, .schedule-editor textarea')].filter(field => field.getBoundingClientRect().width > 0);
+      const fields = [...document.querySelectorAll('.schedule-editor input, .schedule-editor .skin-select-trigger, .schedule-editor textarea')].filter(field => field.getBoundingClientRect().width > 0);
       return { overflow:document.documentElement.scrollWidth > innerWidth,
         centered:[...document.querySelectorAll('.schedule-frequency-tabs button')].every(button=>getComputedStyle(button).justifyContent==='center'),
         fields:fields.map(field => {const r=field.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height,compact:field.type==='checkbox'}}),
-        rows: { frequency:document.querySelector('[aria-label="执行频率"]')?.getBoundingClientRect().top, interval:document.querySelector('input[type="number"]')?.getBoundingClientRect().top, bot:document.querySelector('[aria-label="通知机器人"]')?.getBoundingClientRect().top, session:document.querySelector('[aria-label="通知会话"]')?.getBoundingClientRect().top },
-        projectRow:[...document.querySelectorAll('.schedule-form-grid:first-of-type select')].map(field=>field.getBoundingClientRect().top), instruction:document.querySelector('textarea')?.value };
+        rows: { frequency:document.querySelector('[aria-label="执行频率"] + .skin-select-trigger')?.getBoundingClientRect().top, interval:document.querySelector('input[type="number"]')?.getBoundingClientRect().top, bot:document.querySelector('[aria-label="通知机器人"] + .skin-select-trigger')?.getBoundingClientRect().top, session:document.querySelector('[aria-label="通知会话"] + .skin-select-trigger')?.getBoundingClientRect().top },
+        projectRow:[...document.querySelectorAll('.schedule-form-grid:first-of-type .skin-select-trigger')].map(field=>field.getBoundingClientRect().top), instruction:document.querySelector('textarea')?.value };
     })()` }, sessionId)
     const measured = result.result.value
     assert.equal(measured.centered,true,`${name} ${width}px: frequency tab labels are centered`)
@@ -196,6 +204,26 @@ try {
       assert.ok(control.left>=0 && control.right<=width,`${width}px: schedule control fits`)
       assert.ok(control.height>=26,`${width}px: usable schedule control`)
       assert.match(control.text,name==='entry'?/1/:/每十分钟汇报当前任务进度/)
+    }
+    if (name==='entry') {
+      const {result: actionsResult}=await call('Runtime.evaluate',{returnByValue:true,expression:`(() => {
+        return [...document.querySelectorAll('.task-detail-toolbar-actions button')].map(button => {
+          const { left, right, top, width, height } = button.getBoundingClientRect();
+          const glyph = button.querySelector('svg');
+          return { left, right, top, width, height, border: getComputedStyle(button).borderWidth,
+            glyph: [glyph.getAttribute('width'), glyph.getAttribute('height'), glyph.getAttribute('stroke-width')],
+            accessible: Boolean(button.getAttribute('aria-label')),
+            hit: button.contains(document.elementFromPoint(left + width / 2, top + height / 2)) };
+        });
+      })()`},sessionId)
+      const actions=actionsResult.result.value
+      assert.equal(actions.length,3)
+      for (const action of actions) {
+        assert.ok(action.left>=0 && action.right<=width && action.hit && action.accessible)
+        assert.equal(action.top,actions[0].top)
+        assert.deepEqual([action.width,action.height,action.border],[32,32,'0px'])
+        assert.deepEqual(action.glyph,['16','16','2'])
+      }
     }
     if (width <= 1023 && ['task','project'].includes(name)) {
       if (name==='task') {

@@ -18,9 +18,9 @@ function balanceSummary(credits?: EngineQuota['credits']): string | undefined {
 }
 
 export default function EngineQuotaPopover({ entries, selectedEngine = '', refreshing = false, error = false,
-  alwaysVisible = false, inline = false, hidePlan = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
+  alwaysVisible = false, inline = false, collectedAt, onRefresh, selectedProvider, onShowAll }: {
   entries: QuotaResult[]; selectedEngine?: string; refreshing?: boolean; error?: boolean
-  alwaysVisible?: boolean; inline?: boolean; hidePlan?: boolean; collectedAt?: number; onRefresh?: () => void
+  alwaysVisible?: boolean; inline?: boolean; collectedAt?: number; onRefresh?: () => void
   selectedProvider?: string; onShowAll?: (all: boolean) => void
 }) {
   const { t, locale } = useI18n()
@@ -140,17 +140,19 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', refre
       default: return t('chatInput.quotaUnavailable')
     }
   }
+  // The percentage sits beside the bar it describes rather than above it, so the
+  // label row carries only the window name and its reset countdown.
   const windowRow = (window: EngineQuotaWindow, index: number) => <span className="engine-quota-window" key={index}>
     <span className="engine-quota-window-info">
       <span>{windowLabel(window)}</span>
-      <span className="engine-quota-window-value">
-        {resetCountdown(window.resets_at)}
-        <strong>{Math.round(window.remaining_percent)}%</strong>
-      </span>
+      {resetCountdown(window.resets_at)}
     </span>
-    <span className="engine-quota-meter" role="progressbar" aria-label={windowLabel(window)}
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.remaining_percent}>
-      <i style={{width: `${Math.min(100, Math.max(0, window.remaining_percent))}%`}} />
+    <span className="engine-quota-meter-row">
+      <span className="engine-quota-meter" role="progressbar" aria-label={windowLabel(window)}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.remaining_percent}>
+        <i style={{width: `${Math.min(100, Math.max(0, window.remaining_percent))}%`}} />
+      </span>
+      <strong>{Math.round(window.remaining_percent)}%</strong>
     </span>
   </span>
   const heading = <span className="chat-input-quota-heading">
@@ -176,12 +178,13 @@ export default function EngineQuotaPopover({ entries, selectedEngine = '', refre
         ? numericBalance.toFixed(2) : rawBalance
       const title = entry.name || engineLabel(entry.engine_id, t)
       return <span className={`engine-quota-card${inline ? ' engine-quota-card--inline' : ''}`} data-quota-engine={entry.engine_id} key={entry.provider_id || entry.engine_id}>
-        {(!inline || (entry.quota?.plan_type && !hidePlan)) && <span className="engine-quota-card-heading">{!inline && <EngineAvatar id={entry.engine_id} />}
+        {(!inline || updated) && <span className="engine-quota-card-heading">{!inline && <EngineAvatar id={entry.engine_id} />}
           {!inline && <strong>{title}</strong>}
-          {entry.quota?.plan_type && !hidePlan && <span className="engine-quota-plan">{entry.quota.plan_type}</span>}</span>}
-        {updated && all && <time className="engine-quota-updated" dateTime={updated.toISOString()}>
-          {t('chatInput.quotaLastRefresh', {time: updated.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
-        </time>}
+          {/* The refresh time belongs on the engine's own line: on its own line it
+              read as a separate block and pushed the quota rows down. */}
+          {updated && all && <time className="engine-quota-updated" dateTime={updated.toISOString()}>
+            {t('chatInput.quotaLastRefresh', {time: updated.toLocaleTimeString(locale, {hour: 'numeric', minute: '2-digit'})})}
+          </time>}</span>}
         {(entry.status !== 'ok' || !entry.quota) && <span className="engine-quota-status">{failureText(entry)}</span>}
         {entry.quota && <>
           {entry.quota.limit_name && entry.quota.limit_name !== title && <span className="engine-quota-limit-name">{entry.quota.limit_name}</span>}
