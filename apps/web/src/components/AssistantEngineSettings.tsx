@@ -1,3 +1,4 @@
+import { useOrchestrationConfig } from '../hooks/useOrchestrationConfig'
 import { providerProtocolsMatch } from '../api/engine'
 import SettingsHelpButton from './SettingsHelpButton'
 import './AssistantEngineSettings.css'
@@ -40,6 +41,8 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
   const [visionModel, setVisionModel] = useState('')
   const [thinkingEffort, setThinkingEffort] = useState('')
   const [providerId, setProviderId] = useState('')
+  const orchestration = useOrchestrationConfig(section !== 'vision' && selectedName !== 'chat_session' && fields.includes('model_source'))
+  const [modelSource, setModelSource] = useState('fixed')
   const [providers, setProviders] = useState<ProviderInfo[]>([])
   const [providersLoading, setProvidersLoading] = useState(false)
   const [visionCapability, setVisionCapability] = useState<boolean | null>(null)
@@ -57,12 +60,12 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
   const [modelError, setModelError] = useState('')
   const [notice, setNotice] = useState('')
   const [savedSnapshot, setSavedSnapshot] = useState('')
-  const snapshot = JSON.stringify([engine, model, fastModel, visionModel, thinkingEffort, providerId])
+  const snapshot = JSON.stringify([engine, model, fastModel, visionModel, thinkingEffort, providerId, modelSource])
   useEffect(() => { onDirtyChange?.(saving || (!!savedSnapshot && (snapshot !== savedSnapshot || visionCapability !== null))) }, [saving, savedSnapshot, snapshot, visionCapability, onDirtyChange])
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
   const applyAssistant = (info: AssistantConfigInfo) => {
-    setSavedSnapshot(JSON.stringify([info.configured.engine || '', info.configured.model || '', info.configured.fast_model || '', info.configured.vision_model || '', info.configured.thinking_effort || '', info.configured.provider_id || '']))
+    setSavedSnapshot(JSON.stringify([info.configured.engine || '', info.configured.model || '', info.configured.fast_model || '', info.configured.vision_model || '', info.configured.thinking_effort || '', info.configured.provider_id || '', info.configured.model_source || 'fixed']))
     setVisionCapability(null)
     setSelectedName(info.name)
     setFields(info.fields)
@@ -75,6 +78,7 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
     setVisionModel(info.configured.vision_model || '')
     setThinkingEffort(info.configured.thinking_effort || '')
     setProviderId(info.configured.provider_id || '')
+    setModelSource(info.configured.model_source || 'fixed')
     setModelError('')
     setNotice('')
     setError('')
@@ -204,6 +208,7 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
         visionModel: fields.includes('vision_model') ? visionModel : '',
         thinkingEffort: fields.includes('thinking_effort') ? thinkingEffort : '',
         providerId: fields.includes('provider_id') && engineSupportsProvider ? providerId : '',
+        modelSource,
       })
       setAssistants((prev) => prev.map((item) =>
         item.name === selectedName
@@ -324,6 +329,24 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
                   {item.name || item.id}
                 </option>
               ))}
+            </Select>
+          </div>
+        )}
+        {section !== 'vision' && selectedName !== 'chat_session' && fields.includes('model_source') && (
+          <div className="assistant-engine-row">
+            <label className="assistant-engine-label" title={t('coord.modelSourceTitle')}>
+              {t('coord.modelSource')}
+            </label>
+            <Select
+              value={modelSource}
+              disabled={saving}
+              onChange={(event) => setModelSource(event.target.value)}
+              aria-label={t('coord.modelSource')}
+              className="assistant-engine-control"
+            >
+              <option value="fixed">{t('coord.modelSourceFixed')}</option>
+              <option value="orchestration">{orchestration?.chains?.length ? t('modelOrchestration.defaultChain') : t('coord.modelSourceOrchestration')}</option>
+              {orchestration?.chains?.map(chain => <option key={chain.id} value={'orchestration:' + chain.id}>{chain.name}</option>)}
             </Select>
           </div>
         )}

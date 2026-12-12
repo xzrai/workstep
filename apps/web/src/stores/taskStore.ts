@@ -39,6 +39,7 @@ export interface TaskEvent {
   step_key?: string
   channel?: 'coordinator' | 'execution' | 'review' | 'archive_experience'
   message_id?: string
+  orchestration?: import('../api/modelOrchestration').OrchestrationTrace
   engine?: string
   model?: string
   event_sequence?: number
@@ -82,6 +83,7 @@ export interface LiveMessage {
   content: string
   events: TaskEvent[]
   status: string
+  orchestration?: import('../api/modelOrchestration').OrchestrationTrace
   engine?: string
   model?: string
   prompt?: string
@@ -540,6 +542,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
                   ?? (event.type === 'TEXT_MESSAGE_CHUNK' && event.role === 'user'
                     ? 'user'
                     : undefined),
+                ...(event.orchestration ? { orchestration: event.orchestration } : {}),
                 engine: event.engine || current.engine,
                 model: event.model || current.model,
                 prompt: event.type === 'TEXT_MESSAGE_START'

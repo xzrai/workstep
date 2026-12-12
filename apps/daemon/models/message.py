@@ -41,6 +41,7 @@ class Message(BaseModel):
     event_summary_json = pw.TextField(null=True)
     event_count = pw.IntegerField(default=0)
     last_event_seq = pw.IntegerField(default=0)
+    orchestration_json = pw.TextField(null=True)
     prompt_json = pw.TextField(null=True)
     usage_json = pw.TextField(null=True)
     position = pw.IntegerField()

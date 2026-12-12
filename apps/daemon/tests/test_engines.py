@@ -315,6 +315,10 @@ async def test_codex_retry_does_not_resume_unmaterialized_new_thread(
         prompt="task evidence", cwd=str(tmp_path), session_id=existing_session,
         system_prompt="Extract error lessons", capture_prompt_input=True,
     )]
+    if progress == "tool_call":
+        assert [call[0] for call in engine.calls] == [existing_session]
+        assert events[-1].type == "error"
+        return
     expected_session = "new-thread" if progress or existing_session else None
     assert [call[0] for call in engine.calls] == [existing_session, expected_session]
     assert not any(event.type == "error" for event in events)
@@ -978,3 +982,33 @@ def test_hidden_engine_can_still_be_created(monkeypatch):
     monkeypatch.setattr(engine_registry.config_store, "is_engine_enabled", lambda _: False)
     monkeypatch.delitem(ENGINE_REGISTRY, "codex", raising=False)
     assert isinstance(create_engine("codex"), CodexEngine)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("entry", ["spawn_with_retry", "spawn_coordinator_with_retry"])
+@pytest.mark.parametrize("event_type", ["tool_call", "tool_call_update", "interaction_request", "subagent", "live_message"])
+@pytest.mark.parametrize("raises", [False, True])
+async def test_engine_never_replays_after_side_effect(entry, event_type, raises, tmp_path):
+    calls = []
+
+    class SideEffectEngine(StubEngine):
+        async def spawn(self, **kwargs):
+            calls.append(kwargs["prompt"])
+            yield InternalEvent(event_type, {})
+            if raises:
+                raise RuntimeError("insufficient_quota")
+            yield InternalEvent("error", {"message": "insufficient_quota"})
+
+        spawn_coordinator = spawn
+
+    engine = SideEffectEngine([])
+    events = []
+    try:
+        async for event in getattr(engine, entry)(prompt="run once", cwd=str(tmp_path)):
+            events.append(event.type)
+    except RuntimeError as exc:
+        assert raises and str(exc) == "insufficient_quota"
+    else:
+        assert not raises
+    assert calls == ["run once"]
+    assert events == ([event_type] if raises else [event_type, "error"])

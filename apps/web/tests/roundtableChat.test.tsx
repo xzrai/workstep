@@ -1371,6 +1371,11 @@ test('roundtable body streams through the shared store and survives a stale reco
     assert.equal(current().content, body + '继续写代码。')
     assert.equal(current().author_name, '开发')
     assert.equal(container.querySelectorAll(`[data-message-id="${live.id}"]`).length, 1)
+    delay = false
+    snapshot.active_round_id = null
+    snapshot.active_messages = []
+    await act(async () => refreshRoundtable('fixture', sessionId))
+    assert.equal(current(), undefined, 'a failed member must not leave a running bubble')
   } finally {
     await act(async () => root.unmount())
     globalThis.fetch = originalFetch

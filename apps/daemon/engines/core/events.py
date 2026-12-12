@@ -12,6 +12,12 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Mapping
 import time
 
+# Retrying locally or on another provider could repeat work already performed.
+NON_REPLAYABLE_EVENT_TYPES = frozenset({
+    "tool_call", "tool_call_update", "interaction_request", "interaction_response",
+    "subagent", "async_question", "plan_update", "live_message",
+})
+
 # ACP session update 内容事件词汇（引擎适配器统一按此产出）。
 ACP_CONTENT_EVENT_TYPES = frozenset({
     "agent_message_chunk",

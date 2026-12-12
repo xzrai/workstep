@@ -73,6 +73,7 @@ interface TaskConversationMessageProps extends Pick<TaskDetailViewProps,
   | 'onReviewCommentChange'
   | 'projectId'
   | 'executionStepModel'
+  | 'activeStep'
   | 'onProposalOverride'
   | 'proposalOverrides'
 > {
@@ -122,6 +123,7 @@ export default function TaskConversationMessage({
   onReviewCommentChange,
   projectId,
   executionStepModel,
+  activeStep,
   onProposalOverride,
   proposalOverrides,
 }: TaskConversationMessageProps) {
@@ -610,6 +612,7 @@ export default function TaskConversationMessage({
                   !msg.engine)
                   ? (
                     <MessageResponseFooter
+                      orchestration={msg.orchestration}
                       projectId={projectId}
                       content={msg.content
                         ? stripA2uiBlocks(
@@ -633,9 +636,9 @@ export default function TaskConversationMessage({
                         msg.model
                       }
                       executionModel={
-                        isCoordinator
+                        isCoordinator || msg.orchestration?.authorized
                           ? undefined
-                          : executionStepModel
+                          : stepInfo?.model || (activeStep?.key === stepKey ? executionStepModel : undefined)
                       }
                       startedAt={
                         msg.started_at ||

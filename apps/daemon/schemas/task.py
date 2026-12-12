@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
+from services.model_orchestration import SOURCE_PATTERN
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from schemas.base import BaseSchema
@@ -103,6 +104,7 @@ class CoordinatorConfigRequest(BaseSchema):
     vision_model: str | None = None
     thinking_effort: str | None = None
     provider_id: str | None = None
+    model_source: str | None = Field(default=None, pattern=SOURCE_PATTERN)
 
 
 class StepRetryRequest(BaseSchema):

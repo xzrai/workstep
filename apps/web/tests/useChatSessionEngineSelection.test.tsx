@@ -43,8 +43,12 @@ test('session engine selection restores shared config over unsaved local choices
     })
     assert.deepEqual(selection.config, {
       engine: 'codex_sdk', providerId: '', model: '',
-      fastModel: '', visionModel: '', thinkingEffort: '', serviceTier: '', providerCleared: false,
+      fastModel: '', visionModel: '', thinkingEffort: '', serviceTier: '', providerCleared: false, modelSource: 'fixed',
     })
+    await act(async () => {
+      selection.restoreSession({ id: 'session-1', engine: 'codex_sdk', model_source: 'orchestration:second' } as never)
+    })
+    assert.equal(selection.config.modelSource, 'orchestration:second')
     await act(async () => { selection.chooseProvider('provider-2') })
     assert.deepEqual(selection.config, {
       ...EMPTY_ENGINE_CONFIG, engine: 'codex_sdk', providerId: 'provider-2',

@@ -1,3 +1,4 @@
+import { chainModels, useModelSourceOptions } from '../hooks/useOrchestrationConfig'
 import { providerProtocolsMatch } from '../api/engine'
 import './CoordinatorConfigBar.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -79,6 +80,9 @@ export interface CoordinatorConfigBarProps {
   onStepFieldChange?: (key: string, value: string) => void
   requireCoordinator?: boolean
   allowDefault?: boolean
+  /** 'fixed' | 'orchestration' — model source for this session. */
+  modelSource?: string
+  onModelSourceChange?: (value: string) => void
 }
 
 interface MenuFieldProps {
@@ -207,6 +211,8 @@ export default function CoordinatorConfigBar({
   onStepFieldChange,
   requireCoordinator = true,
   allowDefault = true,
+  modelSource = 'fixed',
+  onModelSourceChange,
 }: CoordinatorConfigBarProps) {
   const { t } = useI18n()
   const [catalog, setCatalog] = useState<{ scope: string; models: EngineModel[] }>({ scope: '', models: [] })
@@ -220,7 +226,10 @@ export default function CoordinatorConfigBar({
   const compatibleProviders = providers.filter((item) => (
     item.enabled && providerProtocolsMatch(item, selectedEngine?.provider_protocols, selectedEngine?.provider_auth_kinds)
   ))
-  const catalogScope = `${engineId}::${supportsProvider ? providerId : ''}::${projectId || ''}`
+  const { selectedChain, options: sources } = useModelSourceOptions(modelSource, Boolean(onModelSourceChange))
+  const orchestrationActive = modelSource !== 'fixed' && Boolean(onModelSourceChange)
+  const follow = orchestrationActive ? t('modelOrchestration.follow') : t('coord.reasoningDefault')
+  const catalogScope = orchestrationActive ? modelSource : `${engineId}::${supportsProvider ? providerId : ''}::${projectId || ''}`
   const models = catalog.scope === catalogScope ? catalog.models : []
   const thinkingOptions = [...engineEffortOptions(selectedEngine)].reverse()
   const showSpeed = selectedEngine?.supports_service_tier && onServiceTierChange
@@ -231,6 +240,10 @@ export default function CoordinatorConfigBar({
     { value: 'default', label: t('coord.speedStandard') },
   ]
   useEffect(() => {
+    if (orchestrationActive) {
+      setCatalog({ scope: catalogScope, models: chainModels(selectedChain) })
+      return
+    }
     if (!engineId) {
       setCatalog({ scope: catalogScope, models: [] })
       return
@@ -250,9 +263,9 @@ export default function CoordinatorConfigBar({
         if (active) setCatalog({ scope: catalogScope, models: [] })
       })
     return () => { active = false }
-  }, [engineId, providerId, supportsProvider, projectId, catalogScope])
+  }, [engineId, providerId, supportsProvider, projectId, catalogScope, orchestrationActive, selectedChain])
 
-  const modelDisabled = disabled || models.length === 0
+  const modelDisabled = disabled || models.length === 0 || orchestrationActive
   const isMenu = variant === 'menu'
   const effectiveThinkingEffort = defaultThinkingEffort
   const thinkingEffortDefaultLabel = effectiveThinkingEffort
@@ -275,7 +288,7 @@ export default function CoordinatorConfigBar({
             label={field.label}
             value={value}
             placeholder={value || t('engineForm.selectPlaceholder')}
-            disabled={disabled}
+            disabled={disabled || (orchestrationActive && field.key === 'provider_id')}
             options={options}
             icon={field.key === 'provider_id' ? 'terminal' : field.category === 'mode' ? 'shield' : 'sliders-horizontal'}
             onChange={(next) => {
@@ -294,12 +307,24 @@ export default function CoordinatorConfigBar({
       )}
       {isMenu ? (
         <>
-          <MenuField
+          {onModelSourceChange && (
+            <MenuField
+              label={t('coord.modelSource')}
+              title={t('coord.modelSourceTitle')}
+              value={orchestrationActive ? modelSource : 'fixed'}
+              placeholder={t('coord.modelSourceFixed')}
+              disabled={disabled}
+              icon="sliders-horizontal"
+              options={sources}
+              onChange={onModelSourceChange}
+            />
+          )}
+          {!(stepFields && orchestrationActive) && <MenuField
             label={t('coord.engine')}
             title={engineTitle ?? t('coord.engineTitle')}
             value={engine}
             placeholder={t('coord.defaultOption', { engine: engineLabel(defaultEngine || 'claude', t) })}
-            disabled={disabled}
+            disabled={disabled || orchestrationActive}
             icon="terminal"
             valueIcon={engineAvatar(engines.find((item) => item.id === engineId))}
             onChange={onEngineChange}
@@ -318,14 +343,14 @@ export default function CoordinatorConfigBar({
                   disabled: !isEngineSelectable(item, requireCoordinator),
                 })),
             ]}
-          />
+          />}
           {!stepFields && supportsProvider && onProviderChange && (
             <MenuField
               label={t('coord.provider')}
               title={t('coord.providerTitle')}
               value={providerId}
               placeholder={t('coord.providerFollow')}
-              disabled={disabled}
+              disabled={disabled || orchestrationActive}
               icon="terminal"
               onChange={onProviderChange}
               options={[
@@ -340,13 +365,13 @@ export default function CoordinatorConfigBar({
             autoOpen={autoOpenField === 'model'}
             label={t('coord.reasoning')}
             title={t('coord.reasoningTitle')}
-            value={model}
-            placeholder={t('coord.reasoningDefault')}
-            disabled={modelDisabled}
+            value={orchestrationActive && !models.some(item => item.id === model) ? '' : model}
+            placeholder={follow}
+            disabled={disabled || !models.length}
             icon="sparkles"
             onChange={onModelChange}
             options={[
-              { value: '', label: t('coord.reasoningDefault') },
+              { value: '', label: follow },
               ...models.map((m) => ({ value: m.id, label: m.label || m.id, description: m.description || undefined })),
             ]}
           />
@@ -355,7 +380,7 @@ export default function CoordinatorConfigBar({
             title={t('coord.fastTitle')}
             value={fastModel}
             placeholder={t('coord.fastFollow')}
-            disabled={modelDisabled}
+            disabled={disabled || !models.length}
             icon="sparkles"
             onChange={onFastModelChange}
             options={[
@@ -416,7 +441,7 @@ export default function CoordinatorConfigBar({
           <EngineSelect
             engines={engines}
             value={engine}
-            disabled={disabled}
+            disabled={disabled || orchestrationActive}
             onChange={onEngineChange}
             requireCoordinator={requireCoordinator}
             defaultOption={allowDefault ? {
@@ -430,7 +455,7 @@ export default function CoordinatorConfigBar({
           {supportsProvider && onProviderChange && (
             <Select
               value={providerId}
-              disabled={disabled}
+              disabled={disabled || orchestrationActive}
               onChange={(event) => onProviderChange(event.target.value)}
               title={t('coord.providerTitle')}
               className="coordinator-config-select"
@@ -442,13 +467,13 @@ export default function CoordinatorConfigBar({
             </Select>
           )}
           <Select
-            value={model}
-            disabled={modelDisabled}
+            value={orchestrationActive && !models.some(item => item.id === model) ? '' : model}
+            disabled={disabled || !models.length}
             onChange={(event) => onModelChange(event.target.value)}
             title={t('coord.reasoningTitle')}
             className="coordinator-config-select"
           >
-            <option value="">{t('coord.reasoningDefault')}</option>
+            <option value="">{follow}</option>
             {models.map((m) => (
               <option key={m.id} value={m.id}>{m.label || m.id}</option>
             ))}

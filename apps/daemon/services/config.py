@@ -426,6 +426,7 @@ class ConfigStore:
             "vision_model": "",
             "thinking_effort": "",
             "provider_id": managed_default,
+            "model_source": "fixed",
         }
         if name == "task_coordinator":
             coordinator = {
@@ -453,6 +454,7 @@ class ConfigStore:
             "vision_model",
             "thinking_effort",
             "provider_id",
+            "model_source",
         ):
             value = overlay.get(key)
             if isinstance(value, str) and value.strip():
@@ -473,6 +475,7 @@ class ConfigStore:
             "vision_model": "",
             "thinking_effort": "",
             "provider_id": "",
+            "model_source": "",
         }
         if name == "task_coordinator":
             values.update({
@@ -524,6 +527,7 @@ class ConfigStore:
         vision_model: str = "",
         thinking_effort: str = "",
         provider_id: str = "",
+        model_source: str = "",
     ) -> None:
         """Save one assistant's defaults.
 
@@ -549,6 +553,10 @@ class ConfigStore:
                 current["provider_id"] = provider_id
             else:
                 current.pop("provider_id", None)
+            if model_source:
+                current["model_source"] = model_source
+            else:
+                current.pop("model_source", None)
             if current:
                 overrides[name] = current
             else:
@@ -567,6 +575,7 @@ class ConfigStore:
             ("vision_model", vision_model),
             ("thinking_effort", thinking_effort),
             ("provider_id", provider_id),
+            ("model_source", model_source),
         ):
             value = (value or "").strip()
             if value:

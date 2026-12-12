@@ -32,6 +32,7 @@ from engines.codex.visualize import (
 )
 from engines.core.registry import COORDINATOR_FALLBACK_ORDER, create_engine
 from engines.core.events import is_commentary, reported_model
+from services.model_orchestration import is_chain, new_chat_source
 from services.business_ids import new_id
 from services.prompt_sections import prompt_section
 from models.base import db_proxy
@@ -442,6 +443,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
     ) -> dict:
         if not project_id:
             raise ValueError("project_id is required")
+        source = "fixed"
         if kind == "roundtable":
             from agent_assistants.roundtable_model import fallback_roundtable_engine, validate_roundtable_engine
 
@@ -492,7 +494,10 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                     ).get("provider_id", "")
             validate_permission_selection(engine_id, permission_mode)
             normalized_provider = validate_provider_override(provider_id, engine_id)
-            model = model or default_model
+            source = (defaults.get("model_source", "fixed") if defaults_name or name != "chat_session"
+                      else new_chat_source())
+            if not is_chain(source):
+                model = model or default_model
             fast_model = fast_model or default_fast_model
             vision_model = vision_model or default_vision_model
         session_id = new_id(project_id)
@@ -504,6 +509,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             )
             ChatSession.create(
                 id=session_id,
+                model_source=source,
                 project_id=project_id,
                 kind=kind,
                 workflow_id=workflow_id or "",
@@ -890,6 +896,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
             "thinking_effort": row.thinking_effort,
             "service_tier": row.service_tier,
             "execution_config_revision": row.execution_config_revision,
+            "model_source": getattr(row, "model_source", None) or "fixed",
             **({"response_review": _load_json(row.response_review_json, None)} if row.response_review_json else {}),
             "permission_mode": row.permission_mode or "",
             "role_binding": _load_json(row.role_binding_json, None),
@@ -1007,6 +1014,13 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 raise ValueError("Chat session not found")
             if row.kind == "roundtable":
                 raise ValueError("Roundtable conversations use the roundtable message endpoint")
+            chain_source = getattr(row, "model_source", "fixed")
+            chain_resolve = is_chain(chain_source)
+            if chain_resolve:
+                # Stale composer fields must not alter the fixed fallback binding.
+                engine, model, fast_model, vision_model = row.engine, None, None, None
+                provider_id = requested_provider_id = requested_engine = None
+                requested_model = requested_fast_model = requested_vision_model = None
             review_eligible = (
                 review_requested and not internal_event and not content.lstrip().startswith("/")
                 and (project_id, session_id, idempotency_key) not in self._turn_keys
@@ -1057,7 +1071,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 if vision_model is None and not engine_switched
                 else vision_model
             )
-            provider_id = row.provider_id if provider_id is None else provider_id
+            provider_id = None if chain_resolve else (row.provider_id if provider_id is None else provider_id)
             if provider_id and engine_switched and requested_provider_id is None:
                 # 从旧引擎继承的供应商与新引擎协议不兼容（或已删除）：
                 # 本轮按「跟随引擎默认」执行，并在成功后的回写中清掉绑定
@@ -1140,6 +1154,7 @@ class ChatSessionModule(ChatRoleBindings, ChatSessionTransitions, AssistantRunti
                 **({'face_person_ids': list(dict.fromkeys(face_person_ids)),
                     **({'face_context_recent': True} if face_context_recent else {})} if face_person_ids else {}),
             } or None,
+            extra={"chain_resolve": chain_resolve, "chain_source": chain_source, "chain_model": row.model if chain_resolve else None},
         )
         if review_eligible:
             self._turn_states[accepted.turn_id]["response_review_eligible"] = True

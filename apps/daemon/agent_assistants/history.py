@@ -93,6 +93,7 @@ def default_history_message(item: dict) -> dict:
         "event_detail": item.get("event_detail") or {"available": False},
         "event_log_path": item.get("event_log_path"),
         **({"response_review": item["response_review"]} if item.get("response_review") else {}),
+        **({"orchestration": item["orchestration"]} if item.get("orchestration") else {}),
     }
 
 

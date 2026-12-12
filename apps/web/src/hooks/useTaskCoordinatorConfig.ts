@@ -4,7 +4,7 @@ import { taskApi, type CoordinatorConfig } from '../api/client'
 import { useI18n, type TKey } from '../i18n'
 import { publishEngineCatalog } from '../stores/engineAvailabilityStore'
 
-type ConfigField = 'engine' | 'provider' | 'model' | 'fastModel' | 'visionModel' | 'thinkingEffort'
+type ConfigField = 'engine' | 'provider' | 'model' | 'fastModel' | 'visionModel' | 'thinkingEffort' | 'modelSource'
 
 const ERROR_KEYS: Record<ConfigField, TKey> = {
   engine: 'taskDetail.engineSwitchFailed',
@@ -13,6 +13,7 @@ const ERROR_KEYS: Record<ConfigField, TKey> = {
   fastModel: 'taskDetail.fastModelSwitchFailed',
   visionModel: 'taskDetail.visionModelSwitchFailed',
   thinkingEffort: 'taskDetail.effortSwitchFailed',
+  modelSource: 'taskDetail.modelSwitchFailed',
 }
 
 /** Owns loading and updating the coordinator engine selection for one task. */
@@ -50,7 +51,7 @@ export function useTaskCoordinatorConfig(taskId: string, projectId: string) {
     setNotice('')
     const configured = config?.configured
     const engine = field === 'engine' ? value || null
-      : configured?.engine || config?.resolved.engine || null
+      : field === 'modelSource' ? configured?.engine ?? null : configured?.engine || config?.resolved.engine || null
     const provider = field === 'engine'
       ? value === 'pydantic_ai' ? configured?.provider_id || null : null
       : field === 'provider' ? value || null : configured?.provider_id || null
@@ -58,11 +59,12 @@ export function useTaskCoordinatorConfig(taskId: string, projectId: string) {
     try {
       const selection = await taskApi.updateCoordinatorConfig(
         taskId, projectId, engine,
-        clearModels ? null : field === 'model' ? value || null : configured?.model ?? null,
+        clearModels || field === 'modelSource' ? null : field === 'model' ? value || null : configured?.model ?? null,
         clearModels ? null : field === 'fastModel' ? value || null : configured?.fast_model ?? null,
         clearModels ? null : field === 'visionModel' ? value || null : configured?.vision_model ?? null,
         field === 'thinkingEffort' ? value || null : configured?.thinking_effort || null,
         provider,
+        ...(field === 'modelSource' ? [value] as const : []),
       )
       setConfig((current) => current ? { ...current, ...selection } : current)
       setNotice(t('taskDetail.coordinatorSaved'))
@@ -82,5 +84,6 @@ export function useTaskCoordinatorConfig(taskId: string, projectId: string) {
     onFastModelChange: (value: string) => save('fastModel', value),
     onVisionModelChange: (value: string) => save('visionModel', value),
     onThinkingEffortChange: (value: string) => save('thinkingEffort', value),
+    onModelSourceChange: (value: string) => save('modelSource', value),
   }
 }

@@ -156,6 +156,8 @@ export interface AssistantConfiguredDefaults {
   vision_model: string
   thinking_effort: string
   provider_id: string
+  /** 'fixed' | 'orchestration' */
+  model_source?: string
 }
 
 export interface AssistantConfigInfo {

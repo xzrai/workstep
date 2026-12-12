@@ -38,8 +38,9 @@ for (const toolbarLayout of ['inline', 'workspace'] as const) test(`new steps de
   const root = createRoot(container), canvas = createRef<FlowCanvasHandle>()
   try {
     await act(async () => root.render(<I18nProvider><FlowCanvas ref={canvas} toolbarLayout={toolbarLayout}
-      initialSteps={{nodes:[{id:1,type:'manual',title:'手动步骤',autoStart:false}],connections:[]}}
+      initialSteps={{nodes:[{id:1,type:'manual',title:'手动步骤',autoStart:false,config:{model_source:'orchestration'}}],connections:[]}}
       onSave={() => {}} /></I18nProvider>))
+    assert.ok(container.querySelector('.react-flow__node')?.textContent?.includes('默认链'))
     await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent?.includes(toolbarLayout === 'workspace' ? '添加步骤' : '+ 步骤'))!.click())
     await act(async () => [...document.querySelectorAll('.flow-canvas-dropdown button')].find(button => button.textContent === (toolbarLayout === 'workspace' ? '添加步骤' : '+ 步骤'))!.click())
     if (toolbarLayout === 'workspace') assert.equal(Boolean(container.querySelector('.flow-canvas-tools-panel.right')), true)

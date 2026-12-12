@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import uuid
+from contextlib import aclosing
 from pathlib import Path
 from typing import AsyncIterator, Callable, TypeVar
 
@@ -24,6 +25,7 @@ from services.artifact_rounds import (
 )
 from services.messages import StepEventProgress
 from services.pipeline import DAGScheduler, Step
+from services import model_orchestration as chain, step_chain
 from services.prompt import _active_output_ports, assemble_step_system_prompt
 from agent_assistants.prompt_input import format_prompt_input
 from services.task_step_start import StepProviderHandoffRequired, start_step_state
@@ -46,7 +48,7 @@ from agent_assistants.event_journal import JournalRef, TurnEventJournal
 from engines.core.acp_base import AcpEngineBase
 from engines.core.registry import create_engine
 from engines.core.agui import AGUIContext, to_agui_events
-from engines.core.events import InternalEvent, is_commentary, reported_model
+from engines.core.events import InternalEvent, NON_REPLAYABLE_EVENT_TYPES, is_commentary, reported_model
 from streaming.bus import EventBus
 
 logger = logging.getLogger(__name__)
@@ -839,48 +841,27 @@ class TaskRunner:
                     },
                 })
                 return
-        engine = (
-            await asyncio.to_thread(create_engine, step.engine)
-            if step.kind != "task_dispatch" else None
-        )
-        configured_provider_id = str(
-            (step.config or {}).get("provider_id") or ""
-        ).strip()
-        effective_provider_id = configured_provider_id
-        if engine is not None:
-            resolve_provider_id = getattr(engine, "resolve_provider_id", None)
-            if callable(resolve_provider_id):
-                effective_provider_id = await asyncio.to_thread(
-                    resolve_provider_id,
-                    configured_provider_id,
-                )
-            elif not effective_provider_id:
-                effective_provider_id = await asyncio.to_thread(
-                    config_store.get_engine_provider,
-                    step.engine,
-                )
-        effective_config = dict(step.config or {})
-        if effective_provider_id:
-            effective_config["provider_id"] = effective_provider_id
-        pin_provider_id = getattr(engine, "pin_provider_id", None)
-        if callable(pin_provider_id):
-            pin_provider_id(effective_provider_id)
-        provider_snapshot = None
-        if effective_provider_id:
-            def load_usage_provider():
-                provider = config_store.get_provider(effective_provider_id)
-                return ({key: provider.get(key) for key in
-                         ("id", "prices", "managed_revision")}
-                        if provider else None)
-
-            provider_snapshot = await asyncio.to_thread(load_usage_provider)
-        default_model = await asyncio.to_thread(
-            config_store.get_engine_default_model, step.engine
-        )
-        resolved_model = (
-            step.model
-            or default_model
-            or None
+        template = step
+        project_id = getattr(self._database_executor, "project_id", None) or self._source_project_id
+        source = (step.config or {}).get("model_source")
+        pick = None
+        if step.kind != "task_dispatch" and source:
+            try:
+                if not chain.is_chain(source):
+                    raise ValueError("Invalid step model source")
+                pick = await chain.resolve_chain_endpoint(project_id, source=source, preferred=step.model or "")
+                if not pick:
+                    raise ValueError(chain.ORCHESTRATION_CHAIN_EXHAUSTED)
+            except ValueError as exc:
+                row = await self._run_db(lambda: TaskStep.get(
+                    (TaskStep.task == task) & (TaskStep.step_key == step_key)
+                ))
+                await self._fail_step(row, task, step_key, str(exc))
+                failed.add(step_key)
+                return
+        trace = pick.metadata() if pick else None
+        step, engine, effective_config, effective_provider_id, provider_snapshot, resolved_model = (
+            await asyncio.to_thread(step_chain.bind_endpoint, template, pick, create_engine)
         )
         input_rounds = self._artifact_routes.input_rounds_for(step_key)
         input_snapshot = await self._artifact_routes.input_snapshot(
@@ -888,6 +869,10 @@ class TaskRunner:
         )
 
         try:
+            if pick:
+                await self._run_db(lambda: step_chain.prepare_chain_handoff(
+                    task, step, effective_provider_id, artifacts_dir.parent,
+                ))
             started_state = await self._run_db(lambda: start_step_state(
                 task=task, step=step, workflow_run=workflow_run,
                 project_id=getattr(self._database_executor, "project_id", None),
@@ -973,13 +958,16 @@ class TaskRunner:
                 })
             return
 
-        execution = await self._execution_messages.start(
-            task=task, step=step, artifacts_dir=artifacts_dir,
-            user_input=user_input, input_snapshot=input_snapshot,
-            state=started_state, review_feedback=review_feedback,
-            engine=engine, resolved_model=resolved_model, global_artifacts=self._global_artifacts,
-        )
-        prompt, msg_id, engine_session_id, journal_ref = execution
+        async def start_message(retry_id=None):
+            return await self._execution_messages.start(
+                task=task, step=step, artifacts_dir=artifacts_dir,
+                user_input=user_input, input_snapshot=input_snapshot,
+                state=started_state, review_feedback=review_feedback,
+                engine=engine, resolved_model=resolved_model, global_artifacts=self._global_artifacts,
+                orchestration=trace, retry_id=retry_id,
+            )
+
+        prompt, msg_id, engine_session_id, journal_ref = await start_message()
 
         # Select engine
         if not engine:
@@ -1064,7 +1052,7 @@ class TaskRunner:
             await self._run_db(consume)
             pending_handoff = None
 
-        try:
+        async def attempt_events():
             spawn_kwargs = dict(
                 prompt=prompt,
                 cwd=task.cwd,
@@ -1085,29 +1073,85 @@ class TaskRunner:
                     system_prompt_each_turn=bool(memory_context),
                     capture_prompt_input=True,
                 )
-            prompt_snapshots = []
             spawn_iter = spawn(**spawn_kwargs)
             from services.connectors.runtime import scoped_task_stream
             spawn_iter = scoped_task_stream(spawn_iter, getattr(self._database_executor, "project_id", None), task.id)
-            idle_timeout = await asyncio.to_thread(
-                config_store.get_engine_idle_timeout_seconds
-            )
-            if idle_timeout and idle_timeout > 0:
-                spawn_iter = _with_engine_idle_timeout(
-                    engine, spawn_iter, idle_timeout
+            async with aclosing(spawn_iter):
+                idle_timeout = await asyncio.to_thread(
+                    config_store.get_engine_idle_timeout_seconds
                 )
-            if self._cancel_audit:
-                raise asyncio.CancelledError
-            async for event in spawn_iter:
-                normalize_event = getattr(
-                    engine,
-                    "normalize_event",
-                    getattr(engine, "normalize_interaction_event", None),
+                if idle_timeout and idle_timeout > 0:
+                    spawn_iter = _with_engine_idle_timeout(
+                        engine, spawn_iter, idle_timeout
+                    )
+                if self._cancel_audit:
+                    raise asyncio.CancelledError
+                async for event in spawn_iter:
+                    normalize_event = getattr(
+                        engine,
+                        "normalize_event",
+                        getattr(engine, "normalize_interaction_event", None),
+                    )
+                    if normalize_event is not None:
+                        event = normalize_event(event)
+                    if event is None:
+                        continue
+                    yield event
+
+        async def execution_events():
+            nonlocal step, engine, effective_config, effective_provider_id, provider_snapshot, resolved_model
+            nonlocal pick, trace, started_state, ts, pending_handoff, captured_session_id
+            nonlocal prompt, engine_session_id, journal_ref, event_progress, live_queue
+            while True:
+                safe = True
+                try:
+                    async with aclosing(attempt_events()) as stream:
+                        async for event in stream:
+                            if event.type in NON_REPLAYABLE_EVENT_TYPES:
+                                safe = False
+                            if event.type == "error" and pick:
+                                error = event.data.get("message") or event.data.get("error") or ""
+                                if chain.classify_engine_error(error) == "degrade":
+                                    break
+                            yield event
+                        else:
+                            return
+                except Exception as exc:
+                    if not pick or chain.classify_engine_error(exc) != "degrade":
+                        raise
+                    error = exc
+                if self._live.is_cancelled(run_key) or self._cancel_audit or self._graceful_shutdown:
+                    return
+                if not safe or (live_queue is not None and not live_queue.empty()):
+                    chain.record_failure(pick, error)
+                    raise RuntimeError(str(error))
+                previous = (pick.engine_id, pick.provider_id)
+                pick, reason = await step_chain.next_endpoint(project_id, pick, error)
+                if self._live.is_cancelled(run_key) or self._cancel_audit:
+                    return
+                trace = pick.metadata(previous, reason, utc_now().isoformat(), trace)
+                step, engine, effective_config, effective_provider_id, provider_snapshot, resolved_model = (
+                    await asyncio.to_thread(step_chain.bind_endpoint, template, pick, create_engine)
                 )
-                if normalize_event is not None:
-                    event = normalize_event(event)
-                if event is None:
-                    continue
+                if not engine:
+                    raise ValueError(chain.ORCHESTRATION_CHAIN_EXHAUSTED)
+                started_state = await self._run_db(lambda: step_chain.rebind_attempt(
+                    task, step, effective_provider_id, artifacts_dir.parent, started_state, resolved_model,
+                ))
+                ts, pending_handoff = started_state.task_step, started_state.pending_handoff
+                await self._event_journal.afinish(journal_ref)
+                captured_session_id = None
+                content_parts.clear()
+                prompt_snapshots.clear()
+                event_progress = StepEventProgress()
+                prompt, _, engine_session_id, journal_ref = await start_message(msg_id)
+                if self._live.is_cancelled(run_key) or self._cancel_audit:
+                    return
+                live_queue = self._live.bind_execution(run_key, engine)
+
+        try:
+            prompt_snapshots = []
+            async for event in execution_events():
                 if event.type == "prompt_input":
                     prompt_snapshots.append(format_prompt_input(event.data))
                     prompt_view = "\n\n".join(prompt_snapshots)
@@ -1403,7 +1447,7 @@ class TaskRunner:
         if retry_feedback is not None:
             await self._run_step(
                 task,
-                step,
+                template,
                 scheduler,
                 artifacts_dir,
                 user_input,

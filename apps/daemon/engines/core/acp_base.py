@@ -27,6 +27,7 @@ from engines.core.base import (
 )
 from engines.core.schema import EngineImage
 from engines.core.events import (
+    NON_REPLAYABLE_EVENT_TYPES,
     InternalEvent,
     compacted_event,
     normalize_token_usage,
@@ -205,6 +206,7 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             self.RETRY_FRESH_SESSION_ON_ERROR and not retry_session_id
         )
         has_turn_events = False
+        replay_allowed = True
         attempt_index = 0
         while True:
             attempt_kwargs = dict(kwargs)
@@ -228,6 +230,8 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
             try:
                 iterator = spawn_method(**attempt_kwargs)
                 async for event in iterator:
+                    if event.type in NON_REPLAYABLE_EVENT_TYPES:
+                        replay_allowed = False
                     if event.type not in {"session_started", "status", "prompt_input", "error"}:
                         has_turn_events = True
                     if event.type == "session_started":
@@ -260,7 +264,7 @@ class AcpEngineBase(ACPSessionProtocol, ACPEventMapper, BaseLLMEngine):
                     or "引擎执行失败"
                 )
 
-            retry_delays = self._execution_retry_delays(failure_message)
+            retry_delays = self._execution_retry_delays(failure_message) if replay_allowed else ()
             if attempt_index >= len(retry_delays):
                 if failure_exception is not None:
                     raise failure_exception

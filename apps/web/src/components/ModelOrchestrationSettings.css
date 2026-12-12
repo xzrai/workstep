@@ -1,0 +1,136 @@
+.model-settings-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-family: var(--font-display); font-size: var(--text-title-1); letter-spacing: -.01em; font-weight: 650; }
+.model-settings-tabs.project-sharing-tabs { gap: 0; padding: 0; margin-bottom: 16px; border-color: var(--border); }
+.model-settings-tabs.project-sharing-tabs button { padding: 9px 15px; margin-bottom: -1px; border-radius: 0; border-bottom: 2px solid transparent; }
+.model-settings-tabs.project-sharing-tabs button[aria-selected="true"] { background: transparent; color: var(--accent); border-color: currentColor; }
+.orch-settings { display: flex; flex-direction: column; gap: 12px; min-inline-size: 0; padding: 0; border: 0; margin: 0; font-size: var(--text-body); }
+.orch-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-3); }
+.orch-default-row, .orch-actions, .orch-actions label, .orch-chain-title, .orch-engine-head,
+.orch-account-row, .orch-quota, .orch-models, .orch-selected, .orch-choices label, .orch-picker-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.orch-default-row, .orch-actions { flex-wrap: wrap; }
+.orch-default-row { padding-inline: 2px; }
+.orch-default-row > span { flex: 1; min-width: 0; }
+.orch-default-row .orch-add { color: var(--accent); background: var(--bg); }
+.orch-actions { padding-block: var(--space-3); border-top: 1px solid var(--border); }
+.orch-actions label { color: var(--text-secondary); gap: 4px; }
+.orch-actions input { width: 64px; }
+.orch-actions button { margin-inline-start: auto; }
+.orch-settings .settings-switch { flex: none; background: var(--border); }
+.orch-settings .settings-switch[aria-checked="true"] { background: var(--accent); }
+
+.orch-chain { min-width: 0; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.orch-chain-title {
+  min-height: 52px;
+  padding: 8px 12px 8px 16px;
+  background: var(--surface);
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  border-bottom: 1px solid var(--border-soft);
+  gap: 4px;
+}
+.orch-chain-title h2, .orch-engine-info h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  line-height: 1.35;
+  font-weight: 600;
+}
+.orch-chain-title h2 { font-size: var(--text-title-2); letter-spacing: -.01em; }
+.orch-chain-title input { min-width: 0; flex: 1; }
+.orch-chain-title .orch-delete { margin-inline-start: auto; }
+.orch-chain-title .orch-delete:hover, .orch-selected .orch-remove-model:hover { color: var(--danger); }
+.orch-engine { padding: 0 12px 10px 8px; }
+.orch-engine + .orch-engine { border-top: 1px solid var(--border); }
+.orch-engine-head { min-height: 60px; gap: 8px; padding-block: 8px; }
+.orch-engine-info { min-width: 0; flex: 1; }
+.orch-engine-info h3 { font-size: var(--text-title-3); }
+.orch-engine-head .engine-settings-icon, .orch-engine-head .engine-settings-icon img { width: 20px; height: 20px; flex: none; }
+.orch-engine-head .orch-default-model { width: 30%; flex: none; }
+.orch-drag { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; color: var(--text-tertiary); cursor: grab; touch-action: none; }
+.orch-drag:active { cursor: grabbing; color: var(--accent); }
+.orch-off { opacity: .52; }
+.orch-off .orch-off { opacity: 1; }
+.orch-providers { margin-inline-start: 16px; padding-inline-start: 4px; border-inline-start: 1px solid var(--border-soft); }
+.orch-provider { padding-block: 2px 6px; }
+.orch-provider + .orch-provider { margin-block-start: 2px; }
+.orch-meta, .orch-quota, .orch-kind, .orch-models > span { color: var(--text-muted); font-size: var(--text-caption); }
+.orch-meta { display: block; margin-top: 2px; line-height: 1.4; overflow-wrap: anywhere; }
+.orch-account-row { gap: 4px; }
+.orch-kind { flex: none; min-width: 26px; }
+.orch-name { flex: 1; color: var(--text-secondary); }
+.orch-name, .orch-engine-info h3, .orch-chain-title h2, .orch-prefer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orch-quota { flex-wrap: wrap; gap: 4px; max-inline-size: 46%; overflow-wrap: anywhere; margin-inline-end: 4px; font-variant-numeric: tabular-nums; }
+.orch-quota meter { width: 32px; height: 10px; }
+.orch-invalid { color: var(--danger); font-size: var(--text-caption); }
+
+.orch-models { flex-wrap: wrap; gap: 4px 6px; padding-inline-start: 36px; }
+.orch-selected { max-width: 100%; gap: 0; border-radius: var(--radius-xs); background: var(--surface); }
+.orch-selected button { min-width: 0; min-height: 32px; gap: 4px; color: var(--text-secondary); font-weight: 400; }
+.orch-selected .orch-prefer { padding-inline: 8px 2px; }
+.orch-selected .orch-remove-model { padding-inline: 4px 6px; color: var(--text-muted); }
+.orch-selected .orch-remove-model, .orch-selected svg { flex: none; }
+.orch-selected:has([aria-pressed=true]) { background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+.orch-selected button:hover { background: transparent; }
+.orch-prefer[aria-pressed=true], .orch-selected .orch-prefer:hover { color: var(--accent); }
+.orch-prefer[aria-pressed=true] svg { fill: currentColor; }
+.orch-add-model.btn { color: var(--accent); border-color: transparent; }
+@media (min-width: 1024px) {
+  .orch-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 385px), 1fr)); }
+  .orch-settings:not(:has(.orch-chain + .orch-chain)) > :is(.orch-default-row, .orch-grid, .orch-actions) { inline-size: min(100%, max(420px, 50%)); }
+}
+@media (max-width: 1023px) {
+  .orch-engine { padding-inline: 4px 8px; }
+  .orch-engine-head { gap: 4px; }
+  .orch-engine-head .orch-default-model { width: 31%; }
+  .orch-account-row { flex-wrap: wrap; row-gap: 0; }
+  .orch-providers { margin-inline-start: 10px; }
+  .orch-quota { order: 1; flex-basis: 100%; max-inline-size: none; padding-inline-start: 36px; margin: 0 0 4px; }
+  .orch-actions label { flex: 1; flex-direction: column; align-items: flex-start; }
+  .orch-actions input { width: 100%; min-width: 60px; }
+  .orch-selected button, .orch-choices label { min-height: var(--mobile-control-regular); }
+}
+@media (max-width: 360px) {
+  .orch-engine-head {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+  }
+  .orch-engine-info { display: contents; }
+  .orch-engine-info h3 { grid-area: 1 / 3; }
+  .orch-engine-head .settings-switch { grid-area: 1 / 4; }
+  .orch-engine-head .orch-default-model { grid-area: 2 / 3 / 3 / 5; width: 48%; justify-self: end; }
+  .orch-meta { grid-area: 2 / 2 / 3 / 4; width: 64%; margin: 0; }
+  .orch-engine-head .orch-invalid { grid-column: 2 / -1; }
+}
+.orch-popover { position: fixed; z-index: 1301; width: min(336px, 96vw); padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--elev-overlay); }
+.orch-picker { display: flex; flex-direction: column; gap: 8px; max-height: min(350px, 70dvh); }
+.orch-picker input[type=search] { width: 100%; flex: none; }
+.orch-choices { overflow: auto; overscroll-behavior: contain; }
+.orch-choices label { min-height: 32px; gap: 8px; padding: 4px; cursor: pointer; overflow-wrap: anywhere; }
+.orch-choices label:hover { background: var(--surface); }
+.orch-choices input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
+.orch-picker-actions { justify-content: flex-end; gap: 8px; }
+
+.orch-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(30%, 168px);
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+}
+.orch-guide h2 {
+  margin: 0 0 var(--space-2);
+  font: 600 var(--text-title-2)/1.4 var(--font-display);
+  letter-spacing: -.01em;
+}
+.orch-guide p { margin: 0; font-size: var(--text-body); line-height: 1.65; color: var(--text-muted); }
+.orch-guide img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
+@media (prefers-color-scheme: dark) {
+  .orch-guide img { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+}

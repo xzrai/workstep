@@ -20,6 +20,8 @@ import {
   estimateUsageFromEventSummary,
 } from '../utils/contextUsage.js'
 import { useI18n, zhCNT, type TFunction } from '../i18n'
+import type { OrchestrationTrace } from '../api/modelOrchestration'
+import ChainPathPopover from './ChainPathPopover'
 
 export {
   usageFromEvents,
@@ -218,6 +220,8 @@ export interface MessageResponseFooterProps {
   model?: string | null
   showDefaultModel?: boolean
   executionModel?: string | null
+  /** 模型编排元数据：链授权与端点切换，驱动页脚编排徽标与切换标签。 */
+  orchestration?: OrchestrationTrace | null
   /** 消息开始时刻：计算首 token 时延。 */
   startedAt?: DateTimeValue
   endedAt?: string | number | null
@@ -239,6 +243,7 @@ export default function MessageResponseFooter({
   model,
   showDefaultModel = true,
   executionModel,
+  orchestration,
   startedAt,
   endedAt,
   running = false,
@@ -278,6 +283,7 @@ export default function MessageResponseFooter({
   const displayModel = model || (engine && showDefaultModel ? t('chatInput.defaultModel') : '')
 
   // 进行中也展示引擎与模型：Token 估算 · t/s · 首t · 引擎 * 模型
+  const account = orchestration?.path?.at(-1)?.provider_id || orchestration?.switch?.to_provider
   const summaryParts = [
     usageSummary || null,
     rate !== null ? t('footer.rate', { rate }) : null,
@@ -287,6 +293,7 @@ export default function MessageResponseFooter({
     [
       engine ? engineLabel(engine, t) : null,
       displayModel ? `* ${displayModel}` : null,
+      account ? `* ${account}` : null,
     ].filter(Boolean).join(' ') || null,
   ].filter((part): part is string => Boolean(part))
 
@@ -296,7 +303,7 @@ export default function MessageResponseFooter({
   const summaryText = summaryParts.join(' · ') + executionModelSuffix
 
   // 移动端运行中默认滚动完整统计，结束后恢复引擎 / 模型；点击可切换。
-  const identityText = [engine ? engineLabel(engine, t) : '', displayModel].filter(Boolean).join(' / ')
+  const identityText = [engine ? engineLabel(engine, t) : '', displayModel, account].filter(Boolean).join(' / ')
     || t('digitalPerson.responseDetails')
   const isMobile = useCompactLayout()
   const [marqueeActive, setMarqueeActive] = useState(running)
@@ -321,9 +328,12 @@ export default function MessageResponseFooter({
         <summary>{identityText}</summary>
         <div className="message-response-details-content">{summaryText}</div>
       </details> : (
-        <span className="footer-usage-summary" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+        <span className="footer-usage-summary footer-usage-summary--desktop" title={summaryText}>
           {summaryText}
         </span>
+      )}
+      {orchestration?.authorized && (
+        <ChainPathPopover engine={engine ?? undefined} model={executionModel || displayModel} trace={orchestration} />
       )}
       {stopped && onContinueStep && (
         <button

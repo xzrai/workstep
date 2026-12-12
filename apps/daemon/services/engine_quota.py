@@ -157,6 +157,9 @@ class UnifiedQuotaService:
                 state.cache.pop(scope_key, None)
 
     def invalidate_account(self, provider_id: str) -> None:
+        from services.model_orchestration import clear_account_cooldown
+
+        clear_account_cooldown(provider_id)
         for state in list(self._loops.values()):
             keys = set(state.cache)
             keys.update(key for bucket in (state.normal_inflight, state.refresh_inflight) for key, _ in bucket)

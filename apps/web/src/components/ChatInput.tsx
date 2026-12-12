@@ -1,3 +1,4 @@
+import { useOrchestrationConfig } from '../hooks/useOrchestrationConfig'
 import DirectImage from "./DirectImage"
 import { PERMISSION_FIELD, PERMISSION_BACK, nativePermissionMenu } from '../utils/enginePermissions'
 import { useChatConnectors } from './connectors/useChatConnectors'
@@ -127,6 +128,9 @@ export interface ChatInputEngineConfig {
   onStepFieldChange?: (key: string, value: string) => boolean | void
   requireCoordinator?: boolean
   allowDefault?: boolean
+  /** 'fixed' | 'orchestration' — session model source. */
+  modelSource?: string
+  onModelSourceChange?: (value: string) => void
   /** Reset all selections back to the defaults. */
   onReset?: () => void
   /** 递增即重新打开配置弹层并聚焦模型选择（交接确认关闭后回流）。 */
@@ -716,6 +720,13 @@ function ChatInput({
   const showVoiceButton = isCompact && voiceAllowed && !stopped && !running && !value.trim()
   const buttonDisabled = showVoiceButton ? voiceDisabled || voice.active : stopped ? stopping : !canSend
   const engineId = config?.engine || config?.defaultEngine || 'claude'
+  const source = config?.onModelSourceChange ? config.modelSource : undefined
+  const named = Boolean(source?.startsWith('orchestration:'))
+  const orchestration = useOrchestrationConfig(named)
+  const chainName = named
+    ? orchestration?.chains?.find(chain => 'orchestration:' + chain.id === source)?.name
+      ?? t(orchestration ? 'modelOrchestration.deletedChain' : 'coord.modelSourceOrchestration')
+    : source === 'orchestration' ? t('modelOrchestration.defaultChain') : undefined
 
   const applySelection = (item: Pick<EngineInputItem, 'insert_text'>) => {
     const selection = applySlashInputItem(value, slashCursor, item)
@@ -1527,10 +1538,10 @@ function ChatInput({
               >
                 {config.saving && <span className="task-status-spinner" aria-hidden="true" />}
                 <Icon name="sparkles" size={11} strokeWidth={1.8} color="var(--accent)" />
-                <span className="chat-input-config-engine">{engineLabel(engineId)}</span>
+                <span className="chat-input-config-engine" title={chainName}>{chainName ?? engineLabel(engineId)}</span>
                 <span className="chat-input-config-separator">·</span>
                 <span className="chat-input-config-model" title={config.model || undefined}>
-                  {config.model || t('chatInput.defaultModel')}
+                  {config.model || t(chainName ? 'modelOrchestration.follow' : 'chatInput.defaultModel')}
                 </span>
                 {(config.thinkingEffort || effectiveDefaultThinkingEffort) && (
                   <>
@@ -1586,6 +1597,8 @@ function ChatInput({
                       })}
                       requireCoordinator={config.requireCoordinator}
                       allowDefault={config.allowDefault}
+                      modelSource={config.modelSource}
+                      onModelSourceChange={config.onModelSourceChange}
                       onEngineChange={(id) => {
                         const accepted = config.onEngineChange(id) !== false
                         if (accepted && id !== effectiveEngine) permission?.onChange('')

@@ -322,6 +322,8 @@ export interface CoordinatorSelection {
     vision_model: string | null
     thinking_effort: string | null
     provider_id: string | null
+    /** 'fixed' | 'orchestration' */
+    model_source: string
   }
   resolved: {
     engine: string
@@ -536,6 +538,7 @@ export const taskApi = {
     visionModel: string | null,
     thinkingEffort: string | null,
     providerId: string | null,
+    modelSource?: string | null,
   ) => request<CoordinatorSelection>(
     `/task/${taskId}/coordinator-config?project_id=${encodeURIComponent(projectId)}`,
     {
@@ -547,6 +550,7 @@ export const taskApi = {
         vision_model: visionModel,
         thinking_effort: thinkingEffort,
         provider_id: providerId,
+        ...(modelSource ? { model_source: modelSource } : {}),
       }),
     },
   ),

@@ -127,6 +127,22 @@ export default function TaskStepConfigController({
       engine: selection.engine,
       defaultEngine: selection.engine,
       model: selection.model,
+      modelSource: selection.config.model_source || 'fixed',
+      onModelSourceChange: (source) => {
+        if (source === (selection.config.model_source || 'fixed')) return
+        const next = { ...selection, model: '', config: { ...selection.config } }
+        if (source === 'fixed') {
+          delete next.config.model_source
+          if (detail.has_history && (selection.engine !== detail.session_engine
+              || (sourceProvider || '') !== (next.config.provider_id || ''))) {
+            setHandoffTarget(next)
+            return
+          }
+        } else {
+          next.config.model_source = source
+        }
+        void save(next)
+      },
       fastModel: '',
       thinkingEffort: (
         selection.config.model_reasoning_effort
@@ -136,7 +152,7 @@ export default function TaskStepConfigController({
       providerId: selection.config.provider_id || '',
       allowDefault: false,
       requireCoordinator: false,
-      stepFields,
+      stepFields: selection.config.model_source ? [] : stepFields,
       stepValues: selection.config,
       disabled,
       saving,

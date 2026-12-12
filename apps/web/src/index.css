@@ -4901,6 +4901,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .chat-input-pill[data-kind="config"] { min-width: 0; white-space: nowrap; }
 .chat-input-pill[data-kind="config"] > :not(.chat-input-config-model) { flex-shrink: 0; }
 .chat-input-config-engine { color: var(--accent); font-weight: 600; }
+.chat-input-config-engine[title] { max-width: min(18ch, 36vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-input-config-separator { color: var(--meta); opacity: 0.7; }
 .chat-input-config-model {
   min-width: 0;

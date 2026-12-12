@@ -69,6 +69,7 @@ _ADDITIVE_COLUMNS = {
         "author_source": "TEXT",
     },
     "message": {
+        "orchestration_json": "TEXT",
         "identity_source": "TEXT",
         "access_source": "TEXT",
         "initiated_by_name": "TEXT",
@@ -107,6 +108,7 @@ _ADDITIVE_COLUMNS = {
         "event_summary_json": "TEXT",
         "event_count": "INTEGER DEFAULT 0",
         "last_event_seq": "INTEGER DEFAULT 0",
+        "orchestration_json": "TEXT",
     },
     "review_runs": {
         "reviewer_id": "TEXT",
@@ -122,6 +124,7 @@ _ADDITIVE_COLUMNS = {
         "thinking_effort": "TEXT",
         "service_tier": "TEXT",
         "execution_config_revision": "INTEGER NOT NULL DEFAULT 0",
+        "model_source": "TEXT NOT NULL DEFAULT 'fixed'",
         "context_reset_at": "DATETIME",
         "role_binding_json": "TEXT",
         "role_checkpoint_json": "TEXT",
@@ -150,8 +153,10 @@ _ADDITIVE_COLUMNS = {
     },
     "schedule_runs": {"session_id": "TEXT", "session_turn_id": "TEXT", "session_user_message_id": "TEXT", "session_assistant_message_id": "TEXT", "generated_tasks_json": "TEXT", "created_tasks_json": "TEXT", "coordinator_turn_id": "TEXT", "instruction": "TEXT", "notification_json": "TEXT", "notification_status": "TEXT NOT NULL DEFAULT 'pending'", "notification_error": "TEXT"},
     "coordinator_turns": {
+        "orchestration_json": "TEXT",
         "execution_scope": "TEXT NOT NULL DEFAULT 'main'",
         "schedule_run_id": "TEXT",
+        "provider_id": "TEXT",
     },
     "coordinator_sessions": {
         "context_reset_sequence": "INTEGER NOT NULL DEFAULT 0",
@@ -160,6 +165,7 @@ _ADDITIVE_COLUMNS = {
     },
     "tasks": {
         "identity_source": "TEXT",
+        "coordinator_model_source": "TEXT NOT NULL DEFAULT 'fixed'",
         "access_source": "TEXT",
         "status": "TEXT NOT NULL DEFAULT 'ready'",
         "status_reason": "TEXT",

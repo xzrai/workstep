@@ -3,6 +3,7 @@
 import asyncio
 
 from fastapi import APIRouter, HTTPException
+from services.model_orchestration import is_chain
 from pydantic import BaseModel, Field
 
 from agent_assistants.base import assistant_registry
@@ -25,6 +26,7 @@ ASSISTANT_FIELDS: tuple[str, ...] = (
     "vision_model",
     "thinking_effort",
     "provider_id",
+    "model_source",
 )
 
 
@@ -49,6 +51,7 @@ class AssistantConfigRequest(BaseModel):
     vision_model: str = Field(default="", max_length=200)
     thinking_effort: str = Field(default="", max_length=20)
     provider_id: str = Field(default="", max_length=200)
+    model_source: str = Field(default="", max_length=78)
 
 
 def _available_engines() -> list[dict]:
@@ -245,6 +248,9 @@ async def set_assistant_config(name: str, req: AssistantConfigRequest):
         candidate = await asyncio.to_thread(create_engine, effective_engine)
         if candidate is None or not candidate.supports_provider(provider):
             raise HTTPException(status_code=400, detail="Provider protocol is incompatible with the assistant engine")
+    model_source = req.model_source.strip()
+    if model_source and model_source != "fixed" and not is_chain(model_source):
+        raise HTTPException(status_code=400, detail="Invalid model source")
     def save() -> dict:
         config_store.set_assistant_defaults(
             name,
@@ -254,6 +260,7 @@ async def set_assistant_config(name: str, req: AssistantConfigRequest):
             vision_model,
             thinking_effort,
             provider_id,
+            model_source,
         )
         configured = config_store.get_assistant_config(name)
         return {

@@ -45,6 +45,9 @@ export interface AssistantChatEvent {
   channel?: string
   engine?: string
   model?: string
+  /** 模型编排元数据（链授权与端点切换），随 message_started 下发。 */
+  retry?: boolean
+  orchestration?: import('../api/modelOrchestration').OrchestrationTrace
   event_sequence?: number
   created_at?: string
   timestamp?: number
@@ -85,6 +88,8 @@ export interface AssistantChatMessage {
   status: 'running' | 'succeeded' | 'stopped' | 'error'
   engine?: string
   model?: string
+  /** 模型编排元数据：链授权与端点切换，驱动消息页脚编排展示。 */
+  orchestration?: import('../api/modelOrchestration').OrchestrationTrace
   prompt?: string
   error?: string
   created_at?: string
@@ -711,6 +716,7 @@ export function createAssistantStore(
                 proactive: event.proactive === true,
                 engine: event.engine,
                 model: event.model,
+                ...(event.orchestration ? { orchestration: event.orchestration } : {}),
                 prompt,
                 created_at: event.created_at,
                 author_id: event.actor?.id,
@@ -723,8 +729,9 @@ export function createAssistantStore(
           } else {
             messages[index] = {
               ...messages[index],
+              ...(event.retry ? { events: [] } : {}),
               role: isUserEvent ? 'user' : messages[index].role,
-              content: isUserEvent && event.content != null
+              content: event.retry ? '' : isUserEvent && event.content != null
                 ? String(event.content)
                 : messages[index].content,
               status: isUserEvent ? userStatus : 'running',
@@ -736,6 +743,7 @@ export function createAssistantStore(
               awaiting_start: false,
               engine: event.engine ?? messages[index].engine,
               model: event.model ?? messages[index].model,
+              ...(event.orchestration ? { orchestration: event.orchestration } : {}),
               ...(isUserEvent ? {
                 author_id: event.actor?.id ?? messages[index].author_id,
                 author_name: event.actor?.name ?? messages[index].author_name,

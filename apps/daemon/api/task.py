@@ -602,6 +602,7 @@ async def update_coordinator_config(
             req.vision_model,
             req.thinking_effort,
             req.provider_id,
+            req.model_source,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -10,6 +10,7 @@ from agent_assistants.chat_row_persistence import ChatRowPersistence, _from_iso,
 from agent_assistants.context_handoff import append_handoff_log, compile_handoff
 from agent_assistants.session_state import provider_context_changed
 from engines.core.registry import create_engine
+from services.model_orchestration import is_chain
 from services.business_ids import new_id
 from models.chat_session import ChatMessage, ChatSession
 from models.fields import utc_now
@@ -36,6 +37,7 @@ class ChatSessionTransitions:
                 **{key: getattr(row, key) for key in (
                     "engine", "provider_id", "model", "fast_model", "vision_model",
                     "thinking_effort", "service_tier", "execution_config_revision", "permission_mode",
+                    "model_source",
                 )},
                 "pending_handoff": self._pending_handoff_view(row),
                 **({"response_review": _load_json(row.response_review_json, None)} if row.response_review_json else {}),
@@ -47,9 +49,11 @@ class ChatSessionTransitions:
             if len(changes) != 1 or not isinstance(changes["response_review"], dict):
                 raise ValueError("Save review settings separately from reply engine settings.")
             return self.update_response_review(project_id, session_id, changes["response_review"])
-        allowed = {"model", "fast_model", "vision_model", "thinking_effort", "service_tier"}
+        allowed = {"model", "fast_model", "vision_model", "thinking_effort", "service_tier", "model_source"}
         if set(changes) - allowed:
             raise ValueError("Endpoint changes require handoff")
+        if changes.get("model_source") not in {None, "", "fixed"} and not is_chain(changes["model_source"]):
+            raise ValueError("Invalid model source")
         if changes.get("service_tier") not in {None, "", "default", "priority", "fast", "ultrafast"}:
             raise ValueError("Invalid service tier")
         with self._project_ctx(project_id):
@@ -66,7 +70,12 @@ class ChatSessionTransitions:
                 raise ValueError("Chat session is running")
             changed = False
             for key, value in changes.items():
-                value = (value or "").strip() or None
+                if key == "model_source":
+                    value = (value or "fixed").strip() or "fixed"
+                    if is_chain(value) and row.model_source != value:
+                        row.fork_context_json = None
+                else:
+                    value = (value or "").strip() or None
                 if getattr(row, key) != value:
                     setattr(row, key, value)
                     changed = True

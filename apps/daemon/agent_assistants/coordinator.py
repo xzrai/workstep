@@ -1,6 +1,7 @@
 """Engine-backed task coordinator conversation module."""
 
 from services.business_ids import new_id
+from services import model_orchestration as chain
 from services.prompt_sections import prompt_context, prompt_section
 import asyncio
 import hashlib
@@ -8,7 +9,7 @@ import json
 import logging
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Awaitable, Callable
 
 from engines.core.agui import AGUIContext, to_agui_events
@@ -320,6 +321,27 @@ class CoordinatorModule:
         if not idempotency_key.strip():
             raise ValueError("Idempotency-Key is required")
 
+        def chain_preference():
+            # Replaying a completed submission must not require working credentials.
+            if CoordinatorTurn.select().where(
+                CoordinatorTurn.task == task_id, CoordinatorTurn.idempotency_key == idempotency_key
+            ).exists():
+                return None
+            task = Task.get_or_none(Task.id == task_id)
+            if task and chain.is_chain(task.coordinator_model_source):
+                return task.coordinator_model_source, task.coordinator_model
+
+        orchestration_pick = None
+        preference = await self._run_db(project_id, chain_preference)
+        if preference is not None:
+            source, preferred = preference
+            options = {"preferred": preferred} if preferred else {}
+            if source != "orchestration":
+                options["source"] = source
+            orchestration_pick = await chain.resolve_chain_endpoint(project_id, **options)
+            if orchestration_pick is None:
+                raise ValueError(chain.ORCHESTRATION_CHAIN_EXHAUSTED)
+
         persisted = await self._run_db(
             project_id,
             lambda: self._persist_submission(
@@ -332,6 +354,7 @@ class CoordinatorModule:
                 reset_session=reset_session,
                 replay_pending=replay_pending,
                 channel_source=channel_source,
+                orchestration_pick=orchestration_pick,
             ),
         )
         accepted, user_message, created = persisted
@@ -361,6 +384,7 @@ class CoordinatorModule:
         replay_pending: bool = False,
         channel_source: dict | None = None,
         schedule_run_id: str | None = None,
+        orchestration_pick=None,
     ):
         from .context_commands import reset_command
         context_command = reset_command(normalized)
@@ -404,7 +428,18 @@ class CoordinatorModule:
                 )
                 if len(selected) != len(set(pending_insert_ids)):
                     raise PendingInsertBatchChanged("The message to be inserted has been sent or deleted. Please refresh the queue.")
-            engine, model, _, _ = self._resolve_engine_models(task)
+            orchestration_provider = None
+            if not chain.is_chain(task.coordinator_model_source):
+                orchestration_pick = None
+                engine, model, _, _ = self._resolve_engine_models(task)
+            elif orchestration_pick is None:
+                raise ValueError(chain.ORCHESTRATION_CHAIN_EXHAUSTED)
+            else:
+                # Orchestration: the chain resolves this turn's endpoint; the
+                # task record keeps no endpoint binding and is never written back.
+                engine = orchestration_pick.engine_id
+                orchestration_provider = orchestration_pick.provider_id or None
+                model = orchestration_pick.model_for()
             context_step_key = self._single_active_step(task)
             now = utc_now()
             turn_id = new_id(project_id)
@@ -518,6 +553,8 @@ class CoordinatorModule:
                     status="queued",
                     engine=engine,
                     model=model,
+                    provider_id=orchestration_provider,
+                    orchestration_json=json.dumps(asdict(orchestration_pick)) if orchestration_pick else None,
                     created_at=now,
                 )
                 # A manually sent insert starts a new assistant turn. Keep the
@@ -588,6 +625,7 @@ class CoordinatorModule:
                     "vision_model": task.coordinator_vision_model,
                     "thinking_effort": task.coordinator_thinking_effort or "",
                     "provider_id": task.coordinator_provider_id or "",
+                    "model_source": getattr(task, "coordinator_model_source", None) or "fixed",
                 },
                 "resolved": {
                     "engine": resolved_engine,
@@ -610,6 +648,7 @@ class CoordinatorModule:
         vision_model: str | None,
         thinking_effort: str | None = None,
         provider_id: str | None = None,
+        model_source: str | None = None,
     ) -> dict:
         return await self._run_db(
             project_id,
@@ -622,6 +661,7 @@ class CoordinatorModule:
                 vision_model,
                 thinking_effort,
                 provider_id,
+                model_source,
             ),
         )
 
@@ -635,6 +675,7 @@ class CoordinatorModule:
         vision_model: str | None,
         thinking_effort: str | None = None,
         provider_id: str | None = None,
+        model_source: str | None = None,
     ) -> dict:
         with self._project_manager.activate_project_by_id(project_id):
             task = Task.get_or_none(Task.id == task_id)
@@ -702,6 +743,10 @@ class CoordinatorModule:
             task.coordinator_vision_model = normalized_vision_model
             task.coordinator_thinking_effort = normalized_effort or None
             task.coordinator_provider_id = normalized_provider
+            if model_source is not None:
+                if model_source != "fixed" and not chain.is_chain(model_source):
+                    raise ValueError("Invalid model source")
+                task.coordinator_model_source = model_source
             task.updated_at = utc_now()
             task.save()
             session = CoordinatorSession.get_or_none(
@@ -742,6 +787,7 @@ class CoordinatorModule:
                     "vision_model": task.coordinator_vision_model,
                     "thinking_effort": task.coordinator_thinking_effort or "",
                     "provider_id": task.coordinator_provider_id or "",
+                    "model_source": task.coordinator_model_source,
                 },
                 "resolved": {
                     "engine": resolved_engine,
@@ -839,7 +885,7 @@ class CoordinatorModule:
                     task_id,
                     assistant,
                     "message_started",
-                    {},
+                    {"orchestration": prepared["orchestration"]} if prepared["orchestration"] else {},
                     0,
                 )
                 live_event_sequence = 1
@@ -943,22 +989,59 @@ class CoordinatorModule:
                     raw = json.dumps({"reply": RESET_REPLY, "intent": "answer", "proposal": None})
                     events, session_id = [], None
                 else:
-                    raw, events, session_id = await self._invoke(
-                        turn.engine or "",
-                        turn_model,
-                        coordinator_root,
-                        prompt,
-                        session_id_before,
-                        make_live_callback(journaled_events),
-                        turn_id,
-                        images=images,
-                        message_history=engine_state,
-                        thinking_effort=thinking_effort,
-                        provider_id=provider_id,
-                        system_prompt=prepared["system_prompt"],
-                        # Refresh role boundaries even when native resume keeps old instructions.
-                        system_prompt_each_turn=True,
-                    )
+                    while True:
+                        try:
+                            raw, events, session_id = await self._invoke(
+                                turn.engine or "",
+                                turn_model,
+                                coordinator_root,
+                                prompt,
+                                session_id_before,
+                                make_live_callback(journaled_events),
+                                turn_id,
+                                images=images,
+                                message_history=engine_state,
+                                thinking_effort=thinking_effort,
+                                provider_id=provider_id,
+                                system_prompt=prepared["system_prompt"],
+                                # Refresh role boundaries even when native resume keeps old instructions.
+                                system_prompt_each_turn=True,
+                            )
+                            break
+                        except Exception as exc:
+                            current = prepared["pick"]
+                            if (not current or turn_id in self._cancelled_turns
+                                    or chain.classify_engine_error(exc) != "degrade"):
+                                raise
+                            reason = chain.record_failure(current, exc)
+                            if not chain.replay_safe(journaled_events):
+                                raise
+                            pick = await chain.resolve_chain_endpoint(
+                                project_id, after=(current.engine_id, current.provider_id),
+                                **({"snapshot": current.snapshot} if current.snapshot else {}),
+                            )
+                            if not pick:
+                                raise ValueError(chain.ORCHESTRATION_CHAIN_EXHAUSTED) from exc
+                            if turn_id in self._cancelled_turns:
+                                await self._mark_turn_stopped(project_id, task_id, turn_id)
+                                return
+                            prepared = await self._run_db(
+                                project_id, lambda: self._prepare_turn_sync(
+                                    project_id, task_id, turn_id, retry=(pick, reason),
+                                ),
+                            )
+                            turn, assistant = prepared["turn"], prepared["assistant"]
+                            turn_model, provider_id = prepared["turn_model"], prepared["provider_id"]
+                            fast_model, thinking_effort = prepared["fast_model"], prepared["thinking_effort"]
+                            prompt, artifacts = prepared["prompt"], prepared["artifacts"]
+                            session_id_before = engine_state = None
+                            journaled_events.clear()
+                            await self._publish_message_event(
+                                project_id, task_id, assistant, "message_started",
+                                {"retry": True, "content": "", "orchestration": prepared["orchestration"]},
+                                live_event_sequence,
+                            )
+                            live_event_sequence += 1
                 self._record_unstreamed_journal_events(
                     journal_ref, events, journaled_events
                 )
@@ -1263,20 +1346,35 @@ class CoordinatorModule:
             else:
                 self._event_journal.record(journal_ref, event)
 
-    def _prepare_turn_sync(self, project_id, task_id, turn_id):
+    def _prepare_turn_sync(self, project_id, task_id, turn_id, retry=None):
         project = self._project_manager.get_project_by_id(project_id)
         turn = CoordinatorTurn.get_by_id(turn_id)
         task = Task.get_by_id(task_id)
         assistant = Message.get_by_id(turn.assistant_message_id)
         coordinator_root = project_coordinator_root(project, task)
         turn.status = "running"
-        turn.started_at = utc_now()
+        pick = chain.ChainPick(**json.loads(turn.orchestration_json)) if turn.orchestration_json else None
+        metadata = None
+        if retry:
+            pick, reason = retry
+            metadata = pick.metadata((turn.engine, turn.provider_id or ""), reason, utc_now().isoformat(),
+                                     json.loads(assistant.orchestration_json))
+            turn.engine = assistant.engine = pick.engine_id
+            turn.model = assistant.model = pick.model_for()
+            turn.provider_id = pick.provider_id or None
+            turn.orchestration_json = json.dumps(asdict(pick))
+            assistant.author_id = assistant.author_username = assistant.author_name = pick.engine_id
+        elif pick:
+            metadata = pick.metadata()
+        if metadata:
+            assistant.orchestration_json = json.dumps(metadata)
+        turn.started_at = turn.started_at or utc_now()
         turn.save()
         assistant.run_status = "running"
         assistant.started_at = turn.started_at
         assistant.save()
         from types import SimpleNamespace
-        follows_defaults = not (task.coordinator_engine or task.coordinator_provider_id)
+        follows_defaults = bool(pick) or not (task.coordinator_engine or task.coordinator_provider_id)
         session = (SimpleNamespace(session_id=None, engine_state_json=None, session_provider=None)
                    if turn.execution_scope == "scheduled"
                    else self._prepare_session(
@@ -1288,8 +1386,13 @@ class CoordinatorModule:
                 engine_state = json.loads(session.engine_state_json)
             except json.JSONDecodeError:
                 engine_state = None
-        _, _, fast_model, vision_model = self._resolve_engine_models(task)
-        provider_id = self._resolve_provider_id(task)
+        if not pick:
+            _, _, fast_model, vision_model = self._resolve_engine_models(task)
+        # Orchestration turns carry their chain-resolved provider on the turn.
+        provider_id = pick.provider_id if pick else self._resolve_provider_id(task)
+        if pick:
+            fast_model = pick.fast_model or None
+            vision_model = None
         engine = create_engine(turn.engine) if turn.engine else None
         resolve_provider_id = getattr(engine, "resolve_provider_id", None)
         if callable(resolve_provider_id):
@@ -1308,8 +1411,12 @@ class CoordinatorModule:
             )
         default_handoff = (
             turn.execution_scope != "scheduled" and follows_defaults
-            and (switching_provider or session.engine != turn.engine)
+            and (retry is not None or switching_provider or session.engine != turn.engine)
         )
+        if pick and default_handoff and not retry:
+            metadata = pick.metadata((session.engine, session.session_provider or ""), at=utc_now().isoformat())
+            assistant.orchestration_json = json.dumps(metadata)
+            assistant.save(only=[Message.orchestration_json])
         if turn.execution_scope != "scheduled" and not switching_provider and not default_handoff:
             session.session_provider = provider_id
             session.save(only=[CoordinatorSession.session_provider])
@@ -1343,6 +1450,8 @@ class CoordinatorModule:
         from .context_commands import reset_command
         return {
             "turn": turn,
+            "pick": pick,
+            "orchestration": metadata,
             "context_command": reset_command(user_message.content),
             "creator_id": task.creator_id,
             "workstep_dir": project.workstep_dir,
