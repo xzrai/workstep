@@ -63,6 +63,11 @@ This protocol applies only to the daemon-assigned unattended assessment, not
 ordinary recall. Ordinary conversations use the search/read guidance below.
 
 Background assessment uses `memory pending --json` to claim its assigned batch
+(known quirk: the CLI sends an empty body for `pending`, which the daemon's
+required-body validation rejects with a `missing: body` error; when that
+happens, call `workstep_memory_pending` through the CLI's `WorkstepClient`
+with `project_id` from `WORKSTEP_PROJECT_ID` so the body is non-empty, or
+report the CLI transport gap instead of assuming no batch exists)
 of at most 100 original messages. Repeated calls return the same cached batch;
 `has_more` leaves remaining messages for a later batch. Completion/leases are
 managed by the daemon, not by model-written status flags.
