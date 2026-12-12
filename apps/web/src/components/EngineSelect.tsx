@@ -2,10 +2,12 @@ import type { CSSProperties } from 'react'
 import { engineLabel } from '../engineMeta'
 import { useI18n, type TFunction } from '../i18n'
 import Select from './Select'
+import EngineAvatar from './EngineAvatar'
 
 export interface EngineSelectOption {
   enabled?: boolean
   id: string
+  icon?: string | null
   installed: boolean
   configured: boolean
   verified: boolean
@@ -22,6 +24,7 @@ interface EngineSelectProps {
   requireCoordinator?: boolean
   /** 内置引擎（Pydantic AI）无需全局配置/测试即可选择，供应商在调用处单独设置。 */
   allowUnconfiguredBuiltin?: boolean
+  showAvatars?: boolean
   defaultOption?: { value: string; label: string }
   title?: string
   ariaLabel?: string
@@ -80,6 +83,7 @@ export default function EngineSelect({
   disabled = false,
   requireCoordinator = false,
   allowUnconfiguredBuiltin = false,
+  showAvatars = false,
   defaultOption,
   title,
   ariaLabel,
@@ -98,6 +102,10 @@ export default function EngineSelect({
   ))
   const currentIsListed = visibleEngines.some((engine) => engine.id === value)
 
+  const renderOptionIcon = (id: string) => id && id !== defaultOption?.value
+    ? <EngineAvatar id={id} icon={engines.find(engine => engine.id === id)?.icon} />
+    : null
+
   const renderOption = (engine: EngineSelectOption) => (
     <option
       key={engine.id}
@@ -111,6 +119,7 @@ export default function EngineSelect({
   return (
     <Select
       skinRole="engine"
+      renderOptionIcon={showAvatars ? renderOptionIcon : undefined}
       value={value}
       disabled={disabled || visibleEngines.length === 0}
       onChange={(event) => onChange(event.target.value)}

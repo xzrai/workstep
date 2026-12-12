@@ -1,5 +1,6 @@
 import Icon from './Icon'
 import { engineIcon } from '../engineMeta'
+import './EngineAvatar.css'
 
 const brandAssets = new Map<string, string>([
   ['antigravity', new URL('../assets/engine-icons/antigravity.png', import.meta.url).href],

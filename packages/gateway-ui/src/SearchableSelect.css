@@ -23,5 +23,6 @@
   .skin-select-panel--sheet { position: static; width: 100%; max-height: 60dvh; box-shadow: none; }
 }
 
+.skin-select-option-icon { display: inline-flex; flex: none; margin-inline-end: 8px; }
 .skin-select-option-content { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
 .skin-select-option-description { color: var(--muted, var(--gateway-admin-muted, #6e6e73)); font-size: var(--text-caption, 11px); line-height: 1.4; }
