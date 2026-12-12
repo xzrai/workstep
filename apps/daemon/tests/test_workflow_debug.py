@@ -19,6 +19,29 @@ DRAFT = {
 
 
 @pytest.mark.anyio
+async def test_debug_start_checks_creation_before_writing(api_context, monkeypatch):
+    import main
+    from services.gateway_client.identity import ManagedActor
+
+    client, directory = api_context
+    project = directory / "debug-access"
+    project.mkdir()
+    pid = (await client.post("/api/project/init", json={"path": str(project)})).json()["id"]
+    workflow = await _create_test_workflow(client, pid)
+    gateway = main.gateway_client
+    monkeypatch.setattr(gateway, "managed_config", object())
+    monkeypatch.setattr(gateway.policy_cache, "current", None)
+    session = gateway.local_sessions.create(ManagedActor("guest", "Guest", "device", "app", 0))
+    headers = {"X-WorkStep-Local-Session": session}
+    endpoint = f"/api/workflow-debug/{workflow['id']}"
+    response = await client.post(endpoint + "/start", params={"project_id": pid}, headers=headers,
+                                 json={"workflow": DRAFT, "title": "Debug", "step_key": "a"})
+    assert response.status_code == 403
+    history = await client.get(endpoint, params={"project_id": pid}, headers=headers)
+    assert history.json()["workflow_id"] is None
+
+
+@pytest.mark.anyio
 async def test_debug_history_slow_database_read_keeps_health_responsive(api_context, monkeypatch):
     from api import workflow_debug
 

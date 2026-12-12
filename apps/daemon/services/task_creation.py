@@ -8,78 +8,11 @@ from datetime import datetime
 
 from services.config import DEFAULT_EXECUTION_ENGINE
 from services.workflow_definition import WorkflowDefinition, WorkflowValidationError
-from services.gateway_client.policy import is_managed_device_owner, require_managed_capability
-from services.remote_access import get_current_actor, native_workspace_context, replayed_actor_context
-
-
-async def _require_scheduled_creation(
-    project_id: str, creator_fields: dict | None, creator_source: str | None,
-) -> None:
-    """Recheck saved native device grants; never borrow the scheduler's actor."""
-    from main import gateway_client, remote_access_service
-
-    if gateway_client.managed_config is None:
-        return
-
-    def denied(detail):
-        return PermissionError(f"Managed capability denied: task.create（{detail}）")
-
-    if not creator_fields or not creator_fields.get("creator_id"):
-        raise denied("Scheduled rule lacks creator identity; please have a user with task creation permissions resave the rule.")
-    # ScheduleModule persists this identity from the authenticated actor, never
-    # from request-supplied template metadata. Recheck ownership at every run.
-    if creator_source == "managed" and is_managed_device_owner(
-        creator_fields["creator_id"], creator_fields.get("creator_device_id"),
-    ):
-        return
-    if creator_source == "remote" and creator_fields.get("access_source") == "webrtc_p2p":
-        from services.remote_access import get_host_actor
-
-        host = await asyncio.to_thread(get_host_actor)
-        if (host is not None and host.identity_source == creator_fields.get("identity_source") == "gateway"
-                and host.actor_id == creator_fields["creator_id"] == gateway_client.current_user_id
-                and host.device_id == creator_fields.get("creator_device_id")):
-            return
-        raise denied("The saved direct connection schedule no longer matches the current host identity.")
-    if creator_source in {None, "remote"}:
-        device_id = creator_fields.get("creator_device_id")
-
-        def native_device_status():
-            if not device_id:
-                return None
-            for device in remote_access_service.list_devices(project_id):
-                if device["project_id"] == project_id and device["device_id"] == device_id:
-                    return (device["status"] if remote_access_service.settings().get("enabled", False)
-                            else "disabled")
-            return None
-
-        # Legacy schedules lack source metadata. A current project/device grant
-        # is still required; being disconnected does not revoke that grant.
-        status = await asyncio.to_thread(native_device_status)
-        if status == "active":
-            return
-        if status is not None or creator_source == "remote":
-            detail = {
-                "disabled": "宿主已关闭远程项目访问",
-                "revoked": "创建人设备的目标项目授权已撤销",
-                "expired": "创建人设备的目标项目授权已过期",
-            }.get(status, "找不到创建人设备的目标项目授权")
-            raise denied(f"Scheduled rule authorization expired: {detail}")
-    with replayed_actor_context(None), native_workspace_context(False):
-        try:
-            require_managed_capability("task.create", creator_fields=creator_fields,
-                                       project_id=project_id)
-        except PermissionError as exc:
-            policy = gateway_client.policy_cache.current
-            if policy is None:
-                detail = "Gateway permissions are not ready. Check that the host is signed in and connected."
-            elif not policy.valid:
-                detail = "Gateway permissions have expired. Check the host’s gateway connection."
-            elif policy.user_id != creator_fields["creator_id"]:
-                detail = "The schedule owner differs from the current gateway user. Ask a user who can create tasks to recreate the schedule."
-            else:
-                detail = "The schedule owner cannot create tasks in the target project."
-            raise denied(detail) from exc
+from services.authorization import (
+    require_automation_creation, require_permission,
+    require_scheduled_creation as _require_scheduled_creation,
+)
+from services.remote_access import get_current_actor
 
 
 @dataclass(frozen=True)
@@ -113,6 +46,7 @@ async def create_project_task(
     source: str = "manual",
     creator_fields: dict | None = None,
     creator_source: str | None = None,
+    creator_restriction: dict | None = None,
     task_id: str | None = None,
     on_persisted: Callable[[dict], None] | None = None,
 ) -> TaskCreationResult:
@@ -120,10 +54,11 @@ async def create_project_task(
     if execution_mode not in {"workflow", "immediate", "manual"}:
         raise ValueError(f"Invalid execution mode: {execution_mode}")
     if source == "schedule":
-        await _require_scheduled_creation(project_id, creator_fields, creator_source)
+        await _require_scheduled_creation(project_id, creator_fields, creator_source, creator_restriction)
+    elif source == "hook":
+        require_automation_creation(project_id, (creator_fields or {}).get("creator_id"))
     else:
-        require_managed_capability("task.create", creator_fields=creator_fields,
-                                   project_id=project_id)
+        require_permission("task.create", project_id=project_id)
     actor = get_current_actor()
     if actor is not None and actor.project_id is not None:
         cwd = None

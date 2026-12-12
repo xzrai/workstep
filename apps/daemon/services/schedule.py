@@ -11,8 +11,7 @@ from models import Schedule, ScheduleRun, Task
 from models.base import db_proxy
 from models.fields import utc_now
 from services.config import DEFAULT_EXECUTION_ENGINE, config_store
-from services.messages import current_actor_task_fields
-from services.remote_access import get_effective_actor
+from services.authorization import require_scheduled_creation, schedule_creator
 from services.schedule_rules import (
     ScheduleValidationError,
     _as_utc,
@@ -270,20 +269,10 @@ class ScheduleModule:
         rule = resolve_relative_rule(dict(rule))
         if rule.get("kind") == "minutes":
             rule["anchor_at"] = utc_now().isoformat()
-        creator = current_actor_task_fields()
         task_template.pop("_creator", None)
+        creator = schedule_creator()
         if creator:
-            actor = get_effective_actor()
-            task_template["_creator"] = {
-                "id": creator["creator_id"],
-                "username": creator["creator_username"],
-                "name": creator["creator_name"],
-                "device_id": creator["creator_device_id"],
-                "device_name": creator["creator_device_name"],
-                "identity_source": creator.get("identity_source"),
-                "access_source": creator.get("access_source"),
-                "source": actor.source if actor is not None else None,
-            }
+            task_template["_creator"] = creator
         if execution_mode not in {"workflow", "immediate", "manual"}:
             raise ScheduleValidationError("Invalid execution_mode")
         if overlap_policy not in {"skip", "parallel", "queue"}:
@@ -391,19 +380,9 @@ class ScheduleModule:
             if isinstance(existing_template.get("_creator"), dict):
                 task_template["_creator"] = existing_template["_creator"]
             if not task_template.get("_creator"):
-                creator = current_actor_task_fields()
+                creator = schedule_creator()
                 if creator:
-                    actor = get_effective_actor()
-                    task_template["_creator"] = {
-                        "id": creator["creator_id"],
-                        "username": creator["creator_username"],
-                        "name": creator["creator_name"],
-                        "device_id": creator["creator_device_id"],
-                        "device_name": creator["creator_device_name"],
-                        "identity_source": creator.get("identity_source"),
-                        "access_source": creator.get("access_source"),
-                        "source": actor.source if actor is not None else None,
-                    }
+                    task_template["_creator"] = creator
             if row.target_type in {"task", "session"}:
                 if changes.get("workflow_id") or changes.get("task_template") or changes.get("execution_mode", "workflow") != "workflow":
                     raise ScheduleValidationError("Task schedules cannot create workflow tasks")
@@ -843,6 +822,7 @@ class ScheduleModule:
                     source="schedule",
                     creator_fields=self._template_creator_fields(template),
                     creator_source=(template.get("_creator") or {}).get("source"),
+                    creator_restriction=(template.get("_creator") or {}).get("restriction"),
                 )
             await self._attach_task_result(project_id, run_id, result)
         except asyncio.CancelledError:
@@ -887,13 +867,14 @@ class ScheduleModule:
         run_id: str | None = None,
     ) -> list:
         """Run the task agent (with retries), then create the task from its result."""
-        from services.task_creation import TaskCreationResult, create_project_task, _require_scheduled_creation
+        from services.task_creation import TaskCreationResult, create_project_task
 
         if self._task_agent is None:
             raise RuntimeError("Task agent is not initialized")
-        await _require_scheduled_creation(
+        await require_scheduled_creation(
             project_id, self._template_creator_fields(template),
             (template.get("_creator") or {}).get("source"),
+            (template.get("_creator") or {}).get("restriction"),
         )
         instruction = str(template.get("instruction") or "").strip()
         if not instruction:
@@ -982,6 +963,7 @@ class ScheduleModule:
                 source="schedule",
                 creator_fields=self._template_creator_fields(template),
                 creator_source=(template.get("_creator") or {}).get("source"),
+                creator_restriction=(template.get("_creator") or {}).get("restriction"),
                 on_persisted=(lambda task: self._store_task_results(
                     run_id, [*results, TaskCreationResult(task, None)],
                 )) if run_id is not None else None,

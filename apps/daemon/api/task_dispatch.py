@@ -4,6 +4,7 @@
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from services.authorization import require_permission
 from services.task_creation import create_project_task
 from services.messages import current_actor_task_fields
 
@@ -41,6 +42,7 @@ async def receive_dispatch(req: ReceiveDispatchRequest, project_id: str = Query(
     try:
         from services.task_dispatch import prepare_received_dispatch
 
+        require_permission("task.create", project_id=project_id)
         prepared = await project_manager.run_db(project_id, lambda _project: prepare_received_dispatch(project_manager, task_service, project_id, req))
         if "existing" in prepared:
             return prepared["existing"]

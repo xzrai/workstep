@@ -97,7 +97,10 @@ def test_feature_apis_cannot_reintroduce_transport_permission_checks():
     import ast
     from pathlib import Path
     boundary_modules = {'workspace_access.py', 'desktop_security.py', 'remote_access_guard.py'}
-    forbidden_names = {'webrtc_device_owner', 'gateway_device_owner', 'desktop_runtime_authenticated', '_is_loopback', '_client_host'}
+    forbidden_names = {
+        'webrtc_device_owner', 'gateway_device_owner', 'desktop_runtime_authenticated',
+        '_is_loopback', '_client_host', 'native_workspace_active', 'require_managed_capability',
+    }
     forbidden_scope_keys = {'webrtc_remote_actor', 'gateway_remote_actor', 'webrtc_bridge_token', 'webrtc_device_owner', 'gateway_device_owner'}
     violations = []
     for file in sorted((Path(__file__).parents[1] / 'api').rglob('*.py')):

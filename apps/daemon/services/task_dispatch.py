@@ -11,6 +11,7 @@ import ctypes
 from pathlib import Path
 
 from models import Task
+from services.authorization import require_dispatch_creation
 from services.artifact_rounds import list_round_files, select_upstream_round
 from services.task import TaskService
 from services.workflow_definition import WorkflowDefinition
@@ -117,6 +118,7 @@ class TaskDispatchService:
                 artifacts_dir=artifacts_dir,
             )
 
+        require_dispatch_creation(target_project_id, workflow_run)
         workflow = target.workflow_by_id(target_workflow_id)
         if workflow is None:
             raise ValueError(f"Target workflow does not exist: {target_workflow_id}")

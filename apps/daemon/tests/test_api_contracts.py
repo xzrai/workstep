@@ -1282,8 +1282,8 @@ async def test_managed_task_creation_uses_live_signed_policy(api_context, monkey
     policy = ManagedPolicy("gateway-test", "device-1", "user-1", 0, now, now + 600,
                            frozenset(), frozenset(), False, False, False, False, False)
     main.gateway_client.policy_cache.apply(policy)
-    headers = {**TEST_ACTOR_HEADERS, "X-WorkStep-Desktop-Token": "desktop-secret",
-               "X-WorkStep-Local-Session": session}
+    # Only the account session is authenticated, without a desktop credential.
+    headers = {**TEST_ACTOR_HEADERS, "X-WorkStep-Local-Session": session}
     body = {"title": "Managed task", "cwd": str(project_dir), "workflow_id": workflow_id}
     denied = await client.post(f"/api/task/create?project_id={project_id}", json=body, headers=headers)
     assert denied.status_code == 403
@@ -1346,8 +1346,24 @@ async def test_local_device_owner_can_create_and_copy_tasks(api_context, monkeyp
     assert copied.json()["creator_id"] == "owner"
     guest_session = gateway.local_sessions.create(ManagedActor("guest", "Guest", "owner-device", "app", 0))
     guest_headers = {**headers, "X-WorkStep-Local-Session": guest_session}
-    denied = await client.post(f"/api/task/create?project_id={pid}", json=body, headers=guest_headers)
-    assert denied.status_code == 403
+    # Electron targets loopback in both modes. Container forwarding changes the peer.
+    for peer in ("127.0.0.1", "172.17.0.1"):
+        transport = ASGITransport(app=main.app, client=(peer, 43210))
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1:8766") as desktop:
+            denied = await desktop.post(f"/api/task/create?project_id={pid}", json=body)
+            assert denied.status_code == 401
+            guest = await desktop.post(f"/api/task/create?project_id={pid}", json=body, headers=guest_headers)
+            assert guest.status_code == 200, guest.text
+            assert guest.json()["creator_id"] == "guest"
+            duplicate = await desktop.post(f"/api/task/copy?project_id={pid}", headers=guest_headers,
+                json={"task_id": guest.json()["id"], "newTitle": "Desktop copy"})
+            assert duplicate.status_code == 200, duplicate.text
+            assert duplicate.json()["creator_id"] == "guest"
+    share_url = f"/api/task-share/{guest.json()['id']}"
+    shared = await client.post(f"{share_url}/create?project_id={pid}", json={}, headers=guest_headers)
+    assert shared.status_code == 200, shared.text
+    assert (await client.get(f"{share_url}?project_id={pid}", headers=guest_headers)).status_code == 200
+    assert (await client.delete(f"{share_url}?project_id={pid}", headers=guest_headers)).status_code == 200
     from types import SimpleNamespace
     import services.gateway_client.service as gateway_service
     publish = AsyncMock(return_value={"project_id": "platform-owner", "status": "published"})
@@ -1358,8 +1374,8 @@ async def test_local_device_owner_can_create_and_copy_tasks(api_context, monkeyp
     publish.assert_awaited_once()
     publish.reset_mock()
     response = await client.post(f"/api/project/{pid}/publication", json={"published": True}, headers=guest_headers)
-    assert response.status_code == 403, response.text
-    publish.assert_not_awaited()
+    assert response.status_code == 200, response.text
+    publish.assert_awaited_once()
     gateway.policy_cache.clear()
 
 
@@ -1400,6 +1416,11 @@ async def test_native_browser_task_creation_without_gateway_session(api_context,
         headers["X-WorkStep-Access"] = "native-key"
     body = {"title": "Native browser task", "workflow_id": workflow_id, "auto_start": False}
     async with AsyncClient(transport=transport, base_url=origin) as browser:
+        session = gateway.local_sessions.create(ManagedActor("guest", "Guest", "device", "app", 0))
+        signed_in = await browser.post(f"/api/task/create?project_id={pid}", json=body,
+            headers={**headers, "X-WorkStep-Local-Session": session})
+        assert signed_in.status_code == 200, signed_in.text
+        assert signed_in.json()["creator_id"] == "guest"
         created = await browser.post(f"/api/task/create?project_id={pid}", json=body, headers=headers)
         if access == 'loopback':
             # Gateway mode may not silently fall back to the host browser's
@@ -1421,10 +1442,6 @@ async def test_native_browser_task_creation_without_gateway_session(api_context,
                 untrusted["Origin"] = origin_header
             denied = await browser.post(f"/api/task/create?project_id={pid}", json=body, headers=untrusted)
             assert denied.status_code == 403, denied.text
-        session = gateway.local_sessions.create(ManagedActor("guest", "Guest", "device", "app", 0))
-        denied = await browser.post(f"/api/task/create?project_id={pid}", json=body,
-            headers={**headers, "X-WorkStep-Local-Session": session})
-        assert denied.status_code == 403, denied.text
         if access == "native-key":
             denied = await browser.post(f"/api/task/create?project_id={pid}", json=body,
                 headers={**headers, "X-WorkStep-Access": "wrong"})
@@ -1485,6 +1502,11 @@ async def test_webrtc_host_task_creation_on_managed_host(api_context, monkeypatc
     task = response.json()
     assert task["creator_id"] == "owner"
     assert task["workflow_id"] == workflow_id
+    path = f"/api/task-share/{task['id']}/create"
+    body = {}
+    assert (await request(token=scope_token, owner=False)).status_code == 403
+    shared = await request(token=scope_token, owner=True)
+    assert shared.status_code == 200, shared.text
 
 
 @pytest.mark.anyio

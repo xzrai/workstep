@@ -19,7 +19,7 @@ from .audit_outbox import ProjectAuditOutbox
 from .usage import build_usage_event
 from .skill_sync_client import ManagedSkillSyncService
 from services.project import project_manager
-from .policy import require_managed_capability
+from services.authorization import require_permission
 from . import connection_credentials
 
 
@@ -223,7 +223,7 @@ class GatewayClientService:
     async def publish_project(self, project_id: str, *, published: bool) -> dict:
         if self.managed_config is None or self.control_client is None or not self.device_id:
             raise ConnectionError("Managed Gateway is unavailable")
-        require_managed_capability("project.publish")
+        require_permission("project.publish")
         project = project_manager.get_project_by_id(project_id)
         if project is None:
             raise KeyError("Project not found")

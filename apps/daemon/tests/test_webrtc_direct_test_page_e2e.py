@@ -28,6 +28,8 @@ async def test_direct_test_page(tmp_path, monkeypatch, caplog):
         injection = r'''
     const testPage = await context.newPage();
     await testPage.addInitScript(() => {
+      // The status assertions below target the Simplified Chinese bootstrap.
+      localStorage.setItem('workstep.locale', JSON.stringify({state: {locale: 'zh-CN'}}));
       Object.defineProperty(navigator, 'clipboard', { value: { async writeText(text) { window.directTestReport = text; } } });
     });
     await testPage.goto(cfg.p2pUrl+'?direct_test=1#pair_key='+encodeURIComponent(cfg.pairKey));

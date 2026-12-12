@@ -299,7 +299,7 @@ def test_managed_runtime_accepts_desktop_token_and_keeps_gateway_identity(monkey
             assert websocket.receive_text() == 'ok'
 
 
-def test_managed_runtime_keeps_lan_project_sharing_and_rejects_legacy_task_shares(monkeypatch):
+def test_managed_runtime_keeps_native_sharing_and_protects_public_links(monkeypatch):
     monkeypatch.setenv('WORKSTEP_DESKTOP_RUNTIME', '1')
     monkeypatch.setenv('WORKSTEP_DESKTOP_TOKEN', 'runtime-secret')
     app = _app()
@@ -320,7 +320,9 @@ def test_managed_runtime_keeps_lan_project_sharing_and_rejects_legacy_task_share
         from api.remote_project import remote_project_registry
         monkeypatch.setattr(remote_project_registry, "get", lambda pid: {"id": pid} if pid == "remote-1" else None)
         assert client.post("/api/task-share/task-1/create?project_id=remote-1", headers=headers).status_code == 200
-        assert client.post("/api/task-share/task-1/create?project_id=local-1", headers=headers).status_code == 403
+        assert client.post("/api/task-share/task-1/create?project_id=local-1", headers=headers).status_code == 200
+        assert client.post("/api/task-share/task-1/create?project_id=local-1",
+                           headers={"X-WorkStep-Local-Session": local_token}).status_code == 403
         assert client.post("/api/task-share/task-1/create?project_id=remote-1").status_code == 401
         assert client.get("/api/task-share/public/old-token/meta?project_id=remote-1", headers=headers).status_code == 403
 
@@ -898,9 +900,11 @@ def test_native_workspace_capabilities_require_verified_fallback(monkeypatch, pi
         with TestClient(app, base_url='http://localhost:5173', client=('10.0.0.2', 123)) as remote:
             remote.cookies.update(client.cookies)
             assert remote.post('/api/capabilities', headers=headers).status_code == 401
-        # An authenticated Gateway user keeps their policy, even with the native cookie.
+        # A valid native workspace retains its authority after account login.
         client.cookies.set(app.state.gateway_browser_login.cookie_name, session)
-        assert client.post('/api/capabilities', headers=headers).status_code == 403
+        assert client.post('/api/capabilities', headers=headers).status_code == 200
+        forwarded = {**headers, "X-Forwarded-For": "192.0.2.20"}
+        assert client.post('/api/capabilities', headers=forwarded).status_code == 403
     # The request-local fallback must never leak to unrelated operations.
     with pytest.raises(PermissionError):
         require_managed_capability('engine.install')

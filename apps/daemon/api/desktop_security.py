@@ -38,15 +38,18 @@ def browser_origin_allowed(request: Request | WebSocket) -> bool:
 
 
 async def _remote_task_share_management(request: Request) -> bool:
-    """Only authenticated project-scoped management may pass to the LAN host."""
+    """Keep LAN link management separate from public link authentication."""
+    from services.authorization import current_access
     if not re.fullmatch(r'/api/task-share/(?!public/)[^/]+(?:/create)?', request.url.path):
         return False
     project_id = request.query_params.get('project_id')
     if not project_id:
         return False
-    principal = authenticated_remote_dispatch()
-    if principal is not None:
-        return project_id == principal.project_id
+    access = current_access()
+    if access.allows_lan_share_management(project_id):
+        return True
+    if access.restricted or "webrtc_remote_actor" in request.scope or "gateway_remote_actor" in request.scope:
+        return False
     from api.remote_project import remote_project_registry
     return await asyncio.to_thread(remote_project_registry.get, project_id) is not None
 
@@ -219,10 +222,11 @@ async def desktop_websocket_allowed(ws: WebSocket) -> bool:
 
 
 def local_gateway_fallback_allowed(request: Request | WebSocket) -> bool:
+    from services.remote_access import _client_host
     loopback = ("127.0.0.1", "::1", "localhost")
     local = desktop_runtime_authenticated(request) or (
         _desktop_token() is None and request.client is not None
-        and request.client.host in loopback and request.url.hostname in loopback)
+        and _client_host(request.headers, request.client) in loopback and request.url.hostname in loopback)
     return bool(local and "gateway_remote_actor" not in request.scope
         and "webrtc_remote_actor" not in request.scope
         and request.scope.get("gateway_share_scope") is None
@@ -403,6 +407,7 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
         )
         identity_operation = saving_hooks or any(request.url.path == prefix or request.url.path.startswith(prefix + '/')
             for prefix in ('/api/task', '/api/tasks', '/api/task-draft', '/api/chat-sessions',
+                           '/api/task-dispatch', '/api/workflow-debug',
                            '/api/schedule', '/api/pending-message-inserts',
                            '/api/workflow/generate', '/api/prototype',
                            '/api/digital-person/delegate', '/api/digital-person/check',
@@ -435,6 +440,14 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
                         (saving_hooks and p2p_host_actor.identity_source != 'gateway')
                         or (bound_user is not None and p2p_host_actor.actor_id != bound_user)
                     )
+        async def dispatch_workspace():
+            if managed and request.url.path.startswith('/api/task-share/'):
+                public = request.url.path.startswith('/api/task-share/public/')
+                allowed = native_public_share if public else await _remote_task_share_management(request)
+                if not allowed:
+                    return JSONResponse({"detail": "LAN share access unavailable"}, status_code=403)
+            return await call_next(request)
+
         if denied:
             response = JSONResponse(
                 {"detail": "desktop authentication required"}, status_code=401,
@@ -446,12 +459,6 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
         elif pending_identity:
             response = JSONResponse({'detail': 'Gateway login required'}, status_code=401,
                                     headers={'X-WorkStep-Gateway-Login': '/gateway/login'})
-        elif (managed and request.url.path.startswith('/api/task-share/')
-              and not await _remote_task_share_management(request)
-              and not native_public_share):
-            response = JSONResponse(
-                {"detail": "legacy sharing is unavailable in managed mode"}, status_code=403,
-            )
         elif webrtc_bridge and webrtc_actor is not None:
             from services.remote_access import host_attribution_context
             host_owner = webrtc_device_owner(request)
@@ -466,7 +473,7 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
                 access_source="webrtc_p2p",
             ))
             with context, native_workspace_context(host_owner), host_attribution_context(host_actor):
-                response = await call_next(request)
+                response = await dispatch_workspace()
         else:
             from services.remote_access import get_host_actor, host_attribution_context, get_current_actor
             raw_actor = get_current_actor()
@@ -493,15 +500,20 @@ class DesktopSecurityMiddleware(BaseHTTPMiddleware):
                 provider_grant_expires_at=actor.provider_grant_expires_at,
                 access_source=("gateway_share" if share_scope else "gateway") if remote_bridge else None,
             )) if actor is not None else nullcontext()
-            # Native browser access has already passed the host/key boundary.
-            # Connecting a Gateway must not make that workspace depend on its
-            # user policy. Browser identity headers alone never grant this context.
-            with context, host_context, native_workspace_context(
-                (local_workspace or (remote_access and browser_origin_allowed(request)))
-                and actor is None and not remote_bridge and not native_dispatch
-            ):
+            # A Gateway session supplies attribution. Only the independently
+            # authenticated native workspace can confer local authority.
+            native_workspace = (
+                not remote_bridge and not native_dispatch and share_scope is None
+                and "webrtc_remote_actor" not in request.scope
+                and "gateway_remote_actor" not in request.scope
+                and (desktop_authenticated or local_workspace
+                     or ((browser_origin_allowed(request)
+                          or (request.method in {"GET", "HEAD"} and not request.headers.get("origin")))
+                         and (local_gateway_fallback_allowed(request) or remote_access)))
+            )
+            with context, host_context, native_workspace_context(native_workspace):
                 try:
-                    response = await call_next(request)
+                    response = await dispatch_workspace()
                 except Exception:
                     if remote_bridge:
                         await record_remote_request_failure(actor, 500, "handler_failure")

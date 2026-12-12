@@ -839,15 +839,14 @@ class CopyTaskRequest(BaseSchema):
 async def copy_task(req: CopyTaskRequest, pid: str = Query(..., alias="project_id")):
     """Copy a task with a new title."""
     from main import task_service
-    from services.gateway_client.policy import require_managed_capability
+    from services.authorization import require_permission
     from services.remote_access import get_current_actor
 
     if not task_service:
         raise HTTPException(status_code=503, detail="Service not initialized")
     creator_fields = await asyncio.to_thread(current_actor_task_fields)
     try:
-        require_managed_capability("task.create", creator_fields=creator_fields,
-                                   project_id=pid)
+        require_permission("task.create", project_id=pid)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     await _require_scoped_task(pid, req.task_id)

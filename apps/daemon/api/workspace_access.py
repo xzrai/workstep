@@ -57,13 +57,11 @@ def desktop_login_handoff(request: Request) -> bool:
 
 
 def _scope_allowed(request: Request) -> bool:
-    from services.remote_access import authenticated_remote_dispatch
-    actor = get_current_actor()
+    from services.authorization import current_access
     remote = request.scope.get('gateway_remote_actor')
     return not (
-        authenticated_remote_dispatch() is not None
+        current_access().restricted
         or request.scope.get('gateway_share_scope') is not None
-        or (actor is not None and actor.project_id is not None)
         or (remote is not None and getattr(remote, 'project_id', None) is not None)
         or ('webrtc_remote_actor' in request.scope and not webrtc_bridge_authenticated(request))
     )

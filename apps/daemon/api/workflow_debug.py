@@ -12,6 +12,7 @@ from api.task import DeleteTaskRequest, delete_task
 from api.task_context import _project, _run_db
 from api.workflow import _validate_steps
 from schemas.base import BaseSchema
+from services.authorization import require_permission
 from services.config import DEFAULT_EXECUTION_ENGINE, config_store
 from services.messages import current_actor_task_fields
 from services.remote_access import get_current_actor
@@ -88,6 +89,10 @@ async def start(source_id: str, body: DebugStart, pid: str = Query(..., alias="p
     from main import task_service, workflow_runtime
 
     project = local_only(pid)
+    try:
+        require_permission("task.create", project_id=pid)
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
     if not body.title.strip():
         raise HTTPException(422, "Task title is required")
     await validate_workflow(body.workflow)

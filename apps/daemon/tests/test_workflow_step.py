@@ -101,7 +101,7 @@ async def test_task_runner_dispatch_step_marks_step_passed_without_engine(tmp_pa
 
 
 @pytest.mark.anyio
-async def test_dispatch_step_creates_child_task_with_direct_inputs(tmp_path):
+async def test_dispatch_step_creates_child_task_with_direct_inputs(tmp_path, monkeypatch):
     from models import Task, TaskStep, init_db
     from services.task_dispatch import TaskDispatchService
     from services.task import TaskService
@@ -164,7 +164,7 @@ async def test_dispatch_step_creates_child_task_with_direct_inputs(tmp_path):
     )
     runtime = Runtime()
     service = TaskDispatchService(Manager(), EventBus(), runtime)
-    result = await service.dispatch(
+    dispatch_args = dict(
         source_project_id="project-a",
         task=task,
         step=SimpleNamespace(
@@ -180,6 +180,20 @@ async def test_dispatch_step_creates_child_task_with_direct_inputs(tmp_path):
         workflow_run=None,
         artifacts_dir=source_root / "artifacts",
     )
+    import main
+    from services.remote_access import ActorSnapshot, actor_context
+
+    with monkeypatch.context() as managed:
+        managed.setattr(main.gateway_client, "managed_config", object())
+        managed.setattr(main.gateway_client.policy_cache, "current", None)
+        scoped = ActorSnapshot("guest", "Guest", "device", "PC", "managed",
+                               project_id="project-a", access_level="edit", remote_task_create=True)
+        with actor_context(scoped), pytest.raises(PermissionError, match="task.create"):
+            await service.dispatch(**dispatch_args)
+        assert not list(target_root.iterdir())
+        assert Task.select().count() == 1
+
+    result = await service.dispatch(**dispatch_args)
 
     assert result["title"] == "Parent"
     assert result["source_dispatch_id"] == "parent-1:handoff"

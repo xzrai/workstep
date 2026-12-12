@@ -184,6 +184,40 @@ def test_project_scoped_task_creation_and_explicit_denial(monkeypatch):
                                "gateway-test", "device-1", "user-1")
 
 
+def test_resumed_dispatch_rechecks_target_without_borrowing_host(monkeypatch):
+    import main
+    from services.authorization import require_dispatch_creation
+    from services.remote_access import native_workspace_context
+
+    token, pem, fingerprint = _signed_policy(task_create_project_ids=["target"])
+    cache = ManagedPolicyCache()
+    cache.apply(verify_policy_snapshot(token, pem, fingerprint, "gateway-test", "device-1", "user-1"))
+    monkeypatch.setattr(main, "gateway_client", SimpleNamespace(managed_config=object(), policy_cache=cache))
+    run = SimpleNamespace(identity_source="gateway", initiated_by_user_id="user-1")
+    with actor_context(None), native_workspace_context(True):
+        require_dispatch_creation("target", run)
+        with pytest.raises(PermissionError):
+            require_dispatch_creation("other", run)
+        cache.clear()
+        with pytest.raises(PermissionError):
+            require_dispatch_creation("target", run)
+
+
+@pytest.mark.parametrize("source", ["gateway_share", "task_share"])
+def test_share_cannot_inherit_host_capabilities(monkeypatch, source):
+    import main
+    from services.remote_access import native_workspace_context
+
+    token, pem, fingerprint = _signed_policy(task_create=True)
+    cache = ManagedPolicyCache()
+    cache.apply(verify_policy_snapshot(token, pem, fingerprint, "gateway-test", "device-1", "user-1"))
+    monkeypatch.setattr(main, "gateway_client", SimpleNamespace(managed_config=object(), policy_cache=cache))
+    actor = ActorSnapshot("user-1", "Visitor", "device-1", "PC",
+                          "managed" if source == "gateway_share" else "browser", access_source=source)
+    with actor_context(actor), native_workspace_context(True), pytest.raises(PermissionError):
+        require_managed_capability("task.create", project_id="host-1")
+
+
 def test_remote_project_task_creation_uses_its_own_capability(monkeypatch):
     import main
 

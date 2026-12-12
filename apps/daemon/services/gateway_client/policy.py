@@ -10,6 +10,10 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from services.authorization import is_managed_device_owner as is_managed_device_owner
+from services.authorization import require_automation_creation, require_permission
+from services.remote_access import get_current_actor
+
 
 def _decode(value: str) -> bytes:
     if not value or len(value) > 16384 or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for c in value):
@@ -145,64 +149,10 @@ class ManagedPolicyCache:
         self.current = None
 
 
-def is_managed_device_owner(user_id: str | None, device_id: str | None) -> bool:
-    """Match a verified or persisted managed identity to this bound device."""
-    from main import gateway_client
-
-    return bool(user_id and device_id
-                and user_id == getattr(gateway_client, "current_user_id", None)
-                and device_id == getattr(gateway_client, "device_id", None))
-
-
 def require_managed_capability(action: str, *, creator_fields: dict | None = None,
                                project_id: str | None = None) -> None:
-    """Fail closed at a shared service entry when this daemon is Gateway-managed."""
-    from main import gateway_client
-    from services.remote_access import authenticated_remote_dispatch, get_current_actor, native_workspace_active
-
-    if gateway_client.managed_config is None:
+    """Compatibility entry for callers that predate explicit automation checks."""
+    if action == "task.create" and get_current_actor() is None and creator_fields:
+        require_automation_creation(project_id, creator_fields.get("creator_id"))
         return
-    actor = get_current_actor()
-    principal = authenticated_remote_dispatch()
-    # Local managed sessions carry the verified Gateway identity. The bound
-    # device owner keeps host capabilities without a live policy snapshot.
-    if (action in ("task.create", "task.share", "project.publish", "provider.local", "engine.install")
-            and principal is None
-            and actor is not None and actor.source == "managed"
-            and actor.project_id is None and actor.access_source is None
-            and is_managed_device_owner(actor.actor_id, actor.device_id)):
-        return
-    if (actor is not None and actor.source == "managed"
-            and actor.access_source == "gateway" and actor.project_id is None
-            and principal is None
-            and action in ("task.create", "task.share", "project.publish",
-                           "provider.local", "engine.install")):
-        return
-    # The HTTP boundary verifies native host grants. Paired hosts can create
-    # tasks and send publication requests to the Gateway for its own review.
-    if native_workspace_active() and principal is None:
-        if actor is None or (actor.project_id is None and (
-            actor.source in ("local", "browser")
-            or (actor.source == "remote" and action in ("task.create", "project.publish"))
-        )):
-            return
-    # Native project connections authenticate their device/project separately
-    # from Gateway users, just as native task-share management does.
-    if (action == "task.create" and principal is not None
-            and principal.project_id == project_id
-            and actor is not None and actor.source == "remote"
-            and principal.actor.source == "remote"
-            and actor.device_id == principal.actor.device_id):
-        return
-    if actor is not None and actor.source == "managed" and actor.project_id is not None:
-        if (action == "task.create" and actor.project_id == project_id
-                and actor.access_level == "edit" and actor.remote_task_create):
-            return
-        raise PermissionError(f"Managed capability denied: {action}")
-    user_id = actor.actor_id if actor is not None and actor.source == "managed" else None
-    if user_id is None and actor is None and creator_fields:
-        user_id = creator_fields.get("creator_id")
-    policy = gateway_client.policy_cache.current
-    if (not user_id or policy is None or policy.user_id != user_id
-            or not gateway_client.policy_cache.allows(action, project_id=project_id)):
-        raise PermissionError(f"Managed capability denied: {action}")
+    require_permission(action, project_id=project_id)
