@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "c82f3c894af454940d322cc1bbf059d3ca5b8262d213ba95072f799916a82889",
+  "revision": "353b2e1490120d587dfe1b1426819d52b6ca312ea0227c5aa6fc71f40bfde050",
   "required_keys": [
     "common.confirm",
     "common.cancel",
@@ -1248,9 +1248,8 @@
     "digitalPerson.botBindingConfirm": "将「{bot}」从「{target}」的默认接入改为与{name}对话。此后未单独绑定任务的消息由数字中枢接待；已有任务群绑定保留。",
     "digitalPerson.thinkingSettingsTab": "思考设置",
     "digitalPerson.modelSettingsTab": "模型设置",
-    "digitalPerson.thinkingModelBusy": "主动思考正在执行，请结束后再保存。",
     "digitalPerson.thinkingModelSaved": "已保存，后续主动思考将使用此配置。",
-    "digitalPerson.thinkingModelHint": "保存后同步到主动思考会话；思考执行中请稍后再保存。",
+    "digitalPerson.thinkingModelHint": "运行中也可保存。下一轮主动思考使用新设置。",
     "digitalPerson.engineHint": "保存后同步到主对话；对话执行中请稍后再保存。",
     "digitalPerson.activity": "运行记录",
     "digitalPerson.delegationNotifications": "委派通知",

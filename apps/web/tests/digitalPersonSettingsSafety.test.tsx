@@ -259,7 +259,7 @@ test('thinking model tab guards drafts, saves its own config and blocks navigati
  engineApi.models=async()=>({engine_id:'reflection-test',models:[{id:'old-model'},{id:'new-model'}],default_model:'old-model',error:null}) as any
  providerApi.list=async()=>({providers:[],types:[]})
  let release!:(value:any)=>void, request:any, attempts=0
- assistantApi.setConfig=async(name,value)=>{request={name,...value};if(attempts++===0)throw Error('Chat session is running');return new Promise(resolve=>{release=resolve})}
+ assistantApi.setConfig=async(name,value)=>{request={name,...value};if(attempts++===0)throw Error('保存失败，请重试');return new Promise(resolve=>{release=resolve})}
  const ui=await setup()
  try{
   await ui.click('[data-body-part=heart]')
@@ -273,6 +273,7 @@ test('thinking model tab guards drafts, saves its own config and blocks navigati
   await act(async()=>tabs()[1].click())
   await ui.click('.confirm-dialog-confirm')
   assert.ok(ui.host.querySelector('.digital-person-form') === null)
+  assert.match(ui.host.querySelector('.assistant-engine-intro')!.textContent!,/下一轮主动思考使用新设置/)
   const select=[...ui.host.querySelectorAll<HTMLSelectElement>('.assistant-engine-row select')].find(select=>select.value==='old-model')!
   assert.ok(select)
   await act(async()=>{select.value='new-model';select.dispatchEvent(new window.Event('change',{bubbles:true}))})
@@ -280,7 +281,7 @@ test('thinking model tab guards drafts, saves its own config and blocks navigati
   assert.ok(document.querySelector('.confirm-dialog-confirm'))
   await ui.click('.confirm-dialog-footer .btn-ghost')
   await ui.click('.assistant-engine-footer .btn-primary')
-  assert.match(ui.host.querySelector('.assistant-engine-notice')!.textContent!,/主动思考正在执行，请结束后再保存/)
+  assert.match(ui.host.querySelector('.assistant-engine-notice')!.textContent!,/保存失败，请重试/)
   assert.equal(select.value,'new-model')
   await ui.click('.assistant-engine-footer .btn-primary')
   assert.equal(request.name,'digital_person_reflection')

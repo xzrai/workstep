@@ -238,8 +238,7 @@ export default function AssistantEngineSettings({ assistantName, onDirtyChange, 
       setSavedSnapshot(snapshot)
       setNotice(t(assistantName==='digital_person_reflection'?'digitalPerson.thinkingModelSaved':'settings.saveAssistantSuccess'))
     } catch (reason) {
-      const message=reason instanceof Error?reason.message:t('settings.saveFailed')
-      setError(assistantName==='digital_person_reflection'&&message==='Chat session is running'?t('digitalPerson.thinkingModelBusy'):message)
+      setError(reason instanceof Error ? reason.message : t('settings.saveFailed'))
     } finally {
       setSaving(false)
     }

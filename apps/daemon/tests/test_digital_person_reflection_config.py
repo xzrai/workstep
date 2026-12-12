@@ -71,10 +71,9 @@ async def test_reflection_defaults_inherit_brain_until_first_independent_save(br
 
 
 @pytest.mark.parametrize('busy', ['persisted', 'assessment'])
-async def test_thinking_in_progress_rejects_config_without_partial_save(brain_client, busy):
-    client, current, project, store = brain_client
+async def test_thinking_in_progress_saves_defaults_for_next_turn(brain_client, busy, monkeypatch):
+    client, current, project, _ = brain_client
     sid = await register_check(current, project)
-    before = store.get_assistant_config('digital_person_reflection')
     if busy == 'persisted':
         await current.projects.run_db(project.id, lambda _: ChatMessage.create(
             id='busy-reflection', session=sid, role='assistant', status='running', content='', created_at=utc_now()))
@@ -82,12 +81,69 @@ async def test_thinking_in_progress_rejects_config_without_partial_save(brain_cl
         await current._check_lock.acquire()
     try:
         response = await client.put(ENDPOINT, json={'engine': 'claude', 'model': 'new'})
-        assert response.status_code == 409, response.text
-        assert store.get_assistant_config('digital_person_reflection') == before
-        assert await current.projects.run_db(project.id, lambda _: ChatSession.get_by_id(sid).model) == 'old-reflection'
+        assert response.status_code == 200, response.text
+        result = await client.get('/api/assistant/list')
+        assert result.status_code == 200, result.text
+        saved = next(row for row in result.json()['assistants'] if row['name'] == 'digital_person_reflection')
+        assert saved['configured']['model'] == 'new'
+        if busy == 'persisted':
+            assert await current.projects.run_db(project.id, lambda _: ChatSession.get_by_id(sid).model) == 'old-reflection'
     finally:
         if busy == 'assessment':
             current._check_lock.release()
+
+    if busy == 'persisted':
+        await current.projects.run_db(project.id, lambda _: ChatMessage.delete_by_id('busy-reflection'))
+
+    calls = []
+
+    async def invoke(engine, model, *args, **kwargs):
+        calls.append(model)
+        return '{"decision":"silent","summary":"done","source_ids":[]}', [], 'reflection-thread'
+
+    monkeypatch.setattr('agent_assistants.base.invoke_engine', invoke)
+    await current._decide({})
+    assert calls == ['new']
+    assert await current.projects.run_db(project.id, lambda _: ChatSession.get_by_id(sid).model) == 'new'
+
+
+async def test_active_reflection_keeps_model_for_retry_and_syncs_latest_save(brain_client, monkeypatch):
+    client, current, project, store = brain_client
+    sid = await register_check(current, project)
+    entered, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def invoke(engine, model, *args, **kwargs):
+        calls.append((engine, model))
+        if len(calls) == 1:
+            entered.set()
+            await release.wait()
+            return '', [], 'old-thread'
+        return '{"decision":"silent","summary":"done","source_ids":[]}', [], 'reflection-thread'
+
+    monkeypatch.setattr('agent_assistants.base.invoke_engine', invoke)
+    queue = current.bus.subscribe()
+    pending = asyncio.create_task(current._decide({}))
+    try:
+        await asyncio.wait_for(entered.wait(), 3)
+        for model in ('superseded', 'latest'):
+            response = await client.put(ENDPOINT, json={'engine': 'codex_sdk', 'model': model})
+            assert response.status_code == 200, response.text
+        assert store.get_assistant_config('digital_person_reflection')['model'] == 'latest'
+    finally:
+        release.set()
+        await pending
+    assert calls == [('claude', 'old-reflection')] * 2
+    snapshot = await current.projects.run_db(project.id, lambda _: current.chats.get_execution_config(project.id, sid))
+    assert (snapshot['engine'], snapshot['model']) == ('codex_sdk', 'latest')
+    published = []
+    while not queue.empty():
+        event = queue.get_nowait()
+        if event.get('name') == 'workstep.chat_execution_config':
+            published.append(event)
+    assert [event['value']['model'] for event in published] == ['latest']
+    await current._decide({})
+    assert calls[-1] == ('codex_sdk', 'latest')
 
 
 async def test_legacy_check_pointer_is_used_but_main_pointer_is_never_modified(brain_client):
@@ -104,13 +160,18 @@ async def test_legacy_check_pointer_is_used_but_main_pointer_is_never_modified(b
     assert await current.projects.run_db(project.id, lambda _: ChatSession.get_by_id(main_id).model) != 'do-not-touch-main'
 
 
-async def test_slow_reflection_config_sql_keeps_health_responsive(brain_client, monkeypatch):
+@pytest.mark.parametrize('deferred', [False, True])
+async def test_slow_reflection_config_sql_keeps_health_responsive(brain_client, monkeypatch, deferred):
     client, current, project, _ = brain_client
-    await register_check(current, project)
+    sid = await register_check(current, project)
+    if deferred:
+        await current.projects.run_db(project.id, lambda _: ChatMessage.create(
+            id='busy-reflection', session=sid, role='assistant', status='running', content='', created_at=utc_now()))
     execute = project.db.execute_sql
     entered, release = threading.Event(), threading.Event()
+    write = 'INSERT INTO "project_settings"' if deferred else 'UPDATE "chat_sessions"'
     def slow(sql, params=None, commit=None):
-        if not entered.is_set() and sql.startswith('UPDATE "chat_sessions"'):
+        if not entered.is_set() and sql.startswith(write):
             entered.set()
             release.wait(2)
         return execute(sql, params)

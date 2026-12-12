@@ -6,6 +6,7 @@ work, delivery receipts and bounded audit records. It never learns prompt rules.
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import uuid
 from datetime import datetime, timezone
@@ -19,6 +20,7 @@ from services.digital_person_notifications import notification_audit, delivery_f
 
 KEY = 'digital_person_runtime'
 CHECK_SESSION_TITLE = '主动思考'
+logger = logging.getLogger(__name__)
 
 
 def completed_activity_processing(run):
@@ -891,8 +893,10 @@ class DigitalPersonRuntime:
             system_prompt=assessment.delegation_instruction(profile) if reviewing else assessment.instruction(profile))
         scope = context.get('companion', {}).get('scope') or 'local'
         from services import memory_query
+        from services.digital_person_execution import sync_pending_reflection_config
         from services.digital_person_reflection import model_context
         def start(_):
+            synced = None if reviewing else sync_pending_reflection_config(self, home.id)
             state = read_state(home.id)
             legacy_scopes = state.pop('check_sessions_by_scope', {})
             known = list(dict.fromkeys(state.get('check_sessions', []) + list(legacy_scopes.values())))
@@ -941,8 +945,10 @@ class DigitalPersonRuntime:
                 prompt += '\n\n' + prompt_section('assessment_preferences', extra)
             accepted = checker.submit_internal_event(home.id, row['id'], 'digital_person.reflection', prompt, str(uuid.uuid4()),
                                               schedule=False, reset_context=reset_context)
-            return row, accepted
-        row, accepted = await self.projects.run_db(home.id, start)
+            return row, accepted, synced
+        row, accepted, synced = await self.projects.run_db(home.id, start)
+        if synced is not None:
+            await self.chats.publish_execution_config(synced)
         access=None
         if context.get('origin_session_id') or context.get('_load'):
             access=await memory_query.execution_access(self.projects,home.id,row['id'],fresh=True)
@@ -1047,6 +1053,14 @@ class DigitalPersonRuntime:
             await checker.stop_current(row['id'], home.id)
             await checker.shutdown()
             self._active_check = previous_check
+            if not reviewing:
+                try:
+                    synced = await self.projects.run_db(
+                        home.id, lambda _: sync_pending_reflection_config(self, home.id))
+                    if synced is not None:
+                        await self.chats.publish_execution_config(synced)
+                except Exception:
+                    logger.exception('Failed to sync saved reflection configuration')
             await self.bus.publish({'type': 'CUSTOM', 'name': 'channel.session_changed',
                                     'channel': 'session_chat', 'project_id': home.id})
 
