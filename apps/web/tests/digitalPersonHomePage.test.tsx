@@ -92,8 +92,16 @@ test('home resolves and loads the persisted main chat once using the shared chat
   await act(async()=>wait(500))
   const contextRing = '.chat-input-context-ring-value'
   await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-keyboard')!.click())
-  const keyboardUsage = document.querySelector('.digital-home-composer-dialog ' + contextRing)?.getAttribute('stroke-dasharray')
-  await act(async()=>document.querySelector<HTMLButtonElement>('.digital-home-composer-dialog header button')!.click())
+  const keyboard = document.querySelector('.digital-home-composer-dialog')!
+  const keyboardUsage = keyboard.querySelector(contextRing)?.getAttribute('stroke-dasharray')
+  const usageControl = keyboard.querySelector<HTMLElement>('.chat-input-context-breakdown-wrap')!
+  assert.equal(usageControl.getAttribute('aria-expanded'),'false')
+  await act(async()=>usageControl.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',bubbles:true})))
+  assert.equal(usageControl.getAttribute('aria-expanded'),'true')
+  const details = document.getElementById(usageControl.getAttribute('aria-controls')!)
+  assert.ok(details?.closest('.digital-home-composer-context')?.previousElementSibling?.matches('.chat-input-root'))
+  await act(async()=>keyboard.querySelector<HTMLButtonElement>('header button')!.click())
+  assert.equal(document.querySelector('.digital-home-composer-dialog') === null,true)
   await act(async()=>host.querySelector<HTMLButtonElement>('.digital-home-dock-transcript')!.click())
   assert.equal(host.querySelector(contextRing)?.getAttribute('stroke-dasharray'),'25 100','expanded conversation')
   assert.equal(keyboardUsage,'25 100','keyboard dialog')

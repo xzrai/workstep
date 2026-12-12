@@ -50,6 +50,7 @@ export default function DigitalPersonHomeComposer(props:Props){
  useOverlay(props.shown,props.onClose,dialog,compact,true,inputRef)
  const {pendingPanel:panel,pendingError:queueError,queueEnabled,queueCurrentInput}=props
  const [error,setError]=useState(false)
+ const [contextDetailsTarget,setContextDetailsTarget]=useState<HTMLDivElement|null>(null)
  const inFlight=useRef(false)
  const send=async(content?:string,ids?:string[],recentFaces?:boolean)=>{
   if(!props.active||!(content??props.value).trim()||(props.running&&!queueEnabled))return false
@@ -64,7 +65,8 @@ export default function DigitalPersonHomeComposer(props:Props){
   {panel}
   {(error||queueError)&&<p className="digital-home-composer-error" role="alert">{queueError||t('chatSession.sendFailed')}</p>}
   {props.shown&&<ChatInput inputRef={inputRef} value={props.value} onChange={props.onChange} onSend={(content,ids,recent)=>{void send(content,ids,recent)}}
-   projectId={props.projectId} sessionId={props.sessionId} context={props.context} imageAttach={{projectId:props.projectId}} running={props.running} allowSendWhileRunning={queueEnabled} onStop={props.onStop} disabled={!props.active} externalVoiceActive={props.voiceDisabled}/>}
+   projectId={props.projectId} sessionId={props.sessionId} context={props.context} contextDetailsTarget={contextDetailsTarget} imageAttach={{projectId:props.projectId}} running={props.running} allowSendWhileRunning={queueEnabled} onStop={props.onStop} disabled={!props.active} externalVoiceActive={props.voiceDisabled}/>}
+  {props.shown&&props.context&&<div className="digital-home-composer-context" ref={setContextDetailsTarget}/>}
  </div>
  if(!props.shown)return content
  return createPortal(<div ref={backdrop} className="digital-home-composer-backdrop" onClick={props.onClose}>

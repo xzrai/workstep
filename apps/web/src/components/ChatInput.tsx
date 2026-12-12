@@ -262,6 +262,7 @@ export interface ChatInputProps {
   enhance?: ChatInputEnhance
   /** Context-window usage indicator (Codex-style percent + tooltip). */
   context?: ChatContextUsage | null
+  contextDetailsTarget?: HTMLElement | null
   /** Latest account quota reported by the selected engine. */
   quota?: ChatEngineQuota | null
   quotaActive?: boolean
@@ -315,6 +316,7 @@ function ChatInput({
   permission,
   enhance,
   context,
+  contextDetailsTarget,
   quota,
   quotaActive,
   onRefreshQuota,
@@ -1505,6 +1507,7 @@ function ChatInput({
             conversationKey={sessionId || taskId || ''}
             active={quotaActive}
             context={context}
+            contextDetailsTarget={contextDetailsTarget}
             quota={quota}
             onRefreshQuota={onRefreshQuota}
             quotaRefreshing={quotaRefreshing}

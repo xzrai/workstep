@@ -22,3 +22,21 @@
 @media(max-width:1023px){
  .digital-home-composer-dialog{max-height:max(0px,calc(var(--composer-bottom) - var(--composer-viewport-top,0px) - max(var(--composer-gap),env(safe-area-inset-top))));overflow-y:auto}
 }
+
+.digital-home-composer:has(.chat-input-context-detail--inline){min-height:0;overflow-y:auto}
+.digital-home-composer-context{flex-shrink:0}
+.digital-home-composer-context:empty{display:none}
+.digital-home-composer-context .chat-input-context-detail--inline{
+ width:100%;
+ min-width:0;
+ max-height:24dvh;
+ overflow:auto;
+ display:flex;
+ border:.5px solid var(--border-soft);
+ border-radius:var(--radius-sm);
+ padding:var(--space-2);
+ box-sizing:border-box;
+ font-size:calc(11px * var(--font-scale));
+ overflow-wrap:anywhere;
+}
+.chat-input-context-detail--inline > *{flex-shrink:0}

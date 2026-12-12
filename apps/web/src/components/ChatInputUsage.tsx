@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import EngineQuotaPopover from './EngineQuotaPopover'
 import { useEngineQuota } from '../hooks/useEngineQuota'
 import { useGatewayProjectPermissions } from '../hooks/useGatewayProjectPermissions'
@@ -15,6 +16,7 @@ interface ChatInputUsageProps {
   active?: boolean
   entries?: QuotaResult[]
   context?: ChatContextUsage | null
+  contextDetailsTarget?: HTMLElement | null
   quota?: ChatEngineQuota | null
   onRefreshQuota?: () => void
   quotaRefreshing?: boolean
@@ -22,11 +24,12 @@ interface ChatInputUsageProps {
 }
 
 export default function ChatInputUsage({
-  context, quota, onRefreshQuota, quotaRefreshing = false, compact,
+  context, contextDetailsTarget, quota, onRefreshQuota, quotaRefreshing = false, compact,
   managed = false, projectId, selectedEngine = '', selectedProvider = '', conversationKey, active = true, entries,
 }: ChatInputUsageProps) {
   const { t, locale } = useI18n()
   const [contextTipOpen, setContextTipOpen] = useState(false)
+  const contextDetailsId = useId()
   const contextRef = useRef<HTMLSpanElement>(null)
   const [contextTipStyle, setContextTipStyle] = useState<CSSProperties | undefined>(undefined)
   const { bound: projectScoped } = useGatewayProjectPermissions(projectId)
@@ -38,17 +41,68 @@ export default function ChatInputUsage({
   useEffect(() => {
     if (!contextTipOpen) return
     const handleClickOutside = (e: MouseEvent) => {
-      if (contextRef.current && !contextRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (!contextRef.current?.contains(target) && !contextDetailsTarget?.contains(target)) {
         setContextTipOpen(false)
       }
-
     }
     document.addEventListener('click', handleClickOutside, true)
     return () => document.removeEventListener('click', handleClickOutside, true)
-  }, [contextTipOpen])
+  }, [contextTipOpen, contextDetailsTarget])
 
   const formatTokens = (count: number) =>
     new Intl.NumberFormat(locale).format(Math.max(0, Math.round(count)))
+
+  const contextDetails = context && (
+    <span
+      id={contextDetailsTarget ? contextDetailsId : undefined}
+      className={contextDetailsTarget
+        ? 'chat-input-context-detail chat-input-context-detail--inline'
+        : `chat-input-context-tip chat-input-context-detail${compact && contextTipOpen ? ' is-compact-positioned' : ''}`}
+      style={contextDetailsTarget ? undefined : contextTipStyle}
+    >
+      <span className="chat-input-context-heading">
+        <strong>{t('chatInput.contextCompact', { percent: Math.round(context.percent) })}</strong>
+        <span>{context.estimated ? '~' : ''}{formatTokens(context.used)} / {formatTokens(context.total)}</span>
+      </span>
+      <span className="chat-input-context-meter"><i style={{ width: `${Math.min(100, context.percent)}%` }} /></span>
+      {context.breakdown && (
+        <>
+          <span className="chat-input-context-section-title">
+            {context.breakdown.estimated ? t('chatInput.contextBreakdownEstimated') : t('chatInput.contextBreakdown')}
+          </span>
+          {([
+            ['system', 'contextSystem'],
+            ['toolDefinitions', 'contextToolDefinitions'],
+            ['user', 'contextUserMessages'],
+            ['assistant', 'contextAssistantMessages'],
+            ['toolRequests', 'contextToolRequests'],
+            ['toolResults', 'contextToolResults'],
+            ['other', 'contextOther'],
+          ] as const).filter(([key]) => context.breakdown![key] > 0).map(([key, label]) => (
+            <span className={`chat-input-context-row chat-input-context-row--${key}`} key={key}>
+              <i />
+              <span>{t(`chatInput.${label}`)}</span>
+              <code>~{formatTokens(context.breakdown![key])}</code>
+              <em>{Math.round((context.breakdown![key] / context.used) * 100)}%</em>
+            </span>
+          ))}
+          {context.tools && context.tools.length > 0 && (
+            <>
+              <span className="chat-input-context-section-title">{t('chatInput.contextToolsTop')}</span>
+              {context.tools.map((tool) => (
+                <span className="chat-input-context-tool" key={tool.name}>
+                  <code>{tool.name}</code>
+                  <span>~{formatTokens(tool.tokens)}</span>
+                  <em>{Math.round((tool.tokens / context.used) * 100)}%</em>
+                </span>
+              ))}
+            </>
+          )}
+        </>
+      )}
+    </span>
+  )
 
   return (
     <>
@@ -65,7 +119,7 @@ export default function ChatInputUsage({
               tabIndex={0}
               role="button"
               onClick={() => {
-                if (compact && contextRef.current) {
+                if (!contextDetailsTarget && compact && contextRef.current) {
                   const rect = contextRef.current.getBoundingClientRect()
                   setContextTipStyle({ bottom: window.innerHeight - rect.top + 8 })
                 } else {
@@ -73,6 +127,14 @@ export default function ChatInputUsage({
                 }
                 setContextTipOpen((v) => !v)
               }}
+              aria-expanded={contextDetailsTarget ? contextTipOpen : undefined}
+              aria-controls={contextDetailsTarget && contextTipOpen ? contextDetailsId : undefined}
+              onKeyDown={contextDetailsTarget ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  setContextTipOpen(open => !open)
+                }
+              } : undefined}
               aria-label={t('chatInput.contextTokens', { used: formatTokens(context.used), total: formatTokens(context.total) })}
             >
               <svg className="chat-input-context-ring" viewBox="0 0 24 24" aria-hidden="true">
@@ -87,50 +149,10 @@ export default function ChatInputUsage({
                 />
               </svg>
               <span>{Math.round(context.percent)}%</span>
-              <span className={`chat-input-context-tip chat-input-context-detail${compact && contextTipOpen ? ' is-compact-positioned' : ''}`} style={contextTipStyle}>
-                <span className="chat-input-context-heading">
-                  <strong>{t('chatInput.contextCompact', { percent: Math.round(context.percent) })}</strong>
-                  <span>{context.estimated ? '~' : ''}{formatTokens(context.used)} / {formatTokens(context.total)}</span>
-                </span>
-                <span className="chat-input-context-meter"><i style={{ width: `${Math.min(100, context.percent)}%` }} /></span>
-                {context.breakdown && (
-                  <>
-                    <span className="chat-input-context-section-title">
-                      {context.breakdown.estimated ? t('chatInput.contextBreakdownEstimated') : t('chatInput.contextBreakdown')}
-                    </span>
-                    {([
-                      ['system', 'contextSystem'],
-                      ['toolDefinitions', 'contextToolDefinitions'],
-                      ['user', 'contextUserMessages'],
-                      ['assistant', 'contextAssistantMessages'],
-                      ['toolRequests', 'contextToolRequests'],
-                      ['toolResults', 'contextToolResults'],
-                      ['other', 'contextOther'],
-                    ] as const).filter(([key]) => context.breakdown![key] > 0).map(([key, label]) => (
-                      <span className={`chat-input-context-row chat-input-context-row--${key}`} key={key}>
-                        <i />
-                        <span>{t(`chatInput.${label}`)}</span>
-                        <code>~{formatTokens(context.breakdown![key])}</code>
-                        <em>{Math.round((context.breakdown![key] / context.used) * 100)}%</em>
-                      </span>
-                    ))}
-                    {context.tools && context.tools.length > 0 && (
-                      <>
-                        <span className="chat-input-context-section-title">{t('chatInput.contextToolsTop')}</span>
-                        {context.tools.map((tool) => (
-                          <span className="chat-input-context-tool" key={tool.name}>
-                            <code>{tool.name}</code>
-                            <span>~{formatTokens(tool.tokens)}</span>
-                            <em>{Math.round((tool.tokens / context.used) * 100)}%</em>
-                          </span>
-                        ))}
-                      </>
-                    )}
-                  </>
-                )}
-              </span>
+              {!contextDetailsTarget && contextDetails}
             </span>
           )}
+      {contextDetailsTarget && contextTipOpen && createPortal(contextDetails, contextDetailsTarget)}
     </>
   )
 }
