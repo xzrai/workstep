@@ -26,7 +26,7 @@ from services.workflow_definition import (
     with_step_engine_fallback,
 )
 from services.task_read_model import task_to_dict
-from services.config import DEFAULT_EXECUTION_ENGINE
+from services.config import DEFAULT_EXECUTION_ENGINE, config_store
 from services.messages import (
     create_task_message,
     current_actor_task_fields,
@@ -121,6 +121,7 @@ class TaskService:
         with Task._meta.database.atomic():
             task = Task.create(
                 id=task_id,
+                coordinator_model_source=config_store.get_assistant_defaults("task_coordinator").get("model_source", "fixed"),
                 title=title,
                 description=description,
                 cwd=cwd,
@@ -319,6 +320,7 @@ class TaskService:
                 "run_status": msg.run_status,
                 "step_run_id": step_run_id,
                 "artifact_round": artifact_round,
+                **({"orchestration": json.loads(msg.orchestration_json)} if msg.orchestration_json else {}),
                 "engine": msg.engine,
                 "model": msg.model,
                 "started_at": msg.started_at,
@@ -686,6 +688,7 @@ class TaskService:
                 # Create new task
                 new_task = Task.create(
                     id=copied_id,
+                    coordinator_model_source=original.coordinator_model_source,
                     title=new_title,
                     description=original.description,
                     cwd=cwd_override or original.cwd,

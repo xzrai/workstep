@@ -121,6 +121,15 @@ export function useRoundtable(projectId: string, sessionId: string, refreshSideb
             for (const live of current.active_messages ?? (current.active_message ? [current.active_message] : [])) {
               if (!persisted.has(live.id)) messages.push(normalizeRoundtableMessage(live))
             }
+            // A failed member may have no persisted reply. Keep any stream updated during this request.
+            if (!current.active_round_id && !current.active_round_ids?.length && !current.active_messages?.length && !current.active_message) {
+              const cached = useRoundtableMessages.getState().sessions[sessionId]?.messages
+              for (const row of unchanged ?? []) {
+                if (row.role === 'assistant' && row.status === 'running' && !persisted.has(row.id) && cached?.includes(row)) {
+                  messageStore.removeMessage(sessionId, row.id)
+                }
+              }
+            }
             setSnapshot(current)
             setReadError('')
             messageStore.hydrateSession(sessionId, messages, !!current.active_round_id, unchanged)

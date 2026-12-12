@@ -6,6 +6,7 @@ import json
 from agent_assistants.context_handoff import append_handoff_log
 from models import Message, Task, TaskStep
 from services.config import resolve_execution_engine
+from services.model_orchestration import is_chain
 
 ACTIVE_STEP_CONFIG_STATUSES = {"running", "retrying", "rework"}
 
@@ -42,6 +43,8 @@ def validate_execution_config(engine: str | None, config: dict) -> None:
     if target is None:
         raise ValueError(f"Unknown engine: {engine}")
     allowed = {field.key for field in target.full_step_config_schema()}
+    if isinstance(config.get("model_source"), str) and is_chain(config["model_source"]):
+        allowed.add("model_source")
     if (set(config) - allowed or any(not isinstance(k, str) or not isinstance(v, str)
                                    for k, v in config.items())):
         raise ValueError("Step configuration contains unsupported fields or non-string values")
@@ -50,6 +53,9 @@ def validate_execution_config(engine: str | None, config: dict) -> None:
 def prepare_execution_handoff(project, task, step, current: dict, target: dict,
                                context_mode: str = "smart") -> None:
     """Shared DB-thread handoff preparation for quick config and canvas saves."""
+    if is_chain((target.get("config") or {}).get("model_source")):
+        # The actual destination is known only at execution time.
+        return
     if context_mode not in {"smart", "full", "none"}:
         raise ValueError("Unsupported handover method")
     previous = (Message.select().where(
@@ -106,6 +112,8 @@ def prepare_current_step_handoff(project, task_id, step_key, workflow_steps, *, 
         raise ValueError(f"Step does not exist: {step_key}")
     if step.status in {*ACTIVE_STEP_CONFIG_STATUSES, "reviewing", "rework_waiting"}:
         raise ValueError(f"Step cannot hand off at this time: {step_key} (current status {step.status})")
+    if is_chain((target.get("config") or {}).get("model_source")):
+        return {"status": "not_required", "next_actions": ["step-start"]}
     engine_id = resolve_execution_engine(target.get("engine"))
     engine = create_engine(engine_id)
     if engine is None:
@@ -276,6 +284,8 @@ class StepExecutionConfigService:
             return {field.key for field in target_engine.full_step_config_schema()}
 
         allowed_fields = await asyncio.to_thread(load_engine_fields)
+        if is_chain(config.get("model_source")):
+            allowed_fields.add("model_source")
         unknown_fields = sorted(set(config) - allowed_fields)
         if unknown_fields:
             raise ValueError(f"Unsupported step configuration field: {', '.join(unknown_fields)}")

@@ -268,6 +268,7 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
     onFastModelChange: handleCoordinatorFastModelChange,
     onVisionModelChange: handleCoordinatorVisionModelChange,
     onThinkingEffortChange: handleCoordinatorThinkingEffortChange,
+    onModelSourceChange: handleCoordinatorModelSourceChange,
   } = useTaskCoordinatorConfig(taskId, projectId)
   const [proposalOverrides, setProposalOverrides] = useState<Record<string, ActionProposal>>({})
   const [viewingPrompt, setViewingPrompt] = useState<string | null>(null)
@@ -1042,6 +1043,8 @@ export default function TaskDetail({ taskId, onClose, shared, project, focusMess
         onCoordinatorFastModelChange={handleCoordinatorFastModelChange}
         onCoordinatorVisionModelChange={handleCoordinatorVisionModelChange}
         onCoordinatorThinkingEffortChange={handleCoordinatorThinkingEffortChange}
+        coordinatorModelSource={coordinatorConfig?.configured.model_source || 'fixed'}
+        onCoordinatorModelSourceChange={handleCoordinatorModelSourceChange}
         coordinatorConfigSaving={coordinatorConfigSaving}
         coordinatorConfigError={coordinatorConfigError}
         coordinatorConfigNotice={coordinatorConfigNotice}

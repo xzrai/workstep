@@ -281,7 +281,7 @@ test('mobile step settings use shared rows and give way to engine or provider ha
     await click('[data-kind="config"]')
     const rows = [...document.querySelectorAll('.mobile-sheet .coordinator-config-label')]
     assert.deepEqual(rows.map((row) => row.textContent), [
-      zhCNT('coord.engine'), '供应商', zhCNT('coord.reasoning'), '沙箱模式',
+      zhCNT('coord.modelSource'), zhCNT('coord.engine'), '供应商', zhCNT('coord.reasoning'), '沙箱模式',
     ])
 
     for (const [field, option] of [
@@ -436,6 +436,28 @@ test('step provider returns to its original selection without another handoff be
   } finally {
     taskApi.stepExecutionConfig = originals.get
     taskApi.updateStepExecutionConfig = originals.update
+    await act(async () => root.unmount())
+    await window.happyDOM.close()
+  }
+})
+
+test('step source follows a named workflow chain and can switch back to fixed', async context => {
+  const window = installDom()
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const resolved = { engine: 'engine-a', model: 'preferred', config: { model_source: 'orchestration:second' } }
+  context.mock.method(taskApi, 'stepExecutionConfig', async () => ({ ...detail, resolved }))
+  const save = context.mock.method(taskApi, 'updateStepExecutionConfig', async () => detail)
+  let config
+  try {
+    await act(async () => root.render(<I18nProvider>
+      <TaskStepConfigController projectId="p" taskId="t" stepKey="a" running={false}>
+        {({ inputConfig }) => { config = inputConfig; return null }}
+      </TaskStepConfigController>
+    </I18nProvider>))
+    assert.equal(config.modelSource, 'orchestration:second')
+    await act(async () => config.onModelSourceChange('fixed'))
+    assert.deepEqual(save.mock.calls[0].arguments[3], { engine: 'engine-a', model: '', config: {} })
+  } finally {
     await act(async () => root.unmount())
     await window.happyDOM.close()
   }

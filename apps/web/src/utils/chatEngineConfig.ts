@@ -23,6 +23,8 @@ export interface ChatEngineConfigState {
   serviceTier?: string
   /** 用户显式选了供应商「跟随默认」（区别于“从未选过”），发送时发 '' 以持久化清空。 */
   providerCleared?: boolean
+  /** 'fixed' | 'orchestration' — server-persisted; mirrored for UI state. */
+  modelSource?: string
 }
 
 const PREFIX = 'workstep-chat-engine-config'
@@ -50,6 +52,7 @@ export const EMPTY_ENGINE_CONFIG: ChatEngineConfigState = {
   visionModel: '',
   thinkingEffort: '',
   providerCleared: false,
+  modelSource: 'fixed',
 }
 
 function key(projectId: string, sessionId: string): string {
@@ -61,6 +64,7 @@ export function hasChatEngineConfig(config: ChatEngineConfigState): boolean {
   return Boolean(
     config.engine || config.providerId || config.model
     || config.fastModel || config.visionModel || config.thinkingEffort
+    || config.modelSource === 'orchestration' || config.modelSource?.startsWith('orchestration:')
     || config.serviceTier
     || config.providerCleared,
   )
@@ -96,6 +100,7 @@ export function loadChatEngineConfig(projectId: string, sessionId: string): Chat
     const parsed = JSON.parse(raw) as Partial<ChatEngineConfigState>
     return {
       engine: parsed_string(parsed.engine),
+      modelSource: typeof parsed.modelSource === 'string' && /^orchestration(:[a-zA-Z0-9_-]{1,64})?$/.test(parsed.modelSource) ? parsed.modelSource : 'fixed',
       providerId: parsed_string(parsed.providerId),
       model: parsed_string(parsed.model),
       fastModel: parsed_string(parsed.fastModel),

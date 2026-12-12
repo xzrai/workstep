@@ -32,6 +32,7 @@ class ChatSession(BaseModel):
     thinking_effort = pw.TextField(null=True)
     service_tier = pw.TextField(null=True)
     execution_config_revision = pw.IntegerField(default=0)
+    model_source = pw.TextField(default="fixed")
     response_review_json = pw.TextField(null=True)
     engine_session_id = pw.TextField(null=True)
     session_provider = pw.TextField(null=True)
@@ -87,6 +88,7 @@ class ChatMessage(BaseModel):
     event_count = pw.IntegerField(default=0)
     last_event_seq = pw.IntegerField(default=0)
     usage_json = pw.TextField(null=True)
+    orchestration_json = pw.TextField(null=True)
     created_at = UTCDateTimeField()
     ended_at = UTCDateTimeField(null=True)
 

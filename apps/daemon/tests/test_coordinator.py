@@ -3292,6 +3292,7 @@ async def test_coordinator_routes_reasoning_and_repair_to_separate_models(
     )
     assert updated.status_code == 200
     assert updated.json()["configured"] == {
+        "model_source": "fixed",
         "engine": "claude",
         "model": "reasoning-model",
         "fast_model": "fast-model",
@@ -4730,3 +4731,36 @@ async def test_archive_experience_uses_request_language_and_structured_empty_res
     saved = await client.get(base + f'/draft?project_id={project_id}')
     assert saved.json()['has_experience'] is has_experience
     assert saved.json()['experience'] == reply
+
+
+@pytest.mark.anyio
+async def test_coordinator_chain_retries_quota(api_context, monkeypatch):
+    from services import model_orchestration as chain
+    from agent_assistants.coordinator import CoordinatorModule
+
+    client, tmp_path = api_context
+    project_id, task_id = await _create_task(client, tmp_path)
+    attempts = []
+
+    async def resolve(project_id, *, after=None):
+        return chain.ChainPick("codex_sdk" if after else "claude", "")
+
+    async def invoke(self, engine, *args, **kwargs):
+        attempts.append(engine)
+        if len(attempts) == 1:
+            raise RuntimeError("insufficient_quota")
+        return '{"reply":"done","intent":"answer","proposal":null}', [], "new-thread"
+
+    monkeypatch.setattr(chain, "_cooldowns", {})
+    monkeypatch.setattr(chain, "resolve_chain_endpoint", resolve)
+    monkeypatch.setattr(CoordinatorModule, "_invoke", invoke)
+    config = await client.patch(f"/api/task/{task_id}/coordinator-config?project_id={project_id}",
+                                json={"model_source": "orchestration"})
+    assert config.status_code == 200, config.text
+    assert config.json()["configured"]["model_source"] == "orchestration"
+    response = await client.post(f"/api/task/{task_id}/chat?project_id={project_id}",
+        headers={"Idempotency-Key": "chain-retry"}, json={"content": "hello"})
+    reply = await _wait_for_reply(client, project_id, task_id, response.json()["assistant_message_id"])
+    assert attempts == ["claude", "codex_sdk"]
+    assert reply["engine"] == "codex_sdk"
+    assert reply["orchestration"]["switch"]["reason"] == "quota"

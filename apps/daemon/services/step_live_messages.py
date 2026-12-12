@@ -86,13 +86,15 @@ class StepLiveMessages:
 
     def start_execution(self, run_key: str, engine: object) -> asyncio.Queue | None:
         self._cancelled.discard(run_key)
+        return self.bind_execution(run_key, engine)
+
+    def bind_execution(self, run_key: str, engine: object) -> asyncio.Queue | None:
+        """Refresh injection support on fallback without clearing cancellation."""
         self._running_engines[run_key] = engine
         capabilities = getattr(engine, "capabilities", None)
         if capabilities is None or not capabilities.supports_live_step_message:
             return None
-        queue: asyncio.Queue = asyncio.Queue()
-        self._queues[run_key] = queue
-        return queue
+        return self._queues.setdefault(run_key, asyncio.Queue())
 
     def pop_prompt(self, message_id: str, fallback: str) -> str:
         return self._prompts.pop(message_id, fallback)

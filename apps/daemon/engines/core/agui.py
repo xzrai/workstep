@@ -292,6 +292,7 @@ def to_agui_events(
                 **({"artifact_round": data["artifact_round"]} if data.get("artifact_round") is not None else {}),
                 **({"started_at": data["started_at"]} if data.get("started_at") is not None else {}),
                 **({"retry": True} if data.get("retry") else {}),
+                **({"orchestration": data["orchestration"]} if data.get("orchestration") else {}),
             },
         )]
     if event_type == "message_snapshot":

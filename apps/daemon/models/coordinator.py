@@ -47,6 +47,8 @@ class CoordinatorTurn(BaseModel):
     status = pw.TextField(default="queued")
     engine = pw.TextField(null=True)
     model = pw.TextField(null=True)
+    orchestration_json = pw.TextField(null=True)
+    provider_id = pw.TextField(null=True)
     session_id = pw.TextField(null=True)
     requested_artifact_ids_json = pw.TextField(null=True)
     error = pw.TextField(null=True)

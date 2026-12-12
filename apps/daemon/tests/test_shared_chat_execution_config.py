@@ -139,6 +139,32 @@ async def test_concurrent_partial_config_changes_preserve_each_others_fields(cha
         assert refused.status_code == 422
 
 
+@pytest.mark.anyio
+async def test_model_source_patch_round_trips_and_validates(chat_module, monkeypatch):
+    import main
+
+    module, _, manager, project, _ = chat_module
+    source = module.create_session(project.id, engine="claude")
+    monkeypatch.setattr(main, "project_manager", manager)
+    monkeypatch.setattr(main, "chat_session_module", module)
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+        path = f"/api/chat-sessions/{source['id']}/execution-config"
+        switched = await client.patch(path, json={"project_id": project.id, "model_source": "orchestration"})
+        assert switched.status_code == 200, switched.text
+        assert switched.json()["model_source"] == "orchestration"
+        snapshot = await client.get(path, params={"project_id": project.id})
+        assert snapshot.json()["model_source"] == "orchestration"
+        # Explicit fixed value round-trips.
+        named = await client.patch(path, json={"project_id": project.id, "model_source": "orchestration:second", "model": ""})
+        assert named.json()["model_source"] == "orchestration:second"
+        cleared = await client.patch(path, json={"project_id": project.id, "model_source": "fixed"})
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["model_source"] == "fixed"
+        # Unknown source is rejected by the strict schema.
+        refused = await client.patch(path, json={"project_id": project.id, "model_source": "bogus"})
+        assert refused.status_code == 422, refused.text
+
+
 def test_legacy_chat_config_columns_are_added_without_changing_endpoint(tmp_path):
     from models import init_db
     from models.fields import utc_now

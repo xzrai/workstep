@@ -252,6 +252,7 @@ export const assistantApi = {
       visionModel?: string
       thinkingEffort?: string
       providerId?: string
+      modelSource?: string
     },
   ) =>
     request<AssistantSaveResult>(
@@ -265,6 +266,7 @@ export const assistantApi = {
           vision_model: config.visionModel ?? '',
           thinking_effort: config.thinkingEffort ?? '',
           provider_id: config.providerId ?? '',
+          model_source: config.modelSource ?? '',
         }),
       },
     ),

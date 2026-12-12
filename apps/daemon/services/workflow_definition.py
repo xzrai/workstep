@@ -13,6 +13,7 @@ from typing import Any, Mapping
 
 from services.global_artifacts import global_filename
 from services.config import resolve_execution_engine
+from services.model_orchestration import is_chain
 from services.quick_buttons import normalize_quick_buttons
 from services.workflow_limits import (
     MAX_CONFIGURED_RETURN_ROUNDS,
@@ -424,6 +425,10 @@ class WorkflowDefinition:
                 f"step '{step.get('key', step.get('id', ''))}'.config: "
                 "expected a dict"
             )
+        if "model_source" in config and (
+            not isinstance(config["model_source"], str) or not is_chain(config["model_source"])
+        ):
+            raise WorkflowValidationError("Invalid workflow step model source")
         normalized = {
             "key": step.get("key", step.get("id", "")),
             "label": step.get("label", step.get("name", "")),

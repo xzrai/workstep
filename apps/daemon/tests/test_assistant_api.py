@@ -26,6 +26,7 @@ def test_assistant_defaults_fallback_and_overlay(tmp_path, monkeypatch):
         "vision_model": "",
         "thinking_effort": "",
         "provider_id": "",
+        "model_source": "fixed",
     }
     store.set_assistant_defaults("task_create", engine="codex", model="gm")
     defaults = store.get_assistant_defaults("task_create")
@@ -35,6 +36,10 @@ def test_assistant_defaults_fallback_and_overlay(tmp_path, monkeypatch):
     assert defaults["fast_model"] == ""
     store.set_assistant_defaults("task_create", model="")
     assert store.get_assistant_defaults("task_create")["model"] == ""
+    # 模型来源默认固定引擎，可显式切到编排链。
+    assert store.get_assistant_defaults("task_create")["model_source"] == "fixed"
+    store.set_assistant_defaults("task_create", model_source="orchestration")
+    assert store.get_assistant_defaults("task_create")["model_source"] == "orchestration"
     # 协调 Agent 走旧键，保证既有配置与每任务协调配置兼容
     store.set_assistant_defaults("task_coordinator", engine="hermes")
     assert store.get_coordinator_default_engine() == "hermes"
@@ -61,6 +66,7 @@ def test_assistant_configured_values_keep_unset_fields_empty(tmp_path, monkeypat
         "vision_model": "",
         "thinking_effort": "",
         "provider_id": "",
+        "model_source": "",
     }
 
     store.set_assistant_defaults("task_create", engine="codex", thinking_effort="high")
@@ -204,6 +210,7 @@ async def test_assistant_list_lists_all_assistants(assistant_client):
         "vision_model",
         "thinking_effort",
         "provider_id",
+        "model_source",
     ]
     for item in assistants:
         assert item["fields"] == expected_fields
@@ -786,3 +793,18 @@ async def test_assistant_inherited_engine_uses_new_global_instead_of_previous_ov
     response = await client.put("/api/assistant/task_create/config", json={"vision_model": "other"})
     assert response.status_code == 400
     assert store.get_assistant_config("task_create") == before
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name", ["task_create", "task_coordinator"])
+async def test_assistant_model_source_round_trip(assistant_client, name):
+    client, store = assistant_client
+    for source in ("orchestration", "fixed"):
+        response = await client.put(f"/api/assistant/{name}/config",
+                                    json={"engine": "", "model_source": source})
+        assert response.status_code == 200, response.text
+        assert response.json()["configured"]["model_source"] == source
+        items = (await client.get("/api/assistant/list")).json()["assistants"]
+        item = next(item for item in items if item["name"] == name)
+        assert item["configured"]["model_source"] == source
+        assert store.get_assistant_defaults(name)["model_source"] == source

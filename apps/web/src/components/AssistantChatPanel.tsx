@@ -322,6 +322,7 @@ const MessageItem = memo(function MessageItem({
               eventSummary={message.event_summary}
               engine={message.engine}
               model={message.model}
+              orchestration={message.orchestration}
               showDefaultModel={!message.response_review}
               startedAt={message.created_at}
               running={message.status === 'running'}

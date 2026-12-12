@@ -8,6 +8,7 @@ global WebSocket keyed by ``session_id`` on the ``session_chat`` channel.
 from typing import Literal
 
 from fastapi import APIRouter, Body, Header, HTTPException, Query
+from services.model_orchestration import SOURCE_PATTERN
 from pydantic import ConfigDict, Field
 
 from schemas.base import BaseSchema
@@ -112,6 +113,7 @@ class ChatExecutionConfigRequest(BaseSchema):
     vision_model: str | None = None
     thinking_effort: str | None = None
     service_tier: str | None = None
+    model_source: str | None = Field(default=None, pattern=SOURCE_PATTERN)
     response_review: ChatResponseReviewRequest | None = None
 
 

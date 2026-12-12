@@ -1,7 +1,8 @@
 import { useCompactLayout } from '../hooks/useCompactLayout'
 import MobileSheet from './MobileSheet'
 import FlowBookmark, { BookmarkContext, loadBookmarks, saveBookmarks } from './FlowBookmark'
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useOrchestrationConfig } from '../hooks/useOrchestrationConfig'
+import { createContext, useContext, forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import Button from './Button'
 import { FlowCanvasWorkspaceToolbar, FlowCanvasEditTools, type FlowCanvasToolbarActions } from './FlowCanvasToolbar'
 import ConfirmDialog from './ConfirmDialog'
@@ -59,12 +60,21 @@ const PORT_ROW_H = 20
 const SUB_ROW_H = 16
 const PORT_PAD = 8
 
+const ChainConfig = createContext<ReturnType<typeof useOrchestrationConfig>>(undefined)
+
 function StepNode({ data }: { data: StepNodeData }) {
   const { t } = useI18n()
   const isDispatch = data.kind === 'task_dispatch'
+  const config = useContext(ChainConfig)
+  const source = data.config?.model_source
+  const chainName = source === 'orchestration' ? t('modelOrchestration.defaultChain')
+    : source?.startsWith('orchestration:')
+      ? config?.chains?.find(chain => 'orchestration:' + chain.id === source)?.name
+        ?? t(config ? 'modelOrchestration.deletedChain' : 'coord.modelSourceOrchestration')
+      : ''
   const engineText = isDispatch
     ? t('flow.newDispatchStep')
-    : data.engine || t('settings.defaultExecutionEngine')
+    : chainName || data.engine || t('settings.defaultExecutionEngine')
   const hasPrompt = !!data.prompt && !isDispatch
   const topOffset = (hasPrompt ? HEADER_H + PROMPT_H : HEADER_H) + PORT_PAD
 
@@ -248,6 +258,8 @@ function FlowCanvasInner({
     deletable: !protectedKeys.has((node.data as StepNodeData).key),
   }))
   const [nodes, setNodes, onNodesChange] = useNodesState([...protectNodes(canvasToFlowNodes(initial.nodes)), ...loadBookmarks(initialSteps)])
+  const chainConfig = useOrchestrationConfig(nodes.some(node =>
+    (node.data as StepNodeData).config?.model_source?.startsWith('orchestration:')))
   const [edges, setEdges, onEdgesChange] = useEdgesState(canvasToFlowEdges(initial.connections, initial.nodes))
   const proposalPreview = useFlowProposalPreview(nodes, edges)
   const interactionLocked = readOnly || proposalPreview.previewing || proposalPreview.applying
@@ -773,6 +785,7 @@ function FlowCanvasInner({
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
         <div style={{ flex: 1 }} onClick={() => { if (selectedNode && !nodeConfigDirty) { setNodeConfigError(""); setSelectedNode(null); setNodeConfigDirty(false); } } }>
+          <ChainConfig.Provider value={chainConfig}>
           <BookmarkContext.Provider value={{ readOnly, onChange: () => setDirty(true) }}>
           <ReactFlow className="flow-canvas-workspace" nodes={proposalPreview.nodes} edges={proposalPreview.edges}
             onNodesChange={interactionLocked ? changes => { proposalPreview.onDisplayNodesChange(changes); onNodesChange(changes.filter(change => (change.type === 'dimensions' || change.type === 'select') && nodes.some(node => node.id === change.id))) } : changes => { onNodesChange(changes); if (changes.some(change => change.type === 'position' || change.type === 'remove' || (change.type === 'dimensions' && Boolean(change.resizing)))) setDirty(true) }} onEdgesChange={interactionLocked ? undefined : onEdgesChange}
@@ -798,6 +811,7 @@ function FlowCanvasInner({
             <Controls position="top-right" showInteractive={!readOnly} /><Background gap={20} size={1} color="var(--border)" />
           </ReactFlow>
           </BookmarkContext.Provider>
+          </ChainConfig.Provider>
         </div>
 
         {/* Config panel */}

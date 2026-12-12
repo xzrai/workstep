@@ -38,3 +38,6 @@
 .flow-node-config-section--engine > .flow-node-config-section-title {
   margin-bottom: 0;
 }
+
+.flow-step-source { display: grid; gap: var(--space-1); min-width: 0; }
+.flow-step-source > label { font-size: var(--text-body); font-weight: 500; color: var(--fg-2); }

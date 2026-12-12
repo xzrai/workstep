@@ -44,6 +44,18 @@ export interface WorkflowGenHistoryMessage {
   status: 'running' | 'succeeded' | 'stopped' | 'error'
   engine?: string
   model?: string
+  /** 模型编排元数据：链授权与端点切换。 */
+  orchestration?: {
+    authorized?: boolean
+    switch?: {
+      from_engine?: string
+      from_provider?: string
+      to_engine?: string
+      to_provider?: string
+      reason?: string
+      at?: string
+    }
+  }
   created_at?: string
   ended_at?: string
   prompt?: string
@@ -239,6 +251,8 @@ export interface ChatSessionSummary {
   thinking_effort?: string | null
   service_tier?: string | null
   execution_config_revision?: number
+  /** 'fixed' | 'orchestration' — model source for this session. */
+  model_source?: string
   permission_mode?: string
   role_binding?: import('./chatRoles').ChatRoleReference | null
   engine_session_id?: string | null
@@ -287,10 +301,10 @@ export interface ChatResponseReviewMessage {
 
 export type ChatSessionExecutionConfig = Pick<ChatSessionDetail,
   'id' | 'project_id' | 'engine' | 'provider_id' | 'model' | 'fast_model' | 'vision_model'
-  | 'thinking_effort' | 'service_tier' | 'execution_config_revision' | 'pending_handoff' | 'permission_mode' | 'response_review'>
+  | 'thinking_effort' | 'service_tier' | 'execution_config_revision' | 'pending_handoff' | 'permission_mode' | 'response_review' | 'model_source'>
 
 export type ChatExecutionConfigPatch = Partial<Pick<ChatSessionExecutionConfig,
-  'model' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier' | 'response_review'>>
+  'model' | 'fast_model' | 'vision_model' | 'thinking_effort' | 'service_tier' | 'response_review' | 'model_source'>>
 
 export interface ChatQuickButton {
   enabled?: boolean

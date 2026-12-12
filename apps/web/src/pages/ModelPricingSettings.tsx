@@ -13,6 +13,8 @@ import {
 } from '../api/client'
 import { useI18n, localizeErrorDisplay } from '../i18n'
 import { engineLabel } from '../engineMeta'
+import ModelOrchestrationSettings from '../components/ModelOrchestrationSettings'
+import '../components/ProjectSharingTabs.css'
 import './ModelPricingSettings.css'
 
 interface CatalogModel {
@@ -54,6 +56,8 @@ const MODEL_TYPES: Array<{ value: ModelType; label: 'settings.pricingTypeChat' |
 
 export default function ModelSettingsPage() {
   const { t } = useI18n()
+  const [tab, setTab] = useState<'basic' | 'chain'>('basic')
+  const [visited, setVisited] = useState(false)
   const [settings, setSettings] = useState<ModelSettings>({
     currency: 'USD',
     usd_to_cny_rate: 7.2,
@@ -256,9 +260,21 @@ export default function ModelSettingsPage() {
 
   return (
     <div className="model-pricing-settings">
+      <h1 className="model-settings-title">{t('settings.pricingTitle')}<SettingsHelpButton section="pricing" /></h1>
+      <div className="project-sharing-tabs model-settings-tabs" role="tablist" aria-label={t('settings.pricingTitle')}>
+        {(['basic', 'chain'] as const).map(value => (
+          <button type="button" role="tab" key={value} id={`models-tab-${value}`} aria-selected={tab === value}
+            aria-controls={`models-panel-${value}`} onClick={() => { setTab(value); if (value === 'chain') setVisited(true) }}>
+            {t(value === 'basic' ? 'modelOrchestration.basicTab' : 'modelOrchestration.chainTab')}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="models-panel-chain" aria-labelledby="models-tab-chain" hidden={tab !== 'chain'}>
+        {visited && <ModelOrchestrationSettings />}
+      </div>
+      <div role="tabpanel" id="models-panel-basic" aria-labelledby="models-tab-basic" hidden={tab !== 'basic'}>
       <div className="model-pricing-header">
         <div className="model-pricing-heading">
-          <h1 style={{ fontSize: 'calc(20px * var(--font-scale))', fontWeight: 650, marginBottom: 6 }}>{t('settings.pricingTitle')}<SettingsHelpButton section="pricing" /></h1>
           <p style={{ color: 'var(--muted)', fontSize: 'calc(13px * var(--font-scale))' }}>{t('settings.pricingIntro')}</p>
         </div>
         <Button variant="primary" onClick={() => void save()} disabled={loading || saving || !validNumbers} loading={saving}>
@@ -425,6 +441,7 @@ export default function ModelSettingsPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }

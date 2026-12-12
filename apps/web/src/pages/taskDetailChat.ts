@@ -82,6 +82,7 @@ interface ConversationMessage {
   created_at?: string
   started_at?: string | null
   review_run_id?: string | null
+  orchestration?: import('../api/modelOrchestration').OrchestrationTrace
   engine?: string | null
   author_id?: string | null
   author_username?: string | null
@@ -420,6 +421,7 @@ export function mergeHistoryMessageWithLive(
       || (!restarted && historyMessage.run_status && !['running', 'queued'].includes(historyMessage.run_status))
       ? historyMessage.run_status
       : liveMessage.status || historyMessage.run_status,
+    ...(liveMessage.orchestration ? { orchestration: liveMessage.orchestration } : {}),
     engine: liveMessage.engine || historyMessage.engine,
     model: liveMessage.model || historyMessage.model,
     created_at: restarted

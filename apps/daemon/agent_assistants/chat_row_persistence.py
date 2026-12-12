@@ -16,6 +16,7 @@ from engines.codex.visualize import (
 )
 from models.chat_session import ChatMessage, ChatSession
 from models.fields import utc_now
+from services.model_orchestration import is_chain
 from services.messages import extract_usage_json
 
 logger = logging.getLogger(__name__)
@@ -77,7 +78,12 @@ class ChatRowPersistence(PersistenceAdapter):
         if row is None:
             return
         session.messages = self._load_messages(row, context_only=True)
+        session.engine = row.engine or session.engine
+        last = next((m for m in reversed(session.messages)
+                     if m.get("role") == "assistant" and m.get("engine")), None)
         session.resolved_session_id = row.engine_session_id
+        if is_chain(row.model_source) and last:
+            session.engine = last["engine"]
         session.session_provider = row.session_provider
         session.extra['role_checkpoint'] = _load_json(row.role_checkpoint_json, None)
         session.extra['role_binding'] = _load_json(row.role_binding_json, None)
@@ -86,6 +92,9 @@ class ChatRowPersistence(PersistenceAdapter):
                 session.engine_state = json.loads(row.engine_state_json)
             except json.JSONDecodeError:
                 logger.exception("Failed to restore chat engine state")
+        if (not is_chain(row.model_source) and last and last.get("orchestration")
+                and last["engine"] != row.engine):
+            session.resolved_session_id = session.engine_state = None
         handoff = _load_json(row.fork_context_json, None)
         if isinstance(handoff, dict) and not handoff.get("consumed"):
             session.extra["pending_handoff"] = handoff
@@ -103,7 +112,6 @@ class ChatRowPersistence(PersistenceAdapter):
             )
         ):
             session.session_provider = explicit_provider
-        session.engine = row.engine or session.engine
         if row.model is not None:
             session.model = row.model
         if row.fast_model is not None:
@@ -154,6 +162,8 @@ class ChatRowPersistence(PersistenceAdapter):
                 message["engine"] = item.engine
             if item.model:
                 message["model"] = item.model
+            if item.orchestration_json:
+                message["orchestration"] = _load_json(item.orchestration_json, None)
             if self._persist_prompt and item.prompt:
                 message["prompt"] = item.prompt
             if item.ended_at:
@@ -285,6 +295,10 @@ class ChatRowPersistence(PersistenceAdapter):
                 "event_count": int((item.get("event_summary") or {}).get("event_count") or 0),
                 "last_event_seq": int((item.get("event_summary") or {}).get("last_event_seq") or 0),
                 "usage_json": extract_usage_json(events),
+                "orchestration_json": (
+                    json.dumps(item.get("orchestration"), ensure_ascii=False)
+                    if item.get("orchestration") else None
+                ),
                 "created_at": created_at,
                 "ended_at": ended_at,
             }

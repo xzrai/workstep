@@ -59,6 +59,7 @@ from api.role_center import router as role_center_router
 from services.role_center import role_center
 from services.skins import skin_manager
 from api.engine import router as engine_router
+from api.model_orchestration import router as model_orchestration_router
 from api.provider import router as provider_router
 from api.workflow import router as workflow_router
 from api.workflow_debug import router as workflow_debug_router
@@ -468,6 +469,7 @@ app.include_router(skins_router)
 app.include_router(languages_router)
 app.include_router(appearance_router)
 app.include_router(provider_router)
+app.include_router(model_orchestration_router)
 app.include_router(workflow_router)
 app.include_router(workflow_debug_router)
 app.include_router(prototype_router)

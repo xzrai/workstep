@@ -3116,3 +3116,74 @@ def test_task_changes_reach_followup_and_review_retry_without_other_background(t
         assert "stable memory" not in prompt
         assert checkpoint["Project memory"] == hashes["Project memory"]
         assert checkpoint["Task"] != hashes["Task"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("failure", ["quota", "raised", "tool", "timeout", "exhausted"])
+async def test_step_chain_uses_selected_endpoint_without_replaying_actions(tmp_path, monkeypatch, failure):
+    from models import init_db, Message, Task, TaskStep
+    from services import model_orchestration as chain
+
+    closed = []
+    calls = []
+    picks = []
+    monkeypatch.setattr(chain, "_cooldowns", {})
+
+    async def resolve(project_id, **kwargs):
+        picks.append(kwargs)
+        if failure == "exhausted":
+            raise ValueError(chain.ORCHESTRATION_CHAIN_EXHAUSTED)
+        if kwargs.get("after"):
+            if failure == "quota":
+                assert closed == [call[0] for call in calls]
+            return chain.ChainPick("engine-b", "backup", model="second")
+        return chain.ChainPick("engine-a", "primary", model="first", snapshot={"revision": 9})
+
+    class Engine(PipelineResumeEngine):
+        async def spawn(self, prompt, cwd, model=None, config_overrides=None, session_id=None, **kwargs):
+            calls.append((model, config_overrides, session_id))
+            if model == "first":
+                yield InternalEvent("session_started", {"session_id": "old-native"})
+                if failure == "tool":
+                    yield InternalEvent("tool_call", {"tool_call_id": "once", "title": "Read"})
+                if failure == "raised":
+                    raise RuntimeError("insufficient_quota")
+                try:
+                    yield InternalEvent("error", {"message": "timeout" if failure == "timeout" else "insufficient_quota"})
+                finally:
+                    closed.append(model)
+                return
+            yield InternalEvent("agent_message_chunk", {"content": {"text": "recovered"}})
+
+    monkeypatch.setattr(chain, "resolve_chain_endpoint", resolve)
+    monkeypatch.setattr("services.task_runner.create_engine", lambda _: Engine())
+    db = init_db(str(tmp_path / "demo.db"))
+    runner = TaskRunner(EventBus())
+    try:
+        task = Task.create(id="demo", title="Demo", cwd=str(tmp_path), engine="engine-a", created_at=1, updated_at=1)
+        await runner.run_pipeline(task, {"steps": [{
+            "key": "a", "label": "A", "engine": "fixed", "model": "preferred",
+            "config": {"model_source": "orchestration:second"}, "prompt": "Do A",
+        }]}, tmp_path / ".workstep" / "artifacts")
+        assert picks[0]["source"] == "orchestration:second"
+        assert picks[0]["preferred"] == "preferred"
+        step = TaskStep.get(TaskStep.task == task)
+        if failure == "exhausted":
+            assert not calls and step.status == "failed"
+            assert "编排链" in step.error
+            return
+        assert calls[0][0] == "first" and calls[0][1]["provider_id"] == "primary"
+        assert "model_source" not in calls[0][1]
+        if failure in {"tool", "timeout"}:
+            assert step.status == "failed" and len(picks) == 1
+            return
+        assert picks[1]["after"] == ("engine-a", "primary")
+        assert picks[1]["snapshot"] == {"revision": 9}
+        assert calls[-1][0] == "second" and calls[-1][2] != "old-native"
+        assert step.engine == "engine-b" and step.session_provider == "backup"
+        rows = list(Message.select().where(Message.channel == "execution"))
+        assert len(rows) == 1 and rows[0].content == "recovered"
+        assert [item["reason"] for item in json.loads(rows[0].orchestration_json)["path"]] == ["quota", "selected"]
+    finally:
+        await runner.close()
+        db.close()

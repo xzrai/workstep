@@ -33,6 +33,7 @@ class Task(BaseModel):
     coordinator_vision_model = pw.TextField(null=True)
     coordinator_thinking_effort = pw.TextField(null=True)
     coordinator_provider_id = pw.TextField(null=True)
+    coordinator_model_source = pw.TextField(default="fixed")
     active_workflow_run_id = pw.TextField(null=True)
     queued_run_json = pw.TextField(null=True)
     state_version = pw.IntegerField(default=0)

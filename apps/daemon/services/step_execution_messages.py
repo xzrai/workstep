@@ -75,6 +75,7 @@ class StepExecutionMessages:
         state: StartedStepState, review_feedback: str,
         engine: AcpEngineBase | None, resolved_model: str | None,
         global_artifacts: list[tuple[str, Path]] | None = None,
+        orchestration: dict | None = None, retry_id: str | None = None,
     ) -> StartedExecution:
         step_key = step.key
         capture_input = callable(getattr(engine, "spawn_with_retry", None))
@@ -176,7 +177,8 @@ class StepExecutionMessages:
             if state.artifact_round is not None
             else artifacts_dir / (task.workflow_id or "default") / task.id / step_key
         )
-        retry_message_id = self._retry_message_ids.pop(step_key, None)
+        retry_message_id = retry_id or self._retry_message_ids.pop(step_key, None)
+        trace = json.dumps(orchestration) if orchestration else None
         msg_id = retry_message_id or new_id(self._project_id)
         message_started_at = utc_now()
         engine_session_id = (
@@ -192,7 +194,7 @@ class StepExecutionMessages:
             engine_session_id = str(uuid.uuid4())
         journal_ref = await self._journal.astart(
             artifacts_dir.parent, f"task-{task.id}", msg_id,
-            (state.step_run.id if retry_message_id and state.step_run is not None
+            (str(uuid.uuid4()) if retry_id else state.step_run.id if retry_message_id and state.step_run is not None
              else engine_session_id),
         )
 
@@ -216,6 +218,7 @@ class StepExecutionMessages:
                     setattr(message, key, actor_fields.get(key))
                 message.engine = step.engine
                 message.model = resolved_model
+                message.orchestration_json = trace
                 message.step_run_id = (
                     state.step_run.id if state.step_run is not None else None
                 )
@@ -236,7 +239,7 @@ class StepExecutionMessages:
             create_task_message(
                 id=msg_id, task=task, channel="execution", step_key=step_key,
                 role="assistant", engine=step.engine, model=resolved_model,
-                run_id=msg_id,
+                run_id=msg_id, orchestration_json=trace,
                 step_run_id=(
                     state.step_run.id if state.step_run is not None else None
                 ),
@@ -257,6 +260,7 @@ class StepExecutionMessages:
                 "prompt": None if capture_input else prompt, "artifact_round": state.artifact_round,
                 "started_at": message_started_at.isoformat(),
                 **({"retry": True} if retry_message_id else {}),
+                **({"orchestration": orchestration} if orchestration else {}),
             },
             "created_at": message_created_at.isoformat(),
         })

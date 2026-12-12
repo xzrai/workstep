@@ -284,6 +284,8 @@ export interface TaskDetailViewProps {
   onCoordinatorFastModelChange?: (fastModel: string) => void
   onCoordinatorVisionModelChange?: (visionModel: string) => void
   onCoordinatorThinkingEffortChange?: (effort: string) => void
+  coordinatorModelSource?: string
+  onCoordinatorModelSourceChange?: (value: string) => void
   coordinatorConfigSaving?: boolean
   coordinatorConfigError?: string
   coordinatorConfigNotice?: string
@@ -443,6 +445,8 @@ export default function TaskDetailView({
   onCoordinatorFastModelChange,
   onCoordinatorVisionModelChange,
   onCoordinatorThinkingEffortChange,
+  coordinatorModelSource,
+  onCoordinatorModelSourceChange,
   coordinatorConfigSaving,
   coordinatorConfigError,
   coordinatorConfigNotice,
@@ -778,6 +782,7 @@ export default function TaskDetailView({
                     onReviewCommentChange={onReviewCommentChange}
                     projectId={projectId}
                     executionStepModel={executionStepModel}
+                    activeStep={activeStep}
                     onProposalOverride={onProposalOverride}
                     proposalOverrides={proposalOverrides}
                 />
@@ -1070,6 +1075,8 @@ export default function TaskDetailView({
                   onThinkingEffortChange:
                     onCoordinatorThinkingEffortChange ??
                     (() => {}),
+                  modelSource: coordinatorModelSource,
+                  onModelSourceChange: onCoordinatorModelSourceChange,
                   onReset: () =>
                     onCoordinatorEngineChange?.(
                       '',

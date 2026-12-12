@@ -20,6 +20,7 @@ export const useChatExecutionConfigStore = create<State>((set, get) => ({
     // Never retain message history or native engine state in this small config cache.
     const next: ChatSessionExecutionConfig = {
       id: config.id, project_id: projectId, engine: config.engine, provider_id: config.provider_id,
+      model_source: config.model_source ?? current?.model_source ?? 'fixed',
       model: config.model, fast_model: config.fast_model, vision_model: config.vision_model,
       thinking_effort: config.thinking_effort, service_tier: config.service_tier,
       permission_mode: config.permission_mode !== undefined ? config.permission_mode

@@ -47,11 +47,23 @@ from services.config import (
     config_store,
     resolve_execution_engine,
 )
+from services.model_orchestration import (
+    ORCHESTRATION_CHAIN_EXHAUSTED,
+    classify_engine_error,
+    is_chain,
+    record_failure,
+    replay_safe,
+    resolve_chain_endpoint,
+)
 from services.remote_project import get_effective_actor
 from services.remote_access import actor_origin_fields
 from streaming.bus import EventBus
 
 logger = logging.getLogger(__name__)
+
+# Safety cap for orchestration degrade retries within one turn; the chain
+# walk itself is bounded by the number of chain entries.
+_MAX_CHAIN_DEGRADES = 16
 
 # Session scopes: how a conversation is identified and kept alive.
 SCOPE_EPHEMERAL = "ephemeral"   # one-off chat; fresh session each time
@@ -423,6 +435,14 @@ class AssistantRuntime:
         # Submission and schema validation run in the project DB executor.
         if not is_supported_effort(normalized_effort, engine_id, model or "", self._config.name):
             raise ValueError(f"Invalid thinking effort: {normalized_effort}")
+        # Assistants whose default enables orchestration resolve the chain at
+        # turn start. Callers that manage model source per session (chat) pass
+        # chain_resolve explicitly and are not touched here. Config reads here
+        # follow the synchronous pattern used for vision_model above.
+        if (extra or {}).get("chain_resolve") is None:
+            defaults = config_store.get_assistant_defaults(self._config.name)
+            if is_chain(defaults.get("model_source")):
+                extra = {**(extra or {}), "chain_resolve": True, "chain_source": defaults["model_source"]}
         session = self._get_or_create_session(
             project_id,
             session_id,
@@ -539,6 +559,9 @@ class AssistantRuntime:
             "thinking_effort": normalized_effort or None,
             "service_tier": normalized_service_tier or None,
             "permission_mode": normalized_permission or None,
+            "chain_resolve": bool((extra or {}).get("chain_resolve")),
+            "chain_source": (extra or {}).get("chain_source"),
+            "chain_model": (extra or {}).get("chain_model"),
             "plan_mode": bool(plan_mode),
             "goal_mode": bool(goal_mode),
             "provider_id": normalized_provider or None,
@@ -1141,7 +1164,7 @@ class AssistantRuntime:
                 scope=self._config.scope,
                 scope_key=scope_key,
                 cwd=cwd,
-                engine=engine_override or restored_engine,
+                engine=restored_engine if (extra or {}).get("chain_resolve") else engine_override or restored_engine,
                 model=(
                     model_override if model_override is not None else restored_model
                 ),
@@ -1164,6 +1187,8 @@ class AssistantRuntime:
             )
             self._sessions[memory_key] = session
         else:
+            if (extra or {}).get("chain_resolve"):
+                engine_override = session.engine
             if session.engine != (engine_override or engine_id):
                 session.resolved_session_id = None
                 session.engine_state = None
@@ -1490,10 +1515,27 @@ class AssistantRuntime:
                     return
 
                 turn_state = self._turn_states[turn_id]
-                provider_snapshot = await self._resolve_turn_provider(session.engine, turn_state)
+                if turn_state.get("chain_resolve"):
+                    preferred = turn_state.get("chain_model")
+                    options = {"preferred": preferred} if preferred else {}
+                    source = turn_state.get("chain_source")
+                    if source and source != "orchestration":
+                        options["source"] = source
+                    pick = await resolve_chain_endpoint(session.project_id, **options)
+                    if pick is None:
+                        raise ValueError(ORCHESTRATION_CHAIN_EXHAUSTED)
+                    await self._apply_chain_pick(session, turn_id, assistant_message, pick)
+                    provider_snapshot = turn_state["provider_snapshot"]
+                else:
+                    provider_snapshot = await self._resolve_turn_provider(session.engine, turn_state)
                 turn_state["provider_snapshot"] = provider_snapshot
                 selected_provider, _ = provider_snapshot
                 pending_handoff = session.extra.get("pending_handoff") or {}
+                chain_authorized = "chain_pick" in turn_state
+                if chain_authorized:
+                    # Chain-driven endpoint resolution is pre-authorized; a
+                    # manual handoff waiting on this session is superseded.
+                    pending_handoff = {}
                 confirmed_provider = pending_handoff.get("effective_provider", pending_handoff.get("target_provider", ""))
                 if pending_handoff and confirmed_provider != selected_provider:
                     raise ValueError(PROVIDER_HANDOFF_REQUIRED)
@@ -1503,12 +1545,20 @@ class AssistantRuntime:
                                 item.get("role") == "assistant" and item.get("status") in {"succeeded", "completed"}
                                 for item in session.messages
                             )):
-                        raise ValueError(PROVIDER_HANDOFF_REQUIRED)
+                        if chain_authorized:
+                            # Auto handoff: drop engine-side state, keep messages.
+                            session.resolved_session_id = None
+                            session.engine_state = None
+                            session.session_provider = None
+                        else:
+                            raise ValueError(PROVIDER_HANDOFF_REQUIRED)
                 await self._prepare_turn_context(session)
                 session.cwd = await asyncio.to_thread(
                     self._config.session_cwd_resolver, session
                 ) if self._config.session_cwd_resolver else await asyncio.to_thread(self._cwd, session.project_id)
                 prompt = await asyncio.to_thread(self._build_prompt, session)
+                if turn_state.get("handoff_reference"):
+                    prompt = turn_state["handoff_reference"] + "\n\n" + prompt
                 system_prompt = await asyncio.to_thread(self._engine_system_prompt, session)
                 rebuilding = self._requires_native_context_rebuild(session)
                 if rebuilding:
@@ -1560,7 +1610,7 @@ class AssistantRuntime:
                     session,
                     assistant_message_id,
                     "message_started",
-                    {"prompt": display_prompt},
+                    {"prompt": display_prompt, "orchestration": assistant_message.get("orchestration")},
                     seq,
                 )
                 seq_holder = [seq]
@@ -1895,47 +1945,101 @@ class AssistantRuntime:
                 if images:
                     invoke_kwargs["images"] = images
                 session.session_provider = selected_provider
-                try:
-                    raw, _events, resolved = await self._invoke_with_idle_watchdog(
-                        session,
-                        turn_id,
-                        make_live_callback(journaled_events),
-                        session.engine,
-                        turn_model,
-                        session.cwd,
-                        prompt,
-                        resume_id,
-                        **invoke_kwargs,
-                    )
-                except RuntimeError as exc:
-                    if _CODEX_PROVIDER_MISMATCH_RE.fullmatch(str(exc)):
-                        raise ValueError(PROVIDER_HANDOFF_REQUIRED) from exc
-                    if not resume_id or not is_missing_codex_rollout_error(exc):
+                chain_active = chain_authorized
+                chain_attempt = 0
+                while True:
+                    try:
+                        try:
+                            raw, _events, resolved = await self._invoke_with_idle_watchdog(
+                                session,
+                                turn_id,
+                                make_live_callback(journaled_events),
+                                session.engine,
+                                turn_model,
+                                session.cwd,
+                                prompt,
+                                resume_id,
+                                **invoke_kwargs,
+                            )
+                        except RuntimeError as exc:
+                            if _CODEX_PROVIDER_MISMATCH_RE.fullmatch(str(exc)):
+                                raise ValueError(PROVIDER_HANDOFF_REQUIRED) from exc
+                            if not resume_id or not is_missing_codex_rollout_error(exc):
+                                raise
+                            if known_provider is None:
+                                raise ValueError(PROVIDER_HANDOFF_REQUIRED) from exc
+                            logger.warning(
+                                "Engine session %s lost its rollout; rebuilding from history", resume_id,
+                            )
+                            rebuild_prompt = await asyncio.to_thread(
+                                self._build_rebuild_prompt,
+                                session,
+                            )
+                            system_prompt = await asyncio.to_thread(self._engine_system_prompt, session)
+                            invoke_kwargs.pop("system_prompt", None)
+                            invoke_kwargs.pop("system_prompt_each_turn", None)
+                            invoke_kwargs.update(self._turn_system_prompt_kwargs(session, system_prompt, rebuilding=True))
+                            raw, _events, resolved = await self._invoke_with_idle_watchdog(
+                                session,
+                                turn_id,
+                                make_live_callback(journaled_events),
+                                session.engine,
+                                turn_model,
+                                session.cwd,
+                                rebuild_prompt,
+                                None,
+                                **invoke_kwargs,
+                            )
+                        break
+                    except asyncio.CancelledError:
                         raise
-                    if known_provider is None:
-                        raise ValueError(PROVIDER_HANDOFF_REQUIRED) from exc
-                    logger.warning(
-                        "Engine session %s lost its rollout; rebuilding from history", resume_id,
-                    )
-                    rebuild_prompt = await asyncio.to_thread(
-                        self._build_rebuild_prompt,
-                        session,
-                    )
-                    system_prompt = await asyncio.to_thread(self._engine_system_prompt, session)
-                    invoke_kwargs.pop("system_prompt", None)
-                    invoke_kwargs.pop("system_prompt_each_turn", None)
-                    invoke_kwargs.update(self._turn_system_prompt_kwargs(session, system_prompt, rebuilding=True))
-                    raw, _events, resolved = await self._invoke_with_idle_watchdog(
-                        session,
-                        turn_id,
-                        make_live_callback(journaled_events),
-                        session.engine,
-                        turn_model,
-                        session.cwd,
-                        rebuild_prompt,
-                        None,
-                        **invoke_kwargs,
-                    )
+                    except Exception as exc:
+                        state = self._turn_states.get(turn_id, {})
+                        if not (chain_active and chain_attempt < _MAX_CHAIN_DEGRADES
+                                and state.get("status") != "stopping"
+                                and classify_engine_error(exc) == "degrade"):
+                            raise
+                        current = turn_state["chain_pick"]
+                        reason = record_failure(current, exc)
+                        if live_split_count[0] or not replay_safe(journaled_events):
+                            raise
+                        pick = await resolve_chain_endpoint(
+                            session.project_id, after=(current.engine_id, current.provider_id),
+                            **({"snapshot": current.snapshot} if current.snapshot else {}),
+                        )
+                        if pick is None:
+                            raise ValueError(ORCHESTRATION_CHAIN_EXHAUSTED) from exc
+                        if state.get("status") == "stopping":
+                            raise asyncio.CancelledError
+                        chain_attempt += 1
+                        await self._apply_chain_pick(session, turn_id, active_message[0], pick, reason)
+                        selected_provider, _ = turn_state["provider_snapshot"]
+                        known_provider = selected_provider
+                        resume_id = None
+                        turn_model = session.model
+                        streamed_reply = ""
+                        journaled_events.clear()
+                        active_segment_events.clear()
+                        prompt_input_snapshots.clear()
+                        captured_inputs.clear()
+                        thought_aggregator = ThoughtChunkAggregator()
+                        prompt = await asyncio.to_thread(self._build_prompt, session)
+                        prompt = turn_state.get("handoff_reference", "") + "\n\n" + prompt
+                        system_prompt = await asyncio.to_thread(self._engine_system_prompt, session)
+                        active_prompt[0] = await asyncio.to_thread(self._display_prompt, session, prompt, system_prompt)
+                        invoke_kwargs = {
+                            "message_history": None,
+                            **self._turn_system_prompt_kwargs(session, system_prompt, rebuilding=True),
+                            **({"images": images} if images else {}),
+                        }
+                        active_message[0].update(content="", prompt=active_prompt[0])
+                        await self._persist_session(session)
+                        seq_holder[0] = await self._publish(
+                            session, active_message_id[0], "message_started",
+                            {"retry": True, "content": "", "prompt": active_prompt[0],
+                             "orchestration": active_message[0]["orchestration"]}, seq_holder[0],
+                        )
+                        continue
                 if turn_state.get("response_review_eligible"):
                     turn_state["main_reply_finished"] = True
                 unmatched_inputs = list(captured_inputs)
@@ -1964,6 +2068,12 @@ class AssistantRuntime:
                 session.session_provider = selected_provider
                 if resolved:
                     await self._on_engine_session_started(session)
+                if metadata := turn_state.pop("chain_handoff", None):
+                    from agent_assistants.context_handoff import mark_handoff_consumed
+
+                    await self._project_manager.run_db(
+                        session.project_id, lambda project: mark_handoff_consumed(project.workstep_dir, metadata),
+                    )
                 for engine_event in _events:
                     if engine_event.get("type") == "engine_state":
                         state = (engine_event.get("data") or {}).get("state")
@@ -2218,6 +2328,46 @@ class AssistantRuntime:
             defaults = await asyncio.to_thread(config_store.get_assistant_defaults, self._config.name)
             provider_id = defaults.get("provider_id", "")
         return await self._usage_provider_snapshot(engine_id, provider_id)
+
+    async def _apply_chain_pick(self, session, turn_id, message, pick, reason="chain"):
+        from agent_assistants.context_handoff import append_handoff_log, render_handoff_reference
+        from services.chat_response_review import context_messages
+
+        state = self._turn_states[turn_id]
+        previous = (session.engine, session.session_provider or "")
+        snapshot = await self._usage_provider_snapshot(pick.engine_id, pick.provider_id)
+        target = (pick.engine_id, snapshot[0] or "")
+        history = []
+        for item in session.messages:
+            if item.get("id") == turn_id:
+                break
+            history.append(item)
+        prior = message.get("orchestration")
+        if previous != target or prior:
+            session.resolved_session_id = None
+            session.engine_state = None
+            if (history or prior) and self._project_manager is not None:
+                def handoff(project):
+                    metadata = append_handoff_log(
+                        project.workstep_dir, session.session_id, context_messages(history),
+                        source_engine=previous[0], source_provider=previous[1],
+                        target_engine=target[0], target_provider=target[1], mode="smart",
+                    )
+                    return render_handoff_reference(metadata, project.workstep_dir), metadata
+                state["handoff_reference"], state["chain_handoff"] = await self._project_manager.run_db(
+                    session.project_id, handoff,
+                )
+        session.extra.pop("pending_handoff", None)
+        session.engine, session.session_provider = target
+        session.model = await asyncio.to_thread(pick.model_for, state.get("plan_mode"))
+        session.fast_model = pick.fast_model or None
+        session.vision_model = None
+        state.update(chain_pick=pick, provider_id=target[1], provider_snapshot=snapshot)
+        metadata = pick.metadata(previous if history or prior else None, reason, utc_now().isoformat(), prior)
+        metadata["path"][-1]["provider_id"] = target[1]
+        if "switch" in metadata:
+            metadata["switch"]["to_provider"] = target[1]
+        message.update(engine=session.engine, model=session.model, orchestration=metadata)
 
     async def _record_journal_event(
         self,

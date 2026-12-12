@@ -24,7 +24,7 @@ test('task coordinator configuration loads once and preserves the right fields w
   taskApi.updateCoordinatorConfig = async (...args) => {
     calls.push(['save', ...args])
     const selected = { engine: args[2], model: args[3], fast_model: args[4],
-      vision_model: args[5], thinking_effort: args[6], provider_id: args[7] }
+      vision_model: args[5], thinking_effort: args[6], provider_id: args[7], model_source: args[8] || 'fixed' }
     return { configured: selected, resolved: { ...selected, engine: selected.engine || config.resolved.engine } }
   }
   providerApi.list = async () => ({ providers: [] }) as Awaited<ReturnType<typeof providerApi.list>>
@@ -44,6 +44,9 @@ test('task coordinator configuration loads once and preserves the right fields w
     assert.deepEqual(calls[2], ['save', 'task', 'project', 'codex', 'new-model', null, null, 'medium', null])
     await act(async () => current.onThinkingEffortChange('high'))
     assert.deepEqual(calls[3], ['save', 'task', 'project', 'codex', 'new-model', null, null, 'high', null])
+    await act(async () => current.onModelSourceChange('orchestration'))
+    assert.equal(calls[4].at(-1), 'orchestration')
+    assert.equal(current.config?.configured.model_source, 'orchestration')
   } finally {
     await act(async () => root.unmount())
     taskApi.coordinatorConfig = originalLoad

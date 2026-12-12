@@ -1,3 +1,4 @@
+import { chainModels, useModelSourceOptions } from '../hooks/useOrchestrationConfig'
 import { useEffect, useState } from 'react'
 import { fetchEngineModels, getCachedEngineModels, projectApi, workflowApi, type EngineInfo, type EngineModel, type Project, type WorkflowSummary } from '../api/client'
 import { OUTPUT_TYPES, DEFAULT_OUTPUT_TYPE } from '../config/outputTypes'
@@ -81,6 +82,9 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
 }) {
   const { t } = useI18n()
   const [draft, setDraft] = useState<StepNodeData>({ ...node, inputs: node.inputs.map((i) => ({ ...i, outputs: [...i.outputs] })) })
+  const source = draft.config?.model_source || 'fixed'
+  const useChain = source !== 'fixed'
+  const { selectedChain, options: sources } = useModelSourceOptions(source, draft.kind !== 'task_dispatch')
   const [stepModels, setStepModels] = useState<EngineModel[]>([])
   const [reviewModels, setReviewModels] = useState<EngineModel[]>([])
   const [stepModelsLoading, setStepModelsLoading] = useState(false)
@@ -204,6 +208,11 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
   }
 
   useEffect(() => {
+    if (useChain) {
+      setStepModels(chainModels(selectedChain))
+      setStepModelsLoading(false)
+      return
+    }
     if (!draft.engine) {
       setStepModels([])
       return
@@ -228,7 +237,7 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
         if (active) setStepModelsLoading(false)
       })
     return () => { active = false }
-  }, [draft.engine, draft.config?.provider_id])
+  }, [draft.engine, draft.config?.provider_id, useChain, selectedChain])
 
   useEffect(() => {
     if (!reviewEngine) {
@@ -403,8 +412,19 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
           </div>
           <div className="flow-node-config-section flow-node-config-section--engine">
             <div className="flow-node-config-section-title">{t('flow.stepConfig')}</div>
+          <div className="flow-step-source">
+            <label>{t('coord.modelSource')}</label>
+            <Select aria-label={t('coord.modelSource')} value={source} onChange={event => {
+              const config = { ...draft.config }
+              if (event.target.value === 'fixed') delete config.model_source
+              else config.model_source = event.target.value
+              setDraft({ ...draft, config, model: '' })
+            }}>
+              {sources.map(item => <option key={item.value} value={item.value} disabled={item.disabled}>{item.label}</option>)}
+            </Select>
+          </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <div style={{ flex: 1 }}>
+            {!useChain && <div style={{ flex: 1 }}>
               <label style={{ fontSize: 'calc(13px * var(--font-scale))', fontWeight: 500, color: 'var(--fg-2)', display: 'block', marginBottom: 4 }}>{t('flow.engine')}</label>
               <EngineSelect
                 engines={engines}
@@ -445,17 +465,17 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
                       ? t('flow.enginesConfigured', { count: selectableEngines.length })
                       : t('flow.engineUnavailable')}
               </div>
-            </div>
+            </div>}
             <div style={{ flex: 1 }}>
               <label style={{ fontSize: 'calc(13px * var(--font-scale))', fontWeight: 500, color: 'var(--fg-2)', display: 'block', marginBottom: 4 }}>{t('flow.modelOptional')}</label>
               <Select
                 value={draft.model}
-                disabled={!draft.engine || stepModelsLoading}
+                disabled={(!useChain && !draft.engine) || stepModelsLoading}
                 onChange={(e) => updateDraft('model', e.target.value)}
                 style={{ height: 32 }}
               >
                 <option value="">
-                  {stepModelsLoading ? t('flow.modelsLoading') : t('flow.engineDefaultModel')}
+                  {useChain ? t('modelOrchestration.follow') : stepModelsLoading ? t('flow.modelsLoading') : t('flow.engineDefaultModel')}
                 </option>
                 {draft.model && !stepModels.some((model) => model.id === draft.model) && (
                   <option value={draft.model}>{draft.model}{t('flow.currentConfigSuffix')}</option>
@@ -468,7 +488,7 @@ export default function NodeConfigPanel({ node, lockedSource, unavailableKeys, e
               </Select>
             </div>
           </div>
-          {stepFields.length > 0 && (
+          {!useChain && stepFields.length > 0 && (
             <div>
               <StepConfigFields
                 engineId={draft.engine}

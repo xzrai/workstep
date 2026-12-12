@@ -193,3 +193,29 @@ test('review-channel instructions preserve their text and do not impersonate rev
     await window.happyDOM.close()
   }
 })
+
+test('historical step messages never show the next step model as their execution model', async () => {
+  const { window } = installDomEnvironment()
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<I18nProvider><TaskConversationMessage
+      message={{ id: 'first-run', role: 'assistant', channel: 'execution', step_key: 'first',
+        content: 'Done', run_status: 'succeeded', engine: 'claude', model: 'first-model' }}
+      task={null} steps={[{ key: 'first', label: 'First', model: 'first-model' },
+        { key: 'second', label: 'Second', model: 'second-model' }]}
+      executionStepModel="second-model" activeStep={{ key: 'second', model: 'second-model' }}
+      stepProgress={[]} reviews={[]} artifacts={[]}
+      latestStepMessageIds={new Map()} latestExecutionMessageIds={new Map()}
+      locale="en-US" canChat={false} onOpenArtifact={() => {}}
+      sessionIdForStep={() => null} stepLastRef={{ current: {} }}
+    /></I18nProvider>))
+    const footer = container.querySelector('.message-response-footer')?.textContent ?? ''
+    assert.match(footer, /first-model/)
+    assert.doesNotMatch(footer, /second-model/)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    await window.happyDOM.close()
+  }
+})

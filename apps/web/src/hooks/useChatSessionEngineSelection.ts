@@ -30,6 +30,7 @@ export function useChatSessionEngineSelection({ projectId, sessionId }: Options)
       engine: snapshot.engine || '', providerId: snapshot.provider_id || '',
       model: snapshot.model || '', fastModel: snapshot.fast_model || '', visionModel: snapshot.vision_model || '',
       thinkingEffort: snapshot.thinking_effort || '', serviceTier: snapshot.service_tier || '', providerCleared: false,
+      modelSource: snapshot.model_source || 'fixed',
     }
     setConfig(next)
     setPermissionMode(snapshot.permission_mode || '')
@@ -93,11 +94,15 @@ export function useChatSessionEngineSelection({ projectId, sessionId }: Options)
   const setServiceTier = useCallback((service_tier: string) => {
     setConfig(current => ({ ...current, serviceTier: service_tier })); saveOptions({ service_tier })
   }, [saveOptions])
+  const setModelSource = useCallback((model_source: string) => {
+    setConfig(current => ({ ...current, modelSource: model_source, model: '' }))
+    saveOptions({ model_source, model: '' })
+  }, [saveOptions])
   const reset = useCallback(() => {
     saveOptions({ model: '', fast_model: '', vision_model: '', thinking_effort: '', service_tier: '' })
   }, [saveOptions])
 
   return { config, permissionMode, setPermissionMode, pendingHandoff, loadedEndpoint, saving: pendingWrites > 0, error,
     setDefaults, restoreSession: applyAuthoritative, applyHandoff: applyAuthoritative, chooseEngine, chooseProvider,
-    setModel, setFastModel, setVisionModel, setThinkingEffort, setServiceTier, reset }
+    setModel, setFastModel, setVisionModel, setThinkingEffort, setServiceTier, setModelSource, reset }
 }

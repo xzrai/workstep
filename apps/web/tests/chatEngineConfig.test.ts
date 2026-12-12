@@ -51,7 +51,7 @@ test('round-trips a selection per (project, session)', () => {
       thinkingEffort: 'high',
     }
     saveChatEngineConfig('proj-1', 'sess-1', config)
-    assert.deepEqual(loadChatEngineConfig('proj-1', 'sess-1'), { ...config, providerCleared: false })
+    assert.deepEqual(loadChatEngineConfig('proj-1', 'sess-1'), { ...config, providerCleared: false, modelSource: 'fixed' })
     // Other sessions must stay isolated.
     assert.deepEqual(loadChatEngineConfig('proj-1', 'sess-2'), { ...EMPTY_ENGINE_CONFIG })
     assert.deepEqual(loadChatEngineConfig('proj-2', 'sess-1'), { ...EMPTY_ENGINE_CONFIG })
@@ -150,4 +150,16 @@ test('does not clear a provider before compatibility data is available', () => {
     ),
     config,
   )
+})
+
+
+test('orchestration-only selection is retained locally and invalid sources default to fixed', () => {
+  withStorage(new MemoryStorage(), () => {
+    for (const modelSource of ['orchestration', 'invalid']) {
+      saveChatEngineConfig('demo', 'session', { ...EMPTY_ENGINE_CONFIG, modelSource,
+        engine: modelSource === 'invalid' ? 'demo' : '' })
+      assert.equal(loadChatEngineConfig('demo', 'session').modelSource,
+        modelSource === 'invalid' ? 'fixed' : 'orchestration')
+    }
+  })
 })
